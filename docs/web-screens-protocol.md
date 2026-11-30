@@ -1,6 +1,6 @@
 # Web screens protocol
 
-Status: **draft, v1, revision 5**. Nothing here is implemented yet. The
+Status: **draft, v1, revision 6**. Nothing here is implemented yet. The
 relay, the controller and the web client are all built against this
 document, so change it first and the code second. Requirement words
 (**must**, **must not**, **should**, **may**) are used in the RFC 2119
@@ -31,7 +31,7 @@ optional browser policy in [§1.3](#13-browser-support-and-the-local-network-acc
 11. [Failure behaviour](#11-failure-behaviour)
 12. [Limits, timers and errors](#12-limits-timers-and-errors)
 13. [Threat model](#13-threat-model)
-14. [Reference deployments: the relay on Fly.io, the client on GitHub Pages](#14-reference-deployments)
+14. [Reference deployments: the relay on Cloudflare Workers, the client on GitHub Pages](#14-reference-deployments)
 15. [Release gates](#15-release-gates)
 16. [Test vectors](#16-test-vectors)
 
@@ -43,7 +43,7 @@ optional browser policy in [§1.3](#13-browser-support-and-the-local-network-acc
 |---|---|---|
 | **TV** | Anthias Web, managed-only build | `https://tv.anthias.io`, a static site on GitHub Pages ([§14.2](#142-the-client-github-pages)), in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
 | **Controller** | Anthias with controller mode on, plus the `anthias-webrtc` process | The operator's LAN |
-| **Relay** | Rendezvous and signalling service | `https://relay.anthias.io`. The protocol doesn't depend on how it's built; [§14](#141-the-relay-rust-on-flyio) describes the reference deployment. |
+| **Relay** | Rendezvous and signalling service | `https://relay.anthias.io`. The protocol doesn't depend on how it's built; [§14](#141-the-relay-cloudflare-workers-and-durable-objects) describes the reference deployment. |
 
 ### 1.2 Ground rules
 
@@ -456,7 +456,7 @@ The signature covers:
 
 **Atomicity.** The nonce check and its insertion are one atomic operation,
 and so is consuming a claim. The nonce cache is **durable**: it survives a
-relay restart ([§14](#141-the-relay-rust-on-flyio)).
+relay restart ([§14](#141-the-relay-cloudflare-workers-and-durable-objects)).
 
 ### Endpoints
 
@@ -499,7 +499,14 @@ content.
 
 ### Connecting
 
-Connect to `wss://relay.anthias.io/v1/ws?role=tv` or `?role=controller`.
+Connect to `wss://relay.anthias.io/v1/ws?role=tv&id=<tv_id>` or
+`?role=controller&id=<controller_id>`.
+
+- **`id` is the client's own identity.** It's only a **routing hint**: it
+  tells the relay where to put the socket
+  ([§14.1](#141-the-relay-cloudflare-workers-and-durable-objects)).
+- It isn't trusted. If the key that authenticates below doesn't hash to
+  `id`, the relay closes the socket with **4401**.
 
 1. The relay sends `{"t":"challenge","nonce":"<≥16 random bytes>","time":<ms>}`.
    The nonce is **single-use**.
@@ -521,6 +528,9 @@ Connect to `wss://relay.anthias.io/v1/ws?role=tv` or `?role=controller`.
 - If the authentication fails, the relay closes with **4401**.
 - One socket per identity: a newer socket closes the older one with
   **4409**.
+- **4302** means *reconnect now*: the relay has moved where this
+  identity's socket belongs (e.g. right after `claimed`). The client
+  reconnects at once, without backoff, and this doesn't count as a failure.
 
 **`ready.bindings` is advisory.**
 
@@ -650,12 +660,14 @@ Anything out of order burns the code on the TV.
 - Each frame is at most **64 KiB**. Each socket may send **20 messages per
   second**, with bursts up to 50.
 
-**Keepalive.** A client sends `{"t":"ping"}` every 30 s, and the relay
-answers `{"t":"pong"}`. A client that hears nothing for 75 s reconnects.
+**Keepalive.** A client sends exactly `{"t":"ping"}` (those 12 bytes, no
+whitespace) every 30 s, and the relay answers exactly `{"t":"pong"}`. The
+byte-exact form lets the relay answer without waking up. A client that
+hears nothing for 75 s reconnects.
 
 **Reconnecting** follows [§12](#12-limits-timers-and-errors): the backoff
-runs from 5 s to 300 s with ±20% jitter. After the relay restarts, the
-first attempt is spread over 0–30 s.
+runs from 5 s to 300 s with ±20% jitter. After a relay-side close other
+than 4302, the first attempt is spread over 0–30 s.
 
 ## 6. WebRTC session
 
@@ -1260,8 +1272,8 @@ The assets volume is mounted read-only in `anthias-webrtc`.
   a broken path or an address change), and revocations. Those wait, and
   retry with jitter once the relay is back.
 - **A binding is restored only with fresh consent from both peers.**
-  This applies when either side finds its binding missing (a lost relay
-  volume, an expiry) or in conflict. Each side:
+  This applies when either side finds its binding missing (lost relay
+  storage, an expiry) or in conflict. Each side:
   1. calls `POST /v1/pairings/restore/challenge` for the triple
      (`pairing_id`, `tv_id`, `controller_id`), and gets the shared
      `nonce`;
@@ -1284,17 +1296,19 @@ The assets volume is mounted read-only in `anthias-webrtc`.
 
   **It never overwrites a different current binding** (`409 conflict`).
   An old binding statement on its own is never enough.
-- **What losing the relay volume really costs:**
-  - **every** binding;
-  - all pending pairings;
-  - revocation tombstones;
-  - the nonce cache, which reopens the ±300 s REST replay window until it
-    passes.
-
-  Verified bindings come back only when **both** peers are online and
-  consent, and until then those screens can't start new sessions. A
-  binding that had been revoked can't come back, because the side that
-  revoked it no longer consents. No pairing is redone and no pin changes.
+- **Losing relay storage is unlikely, but restore still applies.** The
+  reference deployment keeps its state in Durable Object SQLite storage,
+  which is strongly consistent and has 30-day point-in-time recovery
+  ([§14.1](#141-the-relay-cloudflare-workers-and-durable-objects)).
+  - The protocol still doesn't depend on that.
+  - If a binding goes missing for any reason, verified bindings come back
+    only when **both** peers are online and consent, and until then those
+    screens can't start new sessions.
+  - A binding that had been revoked can't come back, because the side that
+    revoked it no longer consents.
+  - No pairing is redone and no pin changes.
+  - If the nonce cache were lost too, the ±300 s REST replay window would
+    reopen until it passed.
 
 ### 11.2 Statuses
 
@@ -1430,6 +1444,7 @@ a deliberate trade, so that the bound above holds.
 |---|---|
 | 4400 | Malformed message |
 | 4401 | Authentication failed |
+| 4302 | Reconnect now; routing changed |
 | 4409 | Replaced by a newer socket |
 | 4429 | Rate limited |
 
@@ -1448,40 +1463,76 @@ a deliberate trade, so that the bound above holds.
 
 ## 14. Reference deployments
 
-### 14.1 The relay: Rust on Fly.io
+### 14.1 The relay: Cloudflare Workers and Durable Objects
 
 The protocol doesn't depend on how the relay is built. This is the
-reference deployment, in the `Screenly-Labs/anthias-relay` repo. Its
-deploy workflow (R2) covers the relay only.
+reference deployment:
+- **Repo:** `Screenly-Labs/anthias-relay`, written in **TypeScript**.
+- **Where it runs:** `relay.anthias.io`, as a Worker route in the
+  Cloudflare account that holds the `anthias.io` DNS.
+- **Deploys:** its deploy workflow (R2) covers the relay only.
 
-- **One `axum`/`tokio` binary, on a single Fly machine in v1.**
-  - Every TV and controller socket ends on the same process, so
-    forwarding between a bound pair is a lookup in an in-memory map.
-  - An idle socket costs a few KB.
-- **State in SQLite on a Fly volume.** That holds live lookups,
-  tombstones, bindings with their statements, revocation tombstones,
-  restore challenges, and the nonce cache.
-  - The nonce cache is durable so that a restart doesn't reopen the replay
-    window.
-  - Abuse counters may stay in memory.
-  - Back the state up by snapshotting the volume.
-  - **Losing the volume costs every binding**, plus pending pairings,
-    revocation tombstones and the nonce cache. Verified bindings come back
-    only through fresh consent from both peers
-    ([§11.1](#111-relay-outage-and-data-loss)), so snapshots are worth
-    taking.
-- **Restarts.** A deploy or crash drops every socket.
-  - Clients reconnect, spread over 0–30 s, within the authenticated
-    reconnect allowance ([§12](#12-limits-timers-and-errors)).
-  - Data channels that are already up are unaffected.
-- **Scaling later.** More than one machine would mean pinning each
-  controller and its TVs to the same machine (e.g. with `fly-replay`,
-  keyed by `controller_id`), and a shared nonce cache.
-- **Kept apart from the client.** `tv.anthias.io` is a separate static
-  site ([§14.2](#142-the-client-github-pages)), so a relay deploy never
-  touches the player.
-- **Repo conventions:** `cargo test` in CI, a deploy workflow to Fly
-  triggered by tags, and calver, as in the other Screenly-Labs repos.
+**Objects.** All sockets use the **WebSocket Hibernation API**
+(`ctx.acceptWebSocket`), so idle sockets cost no compute.
+
+| Object | Key | Holds | Stored in its SQLite |
+|---|---|---|---|
+| **Worker** (stateless) | — | Routes REST calls and socket upgrades to the right object. For a TV, it asks that TV's object for its current controller. | — |
+| **Controller DO** | `controller_id` | The controller's socket, **and the sockets of every TV bound to it**, verified or still pairing. Forwarding between them is an in-memory lookup within one object. | Its bindings (with statements), revocation tombstones, restore challenges and consents, and the controller key's nonce cache |
+| **TV DO** | `tv_id` | The socket of an **unpaired** TV that's waiting for `claimed` | The TV's current-binding pointer (`controller_id`, `pairing_id`), which enforces "never overwrite a different current binding" ([§11.1](#111-relay-outage-and-data-loss)); the TV key's nonce cache |
+| **Registry DO** | One fixed name | No sockets | Live lookups, code tombstones, unverified-claimant accounting, the **global caps** (claims per minute, live lookups), and the per-IP and per-key failed-claim limits |
+
+**Why unpaired TVs wait in their own object.** One object can hold at
+most 32,768 hibernated sockets, and there can be up to 100,000 unpaired
+TVs. So they can't all wait in the registry.
+
+**Flow:**
+1. **Unpaired.** The socket goes to the TV's own DO.
+2. **Claim.** `POST /v1/claim` reaches the controller DO, which checks the
+   nonce and asks the registry. The TV DO records the pointer, sends
+   `claimed`, then closes the socket with **4302**.
+3. **Pairing.** The TV reconnects, and the Worker, following the pointer,
+   routes it to the controller DO. The PAKE and all later signalling stay
+   inside that one object.
+
+**Load:**
+- An object's soft limit is about 1,000 requests a second. The registry
+  sees code renewals (at most about 170 a second for 100,000 unpaired TVs
+  renewing every 10 minutes) plus claims, which are capped at 1,000 a
+  minute.
+- If that ever gets tight, shard the lookups by first symbol. The global
+  claim cap then needs a single counter object, or a split budget.
+
+**Keepalive.** `ctx.setWebSocketAutoResponse` answers the exact
+`{"t":"ping"}` with `{"t":"pong"}` without waking the object
+([§5](#5-relay-websocket-and-the-signalling-envelope)).
+
+**Deploys:**
+- Use the default **deferred** code-update strategy. A hibernated object
+  takes the new code when it next wakes, and **its sockets stay
+  connected**. So there's no fleet-wide socket drop on deploy.
+- An object that is still awake when `max_delay` runs out (default
+  300 s) is updated by force, and *its* sockets close. Clients handle that
+  with the normal jittered reconnect.
+- Gradual deployments assign a version per object, which spreads even
+  those cases out.
+- Changes to the classes themselves (migrations) need a full
+  `wrangler deploy`.
+
+**Durability:** Durable Object SQLite storage is strongly consistent, and
+Cloudflare offers 30-day point-in-time recovery. The restore flow in
+[§11.1](#111-relay-outage-and-data-loss) stays in the protocol anyway.
+
+**Kept apart from the client.** `tv.anthias.io` is a separate static site
+([§14.2](#142-the-client-github-pages)), so a relay deploy never touches
+the player.
+
+**Repo conventions:**
+- TypeScript with **bun**;
+- tests in **vitest** with `@cloudflare/vitest-pool-workers`, running in
+  the Workers runtime, Durable Objects included;
+- a **wrangler deploy** triggered by tags;
+- calver, as in the other Screenly-Labs repos.
 
 ### 14.2 The client: GitHub Pages
 
@@ -1575,7 +1626,7 @@ that owns it.
 | **G1 Browser matrix** | W5 | **ChromeOS kiosk** and **Chrome stable on Windows** connect with no LNA prompt (or with the policy, if [§1.3](#13-browser-support-and-the-local-network-access-risk) is accepted). A CI job runs the S0 harness against Chrome beta and dev **weekly**, and alerts when WebRTC to the LAN starts needing permission. |
 | **G2 Capacity in bridge networking** | C2 | 40 concurrent sessions in the container. Restarting the controller with all 40 connected: all reconnect within 5 min. The 41st screen gets `capacity`, and no port leaks after 1,000 session cycles. |
 | **G3 Pi 4 under load** | C2 + W5 | On a Pi 4 **playing 1080p video**, while the UI is in use: measure throughput and CPU, and set the default `rate_limit_bps` from the result. **Player dropped frames no higher than without a transfer.** `ctl` ping round trip p95 **< 1 s** during a transfer. |
-| **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. After the relay's volume is wiped, every screen whose TV and controller are both online is re-bound by fresh consent, without pairing again. A removed screen is not re-bound. |
+| **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. After relay storage is wiped (in staging), every screen whose TV and controller are both online is re-bound by fresh consent, without pairing again. A relay deploy doesn't disconnect hibernated sockets. A removed screen is not re-bound. |
 | **G5 Storage and replacement** | W5 | Clearing a TV's site data, then **Replace screen**, restores the playlist. A reload mid-download resumes from the committed length. A full disk keeps the old playlist. |
 | **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; the app does nothing in a frame (it never opens IndexedDB or the relay), and `/reset` without the token or prefix does nothing; the built `index.html` and `404.html` carry the `<meta>` CSP as the first element in `<head>`, and the policy blocks an inline script and a connection to a host outside it; the service worker imports nothing from other origins; no dependency uses `SharedArrayBuffer`. |
 
