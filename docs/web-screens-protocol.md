@@ -1,78 +1,162 @@
 # Web screens protocol
 
-Status: **draft, v1**. Nothing here is implemented yet. The relay, the
-controller and the web client are all built against this document, so
-change it first and the code second.
+Status: **draft, v1, revision 2**. Nothing here is implemented yet. The
+relay, the controller and the web client are all built against this
+document, so change it first and the code second. Requirement words
+(**must**, **must not**, **should**, **may**) are used in the RFC 2119
+sense.
 
 A *web screen* is a TV or kiosk that only ever opens
-`https://tv.anthias.io`. It has no local UI: it shows a pairing code, an
-operator types that code into an Anthias controller, and from then on the
-controller manages it. The TV is never configured on the device itself.
+`https://tv.anthias.io`. It has no local UI:
+
+- it shows a pairing code;
+- an operator types that code into an Anthias controller, then confirms a
+  verification code;
+- from then on the controller manages it.
+
+The TV is never configured on the device itself, with one exception: the
+optional browser policy in [§1.3](#13-browser-support-and-the-local-network-access-risk).
 
 ## Contents
 
-1. [Roles and ground rules](#1-roles-and-ground-rules)
+1. [Roles, ground rules and support boundary](#1-roles-ground-rules-and-support-boundary)
 2. [Identities, encodings and signatures](#2-identities-encodings-and-signatures)
-3. [Pairing code and check code](#3-pairing-code-and-check-code)
+3. [Pairing and verification](#3-pairing-and-verification)
 4. [Relay REST API](#4-relay-rest-api)
 5. [Relay WebSocket and the signalling envelope](#5-relay-websocket-and-the-signalling-envelope)
 6. [WebRTC session](#6-webrtc-session)
 7. [Data-channel messages](#7-data-channel-messages)
 8. [Media transfer](#8-media-transfer)
-9. [The `anthias-webrtc` process](#9-the-anthias-webrtc-process)
-10. [Limits, timers and errors](#10-limits-timers-and-errors)
-11. [Security notes](#11-security-notes)
-12. [Test vectors](#12-test-vectors)
+9. [Unpairing, reset and replacement](#9-unpairing-reset-and-replacement)
+10. [The `anthias-webrtc` process](#10-the-anthias-webrtc-process)
+11. [Failure behaviour](#11-failure-behaviour)
+12. [Limits, timers and errors](#12-limits-timers-and-errors)
+13. [Threat model](#13-threat-model)
+14. [Reference deployment: the relay in Rust on Fly.io](#14-reference-deployment-the-relay-in-rust-on-flyio)
+15. [Release gates](#15-release-gates)
+16. [Test vectors](#16-test-vectors)
 
-## 1. Roles and ground rules
+## 1. Roles, ground rules and support boundary
+
+### 1.1 Roles
 
 | Role | What it is | Where it runs |
 |---|---|---|
-| **TV** | Anthias Web, managed-only build | `https://tv.anthias.io`, in Chrome or ChromeOS kiosk |
+| **TV** | Anthias Web, managed-only build | `https://tv.anthias.io`, a static site, in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
 | **Controller** | Anthias with controller mode on, plus the `anthias-webrtc` process | The operator's LAN |
-| **Relay** | Rendezvous and signalling service | `https://relay.anthias.io` |
+| **Relay** | Rendezvous and signalling service | `https://relay.anthias.io`. The protocol doesn't depend on how it's built; [§14](#14-reference-deployment-the-relay-in-rust-on-flyio) describes the reference deployment. |
 
-These rules are part of the protocol, not just implementation advice:
+### 1.2 Ground rules
 
-- **The relay carries pairing and signalling only:** pairing codes, the
-  claim, unpairing, presence, and the signed WebRTC offer, answer, ICE
-  candidates and wake-ups. It never carries a manifest, a command, health,
-  or a single byte of media, and there is **no fallback** that makes it do
-  so when the direct link is down.
-- **No TURN and no STUN.** Both peers use `iceServers: []`. Only host
-  candidates are gathered, so a TV and its controller must be able to
-  reach each other directly on the LAN. Isolated networks (guest Wi-Fi
-  with client isolation, separate VLANs without routing) are **not
-  supported in v1**.
+These rules are part of the protocol, not just implementation advice.
+
+- **The relay carries pairing and signalling only:**
+  - pairing codes, claims and binding records;
+  - signed envelopes for pairing, WebRTC offers, answers and ICE
+    candidates, wake-ups and revocations.
+
+  It never carries a manifest, a command, health, or a single byte of
+  media. There is **no fallback** that makes it do so when the direct link
+  is down.
+- **No TURN, and no external STUN server.** Both peers use `iceServers:
+  []`, so they gather only host candidates. ICE connectivity checks are
+  still STUN packets, but they go directly between the two peers.
+- **A TV and its controller must reach each other directly on the LAN.**
+  Isolated networks (guest Wi-Fi with client isolation, separate VLANs
+  without routing between them) are **not supported in v1**.
 - **When the direct link is down, the TV keeps playing what it has.** The
-  controller shows the screen as unreachable on the LAN. Nothing is
-  rerouted.
+  controller shows *why* it can't reach the screen
+  ([§11](#11-failure-behaviour)). Nothing is rerouted.
 - **The TV never opens an HTTP or WebSocket connection to the
-  controller.** Chrome's Local Network Access rules block that from a
-  public origin without a prompt or an enterprise policy. WebRTC is not
-  blocked; see the S0 spike results in the tracking issue.
-- **Trust doesn't depend on any CA between TV and controller.** Each side
-  pins the other's identity key at pairing time. The DTLS fingerprints
-  inside the WebRTC offer and answer are signed with those keys. The
-  public certificates on `tv.` and `relay.anthias.io` protect only the
-  page and the relay connection.
+  controller.** Only WebRTC.
+- **Trust doesn't depend on any CA between TV and controller.**
+  - Each side pins the other's identity key. Pinning becomes effective only
+    after the operator has verified it ([§3](#3-pairing-and-verification)).
+  - The DTLS fingerprints sit inside signed offers and answers.
+  - The public certificates on `tv.anthias.io` and `relay.anthias.io`
+    protect only the page and the relay connection.
+- **Relay notices are advisory.** Nothing the relay says can, on its own,
+  change a pin, wipe a TV or release content
+  ([§9](#9-unpairing-reset-and-replacement)).
+
+### 1.3 Browser support and the Local Network Access risk
+
+Chrome's **Local Network Access** (LNA) permission covers `fetch` and
+WebSockets from a public origin to private addresses. Chrome has also said
+it plans to bring **WebRTC** under LNA permission checks. If that happens,
+a TV without a policy can no longer reach its controller directly. This
+design rests on what has been tested, not on WebRTC staying ungated.
+
+**What has been tested** (the S0 spikes; results in the tracking issue):
+
+- Chrome 158 on Linux in `--kiosk` mode, on a public HTTPS origin.
+- A plain `fetch()` to a LAN address was held by an LNA prompt.
+- A WebRTC data channel to an aiortc peer on the same LAN opened with no
+  prompt. That held with aiortc on the host and with aiortc in a container
+  on Docker's default bridge network ([§10.3](#103-networking)).
+
+**Support matrix for v1:**
+
+| Platform | Status |
+|---|---|
+| Chrome stable on Linux, kiosk | **Supported**; tested in S0 |
+| ChromeOS kiosk (managed) | **Target**; release gate [G1](#15-release-gates) |
+| Chrome stable on Windows, kiosk / Assigned Access | **Target**; release gate G1 |
+| Edge and other Chromium browsers, macOS | Expected to work, **not supported** in v1 |
+| Firefox, Safari, Android TV WebView, smart-TV built-in browsers | **Not supported** |
+
+**Detecting and reporting.** The TV reports
+`navigator.permissions.query({name: 'local-network-access'})` in its
+health. The controller turns an ICE failure while that state is `prompt`
+or `denied` into the status *Browser is blocking LAN access*, rather than
+a generic *unreachable*.
+
+**The fallback is a managed browser policy on the TV:**
+
+```json
+{ "LocalNetworkAccessAllowedForUrls": ["https://tv.anthias.io"] }
+```
+
+S0 confirmed that this policy grants LNA for the origin.
+
+> **Decision pending (product owner).** Using this policy as the
+> documented fallback breaks "nothing to manage on the TV". The only
+> alternative is relaying content, which breaks "no content through our
+> infrastructure". If neither is accepted, a future Chrome change can make
+> the two requirements impossible to meet together. Until the decision is
+> made, this section documents the policy but doesn't promise it.
+
+**There is never a silent fallback to TURN or the relay.**
 
 ## 2. Identities, encodings and signatures
 
 ### Keys
 
-- Both TV and controller have one long-term **ECDSA P-256** identity key.
-- **TV:** generated with WebCrypto as **non-extractable**
-  (`extractable: false`, usages `sign`) and stored in IndexedDB. The TV
-  also generates and stores one persistent `RTCCertificate`
-  (`RTCPeerConnection.generateCertificate({name: 'ECDSA', namedCurve:
-  'P-256'})`) and uses it for every peer connection, so its DTLS
-  fingerprint is stable across reloads. Nothing about the TV's identity
-  ever leaves the browser apart from the public key.
-- **Controller:** generated by `anthias-webrtc` on first start and kept
-  only in that process's volume (see [§9](#9-the-anthias-webrtc-process)).
-- The TV discards its identity only on reset (`/reset`) or after an
-  `unpaired` notice; it then generates a new one.
+Both the TV and the controller have one long-term **ECDSA P-256** identity
+key.
+
+**TV**
+- The key is generated with WebCrypto as **non-extractable**
+  (`extractable: false`, usages `sign`) and stored in IndexedDB.
+- Non-extractable stops the key being *exported* through the API. It does
+  **not** stop a script running on the same origin from *using* it, and it
+  isn't a guarantee against someone copying the browser profile
+  ([§13](#13-threat-model)).
+- The TV keeps its identity until a reset
+  ([§9.3](#93-reset-on-the-tv)) or a verified revocation
+  ([§9.1](#91-revocation)). After either, it generates a new one.
+
+**Controller**
+- The key is generated by `anthias-webrtc` on first start, and kept only
+  in that process's volume ([§10](#10-the-anthias-webrtc-process)).
+
+**DTLS certificates are not identities.** Each side may generate a fresh
+certificate for every peer connection, and the TV **should**. A side that
+keeps a certificate across sessions must replace it at least 7 days before
+it expires, and must never use an expired one. Either way the fingerprint
+is authenticated by the signed offer or answer
+([§6](#6-webrtc-session)), so changing certificates never requires pairing
+again.
 
 ### Encodings
 
@@ -80,85 +164,193 @@ These rules are part of the protocol, not just implementation advice:
 |---|---|
 | Public key (`spki`) | DER SubjectPublicKeyInfo, **base64url without padding** |
 | Identity (`tv_id`, `controller_id`) | `sha256(spki DER)`, **lowercase hex**, 64 characters |
+| `pairing_id` | 16 random bytes chosen by the controller, lowercase hex |
 | Signature | ECDSA P-256 with SHA-256, **IEEE P1363** format (`r ‖ s`, 64 bytes; what WebCrypto produces), base64url without padding. DER signatures are rejected. |
-| Times | Wire `ts` fields are integers: **seconds** for REST requests, **milliseconds** for envelopes and data-channel messages. Dates inside manifests are ISO 8601 UTC strings. |
+| Nonces and challenges | Random bytes, base64url without padding |
+| Times | Wire `ts` fields are integers: **seconds** for REST requests, **milliseconds** elsewhere. Dates inside manifests are ISO 8601 UTC strings. |
 | SHA-256 of media | lowercase hex |
 
 ### Signing rule
 
 Every signature covers a **domain-separated byte string**: an ASCII label,
-then fields joined with a single `0x00` byte, then the body exactly as
-sent. Nothing is canonicalised and JSON is never re-serialised: the
-verifier checks the signature over the bytes it received, then parses
-them.
+then the fields joined with a single `0x00` byte, then the body exactly as
+sent. Numbers are written in decimal ASCII. Nothing is canonicalised and
+JSON is never re-serialised: the verifier checks the signature over the
+bytes it received, then parses them.
 
 | Label | Used for | Section |
 |---|---|---|
 | `anthias-relay-req-v1` | Relay REST requests | [§4](#4-relay-rest-api) |
 | `anthias-relay-ws-v1` | Relay WebSocket authentication | [§5](#5-relay-websocket-and-the-signalling-envelope) |
-| `anthias-sig-v1` | End-to-end signalling envelopes | [§5](#5-relay-websocket-and-the-signalling-envelope) |
+| `anthias-sig-v1` | End-to-end envelopes (pairing, signalling, revocation) | [§5](#5-relay-websocket-and-the-signalling-envelope) |
+| `anthias-binding-v1` | The co-signed binding statement | [§3](#3-pairing-and-verification) |
 | `anthias-manifest-v1` | Manifests | [§7](#7-data-channel-messages) |
-| `anthias-tv-check-v1` | Check code (a hash, not a signature) | [§3](#3-pairing-code-and-check-code) |
+| `anthias-sas-commit-v1`, `anthias-sas-v1` | Verification code (hashes, not signatures) | [§3](#3-pairing-and-verification) |
 
-## 3. Pairing code and check code
+## 3. Pairing and verification
 
-### Pairing code
+### 3.1 Pairing code
 
-- **8 symbols** from the Crockford base32 alphabet
-  `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, which has no `I`, `L`, `O` or `U`.
-  That gives 2⁴⁰ possible codes.
-- **Generated by the relay** from a CSPRNG: take 8 random bytes and map
-  each byte `b` to `alphabet[b & 31]`. 32 divides 256, so there's no bias.
-- **Displayed** as two groups of four: `K7QD-M2XP`.
+- **10 symbols** from the Crockford base32 alphabet
+  `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no `I`, `L`, `O` or `U`). That gives
+  2⁵⁰ possible codes.
+- **Generated by the relay** from a CSPRNG: take 10 random bytes and map
+  each byte `b` to `alphabet[b & 31]` (no bias).
+  - Creating the code is atomic, and it retries on a collision with any
+    live code or tombstone.
+- **Displayed** as two groups of five: `K7QDM-2XP4H`.
 - **Normalised before lookup:**
   1. uppercase;
   2. drop `-`, spaces and tabs;
   3. map `O`→`0`, and `I` and `L`→`1`.
 
-  Anything that isn't then exactly 8 alphabet symbols is rejected with
-  `400 code_malformed`, which doesn't count as a failed claim.
-- **Lifetime:** 10 minutes (`ttl_s: 600`).
-  - The TV asks for a new code when fewer than 60 s remain. That deletes
-    the old one: a TV has at most one live code.
-  - A code is **single-use**. A claimed code turns into a 10-minute
-    tombstone that answers `409 code_claimed`, so an operator who mistypes
-    sees the difference between "wrong code" and "someone else took it".
+  Anything that isn't then exactly 10 alphabet symbols is rejected with
+  `400 code_malformed`.
+- **Lifetime:** 10 minutes. The TV asks for a new code when fewer than
+  60 s remain; that replaces the old one.
+- **Single use.** A claimed code becomes a 10-minute tombstone that answers
+  `409 code_claimed`.
 
-### Check code
+A code only *starts* a pairing. It never authorises anything on its own:
+without the verification below, a correctly guessed code gets an attacker
+nothing.
 
-The check code is shown on both sides right after a claim. When the TV
-and the controller show the same code, the relay did not swap either
-public key during pairing.
+### 3.2 States
+
+**TV:**
 
 ```text
-digest = SHA-256( "anthias-tv-check-v1" ‖ 0x00 ‖ sha256(tv_spki) ‖ sha256(controller_spki) )
-code   = RFC 4648 base32 of digest (A–Z, 2–7), first 8 characters, shown as XXXX-XXXX
+unpaired ──claimed──▶ pending_verification ──pair_confirm──▶ verified
+    ▲                         │ abort / 10 min timeout              │
+    └─────────────────────────┘                                     │
+    ▲                                                               │
+    └───────── verified revoke (§9.1) or reset (§9.3) ──────────────┘
 ```
 
-- The two `sha256()` values are the **raw 32-byte** digests, not hex.
-- The order matters: TV first, then controller.
-- The TV shows "Paired with *‹controller name›* · `XXXX-XXXX`" for 2
-  minutes. The controller shows the same code next to the new screen
-  until it is dismissed.
-- The operator compares the two; nothing is typed.
+**Controller, per screen:**
 
-This replaces the earlier `web-check-code-v1` draft (the QR-code flow
-served from the controller), which is dropped. The existing
-`anthias-check-code-v1` derivation for Pi and Android screens is
-unchanged.
+```text
+claimed ─▶ pending_verification ─(operator enters matching code, TV confirms)─▶ verified ─▶ removed
+              │ wrong code ×3 / reject / 10 min timeout
+              ▼
+            aborted
+```
+
+**Rule:** until **both** sides are `verified`:
+
+- neither sends or accepts a WebRTC offer;
+- the controller releases no manifest, no command and no media;
+- the TV stores no pin as trusted, and keeps showing the pairing screen.
+
+### 3.3 Verification code: a commitment-based SAS
+
+The verification code is a short authentication string (SAS) built from
+**fresh randomness on both sides**. A relay that swaps keys gets exactly
+one guess per pairing attempt, and has to commit to it before it can see
+the TV's nonce. That's the numeric-comparison pattern used by Bluetooth
+Secure Simple Pairing and ZRTP.
+
+**Messages.** All of them are envelopes ([§5](#5-relay-websocket-and-the-signalling-envelope))
+signed with the sender's identity key. During pairing the keys are those
+the relay handed over, and the SAS is what authenticates them.
+
+1. **Claim.** The operator types the TV's pairing code on the controller.
+   The controller claims it ([§4](#4-relay-rest-api)) and gets back the
+   TV's `spki`. The relay tells the TV `claimed`, with the controller's
+   `spki`.
+2. **Controller → TV, `pair_commit`:**
+
+   ```json
+   { "pairing_id": "<hex>", "commit": "<hex>", "controller_name": "Lobby controller" }
+   ```
+
+   ```text
+   commit = SHA-256( "anthias-sas-commit-v1" ‖ 0x00 ‖ pairing_id(16 raw bytes) ‖ Nc(32) ‖ sha256(controller_spki) ‖ sha256(tv_spki) )
+   ```
+
+   `Nc` is 32 fresh random bytes from the controller.
+3. **TV → controller, `pair_nonce`:** `{ "pairing_id", "nt": "<b64url 32 bytes>" }`,
+   where `Nt` is 32 fresh random bytes from the TV. The TV sends this only
+   after it has received `commit`.
+4. **Controller → TV, `pair_reveal`:** `{ "pairing_id", "nc": "<b64url>" }`.
+   The TV recomputes `commit`. A mismatch means `pair_abort` with
+   `bad_commit`.
+5. **Both sides compute the SAS:**
+
+   ```text
+   d   = SHA-256( "anthias-sas-v1" ‖ 0x00 ‖ pairing_id ‖ Nc ‖ Nt ‖ sha256(tv_spki) ‖ sha256(controller_spki) )
+   sas = (first 8 bytes of d, as a big-endian unsigned integer) mod 10^6, written as 6 digits
+   ```
+
+   - The TV shows *Enter this code on your controller:* `738 034`.
+   - The controller **doesn't show** its own SAS. It asks the operator to
+     **type** the code the TV shows, so the operator has to compare and
+     can't just click through.
+6. **The operator types the code on the controller.**
+   - **If it matches,** the controller signs the binding statement and
+     sends `pair_confirm`:
+
+     ```json
+     { "pairing_id", "created_at": <ms>, "controller_sig": "<b64url>" }
+     ```
+
+   - **After 3 wrong entries** (or if the operator rejects the screen), the
+     controller sends `pair_abort` and `DELETE`s the relay binding.
+7. **TV → controller, `pair_confirmed`:** `{ "pairing_id", "tv_sig": "<b64url>" }`.
+   The TV verifies `controller_sig`, signs the same statement, stores both
+   signatures and the controller's `spki` as its **pin**, and becomes
+   `verified`.
+
+   The controller becomes `verified` only once `tv_sig` verifies. It then
+   uploads the co-signed statement to the relay
+   (`PUT /v1/pairings/{tv_id}/statement`).
+
+**Binding statement:**
+
+```text
+"anthias-binding-v1" 0x00 pairing_id(hex) 0x00 tv_id 0x00 controller_id 0x00 created_at
+```
+
+Both sides keep it, signed by both. It proves the binding to the relay
+when a binding has to be restored ([§11.1](#111-relay-outage-and-data-loss)).
+
+**Aborts and timeouts.**
+
+- `pair_abort` (`{ "pairing_id", "reason" }`) is accepted only during
+  `pending_verification`, for the current `pairing_id`.
+- A pairing still not `verified` **10 minutes** after the claim is dropped
+  on both sides. The relay binding is deleted (its `pairing_id` isn't
+  verified yet, so either side may delete it). The TV goes back to
+  `unpaired` and asks for a new code. The TV's identity key is kept,
+  because nothing was trusted.
+
+**Why the attacks fail.**
+
+- **A key-swapping relay.** It has to choose its replacement keys and its
+  commitment before it sees `Nt`. Each attempt therefore matches the
+  operator's code with probability 10⁻⁶. A failed attempt is visible as
+  a wrong code, and three of them abort the pairing.
+- **Guessing a pairing code.** Even with a live code in hand, an attacker
+  still has to type the 6-digit SAS that only the real TV displays, with 3
+  tries.
 
 ## 4. Relay REST API
 
 ### Basics
 
 - **Base URL:** `https://relay.anthias.io/v1`.
-- Bodies are JSON (`Content-Type: application/json`), **at most 16 KiB**.
-- **CORS:** allowed for `https://tv.anthias.io` only. The controller isn't
-  a browser, so CORS doesn't apply to it.
+- Bodies are JSON, **at most 16 KiB**.
+- **CORS:** allowed for `https://tv.anthias.io` only.
+
+### Clock
+
+`GET /v1/time` is unauthenticated and answers `{"time": <ms>}`. Clients use
+it to correct the `ts` they sign with, so a TV with a wrong clock can still
+make signed requests. The TV reports the offset it measured in its health.
 
 ### Request signing
 
-Every request is signed with this header:
+Every request other than `/time` is signed with this header:
 
 ```http
 Anthias-Signature: key=<spki b64url>; ts=<unix seconds>; nonce=<16-64 base64url chars>; sig=<b64url>
@@ -170,118 +362,52 @@ The signature covers:
 "anthias-relay-req-v1" 0x00 METHOD 0x00 PATH 0x00 ts 0x00 nonce 0x00 hex(sha256(body))
 ```
 
-- `PATH` is the path without the host and without a query string, e.g.
-  `/v1/claim`.
-- For a request without a body, hash the empty string (`e3b0c442…`).
+- `PATH` excludes the host and the query string.
+- For a request without a body, hash the empty string.
 - The relay derives the caller's id from `key`. A caller never states its
   own id.
 
-The relay rejects the request with `401 bad_signature` when:
+**The relay rejects the request** with `401 bad_signature` when:
 
-- `|now − ts| > 300 s`;
-- the nonce was already seen for this key in the last 10 minutes;
+- `|relay_time − ts| > 300 s`;
+- the nonce was already seen for this key within 10 minutes;
 - the signature doesn't verify.
 
-### `POST /v1/tv/pair`: get a pairing code
+**Atomicity.** The nonce check and its insertion are one atomic operation,
+and so is consuming a claim. The nonce cache is **durable**: it survives a
+relay restart ([§14](#14-reference-deployment-the-relay-in-rust-on-flyio)).
 
-Signed by the **TV**.
+### Endpoints
 
-```json
-{ "device": { "ua": "<navigator.userAgent>", "screen": [1920, 1080], "lang": "en-GB", "app_version": "26.12.0" } }
-```
+| Method and path | Signed by | Body | Success | Errors |
+|---|---|---|---|---|
+| `POST /v1/tv/pair` | TV | `{"device": {"ua", "screen": [w,h], "lang", "app_version"}}`; strings at most 256 characters | **201** `{"code", "expires_at", "ttl_s": 600}`. Replaces the TV's live code. | **409** `already_paired` `{"controller_id"}` when the TV has a verified binding. That's advisory: the TV trusts only its local pin. |
+| `POST /v1/claim` | Controller | `{"code"}` | **200** `{"tv_id", "tv_spki", "device", "claimed_at"}`. Creates an *unverified* binding and notifies the TV. | 400 `code_malformed`, 404 `code_invalid`, 409 `code_claimed`, 429 |
+| `PUT /v1/pairings/{tv_id}/statement` | Controller | `{"pairing_id", "created_at", "tv_sig", "controller_sig"}` | **204**. The binding becomes *verified*. The relay checks both signatures. | 400 `bad_statement`, 404 `not_paired` |
+| `POST /v1/pairings/restore` | Either side | Same as `statement`, plus `tv_spki` and `controller_spki` | **204**. Recreates a lost binding. | 400 `bad_statement`, 409 `revoked` (that `pairing_id` was revoked) |
+| `DELETE /v1/pairings/{tv_id}` | Either side | `{"pairing_id", "revocation": <signed envelope>}` | **204** | 404 `not_paired`, 403 `not_authorised` |
+| `GET /v1/pairings` | Controller | none | **200** `{"screens": [{"tv_id", "pairing_id", "verified", "online"}]}` | — |
 
-**201** while unpaired:
+**When the relay may delete a binding.** `DELETE` of a **verified**
+binding needs a `revocation`: a `revoke` envelope signed by either side,
+for that `pairing_id` ([§9.1](#91-revocation)). An unverified binding can
+be deleted by either side with no revocation. The relay keeps a
+`pairing_id` tombstone after a revocation, so that binding can't be
+restored.
 
-```json
-{ "code": "K7QD-M2XP", "expires_at": "2026-12-01T10:10:00Z", "ttl_s": 600 }
-```
-
-- Calling again replaces the TV's live code.
-- `device` is length-capped: each string at most 256 characters.
-
-**409** when this key is already paired:
-
-```json
-{ "error": "already_paired", "controller_id": "<hex>" }
-```
-
-The TV then only needs the WebSocket.
-
-### `POST /v1/claim`: an operator enters a code
-
-Signed by the **controller**.
-
-```json
-{ "code": "k7qd-m2xp", "name": "Lobby controller" }
-```
-
-- `name` is at most 100 characters. It is sent to the TV once, in the
-  `claimed` notice, and **not stored**.
-
-**200**:
-
-```json
-{
-  "tv_id": "<hex>",
-  "tv_spki": "<b64url>",
-  "device": { "ua": "…", "screen": [1920, 1080], "lang": "en-GB", "app_version": "26.12.0" },
-  "paired_at": "2026-12-01T10:03:12Z"
-}
-```
-
-- The relay checks the code atomically: it must exist, be unexpired and
-  be unclaimed.
-- It then stores the binding, turns the code into a tombstone, and sends
-  `claimed` to the TV if it is connected ([§5](#5-relay-websocket-and-the-signalling-envelope)).
-- **If the TV is offline at that moment,** the relay delivers `claimed`
-  when the TV next authenticates its WebSocket.
-
-**Errors** ([§10](#10-limits-timers-and-errors)):
-
-| Status | Error | Meaning |
-|---|---|---|
-| 400 | `code_malformed` | Not a well-formed pairing code |
-| 404 | `code_invalid` | Unknown or expired; counts as a failed claim |
-| 409 | `code_claimed` | The code was already claimed |
-| 429 | `rate_limited` | Too many requests |
-
-### `DELETE /v1/pairings/{tv_id}`: unpair
-
-Signed by **either side of the binding**.
-
-- **204:** the binding is gone, and the other side is told `unpaired` if
-  it is connected.
-- **404 `not_paired`:** there is no binding between these two keys.
-- The TV calls this from `/reset`. The controller calls it from "Remove
-  screen".
-
-### `GET /v1/pairings`: list bindings
-
-Signed by the **controller**.
-
-**200**:
-
-```json
-{ "screens": [ { "tv_id": "<hex>", "paired_at": "…", "online": true } ] }
-```
-
-The controller reconciles this list with its own screens on startup.
-
-### What the relay stores
+**What the relay stores:**
 
 | Record | Fields | Kept |
 |---|---|---|
-| Live code | `code`, `tv_id`, `tv_spki`, `device`, `expires_at` | Until claimed or 10 min |
-| Tombstone | `code` | 10 min |
-| Binding | `tv_id`, `tv_spki`, `controller_id`, `controller_spki`, `paired_at`, `last_seen` for each side | Until unpaired |
-| Rate-limit counters | Bucket key, count | Per window ([§10](#10-limits-timers-and-errors)) |
-| Nonce cache | Key id, nonce | 10 min |
+| Live code | `code`, `tv_id`, `tv_spki`, `device`, `expires_at` | Until claimed, or 10 min |
+| Code tombstone | `code` | 10 min |
+| Binding | `tv_id`, `tv_spki`, `controller_id`, `controller_spki`, `pairing_id`, `verified`, the co-signed statement, `last_seen` for each side | Until revoked, or 180 days unused |
+| Revocation tombstone | `pairing_id`, the signed `revoke` envelope | 180 days |
+| Nonce cache | Key id, nonce | 10 min, durable |
+| Abuse counters | Bucket key, count | Per window ([§12](#12-limits-timers-and-errors)); may be in memory |
 
 The relay keeps no controller names, no IP logs, no messages and no
 content.
-
-A binding left unused for **180 days** (neither side has authenticated)
-is deleted, and either side that comes back is told `unpaired`.
 
 ## 5. Relay WebSocket and the signalling envelope
 
@@ -289,75 +415,65 @@ is deleted, and either side that comes back is told `unpaired`.
 
 Connect to `wss://relay.anthias.io/v1/ws?role=tv` or `?role=controller`.
 
-1. The relay sends:
-
-   ```json
-   { "t": "challenge", "nonce": "<22+ base64url chars>", "time": 1764583200000 }
-   ```
-
-2. The client replies, within 10 s:
+1. The relay sends `{"t":"challenge","nonce":"<≥16 random bytes>","time":<ms>}`.
+   The nonce is **single-use**.
+2. Within 10 s, the client answers:
 
    ```json
    { "t": "auth", "spki": "<b64url>", "sig": "<b64url>" }
    ```
 
-   The signature covers:
-
-   ```text
-   "anthias-relay-ws-v1" 0x00 role 0x00 nonce
-   ```
-
-3. The relay answers:
+   The signature covers `"anthias-relay-ws-v1" 0x00 role 0x00 nonce`.
+3. The relay replies with `ready`:
 
    ```json
-   { "t": "ready", "id": "<hex>", "role": "tv", "paired": { "controller_id": "<hex>", "controller_spki": "<b64url>" } }
+   { "t": "ready", "id": "<hex>", "role": "tv",
+     "bindings": [ { "peer_id": "<hex>", "peer_spki": "<b64url>", "pairing_id": "<hex>", "verified": true } ] }
    ```
 
-   - `paired` is `null` for an unpaired TV.
-   - A controller gets `"screens": ["<tv_id>", …]` in place of `paired`.
+**Failures:**
+- If the authentication fails, the relay closes with **4401**.
+- One socket per identity: a newer socket closes the older one with
+  **4409**.
 
-- If the authentication fails, the relay closes the socket with code
-  **4401**.
-- One socket per identity: a new authenticated socket closes the older one
-  with code **4409**.
+**`ready.bindings` is advisory.**
 
-### Relay → client notices
+- A TV **must not** replace or drop its local pin because of it.
+- If the list doesn't contain the TV's verified binding, the TV keeps its
+  pin, keeps playing, and asks its controller to restore the binding at
+  the next session. The TV also tries `POST /v1/pairings/restore` itself.
 
-| `t` | To | Fields | When |
+### Relay → client notices (all advisory)
+
+| `t` | To | Fields | Meaning |
 |---|---|---|---|
-| `claimed` | TV | `controller_id`, `controller_spki`, `controller_name` | The TV's code was claimed |
-| `unpaired` | Both | `peer_id` | The binding was removed by the other side, or expired |
-| `presence` | Controller | `tv_id`, `online` (bool) | One of its TVs connected to the relay or disconnected |
-| `presence` | TV | `controller_id`, `online` | Its controller connected or disconnected |
-| `error` | Both | `code`, `message`, `ref` (the client's `seq`, if any) | E.g. `peer_offline`, `not_paired`, `too_large`, `rate_limited` |
+| `claimed` | TV | `controller_id`, `controller_spki` | The TV's code was claimed: start [§3.3](#33-verification-code-a-commitment-based-sas). There is no name here; the name arrives in the signed `pair_commit`. |
+| `binding_removed` | Both | `peer_id`, `pairing_id` | The relay no longer has the binding. **Not** a revocation: only a signed `revoke` is. |
+| `revoked` | Both | `env` (the stored `revoke` envelope) | Delivery of a revocation that was sent while this side was offline. It's acted on only if `env` verifies against the pin ([§9.1](#91-revocation)). |
+| `presence` | Both | `peer_id`, `online` (bool) | A bound peer connected to the relay or disconnected |
+| `error` | Both | `code`, `message`, `ref` | E.g. `peer_offline`, `not_paired`, `too_large`, `rate_limited` |
 
-### The signalling envelope
+A claim for a TV that is offline is delivered as `claimed` when it next
+connects, if the claim is still within its 10 minutes.
 
-The relay forwards the signalling envelope between bound peers and
-**never interprets it**.
+### The envelope
 
-Client → relay:
+The relay forwards envelopes between bound peers (verified or not) and
+**never interprets them**.
 
-```json
-{ "t": "sig", "to": "<peer id>", "env": { … } }
-```
-
-Relay → peer (the relay sets `from` from the socket's authenticated
-identity):
-
-```json
-{ "t": "sig", "from": "<sender id>", "env": { … } }
-```
+- Client → relay: `{"t":"sig","to":"<peer id>","env":{…}}`.
+- Relay → peer: `{"t":"sig","from":"<sender id>","env":{…}}`. The relay
+  sets `from` from the socket's authenticated identity.
 
 `env`:
 
 ```json
 {
   "v": 1,
-  "kind": "offer | answer | ice | wake | bye",
-  "session": "<uuid v4 chosen by the controller>",
+  "gen": "<pairing_id hex>",
+  "kind": "<see below>",
+  "session": "<uuid v4 or empty>",
   "seq": 1,
-  "ts": 1764583200123,
   "body": "<JSON text>",
   "sig": "<b64url>"
 }
@@ -366,128 +482,149 @@ identity):
 The signature covers:
 
 ```text
-"anthias-sig-v1" 0x00 from_id 0x00 to_id 0x00 kind 0x00 session 0x00 seq 0x00 ts 0x00 body
+"anthias-sig-v1" 0x00 v 0x00 gen 0x00 from_id 0x00 to_id 0x00 kind 0x00 session 0x00 seq 0x00 body
 ```
 
-`seq` and `ts` are written in decimal ASCII.
+| `kind` | Sent by | `session` | `body` |
+|---|---|---|---|
+| `pair_commit`, `pair_reveal`, `pair_confirm`, `pair_abort` | Controller | empty | [§3.3](#33-verification-code-a-commitment-based-sas) |
+| `pair_nonce`, `pair_confirmed`, `pair_abort` | TV | empty | [§3.3](#33-verification-code-a-commitment-based-sas) |
+| `knock` | Controller | empty | `{}`: "please send a `wake`" |
+| `wake` | TV | empty | `{"challenge": "<b64url 16 bytes>", "reason": "start" \| "online" \| "visible" \| "lost" \| "knock"}` |
+| `offer` | Controller | new uuid | `{"sdp", "challenge": "<echo of the TV's challenge>"}` |
+| `answer` | TV | current | `{"sdp"}` |
+| `ice` | Either | current | `{"candidate": "<a=candidate line, or empty for end-of-candidates>", "mid": "0"}` |
+| `bye` | Either | current | `{"reason"}` |
+| `revoke` | Either | empty | `{"reason"}` ([§9.1](#91-revocation)) |
 
-**`body` for each `kind`:**
+### Receiver rules: the replay and session state machine
 
-| `kind` | Sent by | `body` |
-|---|---|---|
-| `offer` | Controller | `{"sdp": "<SDP>"}` |
-| `answer` | TV | `{"sdp": "<SDP>"}` |
-| `ice` | Either | `{"candidate": "<a=candidate line or empty for end-of-candidates>", "mid": "0"}` |
-| `wake` | TV | `{"reason": "start" \| "online" \| "visible" \| "lost"}`: please send an offer |
-| `bye` | Either | `{"reason": "…"}`: the session is being closed on purpose |
+Every envelope:
 
-**The receiver must:**
+1. `from` must be the expected peer. Before verification, that's the key
+   from `claimed` (on the TV) or from the claim response (on the
+   controller). After verification, it's the **pin**.
+2. `sig` must verify with that key.
+3. `v` must be `1`.
+4. `gen` must equal the current `pairing_id`. During pairing, the TV takes
+   `pairing_id` from the first `pair_commit` it accepts.
 
-1. Check that `from` is its pinned peer. Drop it otherwise.
-2. Verify `sig` with the pinned peer key. Drop it otherwise.
-3. Check that `|now − ts| ≤ 120 s`.
-4. Check that `seq` is strictly greater than the last `seq` accepted for
-   this `session` from this peer. Drop it otherwise.
+**Pairing messages** are accepted only in `pending_verification`, in the
+order of [§3.3](#33-verification-code-a-commitment-based-sas). Each `kind`
+is accepted once per `pairing_id`.
 
-Only an `offer` can start a new `session`. A `wake` or `bye` can come
-with any `session` value, including the empty string.
+**Sessions** (only when both sides are `verified`):
 
-**The relay:**
+- **The TV issues a fresh 16-byte `challenge`** in every `wake`. It
+  remembers at most the last 4 challenges, each for 120 s on its
+  *monotonic* clock.
+- **The TV accepts an `offer` only if** its `challenge` is one it is still
+  holding and hasn't used. It then marks that challenge used. Freshness
+  therefore never depends on the two clocks agreeing, and a replayed offer
+  is always rejected.
+- **The accepted offer's `session` becomes current.** The TV closes any
+  older peer connection, and adds the old id to a retired list of the
+  last 16 ids. Anything for a retired id is ignored.
+- **`answer`, `ice` and `bye`** are accepted only for the **current**
+  `session`, with `seq` strictly greater than the last one accepted in
+  that session. A `bye` for any other session is ignored.
+- **After a reload or restart,** a side has no current session. It ignores
+  everything except `knock`, `wake` and `revoke` until a new offer
+  completes.
+- **`knock`** can be replayed harmlessly: all it does is make the TV send
+  a `wake`. The TV sends at most one `wake` per 5 s.
 
-- forwards a `sig` message **only** when `from` and `to` are bound to each
-  other;
-- answers `error not_paired` otherwise;
-- answers `error peer_offline` when the peer has no socket;
-- **doesn't queue anything:** a message for an offline peer is dropped;
-- limits each frame to **64 KiB** and each socket to **20 messages per
+**Relay forwarding:**
+
+- The relay forwards a `sig` only between peers that share a binding.
+  Otherwise it answers `error not_paired`.
+- If the peer has no socket, it answers `error peer_offline`.
+- It queues nothing.
+- Each frame is at most **64 KiB**. Each socket may send **20 messages per
   second**, with bursts up to 50.
 
-**Keepalive:** both the relay and the clients rely on WebSocket ping/pong.
-A client sends `{"t":"ping"}` every 30 s and the relay answers
-`{"t":"pong"}`. A client that sees nothing for 75 s reconnects.
+**Keepalive.** A client sends `{"t":"ping"}` every 30 s, and the relay
+answers `{"t":"pong"}`. A client that hears nothing for 75 s reconnects.
 
-**Reconnecting:** the backoff runs from 5 s to 300 s, doubling, with
-±20% jitter. It resets once a connection has been `ready` for 60 s.
+**Reconnecting** follows [§12](#12-limits-timers-and-errors): the backoff
+runs from 5 s to 300 s with ±20% jitter. After the relay restarts, the
+first attempt is spread over 0–30 s.
 
 ## 6. WebRTC session
 
-- **The controller always makes the offer.** The TV only answers.
+- **The controller always makes the offer**, after a `wake`. When it wants
+  a session and has no fresh `wake`, it sends `knock` first.
 - **`RTCPeerConnection` configuration:**
 
   ```js
-  { iceServers: [], bundlePolicy: 'max-bundle', certificates: [<persistent RTCCertificate>] }
+  { iceServers: [], bundlePolicy: 'max-bundle' }
   ```
 
-  The TV must pass its persistent certificate. `anthias-webrtc` keeps its
-  own DTLS certificate stable too.
-
-  `anthias-webrtc` must pass `RTCConfiguration(iceServers=[])`
-  **explicitly**. With no configuration, aiortc falls back to a public
-  Google STUN server, which would break the no-STUN rule
-  ([§1](#1-roles-and-ground-rules)).
-- **Data channels**, both created by the controller before the offer:
+  `anthias-webrtc` **must** pass `RTCConfiguration(iceServers=[])`
+  explicitly. With no configuration, aiortc falls back to a public STUN
+  server.
+- **Data channels, created on both peers** with the same parameters,
+  before the offer on the controller and before the answer on the TV:
 
   | Label | `id` | Settings | Content |
   |---|---|---|---|
-  | `ctl` | 0 | `negotiated: true`, ordered, reliable | JSON text messages ([§7](#7-data-channel-messages)) |
-  | `media` | 1 | `negotiated: true`, ordered, reliable | Binary media frames ([§8](#8-media-transfer)) |
+  | `ctl` | 0 | `negotiated: true`, ordered, reliable | JSON text ([§7](#7-data-channel-messages)) |
+  | `media` | 1 | `negotiated: true`, ordered, reliable | Binary frames ([§8](#8-media-transfer)) |
 
 - **DTLS pinning comes from the signatures.** The `a=fingerprint` lines
-  sit inside the signed `offer` and `answer` bodies. The browser and
-  aiortc then refuse any DTLS peer whose certificate doesn't match, so the
-  channel is authenticated end to end without any CA.
+  sit inside the signed `offer` and `answer`. Each peer refuses any DTLS
+  certificate that doesn't match.
+- **Message size:** `maxMessage = min(sctp.maxMessageSize, 65536)`, read
+  after the connection opens. If the remote side doesn't advertise a
+  limit, it's 65536. No message on either channel may be larger.
 - **Candidates:**
   - the TV gathers only mDNS `.local` host candidates, which is Chrome's
     default;
-  - the controller offers its real LAN host candidates;
+  - the controller offers the host's LAN IPv4 addresses on its published
+    port range ([§10.3](#103-networking));
   - the controller learns the TV's address from the TV's connectivity
     checks, as a peer-reflexive candidate.
-
-  The S0 spike connected this way in about 1.1 s.
-- **When a session starts:**
-  - the controller sends an `offer` when a TV's `presence` goes online,
-    when a `wake` arrives, or when its own retry timer fires;
-  - a new `offer` with a new `session` replaces any older session between
-    the pair. Both sides close the old peer connection.
 - **Failure handling:**
-  - **ICE not connected within 15 s:** the session fails. The controller
-    marks the screen *unreachable on the LAN* and retries with a backoff
-    from 30 s to 15 min. A `wake` from the TV restarts the backoff.
-  - **`disconnected` for 10 s:** the controller does one ICE restart in
-    the same `session` (a new `offer`, `seq` + 1). If that fails too, the
-    session fails as above.
-- **Nothing falls back to the relay**
-  ([§1](#1-roles-and-ground-rules)). While no session is up, the TV keeps
-  playing its last applied manifest.
+  - **ICE not connected within 15 s:** the session fails, and the
+    controller retries with a backoff from 30 s to 15 min. A `wake` from
+    the TV restarts the backoff.
+  - **`disconnected` for 10 s:** the controller does one ICE restart,
+    which is a new negotiation in the same `session` and needs a fresh
+    `wake` challenge. If that fails too, the session fails.
+- **Nothing falls back to the relay.**
 
 ## 7. Data-channel messages
 
-Messages on `ctl` are UTF-8 JSON objects, each with a `t` type. A receiver
-**ignores** a `t` it doesn't know. Request–response pairs carry an `id`
-(an integer, unique per session and per sender).
+### Basics
 
-### Hello
+- `ctl` carries UTF-8 JSON objects, each with a `t` type. A receiver
+  **ignores** a `t` it doesn't know.
+- A request carries an `id`, an integer unique per session and per sender.
+- **Splitting large messages.** A JSON message bigger than `maxMessage`
+  is sent as `{"t":"part","pid":<int>,"idx":<0..n-1>,"n":<n>,"data":"<slice of the JSON text>"}`.
+  The receiver concatenates the slices in `idx` order and parses the
+  result as one message. Reassembled messages are at most **4 MiB**.
 
-Sent by the TV first, as soon as `ctl` opens:
+### Hello and welcome
+
+The TV sends `hello` as soon as `ctl` opens:
 
 ```json
 { "t": "hello", "proto": 1, "app_version": "26.12.0", "tv_id": "<hex>",
-  "applied_revision": 6, "health": { … } }
+  "applied_revision": 6, "has_binding_statement": true, "health": { … } }
 ```
 
 The controller answers:
 
 ```json
 { "t": "welcome", "proto": 1, "controller_name": "Lobby controller",
-  "time": 1764583200123, "rate_limit_bps": 8388608 }
+  "time": 1764583200123, "rate_limit_bps": 4194304 }
 ```
 
-- If `proto` doesn't match a version the controller speaks, it answers
-  `{"t":"bye","reason":"proto"}` and closes the session. The TV shows
-  "Update needed" on its status line.
-- `time` lets the TV estimate clock skew, which it reports in its health.
-  Scheduling still uses the TV's local clock, as in standalone Anthias
-  Web.
+- A `proto` mismatch means `bye` with reason `proto`. The TV shows
+  *Update needed*.
+- `time` lets the TV report its clock offset. Scheduling uses the TV's own
+  clock.
 
 ### Manifest (controller → TV)
 
@@ -495,42 +632,27 @@ The controller answers:
 { "t": "manifest", "body": "<JSON text>", "sig": "<b64url>" }
 ```
 
-The signature covers:
-
-```text
-"anthias-manifest-v1" 0x00 tv_id 0x00 body
-```
-
-The channel is already authenticated. The signature is there so that the
-TV can **store** the manifest and re-verify it after a reload. It also
-stops a manifest meant for one TV from being replayed to another.
+The signature covers `"anthias-manifest-v1" 0x00 tv_id 0x00 body`.
 
 `body`:
 
 ```json
 {
   "v": 1,
+  "pairing_id": "<hex>",
   "revision": 7,
   "issued_at": "2026-12-01T10:05:00Z",
   "tv_id": "<hex>",
-  "settings": {
-    "player_name": "Lobby left",
-    "screen_rotation": 0,
-    "shuffle_playlist": false,
-    "default_duration": 10,
-    "default_streaming_duration": 300,
-    "show_splash": true,
-    "use_24_hour_clock": false,
-    "date_format": "mm/dd/yyyy",
-    "audio_muted": true
-  },
+  "settings": { "player_name": "Lobby left", "screen_rotation": 0, "shuffle_playlist": false,
+                "default_duration": 10, "default_streaming_duration": 300, "show_splash": true,
+                "use_24_hour_clock": false, "date_format": "mm/dd/yyyy", "audio_muted": true },
   "assets": [
     {
       "asset_id": "8c1f…",
       "name": "Spring promo",
       "mimetype": "video",
       "uri": null,
-      "media": { "media_id": "8c1f…", "size": 104857600, "sha256": "<hex>", "ext": "mp4" },
+      "media": { "sha256": "<hex>", "size": 104857600, "ext": "mp4" },
       "start_date": "2026-12-01T00:00:00Z",
       "end_date": "2027-01-01T00:00:00Z",
       "duration": 0,
@@ -550,38 +672,35 @@ stops a manifest meant for one TV from being replayed to another.
 **Field rules:**
 
 - Field names and meanings follow Anthias's `/api/v2` assets and Anthias
-  Web's `Asset` type. The only difference: a file asset has `media` and
-  `uri: null`.
-- A **web page or stream** asset has `uri` (`https://…`) and no `media`.
-- **`duration`:**
-  - `0` for a video means the TV measures the duration itself and reports
-    it in its `ack`;
-  - `null` means "use the default".
-- `revision` is a positive integer that only goes up, per TV.
-- **`settings` contains only what makes sense in a browser.** Anything
-  missing keeps its default.
+  Web's `Asset` type.
+- **Media is identified by content:** `media.sha256` plus `size`. The same
+  hash always means the same bytes. A changed file is a different hash.
+- A web page or stream asset has `uri` (`https://…`) and no `media`.
+- `duration: 0` on a video means the TV measures it.
+- `revision` increases per TV and never goes backwards, including after a
+  controller restore ([§10.2](#102-internal-api)).
+- `settings` contains only what makes sense in a browser.
 
 **What the TV does with a manifest:**
 
-1. **Verify it.** It checks the signature with the pinned controller key,
-   and checks that `tv_id` is its own. Otherwise it answers
-   `ack state=rejected error.code=bad_manifest`.
-2. **Check the revision.**
-   - Lower than the applied revision: ignore it, and `ack` with the
-     applied revision.
-   - Equal: `ack state=applied`, so the controller recovers after losing
-     an ack.
-3. **Check the space.** If the media it doesn't have yet won't fit in
-   `navigator.storage.estimate()` with 10% headroom, it answers
-   `ack state=failed error.code=storage_full` and changes nothing.
-4. **Download** the missing media ([§8](#8-media-transfer)), sending
-   `ack state=downloading` with progress at most once every 2 s.
-5. **Switch over in one step.** Only when every file is present and
-   verified does it replace the playlist and settings in one document
-   write. Then it deletes media that no applied manifest refers to, and
-   sends `ack state=applied`.
-6. **If a newer manifest arrives during step 4,** the TV abandons the
-   older one. It keeps any files the new one also needs.
+1. **Verify it:** the signature with the pin, `tv_id`, and that
+   `pairing_id` is the current pairing. Otherwise `ack` `rejected`.
+2. **Check the revision.** Lower than the applied revision: ignore it and
+   `ack` with the applied revision. Equal: `ack applied`.
+3. **Check the space.** If the media it doesn't have yet won't fit with
+   10% headroom (`navigator.storage.estimate()`), answer `ack failed
+   storage_full` and change nothing.
+4. **Download** what's missing ([§8](#8-media-transfer)), and report
+   `ack downloading` at most every 2 s.
+5. **Switch over in one step.** When every file is present, written and
+   verified, apply the playlist and settings in one document write. Then
+   delete files that no applied manifest refers to, and `ack applied`.
+6. **A newer manifest during step 4** replaces the pending one. Partial
+   and finished files are kept if the new manifest needs them.
+
+Files are stored as `media/<sha256>.<ext>`. That's **immutable**, so a
+pending revision can never overwrite a file the applied revision is
+playing.
 
 ### Ack (TV → controller)
 
@@ -589,13 +708,8 @@ stops a manifest meant for one TV from being replayed to another.
 { "t": "ack", "revision": 7, "state": "downloading | applied | failed | rejected",
   "progress": { "bytes_done": 52428800, "bytes_total": 104857600 },
   "durations": { "8c1f…": 31.5 },
-  "error": { "code": "storage_full | bad_manifest | media_failed | quota | internal", "message": "…", "media_id": "8c1f…" } }
+  "error": { "code": "storage_full | bad_manifest | media_failed | quota | internal", "message": "…", "sha256": "<hex>" } }
 ```
-
-- `progress` is present only for `downloading`.
-- `durations` (measured video lengths in seconds) is present only for
-  `applied`.
-- `error` is present only for `failed` and `rejected`.
 
 ### Commands (controller → TV)
 
@@ -608,20 +722,15 @@ stops a manifest meant for one TV from being replayed to another.
 | `next`, `previous` | none | Skip in the current rotation |
 | `show` | `asset_id` | Play that asset now, then continue the rotation |
 | `display` | `state`: `"on" \| "off"` | `off` draws a black overlay and pauses playback |
-| `reload` | none | Reload the page. The next session starts from `hello`. |
-| `unpair` | none | The TV wipes its controller key, manifest and media, calls `DELETE /v1/pairings/{tv_id}`, and goes back to showing a code. The controller also calls the relay itself, so unpairing still works if the TV is offline. |
+| `reload` | none | Reload the page |
+| `reset_token` | `token`, `expires_at` | Issue a controller-authorised reset ([§9.3](#93-reset-on-the-tv)) |
 
-The TV answers:
+The TV answers `{"t":"cmd_result","id":12,"ok":true}`, or `ok: false` with
+`error` set to `unknown_asset`, `unsupported` or `busy`.
 
-```json
-{ "t": "cmd_result", "id": 12, "ok": true }
-```
-
-or, on failure:
-
-```json
-{ "t": "cmd_result", "id": 12, "ok": false, "error": "unknown_asset | unsupported | busy" }
-```
+**Unpairing is not a command.** It's a signed `revoke`
+([§9.1](#91-revocation)), which can also travel on `ctl` as
+`{"t":"revoke","env":{…}}`.
 
 ### Health (TV → controller)
 
@@ -640,285 +749,464 @@ Sent in `hello`, then as `{"t":"health","health":{…}}`:
   "device_memory_gb": 4,
   "screen": [1920, 1080],
   "ua": "Mozilla/5.0 (X11; CrOS x86_64 …) … Chrome/158.0.0.0 …",
+  "lna_permission": "granted | prompt | denied | unsupported",
   "extension": false,
-  "clock_skew_ms": -420,
+  "clock_offset_ms": -420,
   "errors": [ { "at": 1764583100000, "asset_id": "8c1f…", "kind": "decode", "message": "…" } ],
   "unsupported": ["under_voltage", "storage_wear", "load", "temperature"]
 }
 ```
 
-- `uptime_s` is the time since the page loaded.
-- `errors` holds the last 10 playback errors. The fields are those of
-  Anthias Web's `PlaybackError`.
-
 ### Heartbeat
 
-Either side sends `{"t":"ping"}` and the other answers `{"t":"pong"}`.
-
-- A ping goes out every **30 s** when nothing else has been sent.
-- A peer that has sent nothing for **90 s** is treated as gone, and the
-  session is closed with `bye`.
-- ICE consent freshness only detects a dead network path. The heartbeat
-  also catches a page whose main thread has hung.
+Either side sends `{"t":"ping"}` every **30 s** when nothing else has been
+sent, and the other answers `{"t":"pong"}`. A peer that has sent nothing
+for **90 s** is treated as gone, and the session ends with `bye`.
 
 ## 8. Media transfer
 
-The **TV pulls**, one file at a time. Pulling makes resuming natural: the
-TV always knows how much it already has.
+The **TV pulls** files one at a time, addressed by **SHA-256**.
 
 ### Request (TV → controller, on `ctl`)
 
 ```json
-{ "t": "get", "id": 31, "media_id": "8c1f…", "offset": 0 }
+{ "t": "get", "req": 31, "sha256": "<hex>", "offset": 0 }
 ```
 
-### Data (controller → TV, on `media`)
+- `req` is unique per session and never reused. `offset` is at most
+  `size`.
+- **Authorisation:** the controller serves a `sha256` only if it appears
+  in a manifest it has sent to **this TV**, whether the applied one or a
+  pending one. Otherwise it answers `get_error` with
+  `code=not_authorised`.
 
-Each frame is a binary message:
+### Frames (controller → TV, on `media`)
 
 ```text
  0      4               12
- +------+---------------+-----------------------------+
- | id   | offset        | payload                     |
- | u32  | u64           | 1 .. 65536 bytes            |
- +------+---------------+-----------------------------+
+ +------+---------------+--------------------------------------+
+ | req  | offset        | payload                              |
+ | u32  | u64           | 0 .. (maxMessage − 12) bytes         |
+ +------+---------------+--------------------------------------+
    big-endian
 ```
 
-- `id` is the `get` it answers.
-- `offset` is the payload's position in the file.
-- The payload is **64 KiB**, except in the last frame. That size worked in
-  S0. Chrome accepts messages up to 256 KiB, but 64 KiB keeps the
-  head-of-line delay low for the `ctl` messages that share the SCTP
-  association.
+- **Frames for a `req` arrive in order and are contiguous.** Each `offset`
+  equals the previous offset plus the previous payload length, starting at
+  the `offset` that was requested.
+- **The end of a file is a frame with an empty payload, at `offset =
+  size`.** Because it travels on the same ordered channel, it can never
+  overtake data. A zero-length file is a single end frame at offset 0.
 
-### End of a transfer (controller → TV, on `ctl`)
-
-```json
-{ "t": "get_done", "id": 31, "media_id": "8c1f…", "size": 104857600 }
-```
-
-or, on failure:
+### Errors and queueing (controller → TV, on `ctl`)
 
 ```json
-{ "t": "get_error", "id": 31, "media_id": "8c1f…", "code": "not_found | changed | io | busy" }
+{ "t": "get_error", "req": 31, "code": "not_authorised | not_found | changed | io" }
 ```
 
-- `changed`: the controller's file no longer matches the manifest. Expect
-  a new manifest.
-- `busy`: another screen is being served right now. Retry after
-  `retry_after_ms`, which is included with this code.
+```json
+{ "t": "get_queued", "req": 31, "position": 2 }
+```
+
+`get_queued` is advisory. The controller serves the request when its turn
+comes; the TV doesn't resend.
 
 ### Cancel (TV → controller)
 
 ```json
-{ "t": "cancel", "id": 31 }
+{ "t": "cancel", "req": 31 }
 ```
 
-The controller stops sending frames for that `id`. Frames already in
-flight may still arrive and are discarded.
+The controller stops sending for that `req`. The TV discards any later
+frames for it; `req` values are never reused, so no further draining is
+needed.
 
 ### On the TV
 
-- **Write frames into OPFS at their `offset`** in a temporary file,
-  `media/.partial/<media_id>`.
-- **Resume after a disconnect** by sending `get` with
-  `offset = <bytes on disk>`. A partial file whose `media_id` is no longer
-  in any pending manifest is deleted.
-- **Hash once the file is complete.** At `get_done`, compute the SHA-256
-  of the whole file from OPFS. WebCrypto can't hash incrementally, so the
-  TV uses a streaming SHA-256 implementation (e.g. `@noble/hashes`) as it
-  reads the file back in chunks.
-- **Check the hash before using the file.** A match moves the file to
-  `media/<media_id>.<ext>`. A mismatch deletes it and fetches again from
-  offset 0. After **3 mismatches** for the same `media_id`, the TV reports
-  `ack state=failed error.code=media_failed`.
-- **Only one `get` in flight per TV.**
+- **Write to a partial file:** `media/.partial/<sha256>`, through a
+  `FileSystemSyncAccessHandle` in a worker.
+- **Commit progress only after a flush.** After each `flush()`, record the
+  *committed length* next to the file. A resume (`get` with that offset)
+  always starts from the committed length, never from the file's apparent
+  size.
+- **A file is complete only when all of these hold:**
+  1. the end frame has arrived;
+  2. the contiguous bytes received equal `size`;
+  3. the final `flush()` has resolved;
+  4. the SHA-256 of the file on disk equals `sha256`, computed with a
+     streaming implementation while reading it back.
+
+  Only then is the file moved to `media/<sha256>.<ext>`.
+- **A gap, an overlap, or an offset outside `[0, size]`** cancels the
+  transfer, truncates back to the committed length, and retries.
+- **A hash mismatch** deletes the partial file and starts again from 0.
+  After **3 mismatches** for the same `sha256`: `ack failed media_failed`.
+- **A full disk** (`QuotaExceededError`) cancels the transfer, keeps the
+  partial file, answers `ack failed storage_full`, and keeps the applied
+  playlist.
+- **After a crash or reload,** partial files whose hash isn't in a pending
+  manifest are deleted. The rest resume from their committed length.
+- **One `get` in flight per TV.**
 
 ### On the controller
 
-**Flow control.** These values come from S0, where 512 MB transferred with
-no losses:
+- **Snapshots.** `anthias-webrtc` opens the file once for each request
+  and checks its size. It hashes a file before serving it for the first
+  time, and caches the result by `(path, size, mtime_ns, inode)`.
+  - If the content no longer matches `sha256`, the answer is
+    `get_error changed`.
+  - If the file changes during a transfer, the transfer stops with
+    `changed`.
+- **Flow control** (values from S0, where 512 MB transferred with no
+  losses):
 
-| Setting | Value |
-|---|---|
-| Stop sending when `bufferedAmount` on `media` is above | **4 MiB** |
-| Resume when it drops below (`bufferedAmountLowThreshold`) | **1 MiB** |
-| Payload per frame | **64 KiB** |
+  | Setting | Value |
+  |---|---|
+  | Stop sending when `bufferedAmount` on `media` is above | **4 MiB** |
+  | Resume below (`bufferedAmountLowThreshold`) | **1 MiB** |
+  | Payload per frame | `maxMessage − 12` (65,524 bytes at the default limit) |
 
-- **Rate cap:** a token bucket at `rate_limit_bps`, which is sent in
-  `welcome`.
-  - The default is **8 MiB/s**; `0` means no cap.
-  - It's set by the operator in the controller settings.
-  - At full speed aiortc keeps one core busy (about 24 ms of CPU per MB in
-    S0), so on a Pi the cap protects playback and the web UI.
-- **One screen at a time:** `anthias-webrtc` serves `get` requests from
-  **one TV at a time**, across all screens. Another TV's `get` is answered
-  with `get_error code=busy` and a `retry_after_ms` estimate. Control
-  messages are never queued behind media.
-- **Media files are opened read-only,** by `media_id`, through the path
-  map from `anthias-server` ([§9](#9-the-anthias-webrtc-process)). If the
-  file's size differs from the manifest, the answer is
-  `get_error code=changed`.
+- **Rate cap:** a token bucket at `rate_limit_bps`.
+  - The provisional default is **4 MiB/s**, until release gate
+    [G3](#15-release-gates) sets the real one from a Pi 4 measured while
+    it plays content.
+  - `0` means uncapped.
+- **Fair queue:** one TV transfers at a time, across all screens. The
+  scheduler goes round-robin over the waiting TVs, at most **16 MiB** per
+  turn. Each waiting request gets `get_queued`, and nothing waits forever.
+- **Control traffic is never queued behind media.** A frame is at most
+  64 KiB, which bounds how long a `ctl` message can wait. SCTP doesn't
+  guarantee interleaving, so G3 also measures the delay under load.
 
-## 9. The `anthias-webrtc` process
+## 9. Unpairing, reset and replacement
 
-### Responsibilities
+### 9.1 Revocation
 
-WebRTC runs in its own process, in its own container in the compose
-file. That keeps a CPU-heavy, long-lived asyncio service out of the
-Django ASGI workers.
+A **revocation** is a `revoke` envelope, signed by one side for the
+current `pairing_id`.
+
+**When the TV receives one** from its pinned controller, over the relay or
+on `ctl`, it:
+
+1. writes a durable *reset in progress* marker;
+2. wipes the binding statement, pin, manifests, media and partial files,
+   and its identity key;
+3. generates a new key, and goes back to `unpaired`.
+
+**When the controller receives one** from a pinned TV, it marks the screen
+*removed by the TV*.
+
+**The relay:**
+- deletes a verified binding only when it receives a revocation
+  ([§4](#4-relay-rest-api));
+- keeps a tombstone for that `pairing_id`, **with the signed revocation**
+  in it;
+- delivers that revocation to the other side the next time it connects,
+  as the notice `revoked`, for up to 180 days.
+
+**Nothing else wipes a TV.** That includes `binding_removed`, a missing
+`ready.bindings` entry, a `409` from the relay, and the 180-day expiry.
+In those cases the TV keeps its pin and its cached playback, and
+restoring the binding ([§11.1](#111-relay-outage-and-data-loss)) brings
+the relay back in line.
+
+**"Remove screen" on the controller:**
+1. Sign a `revoke`.
+2. Send it on `ctl` if a session is up, and over the relay.
+3. `DELETE` the binding with that revocation.
+4. Keep the revocation in the outbox ([§10.2](#102-internal-api)) and
+   retry until the relay accepts it.
+
+A side that is offline gets the revocation from the relay when it next
+connects. The TV still verifies it against its pin, so the relay is only
+passing on a message signed by the controller.
+
+### 9.2 Replacing a screen
+
+When a TV loses its storage, it is a **new TV**: it has a new key and
+shows a code. There's no way to reclaim the old identity unattended, and
+nothing is inferred from its name or IP.
+
+The controller offers **Replace screen**:
+1. The operator pairs the new TV.
+2. The controller moves the old screen's name, playlist and settings to
+   it.
+3. It revokes the old binding.
+
+### 9.3 Reset on the TV
+
+`/reset` exists for recovering a TV whose controller is gone, or for
+re-provisioning one.
+
+**Safety rules:**
+- **Loading `/reset` never deletes anything.**
+  - The page shows the TV's state, its `tv_id` (first 12 hex characters)
+    and instructions.
+  - It sends `Content-Security-Policy: frame-ancestors 'none'`, and does
+    nothing if `window.top !== window`.
+  - All content frames on `tv.anthias.io` are sandboxed **without**
+    `allow-top-navigation`, so playlist content can't navigate the TV to
+    `/reset`.
+- **A reset authorised by the controller.**
+  1. The controller sends `cmd reset_token` with a random `token`.
+  2. The TV stores the token, single-use, expiring after 15 min.
+  3. The controller shows the URL `/reset#token=<token>`. Loading it
+     within that window resets the TV.
+
+  This is for re-provisioning from the controller UI. A plain revocation
+  is usually simpler.
+- **A local recovery by the kiosk administrator, for a lost controller.**
+  Loading `/reset#confirm=<first 12 hex of tv_id>` shows a 30-second
+  countdown, then resets.
+  - The TV shows the prefix on screen, and the controller's Screens page
+    has it too.
+  - So it takes someone who can both read the screen and change the kiosk
+    URL. A link inside content can't do it, because it doesn't know the
+    prefix and can't navigate the top frame.
+
+**What a reset does:**
+1. Writes the *reset in progress* marker.
+2. Signs a `revoke` and stores it, together with a pre-signed relay
+   `DELETE`.
+3. Wipes everything listed in [§9.1](#91-revocation), including the
+   identity key.
+4. Sends the stored revocation when the relay is reachable, then deletes
+   it.
+
+A reset works offline. If the page is interrupted, the marker makes it
+finish on the next load. If the revocation never reaches the relay, the
+orphaned binding expires after 180 days, and the controller shows the
+screen as *not responding*.
+
+## 10. The `anthias-webrtc` process
+
+### 10.1 Responsibilities
+
+WebRTC runs in its own process, in its own container in the compose file.
 
 | `anthias-webrtc` owns | `anthias-server` owns |
 |---|---|
-| The controller identity key (its own volume, encrypted with the controller vault key) | The database: screens (`Node` with `transport = "web"`), the binding to `tv_id`, revisions, health, acks |
-| The relay connection: REST requests and the WebSocket | The Screens page: "Add web screen" (type the code), check code, Remove screen |
-| All peer connections, the data channels and the `ctl` protocol | Building manifests from the controller's playlist (`mirror.py`'s manifest backend) |
-| Signing envelopes and manifests | The media files themselves and the path map |
-| The media send queue, flow control and the rate cap | Settings, including the rate cap value |
+| The controller identity key (its own volume, encrypted with the controller vault key) | The database: screens (`Node` with `transport = "web"`), pairing state, revisions, health, acks |
+| The relay connection, REST and WebSocket | The Screens page: add a web screen (type the code), enter the verification code, Remove and Replace screen |
+| Pairing messages, peer connections, data channels, the `ctl` protocol | Building manifests (`mirror.py`'s manifest backend) |
+| Signing envelopes, binding statements and manifests | The media files themselves |
+| Hashing media, the media queue, flow control, the rate cap | Settings, including the rate cap |
+| The durable outbox for events and revocations | — |
 
-### Internal API
+### 10.2 Internal API
 
-`anthias-webrtc` serves HTTP on the compose network only (port 8090,
-never published). Every request carries `Authorization: Bearer
-<WEBRTC_INTERNAL_TOKEN>`, a shared secret from the environment, generated
-at install.
+`anthias-webrtc` serves HTTP on the compose network only (port 8090, never
+published). Every request carries `Authorization: Bearer
+<WEBRTC_INTERNAL_TOKEN>`, a shared secret generated at install.
 
 | Call | Body | Answer |
 |---|---|---|
-| `GET /health` | none | `{"relay": "connected", "controller_id": "<hex>", "spki": "<b64url>"}` |
-| `POST /claim` | `{"code", "name"}` | **200** `{"tv_id", "tv_spki", "device", "check_code"}`, or the relay's error |
-| `DELETE /screens/{tv_id}` | none | 204. Unpairs through the relay and closes any session. |
-| `PUT /screens/{tv_id}/manifest` | The manifest `body` object, **unsigned** | 202. Signed and delivered when a session is up; only the latest manifest is kept per screen. |
-| `POST /screens/{tv_id}/command` | `{"cmd", …args}` | **200** `{"ok", "error"}` once the TV answers (timeout 10 s), or 409 `not_connected` |
-| `PUT /media-map` | `{"<media_id>": {"path", "size", "sha256"}}` | 204. The files `get` may serve. Paths must be under the assets directory. |
-| `PUT /settings` | `{"rate_limit_bps"}` | 204 |
+| `GET /health` | none | `{"boot_id", "relay": "connected", "controller_id", "spki", "sessions": {"active", "capacity"}}` |
+| `POST /claim` | `{"code"}` | **200** `{"tv_id", "device"}`; **409** `capacity` once the supported-screen limit is reached ([§10.3](#103-networking)) |
+| `POST /screens/{tv_id}/verify` | `{"sas"}` (the 6 digits the operator typed) | **200** `{"verified": true}`, or `{"verified": false, "attempts_left"}` |
+| `DELETE /screens/{tv_id}` | `{"reason"}` | **202**. Revokes ([§9.1](#91-revocation)). |
+| `PUT /screens/{tv_id}/manifest` | `{"manifest": <body, unsigned>, "paths": {"<sha256>": "<path>"}}` | **202**. Signed and delivered when a session is up; only the latest is kept per screen. `paths` authorises exactly those files for this TV ([§8](#8-media-transfer)), and must be under the assets directory. |
+| `POST /screens/{tv_id}/command` | `{"cmd", …}` | **200** `{"ok", "error"}` once the TV answers (10 s timeout), or **409** `not_connected` |
+| `PUT /settings` | `{"rate_limit_bps", "controller_name"}` | 204 |
 
-**Events, `anthias-webrtc` → `anthias-server`.**
+**Events, `anthias-webrtc` → `anthias-server`**
 
-- They're delivered by POST to
-  `http://anthias-server:8080/api/internal/web-screens/events`, with the
-  same bearer token.
-- They're delivered at least once, so the receiver must handle duplicates
-  (keyed by `tv_id` + `type` + `revision` or `at`).
+- Sent as `POST http://anthias-server:8080/api/internal/web-screens/events`,
+  with the same token.
+- **Durable outbox.** Each event is written to `anthias-webrtc`'s own
+  SQLite store before it is sent, and deleted once a `2xx` comes back.
+  Delivery retries with backoff.
+- **Fields on every event:** `event_id` (a uuid), `boot_id`, `tv_id`, and
+  `seq`, which increases per `tv_id` and is persisted across restarts.
+- **The receiver** drops events whose `event_id` it has already seen, and
+  applies events for one `tv_id` in `seq` order. So a `downloading` that
+  arrives late never overrides an `applied`.
 
 | `type` | Fields |
 |---|---|
-| `presence` | `tv_id`, `relay_online` |
-| `session` | `tv_id`, `state`: `connecting \| connected \| unreachable`, `detail` |
-| `hello` | `tv_id`, `app_version`, `applied_revision`, `health` |
-| `health` | `tv_id`, `health` |
-| `ack` | `tv_id` plus the `ack` fields |
-| `unpaired` | `tv_id`: unpaired by the TV or by expiry |
+| `pairing` | `state`: `claimed \| pending_verification \| verified \| aborted`, `reason` |
+| `presence` | `relay_online` |
+| `session` | `state`: `connecting \| connected \| unreachable \| lna_blocked \| capacity`, `detail` |
+| `hello` | `app_version`, `applied_revision`, `health` |
+| `health` | `health` |
+| `ack` | The `ack` fields |
+| `revoked` | `by`: `tv \| controller` |
+
+**After a restart:**
+- When `anthias-webrtc`'s `boot_id` changes, `anthias-server` sends every
+  screen's current manifest and the settings again.
+- When `anthias-server` restarts, nothing is lost: undelivered events are
+  still in the outbox.
+- **After restoring a controller backup,** `anthias-server` sets each
+  screen's next revision to `max(stored, last applied_revision reported by
+  the TV) + 1`. That keeps revisions from going backwards.
 
 `anthias-server` never talks to the relay and never holds the identity
 key. `anthias-webrtc` never reads the database.
 
-### Networking
+### 10.3 Networking
 
-Anthias services use Docker bridge networking, never `network_mode:
-host`. So `anthias-webrtc` can only see its container address (such as
-`172.18.0.5`), and a candidate with that address is useless to a TV on
-the LAN. Two requirements follow:
+Anthias services use Docker bridge networking, never `network_mode: host`.
 
-1. **A fixed, published UDP port range.** `anthias-webrtc` binds its ICE
-   sockets only to the ports **40000–40049/udp**, and the compose file
-   publishes that range on the host with the same port numbers (`-p
-   40000-40049:40000-40049/udp`).
-   - Each peer connection takes the lowest free port in the range.
-   - Closing the connection frees the port again.
-   - So the range caps the controller at **50 concurrent** web-screen
-     sessions in v1, not 50 sessions in total.
-2. **Candidates advertise the host's address.** The host agent already
-   publishes the host's addresses to Redis as `ip_addresses` (a JSON list,
-   ready once `ip_addresses_ready` is `true`).
-   - `anthias-webrtc` puts the host's LAN **IPv4** addresses from that list
-     into its host candidates, in place of the container address, and keeps
-     the bound port. It's the same idea as a 1:1 NAT mapping in other
-     WebRTC servers.
-   - The TV's connectivity checks reach the host port, and Docker's DNAT
-     forwards them to the container with the TV's source address intact.
-     The controller learns the TV's address from those checks, as a
-     peer-reflexive candidate.
-   - IPv6 candidates are out of scope in v1, because Docker's default
-     bridge network is IPv4-only.
+**Ports.** `anthias-webrtc` binds its ICE sockets only in
+**40000–40049/udp**, published on the host with the same port numbers.
 
-**aioice needs a patch for both.**
+- Each peer connection takes the lowest free port.
+- Closing the connection frees the port. That was verified: four
+  sessions one after another in one process each got port 40000.
+- The host firewall must allow inbound UDP on that range from the LAN.
 
-- aioice (0.15.1, the version under aiortc 1.17.0) always binds its host
-  sockets to an ephemeral port (`local_addr=(address, 0)`), and advertises
-  the socket's own address. It has no option for either requirement.
-- The fix replaces one method, `Connection.get_component_candidates`, so
-  that it binds inside a configured port range and advertises the
-  configured addresses. It's about 45 lines.
-- `anthias-webrtc` carries it as a small override, pinned to the aioice
-  version, until the same two options are accepted upstream.
+**Supported screens per controller: 40.** The 10 spare ports cover
+reconnects that overlap with old sessions still closing.
 
-**Verified** with aiortc in a container on Docker's default bridge
-network, with the range published and the candidates rewritten. The peer
-was kiosk Chrome 158 on `https://example.com`, on the same LAN.
+- A 41st claim is refused with `capacity`.
+- When no port is free, the session reports `capacity` and retries with
+  the normal session backoff.
+- Release gate [G2](#15-release-gates) confirms this at full load.
+
+**Advertised candidates.** The host agent publishes the host's addresses
+to Redis as `ip_addresses` (ready when `ip_addresses_ready` is `true`).
+
+- `anthias-webrtc` puts the LAN **IPv4** addresses from that list into its
+  host candidates, in place of the container address, and keeps the bound
+  port.
+- It watches the key. When the addresses change, it does an ICE restart on
+  every session, with the new addresses.
+- IPv6 is out of scope in v1, because Docker's default bridge network is
+  IPv4-only.
+
+**The aioice override.** aioice 0.15.1 (under aiortc 1.17.0) always binds
+an ephemeral port and advertises the socket's own address.
+
+- `anthias-webrtc` replaces one method, `Connection.get_component_candidates`,
+  so that it binds inside the range and advertises the configured
+  addresses. It's about 45 lines.
+- The override is pinned to that aioice version. The same two options are
+  to be offered upstream, about 60 lines with tests.
+
+**Verified** in a container on the default bridge network, with the range
+published and the candidates rewritten, against kiosk Chrome 158 on a
+public HTTPS origin on the same LAN:
 
 | Check | Result |
 |---|---|
-| Connection | Opened in 1.1 s, with no Local Network Access prompt. The selected pair was the host's LAN address on port 40000. |
-| Throughput, 512 MB per run | 36.5 / 34.8 / 38.7 MB/s with 16 / 64 / 256 KiB messages, against 37.8 / 37.8 / 40.8 MB/s for aiortc on the host. No lost or reordered messages. |
-| CPU | 25–29 ms per MB, against 23–25 ms per MB on the host |
-| Without the patch | No connection: ICE timed out, because the TV can't reach a `172.17.x` container address or an unpublished ephemeral port |
+| Connection | Opened in 1.1 s with no LNA prompt. The selected pair was the host's LAN address on port 40000. |
+| Throughput, 512 MB per run | 36.5 / 34.8 / 38.7 MB/s with 16 / 64 / 256 KiB messages, against 37.8 / 37.8 / 40.8 MB/s with aiortc on the host. No lost or reordered messages. |
+| Without the override | No connection |
 
 The assets volume is mounted read-only in `anthias-webrtc`.
 
-## 10. Limits, timers and errors
+## 11. Failure behaviour
 
-### Relay error format
+### 11.1 Relay outage and data loss
+
+- **Sessions that are already up keep working without the relay:** sync,
+  commands and health, not just playback.
+- **What does need the relay:** new pairings, new sessions (after a reload,
+  a broken path or an address change), and revocations. Those wait, and
+  retry with jitter once the relay is back.
+- **If the relay loses its bindings** (e.g. a lost volume), either side
+  calls `POST /v1/pairings/restore` with the co-signed binding statement.
+  No pairing is redone and no pin changes.
+
+### 11.2 Statuses
+
+The controller keeps these statuses separate, and doesn't merge them into
+one "offline":
+
+| Status | Meaning |
+|---|---|
+| *Relay unavailable* | The controller can't reach the relay |
+| *TV not connected to relay* | The relay doesn't see the TV (`presence`) |
+| *Unreachable on the LAN* | The TV is on the relay, but ICE fails |
+| *Browser is blocking LAN access* | ICE fails while the TV reports `lna_permission` as `prompt` or `denied` ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
+| *At capacity* | No free port, or the screen limit is reached |
+| *Storage problem* | `storage_full`, storage not persisted, or `media_failed` |
+| *Playing*, *Syncing* | From health and acks |
+
+### 11.3 What works offline on the TV
+
+- **The app shell** is served by the service worker once it has been
+  loaded at least once.
+- **Media** is played from the cache.
+- **Web pages and streams** still need the internet.
+
+**Storage:**
+- The TV calls `navigator.storage.persist()` at pairing and reports the
+  result.
+- Storage that isn't persistent shows as a warning (*Storage problem*).
+- If the browser evicts the origin, the TV has lost its identity and comes
+  back as a new screen ([§9.2](#92-replacing-a-screen)).
+
+## 12. Limits, timers and errors
+
+### Relay errors
 
 ```json
 { "error": "<code>", "message": "<human text>", "retry_after_s": 30 }
 ```
 
-- `retry_after_s` is present on 429 only, along with a `Retry-After`
-  header.
+`retry_after_s` comes with 429 only, together with a `Retry-After` header.
 
-| Status | `error` | Where |
-|---|---|---|
-| 400 | `bad_request`, `code_malformed` | Any; claim |
-| 401 | `bad_signature` | Any signed request |
-| 404 | `code_invalid`, `not_paired` | Claim; unpair |
-| 409 | `code_claimed`, `already_paired` | Claim; pair |
-| 413 | `too_large` | Body over 16 KiB |
-| 429 | `rate_limited` | Any |
-| 503 | `unavailable` | Relay overloaded or in maintenance. Retry with backoff. |
+| Status | `error` |
+|---|---|
+| 400 | `bad_request`, `code_malformed`, `bad_statement` |
+| 401 | `bad_signature` |
+| 403 | `not_authorised` |
+| 404 | `code_invalid`, `not_paired` |
+| 409 | `code_claimed`, `already_paired`, `revoked` |
+| 413 | `too_large` |
+| 429 | `rate_limited` |
+| 503 | `unavailable` |
 
-### Rate limits
+### Abuse limits
 
-IPv4 limits are per address. IPv6 limits are per /64.
+- Limits keyed by IP apply **regardless of the key**: rotating keys
+  doesn't reset them.
+- IPv4 limits are per address. IPv6 limits are per /64.
 
 | What | Limit |
 |---|---|
-| `POST /tv/pair` | 10 per minute per IP. At most 50 live codes per IP. |
-| `POST /claim` | 10 per minute per controller key and per IP |
-| Failed claims (`code_invalid`) | 5 per 10 minutes per controller key and per IP, then a growing lockout: 1, 2, 4 … up to 60 minutes |
-| `DELETE`, `GET` | 30 per minute per key |
-| WebSocket connects | 10 per minute per IP |
-| WebSocket messages | 20 per second, bursts of 50, per socket. Over the limit: `error rate_limited`, then close **4429** if it continues. |
+| `POST /tv/pair` | 10 per minute per IP; at most 50 live codes per IP; **at most 500,000 live codes in total** (above that, 503) |
+| `POST /claim` | 10 per minute per key and per IP |
+| Failed claims (`code_invalid` and `code_claimed`) | 5 per 10 min per key and per IP, then a growing lockout of 1, 2, 4 … up to 60 min |
+| Failed claims, all clients together | Above **1,000 per minute**, every claim gets an extra delay of up to 5 s, scaled to the excess |
+| Other signed REST calls | 30 per minute per key |
+| WebSocket connections that aren't authenticated yet | 10 per minute per IP |
+| Authenticated reconnects of identities that have a binding | 120 per minute per IP. That lets a site's 40 TVs plus its controller reconnect together after a relay restart. |
+| WebSocket messages | 20 per second, bursts of 50, per socket. Over the limit: `error rate_limited`, then close **4429**. |
 
-### Timers, in one place
+**The risk budget.**
+- Assuming **500,000 live codes** (the cap), one random guess hits *some*
+  TV with probability 500,000 / 2⁵⁰ ≈ **4.4 × 10⁻¹⁰**.
+- Even with **10,000 IPs** each using their full failed-claim allowance
+  for a day (about 720 guesses each), the chance of hitting any code is
+  about 0.3%.
+- A hit then needs the 6-digit verification code from that TV's screen,
+  with 3 tries ([§3.3](#33-verification-code-a-commitment-based-sas)).
+  That multiplies the success chance by **3 × 10⁻⁶**.
+
+### Timers
 
 | Timer | Value |
 |---|---|
 | Pairing code TTL | 10 min, renewed with 60 s left |
-| Tombstone after a claim | 10 min |
-| Check code display | 2 min on the TV |
-| REST `ts` window | ±300 s; nonces remembered for 10 min |
-| Envelope `ts` window | ±120 s |
+| Code tombstone | 10 min |
+| Pending verification | 10 min from the claim |
+| SAS attempts | 3 |
+| REST `ts` window | ±300 s against `/v1/time`; nonces kept 10 min, durably |
 | WebSocket auth deadline | 10 s |
+| Wake challenge lifetime | 120 s (monotonic clock); last 4 kept |
+| Minimum interval between `wake`s | 5 s |
 | WebSocket ping, and dead after | 30 s, and 75 s |
-| WebSocket reconnect backoff | 5 s → 300 s, ±20% jitter |
+| WebSocket reconnect | 5 s → 300 s, ±20% jitter; first attempt after a relay restart spread over 0–30 s |
 | ICE connect timeout | 15 s |
 | ICE restart after `disconnected` | 10 s |
-| Session retry backoff | 30 s → 15 min |
+| Session retry | 30 s → 15 min |
 | `ctl` ping, and dead after | 30 s, and 90 s |
-| Health push | On change; at most every 10 s, at least every 15 min |
+| Health | On change; at most every 10 s, at least every 15 min |
 | Download progress ack | At most every 2 s |
+| Reset token | 15 min, single use |
 | Unused binding expiry | 180 days |
 
 ### WebSocket close codes
@@ -927,40 +1215,71 @@ IPv4 limits are per address. IPv6 limits are per /64.
 |---|---|
 | 4400 | Malformed message |
 | 4401 | Authentication failed |
-| 4409 | Replaced by a newer socket for the same identity |
+| 4409 | Replaced by a newer socket |
 | 4429 | Rate limited |
 
-## 11. Security notes
+## 13. Threat model
 
-- **The one point that trusts the relay** is the key exchange at the
-  claim. The check code covers it ([§3](#3-pairing-code-and-check-code)).
-  After pairing, the relay can only drop or delay messages. It can't
-  forge them (they're signed), read content (there's none on the relay),
-  or redirect the data channel (its DTLS fingerprints are signed).
-- **Guessing a code to take over a stranger's TV:** with 2⁴⁰ codes, at
-  most about 10⁵ live at once worldwide, and the failed-claim limits, it
-  takes about 10⁷ guesses per hit, against a few hundred a day per IP.
-  The real operator's claim then fails with `409 code_claimed`, and the
-  TV names the wrong controller.
-- **The TV key can't be exported** from the browser. A copied IndexedDB
-  doesn't carry a usable key to another browser profile.
-- **The TV accepts manifests and commands only from its pinned controller
-  key.** A new controller means unpairing first. Unpairing is done by the
-  current controller or by `/reset` on the kiosk URL. Whoever can change
-  the kiosk URL already controls the TV.
-- **The controller key lives only in `anthias-webrtc`.** Compromising the
-  web UI process doesn't hand over the identity key, but it can still
-  instruct `anthias-webrtc` through the internal API, which is why that
-  API is never published outside the compose network.
+| Attacker | What they can do | What they can't do |
+|---|---|---|
+| **The relay** (compromised or malicious) | Drop or delay signalling. Refuse pairings. Delete bindings, which only causes `restore` traffic. Try one key swap per pairing, which the operator sees as a wrong verification code. | Read or change content (none passes through it). Forge envelopes, manifests or revocations. Wipe a verified TV. Redirect the data channel (the DTLS fingerprints are signed). |
+| **Someone on the network** | Disrupt LAN reachability | Read the DTLS-encrypted data channel, or impersonate either side |
+| **Someone guessing codes** | Make a TV show the verification screen until it times out | Pair, unless they also read the code off the TV ([§12](#12-limits-timers-and-errors)) |
+| **Content shown on the TV** (a web-page asset) | Run inside a sandboxed frame | Navigate the top frame, reach `/reset`, or use the TV's key |
+| **A compromise of the `tv.anthias.io` deployment** (its origin, CDN or service worker) | **Everything on every TV:** it runs as the client, so it can use the identity keys and read content | Nothing beyond that. **Treat the hosted client as trusted software:** a strict CSP, no third-party scripts, Subresource Integrity, pinned dependencies, reviewed releases, deploy access limited to maintainers, and content frames on a separate sandboxed context. |
+| **Someone who can copy the browser profile** | Possibly clone the TV's identity. Non-extractable stops export through the API, not copying the profile. | — The controller shows two TVs presenting the same identity as a conflict. |
+| **Someone with access to `anthias-server`** | Instruct `anthias-webrtc` through the internal API | Read the identity key, which lives only in `anthias-webrtc` |
 
-## 12. Test vectors
+## 14. Reference deployment: the relay in Rust on Fly.io
 
-Every implementation must reproduce the derived values below and verify
-the signatures below.
+The protocol doesn't depend on how the relay is built. This is the
+reference deployment, in the `Screenly-Labs/anthias-relay` repo.
 
-The signatures were made with deterministic ECDSA (RFC 6979). WebCrypto
-signs with a random nonce, so a browser implementation will **produce
-different signatures**. Its tests must *verify* these, and round-trip its
+- **One `axum`/`tokio` binary, on a single Fly machine in v1.**
+  - Every TV and controller socket ends on the same process, so
+    forwarding between a bound pair is a lookup in an in-memory map.
+  - An idle socket costs a few KB.
+- **State in SQLite on a Fly volume.** That holds live codes, tombstones,
+  bindings with their statements, revocation tombstones, and the nonce
+  cache.
+  - The nonce cache is durable so that a restart doesn't reopen the replay
+    window.
+  - Abuse counters may stay in memory.
+  - Back the state up by snapshotting the volume.
+  - Losing the volume costs pending pairings only: verified bindings come
+    back through `restore` ([§11.1](#111-relay-outage-and-data-loss)).
+- **Restarts.** A deploy or crash drops every socket.
+  - Clients reconnect, spread over 0–30 s, within the authenticated
+    reconnect allowance ([§12](#12-limits-timers-and-errors)).
+  - Data channels that are already up are unaffected.
+- **Scaling later.** More than one machine would mean pinning each
+  controller and its TVs to the same machine (e.g. with `fly-replay`,
+  keyed by `controller_id`), and a shared nonce cache.
+- **Kept apart from the client.** `tv.anthias.io` is a separate static
+  site, so a relay deploy never touches the player.
+- **Repo conventions:** `cargo test` in CI, a deploy workflow to Fly
+  triggered by tags, and calver, as in the other Screenly-Labs repos.
+
+## 15. Release gates
+
+These must pass before web screens ship. Each one names the work package
+that owns it.
+
+| Gate | Owner | Pass criteria |
+|---|---|---|
+| **G1 Browser matrix** | W5 | **ChromeOS kiosk** and **Chrome stable on Windows** connect with no LNA prompt (or with the policy, if [§1.3](#13-browser-support-and-the-local-network-access-risk) is accepted). A CI job runs the S0 harness against Chrome beta and dev **weekly**, and alerts when WebRTC to the LAN starts needing permission. |
+| **G2 Capacity in bridge networking** | C2 | 40 concurrent sessions in the container. Restarting the controller with all 40 connected: all reconnect within 5 min. The 41st screen gets `capacity`, and no port leaks after 1,000 session cycles. |
+| **G3 Pi 4 under load** | C2 + W5 | On a Pi 4 **playing 1080p video**, while the UI is in use: measure throughput and CPU, and set the default `rate_limit_bps` from the result. **Player dropped frames no higher than without a transfer.** `ctl` ping round trip p95 **< 1 s** during a transfer. |
+| **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. Losing the relay's volume and restoring it re-binds every screen without pairing again. |
+| **G5 Storage and replacement** | W5 | Clearing a TV's site data, then **Replace screen**, restores the playlist. A reload mid-download resumes from the committed length. A full disk keeps the old playlist. |
+| **G6 Security behaviour** | C1 + W1 + R1 | Tests for: a wrong SAS ×3 aborts; a relay key swap (simulated) is caught; a replayed `offer` and `revoke` are rejected; `binding_removed` doesn't wipe; `/reset` in a frame or without the token or prefix does nothing. |
+
+## 16. Test vectors
+
+Every implementation must reproduce the derived values below, and verify
+the signatures. The signatures use deterministic ECDSA (RFC 6979).
+WebCrypto signs with a random nonce, so a browser implementation produces
+**different** signatures: its tests verify these, and round-trip their
 own.
 
 ### Keys
@@ -978,46 +1297,53 @@ Each key is given as a P-256 private scalar `d`.
 | Controller `spki` (b64url) | `MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEq9WsI0iRpUyqCDHTIneZbnA02QeahewW_B4F2Dvl3_sh5Ykr1aNl_RsjphN2MChTGEu1vu9ZBc6NqPSxfYyZXQ` |
 | `controller_id` | `ccd6a1c2be86bb0fb1b16e7279f26c429301f51327738359e95d566b95acb345` |
 
-### Check code
+### Pairing codes
 
 | Input | Code |
 |---|---|
-| TV key, then controller key (correct order) | `F63G-SPUU` |
-| The same keys swapped (wrong order, must *not* match) | `AUIR-K5SE` |
+| Bytes `00 01 … 09` | `01234-56789` |
+| Ten bytes of `ff` | `ZZZZZ-ZZZZZ` |
+| Typed `k7qdm-2xp4h`, `K7QDM 2XP4H` or `k7qdm2xp4h` | `K7QDM-2XP4H` |
+| Typed `OIL01-23456` | `01101-23456` |
 
-### Pairing codes
+### Verification code (SAS)
 
-**Generation:**
-
-| Random bytes | Code |
+| Value | |
 |---|---|
-| `00 01 02 03 04 05 06 07` | `0123-4567` |
-| `ff ff ff ff ff ff ff ff` | `ZZZZ-ZZZZ` |
+| `pairing_id` | `00112233445566778899aabbccddeeff` |
+| `Nc` (bytes `20 21 … 3f`) | `ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8` |
+| `Nt` (bytes `40 41 … 5f`) | `QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8` |
+| `commit` | `7465510ea7e88e329ef749fff7404f8e4891440e934603035a48f7229f9d1886` |
+| **SAS** | **`738034`** |
+| SAS with the lowest bit of `Nt[0]` flipped (must differ) | `537081` |
 
-**Normalisation:**
+### Binding statement
 
-| Typed | Looked up as |
-|---|---|
-| `k7qd-m2xp` | `K7QD-M2XP` |
-| `K7QD M2XP` | `K7QD-M2XP` |
-| `k7qdm2xp` | `K7QD-M2XP` |
-| `OIL0-1234` | `0110-1234` |
+With `created_at` = `1764583200000`.
 
-### Relay request signature
-
-`POST /v1/claim`, signed by the controller.
-
-- **Body** (exact bytes): `{"code":"K7QD-M2XP","name":"Lobby controller"}`
-- `ts` = `1764522000`
-- `nonce` = `q8Jz1mM4mYV6m1d3`
-- `sha256(body)` = `10d4756ff8a922a29e22bac23cad4f8d0390c29181b62fe8d2d1062d5d8896ce`
 - **Signing input (hex):**
 
   ```text
-  616e74686961732d72656c61792d7265712d763100504f5354002f76312f636c61696d00313736343532323030300071384a7a316d4d346d5956366d3164330031306434373536666638613932326132396532326261633233636164346638643033393063323931383162363266653864326431303632643564383839366365
+  616e74686961732d62696e64696e672d7631003030313132323333343435353636373738383939616162626363646465656666003737346530316237303035386433353737303133633266663136323635303638363431333531633238313934326432326636383466313862643134383562653300636364366131633262653836626230666231623136653732373966323663343239333031663531333237373338333539653935643536366239356163623334350031373634353833323030303030
   ```
 
-- `sig` = `8d4ZBoB_irZINuY0GQe2HQImoqJMfpy9QilDcxNKswTbE4M6aDUaEGddOvjw4aKbyzun-mT8U5gypYbOuWVPLQ`
+- `tv_sig` = `Cvxue7Jj5De3wpV8CH9kXuTsj99OqfM3BfJBQMfDB5yVL8Cc76NVRzHdwIEiHiwvUVZyzExpBt55mpylR4Xbjg`
+- `controller_sig` = `qHi4nd0FbW8fVHh1xEO9SvfeTWqilf7iKUzzfw8hlqC3GF_-d9pTIsJiTz9i84AhNF6jLEffi64g7L_hxqjjOA`
+
+### Relay request
+
+`POST /v1/claim`, signed by the controller.
+
+- **Body** (exact bytes): `{"code":"K7QDM-2XP4H"}`
+- `ts` = `1764522000`
+- `nonce` = `q8Jz1mM4mYV6m1d3`
+- **Signing input (hex):**
+
+  ```text
+  616e74686961732d72656c61792d7265712d763100504f5354002f76312f636c61696d00313736343532323030300071384a7a316d4d346d5956366d3164330030666135336139366561396332353232326332363030323439353066316362646165313535643036643039613030303363356466363462623137626430656566
+  ```
+
+- `sig` = `n3WZUyZ8XjVKK-j38qgThg4wOEbW0OxgavTaYIJbcUr-Xj368IVvXsBSV0-CJ7fUxXjTbX3JBbxmxlDNvyhYvg`
 
 ### WebSocket authentication
 
@@ -1026,33 +1352,51 @@ Role `tv`, with `nonce` = `n7TQm0r8bG2cJp5Wf1kXzA`.
 - **Signing input (hex):** `616e74686961732d72656c61792d77732d7631007476006e3754516d307238624732634a70355766316b587a41`
 - `sig` (TV key) = `AdmG3zfKNJ0nzmJrYwl3hO6wQykgBJkam0XKpac0EF9kpV99fM02e4Lm4SSvj79ASLn3XZReatUYc5UofBQxDQ`
 
-### Signalling envelope
+### Envelopes
 
-From the controller to the TV:
+**Offer**, from the controller to the TV:
 
 | Field | Value |
 |---|---|
+| `v` | `1` |
+| `gen` | `00112233445566778899aabbccddeeff` |
 | `kind` | `offer` |
 | `session` | `3f1c9a52-6a0e-4d9b-9a53-1f0f2a7e0b11` |
 | `seq` | `1` |
-| `ts` | `1764522000123` |
-| `body` (exact bytes) | `{"sdp":"v=0\r\n..."}`, where `\r\n` is the JSON escape, as written |
+| `body` (exact bytes) | `{"sdp":"v=0\r\n...","challenge":"Zm9vYmFyYmF6cXV4MTIzNA"}`, where `\r\n` is the JSON escape, as written |
 
-- `sha256(signing input)` = `e0979edc0b0c1df0295a9808e84d7c1783611c59e25c97daf9d0379e595f67a8`
-- `sig` = `W-MgvdOXDjeWlQo6CANxGJyDce9a_omdfMmqAtPJpct02ByKUvF0wNgndDJYwpQ9OlxMx0aagoXlJ5Vm9V-Bjg`
+- `sha256(signing input)` = `d2da34d709c0fd46c28a1dfa89de35fa0212cf5372c1fea65b4c38a2da8c47f4`
+- `sig` = `PymjP1hymjQ3KqmXM2eNQPoElZfiPYqMvBRKE8bsq3Kzoi_WBhlOJWGI8WgpL-VQbPHnwwvUYgmVbSbiMcOsxQ`
+
+**Revocation**, from the controller to the TV:
+
+- Same `v` and `gen`; `kind` is `revoke`, `session` is empty, `seq` is `1`.
+- **Body:** `{"reason":"removed"}`
+- `sha256(signing input)` = `c6e85e768275d062eda3c17c458e8fc2bf068e12c90843c04fded06d393797aa`
+- `sig` = `C_7F_qZ29Di2M6qtSSSrZaOSz9rcRS1leCNQEcnoQGCZdtxlVtt1fYyaNx83Yt_aCd6k5Gmf3n6CcC3kHIU8VQ`
 
 ### Manifest
-
-Signed by the controller, for the TV above.
 
 - **`body`** (exact bytes):
 
   ```text
-  {"v":1,"revision":7,"tv_id":"774e01b70058d3577013c2ff16265068641351c281942d22f684f18bd1485be3","assets":[]}
+  {"v":1,"pairing_id":"00112233445566778899aabbccddeeff","revision":7,"tv_id":"774e01b70058d3577013c2ff16265068641351c281942d22f684f18bd1485be3","assets":[]}
   ```
 
-- `sig` = `3KOv_3c3OxuRY9-I6tYXYT_mXtEWvUJbv21MTvEqWMXfXdtyKcPcPZLo39kB5APUVl384yxPX3MEe7zF86eWKg`
+- `sig` = `CJny91MX9VLS_WM7sb7T-O1tSrLVLD_J54gG0oCfa1lUK3ScuXDMsgW35qsmB5a6z6YK_sjau3KSKWNdy-BhtQ`
 
-### SHA-256 of an empty body
+### Media frames
 
-`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+For `req` 5, the end of a 65,531-byte file:
+
+| Frame | Hex |
+|---|---|
+| Last data frame (7-byte payload `anthias` at offset 65,524) | `00000005000000000000fff4616e7468696173` |
+| End frame (offset = size = 65,531, empty payload) | `00000005000000000000fffb` |
+
+### Hashes
+
+| Input | SHA-256 |
+|---|---|
+| `anthias` | `9624b3463d14d30b0d1b5835f1c7900f69439802d1b10963402ed37373f6979c` |
+| The empty string | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
