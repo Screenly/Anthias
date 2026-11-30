@@ -227,6 +227,12 @@
       answer: |
         Yes. Anthias publishes a software bill of materials (SBOM) that lists the components it ships, so you can audit its dependencies for security and compliance. View and download the current SBOMs from the [Anthias Trust Center](https://trust.screenly.io/product/anthias/).
 
+    - question: How do I turn off analytics and error reporting?
+      answer: |
+        Anthias sends anonymous usage statistics and crash reports by default. Crash reports are how we find bugs that only show up on real screens, but you can turn both off with one setting. On the device, set `analytics_opt_out = True` in the `[main]` section of `~/.anthias/anthias.conf`, then run `$HOME/anthias/bin/run_upgrade.sh`. That covers all of Anthias, including the [Wi-Fi setup service](/docs/wifi-setup/), and it stays off through later upgrades. You don't need to edit `docker-compose.yml`.
+
+        On balena, set the same line in `/data/.anthias/anthias.conf` from a shell in the `anthias-server` container, and add a device variable `WIFI_CONNECT_NO_SENTRY` set to `true` for the Wi-Fi setup service. Restart the services afterwards.
+
     - question: How do I run Anthias behind my own reverse proxy?
       answer: |
         Most reverse proxies (nginx, Apache `mod_proxy`, IIS ARR) rewrite the upstream `Host` header by default. When that happens, Django's CSRF protection rejects every POST with `Origin checking failed` and uploads, asset changes, and settings updates all fail.

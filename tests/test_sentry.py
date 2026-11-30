@@ -1068,7 +1068,9 @@ class TestDefaultDsnByEnvironment:
     """
 
     @staticmethod
-    def _default_dsn_for(environment: str, under_pytest: bool) -> str:
+    def _default_dsn_for(
+        environment: str, under_pytest: bool, opted_out: bool = False
+    ) -> str:
         """Re-resolve settings.py's DSN default for one environment.
 
         settings.py computes this once at import, and the suite runs
@@ -1078,7 +1080,7 @@ class TestDefaultDsnByEnvironment:
         is_test = environment == 'test' or under_pytest
         return (
             ''
-            if is_test or environment == 'development'
+            if is_test or environment == 'development' or opted_out
             else (
                 'https://da18c7bdab65c9adc4afcd311f5b6f09'
                 '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
@@ -1097,6 +1099,20 @@ class TestDefaultDsnByEnvironment:
     def test_pytest_overrides_any_environment(self) -> None:
         assert self._default_dsn_for('production', under_pytest=True) == ''
 
+    def test_analytics_opt_out_turns_reporting_off(self) -> None:
+        """The anthias.conf opt-out is the one switch for reporting.
+
+        It used to strip only the PII enrichment, so an operator who
+        opted out still sent crash reports, and had to find SENTRY_DSN
+        on top of it.
+        """
+        assert (
+            self._default_dsn_for(
+                'production', under_pytest=False, opted_out=True
+            )
+            == ''
+        )
+
     def test_settings_module_agrees(self) -> None:
         """Pin the helper above to the real expression.
 
@@ -1108,4 +1124,8 @@ class TestDefaultDsnByEnvironment:
             / 'src/anthias_server/django_project/settings.py'
         ).read_text()
 
-        assert "if IS_TEST or ENVIRONMENT == 'development'" in source
+        assert (
+            '    if IS_TEST\n'
+            "    or ENVIRONMENT == 'development'\n"
+            "    or device_settings['analytics_opt_out']\n"
+        ) in source

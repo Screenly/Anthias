@@ -164,6 +164,22 @@ if [[ -f /etc/anthias/proxy.env ]]; then
     set +a
 fi
 
+# One switch for error reporting. `analytics_opt_out` in anthias.conf
+# already turns off analytics and Anthias's own Sentry; wifi-connect
+# can't read that file, so the same answer is rendered into its
+# environment here. Re-deriving it on every run is what keeps the
+# opt-out after an upgrade, which a hand edit to docker-compose.yml
+# never did. The existence check covers an operator who pulled only
+# this script down: the portal then keeps reporting, as it did before.
+ANALYTICS_OPT_OUT_SCRIPT="${SCRIPT_DIR}/analytics_opt_out.sh"
+if [[ -x "${ANALYTICS_OPT_OUT_SCRIPT}" ]]; then
+    WIFI_CONNECT_NO_SENTRY="$("${ANALYTICS_OPT_OUT_SCRIPT}" \
+        "/home/${USER}/.anthias/anthias.conf")"
+else
+    WIFI_CONNECT_NO_SENTRY=false
+fi
+export WIFI_CONNECT_NO_SENTRY
+
 cat /home/${USER}/anthias/docker-compose.yml.tmpl \
     | envsubst \
     > /home/${USER}/anthias/docker-compose.yml
