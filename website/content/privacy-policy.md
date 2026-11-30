@@ -260,7 +260,7 @@ service's own privacy policy.
 
 | Service | What it receives | Retention and location |
 |---|---|---|
-| [Google Analytics](https://policies.google.com/privacy) | Usage statistics, and the device's IP address | See Google's [data retention](https://support.google.com/analytics/answer/7667196) and [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
+| [Google Analytics](https://policies.google.com/privacy) | Usage statistics, and the device's IP address | Anthias uses Google Analytics' default data retention; see Google's [data retention](https://support.google.com/analytics/answer/7667196) documentation. For how Google handles the data, see its [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
 | [Sentry](https://sentry.io/privacy/) | Crash reports, and the device's IP address | Reports are sent to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
 
 Receiving an IP address isn't the same as storing it. How each provider
