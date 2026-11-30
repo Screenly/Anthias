@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["anthias_native"]
+
+[workspace.package]
+edition = "2024"
+license = "GPL-2.0-only"
+repository = "https://github.com/Screenly/Anthias"
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

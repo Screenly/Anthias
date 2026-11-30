@@ -1,0 +1,153 @@
+name: Rust
+
+# Quality checks for the Rust workspace (rust/) and the anthias_native
+# wheels for every architecture the images ship on. The images build
+# their own wheel in the native-builder stage (docker/native-builder.j2);
+# this workflow builds the same wheels on their own, so a broken cross
+# build or a wheel that doesn't import shows up on the PR instead of in
+# the image build, and keeps them as artifacts for testing on hardware.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'rust/**'
+      - 'src/anthias_server/lib/backup_paths.py'
+      - 'docker/native-builder.j2'
+      - '.github/workflows/rust.yaml'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'rust/**'
+      - 'src/anthias_server/lib/backup_paths.py'
+      - 'docker/native-builder.j2'
+      - '.github/workflows/rust.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  MATURIN_VERSION: '1.16.0'
+  ZIGLANG_VERSION: '0.17.1'
+
+jobs:
+  checks:
+    name: fmt, clippy, test, deny
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # rustup is preinstalled on the runner; rust-toolchain.toml pins
+      # the version and components, so this installs exactly those.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      # The pure Rust logic, without the Python bindings (which would
+      # need libpython to link a test binary). The bindings are covered
+      # by the Python test suite, which runs against the wheel.
+      - name: cargo test
+        run: cargo test --locked --no-default-features
+
+      - name: cargo deny
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: rust/Cargo.toml
+          command: check
+          arguments: --all-features
+
+  wheels:
+    name: wheel (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            # Runs natively on the build runner.
+            test-platform: ''
+          - arch: aarch64
+            target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04
+            test-platform: linux/arm64
+          - arch: armv7
+            target: armv7-unknown-linux-gnueabihf
+            runner: ubuntu-24.04
+            test-platform: linux/arm/v7
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.9.17'
+
+      - name: Install the pinned toolchain and target
+        working-directory: rust
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+
+      # Cross-compiled on the x86_64 runner with zig as the linker, the
+      # same way the native-builder stage does it. No QEMU involved.
+      - name: Build the wheel
+        working-directory: rust/anthias_native
+        run: |
+          time uvx --python 3.13 \
+            --from "maturin==${MATURIN_VERSION}" \
+            --with "ziglang==${ZIGLANG_VERSION}" \
+            maturin build --release --locked --zig \
+              --target ${{ matrix.target }} \
+              --compatibility manylinux_2_28 \
+              --out ../../dist
+
+      - name: Check the wheel natively
+        if: matrix.test-platform == ''
+        run: |
+          uv venv --python 3.13 /tmp/wheel-venv
+          uv pip install --python /tmp/wheel-venv/bin/python dist/*.whl
+          /tmp/wheel-venv/bin/python rust/scripts/check_wheel.py
+
+      - name: Set up QEMU
+        if: matrix.test-platform != ''
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      # Only the import and the parity check run under emulation (in the
+      # Debian trixie Python the images use), never the compile.
+      - name: Check the wheel under QEMU
+        if: matrix.test-platform != ''
+        run: |
+          docker run --rm --platform ${{ matrix.test-platform }} \
+            -v "${PWD}:/src:ro" -w /src \
+            mirror.gcr.io/library/debian:trixie \
+            sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends python3 python3-venv >/dev/null
+              python3 -m venv /tmp/venv
+              /tmp/venv/bin/pip install --quiet --no-index dist/*.whl
+              /tmp/venv/bin/python rust/scripts/check_wheel.py
+            '
+
+      - name: Upload the wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: anthias-native-${{ matrix.arch }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 30

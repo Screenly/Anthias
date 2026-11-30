@@ -76,3 +76,6 @@ docker-compose.*
 # really cannot alter image content, so skipping the container rebuild
 # is correct rather than a footgun.
 tools/raspberry_pi_imager
+
+# Rust build output; the images build the extension in native-builder.
+rust/target

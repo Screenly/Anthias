@@ -168,6 +168,7 @@ mypy = [
     { name = "whitenoise" },
 ]
 server = [
+    { name = "anthias-native" },
     { name = "celery" },
     { name = "certifi" },
     { name = "channels" },
@@ -199,6 +200,7 @@ server = [
     { name = "yt-dlp" },
 ]
 test = [
+    { name = "anthias-native" },
     { name = "celery" },
     { name = "certifi" },
     { name = "channels" },
@@ -334,6 +336,7 @@ mypy = [
     { name = "whitenoise", specifier = "==6.12.0" },
 ]
 server = [
+    { name = "anthias-native", directory = "rust/anthias_native" },
     { name = "celery", specifier = "==5.7.0" },
     { name = "certifi", specifier = "==2026.11.20" },
     { name = "channels", specifier = "==4.3.2" },
@@ -365,6 +368,7 @@ server = [
     { name = "yt-dlp", specifier = ">=2026.7.4" },
 ]
 test = [
+    { name = "anthias-native", directory = "rust/anthias_native" },
     { name = "celery", specifier = "==5.7.0" },
     { name = "certifi", specifier = "==2026.11.20" },
     { name = "channels", specifier = "==4.3.2" },
@@ -421,6 +425,10 @@ website = [
     { name = "pytest", specifier = "==9.2.0" },
     { name = "requests", specifier = "==2.34.2" },
 ]
+
+[[package]]
+name = "anthias-native"
+source = { directory = "rust/anthias_native" }
 
 [[package]]
 name = "anyio"

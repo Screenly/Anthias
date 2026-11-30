@@ -16,10 +16,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from enum import StrEnum
 from os import getenv, listdir, makedirs, path, remove
-from typing import Any
+from typing import Any, Protocol
 
+from anthias_common import native
 from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_common.version import get_anthias_release
+from anthias_server.lib import backup_paths
 
 logger = logging.getLogger(__name__)
 
@@ -29,21 +31,9 @@ directories = ['.anthias', 'anthias_assets']
 # Recognise them so users can still restore pre-rename backups.
 legacy_directories = ['.screenly', 'screenly_assets']
 
-# The runtime is exactly two things: a config directory and a media
-# store. Backup and restore work off a *whitelist* of what belongs in
-# them — a backup ships only these, and a restore writes only these.
-# Anything else that happens to sit under the config dir (SSL keys the
-# operator installed, a Caddyfile, the playback-stats log, or a file a
-# crafted archive tries to smuggle in) is not runtime state, so it is
-# neither shipped nor restored. Whitelisting rather than blacklisting is
-# deliberate: we do not try to enumerate every dangerous file (SSH keys
-# and the like), we simply refuse everything we do not positively
-# recognise as ours.
-_CONFIG_DIRS = ('.anthias', '.screenly')
-_ASSET_DIRS = ('anthias_assets', 'screenly_assets')
-
-# The database files under the config dir, current and legacy names.
-_DB_FILES = ('anthias.db', 'screenly.db')
+_CONFIG_DIRS = backup_paths.CONFIG_DIRS
+_ASSET_DIRS = backup_paths.ASSET_DIRS
+_DB_FILES = backup_paths.DB_FILES
 
 # SQLite's per-database sidecars. These are NOT runtime state: they are
 # the tail of the write-ahead log and its shared-memory index, both only
@@ -65,20 +55,29 @@ _DB_FILES = ('anthias.db', 'screenly.db')
 # a restore clears the sidecars of each database it restores.
 _DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
 
-# The files the runtime keeps directly under the config dir: the
-# settings file, the metadata database, and the default-asset manifest,
-# under both the current and legacy names.
-_CONFIG_FILES = frozenset(
-    {
-        'anthias.conf',
-        'default_assets.yml',
-        'screenly.conf',
-        *_DB_FILES,
-    }
-)
-# Sub-directories of the config dir that are part of the runtime — the
-# django-dbbackup dumps (and their metadata sidecars) live here.
-_CONFIG_SUBTREES = ('backups',)
+_CONFIG_FILES = backup_paths.CONFIG_FILES
+_CONFIG_SUBTREES = backup_paths.CONFIG_SUBTREES
+
+
+class _MemberChecks(Protocol):
+    """The name checks ``backup_paths`` and ``anthias_native`` share."""
+
+    def is_runtime_member(self, name: str, /) -> bool: ...
+
+    def is_safe_member_name(self, name: str, /) -> bool: ...
+
+
+def _load_member_checks() -> _MemberChecks:
+    """The Rust member checks, unless ``ANTHIAS_NATIVE_DISABLE`` says no."""
+    if native.enabled('backup'):
+        from anthias_native import backup as native_backup
+
+        return native_backup
+    logger.info('Backup member checks: using the Python implementation')
+    return backup_paths
+
+
+_member_checks = _load_member_checks()
 
 
 # Busy-wait budget for the pre-backup snapshot. In WAL mode the snapshot
@@ -282,32 +281,9 @@ def _clear_db_sidecars(db_paths: set[str]) -> None:
 def _is_runtime_member(name: str) -> bool:
     """True if a tar member is part of the Anthias runtime.
 
-    The whitelist both directions run through:
-
-    * the config dir itself, its known files (see ``_CONFIG_FILES``),
-      and its runtime sub-trees (see ``_CONFIG_SUBTREES``);
-    * the media store and any asset beneath it.
-
-    Everything else — keys, logs, a Caddyfile, an atomic-write sidecar,
-    a path a hostile archive invents — is not ours and returns False.
-    Path confinement to the extraction root is enforced separately by
-    ``_safe_tar_member``.
+    See ``backup_paths.is_runtime_member`` for the whitelist.
     """
-    parts = name.replace('\\', '/').strip('/').split('/')
-    if not parts or parts == ['']:
-        return False
-    top, rest = parts[0], parts[1:]
-    if top in _ASSET_DIRS:
-        # The media store holds arbitrary user files; the whole subtree
-        # is runtime state.
-        return True
-    if top in _CONFIG_DIRS:
-        if not rest:
-            return True  # the config directory entry itself
-        if len(rest) == 1 and rest[0] in _CONFIG_FILES:
-            return True
-        return rest[0] in _CONFIG_SUBTREES
-    return False
+    return _member_checks.is_runtime_member(name)
 
 
 def _exclude_from_backup(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
@@ -357,15 +333,11 @@ def _safe_tar_member(member: tarfile.TarInfo, dest_root: str) -> bool:
     silent skips are visible.
     """
     name = member.name
-    if not name or name.startswith('/') or os.path.isabs(name):
-        return False
-    parts = name.replace('\\', '/').split('/')
-    if any(p in ('', '..') for p in parts):
-        return False
-    # Whitelist: restore only files that belong to the runtime. Anything
-    # else in the archive is skipped, so a crafted backup can neither
-    # plant a key nor drop a stray file on the device.
-    if not _is_runtime_member(name):
+    # Name-only checks: absolute paths, '..' or empty components, and
+    # the runtime whitelist (see ``backup_paths.is_safe_member_name``).
+    # The whitelist is what keeps a crafted backup from planting a key
+    # or dropping a stray file on the device.
+    if not _member_checks.is_safe_member_name(name):
         return False
     if not (member.isfile() or member.isdir()):
         return False

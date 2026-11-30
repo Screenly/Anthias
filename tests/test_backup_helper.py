@@ -14,10 +14,11 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from anthias_native import backup as native_backup
 from django.http import StreamingHttpResponse
 
 from anthias_common.utils import STAGED_UPLOAD_DIR
-from anthias_server.lib import backup_helper
+from anthias_server.lib import backup_helper, backup_paths
 from anthias_server.lib.backup_helper import (
     BACKUP_MANIFEST_NAME,
     BackupRecoverError,
@@ -33,6 +34,22 @@ from anthias_server.lib.backup_helper import (
     static_dir,
     stream_backup,
 )
+
+
+@pytest.fixture(autouse=True, params=['rust', 'python'])
+def member_checks(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run every test here against both member-check implementations.
+
+    The Rust version (``anthias_native.backup``) is the default; the
+    Python one (``backup_paths``) is the ``ANTHIAS_NATIVE_DISABLE``
+    fallback. Both have to pass the whole suite.
+    """
+    implementation = {'rust': native_backup, 'python': backup_paths}
+    monkeypatch.setattr(
+        backup_helper, '_member_checks', implementation[request.param]
+    )
 
 
 @pytest.fixture

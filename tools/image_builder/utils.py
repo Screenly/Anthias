@@ -145,6 +145,39 @@ def get_uv_builder_context(
         'uv_group': uv_group,
         'builder_extra_apt': builder_extra_apt,
         'uv_system_site_packages': service in {'viewer', 'test'},
+        **get_native_context(uv_group, board),
+    }
+
+
+# The Rust target the native-builder stage cross-compiles
+# rust/anthias_native for, per image platform. armv7 covers the Pi 2
+# (Cortex-A7) and the 32-bit Pi 3 image; Pi 1 / Zero (ARMv6) are not
+# build targets.
+NATIVE_RUST_TARGETS = {
+    'linux/amd64': 'x86_64-unknown-linux-gnu',
+    'linux/arm64/v8': 'aarch64-unknown-linux-gnu',
+    'linux/arm/v7': 'armv7-unknown-linux-gnueabihf',
+}
+
+# The uv groups that depend on anthias-native (see pyproject.toml).
+NATIVE_UV_GROUPS = {'server', 'test'}
+
+
+def get_native_context(uv_group: str, board: str | None) -> dict[str, Any]:
+    """Template variables for docker/native-builder.j2.
+
+    Empty for groups that don't use the extension, which leaves the
+    native-builder stage out of the Dockerfile.
+    """
+    if uv_group not in NATIVE_UV_GROUPS:
+        return {}
+    platform = get_build_parameters(board or 'x86')['target_platform']
+    return {
+        'native_rust_target': NATIVE_RUST_TARGETS[platform],
+        # glibc 2.28 is the floor the wheel is linked against; every
+        # image is Debian trixie (2.41), so this only keeps the wheel
+        # usable on older hosts for local testing.
+        'native_wheel_compatibility': 'manylinux_2_28',
     }
 
 

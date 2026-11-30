@@ -89,6 +89,11 @@ server = [
     "whitenoise==6.12.0",
     "yt-dlp>=2026.7.4",
     "cryptography==50.0.2",
+    # Our Rust extension (rust/anthias_native). Built from source by
+    # `uv sync` on a developer machine (needs a Rust toolchain); the
+    # Docker images skip it here and install the wheel cross-compiled
+    # by the native-builder stage instead (docker/native-builder.j2).
+    "anthias-native",
 ]
 viewer = [
     "certifi==2026.11.20",
@@ -162,6 +167,9 @@ mypy = [
     "websockets==17.4",
     "whitenoise==6.12.0",
 ]
+
+[tool.uv.sources]
+anthias-native = { path = "rust/anthias_native" }
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "anthias_server.django_project.settings"

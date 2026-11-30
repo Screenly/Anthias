@@ -1,0 +1,39 @@
+# cargo-deny: licences, advisories and sources for the Rust workspace.
+# Run locally with `cargo deny check` from rust/.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "armv7-unknown-linux-gnueabihf",
+]
+all-features = true
+
+[advisories]
+# Unmaintained crates fail the check too, not just vulnerable ones.
+unmaintained = "all"
+yanked = "deny"
+
+[licenses]
+# Permissive licences only, and only the ones in use: extend the list
+# when a new dependency needs it. Anthias itself is GPL-2.0; everything we link
+# into the wheel has to be compatible with that.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+
+# Our own crates are unpublished and carry Anthias' licence.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
