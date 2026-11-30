@@ -6,10 +6,10 @@ layout: legal
 
 **Last updated:** November 30, 2026
 
-Anthias is open source, so you don't have to take this page's word for
-anything. **The code is the source of truth.** This page explains what it
-does in plain language and links to the files that do the sending, so you can
-check for yourself. If the page and the code ever disagree, the code is right
+All three Anthias players are open source, so you don't have to take this
+page's word for anything. **The code is the source of truth.** This page
+explains what it does in plain language and links to the files that do the
+sending, so you can check for yourself. If the page and the code ever disagree, the code is right
 and this page has a bug. Please [open an issue](#contact).
 
 This page describes the default builds. Your version and configuration may
@@ -106,10 +106,12 @@ making the request, its cookies and the signed-in username.
 
 ## Anthias for Android
 
-The Android app's source isn't public yet, so the details below come from
-our own review of it.
+Source: [Screenly-Labs/Anthias-Android](https://github.com/Screenly-Labs/Anthias-Android)
 
 ### Usage statistics
+
+Source:
+[`TelemetryService.kt`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/kotlin/io/screenly/labs/anthias/backend/services/TelemetryService.kt)
 
 The app sends one event to Google Analytics over HTTPS, then waits at least
 24 hours after a successful send before sending another. The event contains:
@@ -124,6 +126,11 @@ The app sends one event to Google Analytics over HTTPS, then waits at least
   (images, videos, web pages). Never their names, URLs or files.
 
 ### Crash reports
+
+Source:
+[`CrashReporting.kt`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/kotlin/io/screenly/labs/anthias/crash/CrashReporting.kt)
+and
+[`SentryScrubber.kt`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/kotlin/io/screenly/labs/anthias/crash/SentryScrubber.kt)
 
 The app sends crashes, "app not responding" events and errors to Sentry over
 HTTPS. A report has the stack trace and error type, the app version and build
@@ -146,6 +153,8 @@ the app's management interface. This stops both, immediately and on every
 later start.
 
 ### Permissions
+
+Source: [`AndroidManifest.xml`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/AndroidManifest.xml)
 
 The app asks for:
 
