@@ -394,3 +394,69 @@ def test_subscriber_run_signals_ready_then_exits_on_loop_break(
     assert len(consume_calls) == 1
     assert sleep_calls == [ViewerSubscriber.INITIAL_RETRY_DELAY_S]
     pubsub.close.assert_called_once()
+
+
+def _run_through_reconnects(sub: ViewerSubscriber, cycles: int) -> list[str]:
+    """Drive run() through ``cycles`` subscribe/disconnect rounds, logging
+    the order of subscribe, catch-up and consume."""
+    events: list[str] = []
+    pubsub = MagicMock()
+    pubsub.subscribe.side_effect = lambda *_: events.append('subscribe')
+    sub.redis_connection.pubsub.return_value = pubsub
+
+    def fake_consume(_pubsub: Any) -> None:
+        events.append('consume')
+        raise redis.ConnectionError()
+
+    sleeps = {'n': 0}
+
+    def fake_sleep(_delay: float) -> None:
+        sleeps['n'] += 1
+        if sleeps['n'] >= cycles:
+            raise SystemExit
+
+    with (
+        mock.patch.object(sub, '_consume', fake_consume),
+        mock.patch('anthias_viewer.messaging.sleep', side_effect=fake_sleep),
+        pytest.raises(SystemExit),
+    ):
+        sub.run()
+    return events
+
+
+def test_subscriber_catches_up_after_every_subscribe() -> None:
+    """A reload published before the subscription was live is lost by
+    pub/sub, so the owner catches up after each (re)subscribe, and before
+    consuming, so nothing falls between the two."""
+    events: list[str] = []
+    sub = ViewerSubscriber(
+        MagicMock(),
+        {},
+        on_subscribed=lambda: events.append('catch-up'),
+    )
+    order = _run_through_reconnects(sub, cycles=2)
+    assert order == ['subscribe', 'consume', 'subscribe', 'consume']
+    assert events == ['catch-up', 'catch-up']
+
+
+def test_subscriber_survives_a_failing_catch_up() -> None:
+    def boom() -> None:
+        raise RuntimeError('settings file unreadable')
+
+    sub = ViewerSubscriber(MagicMock(), {}, on_subscribed=boom)
+    order = _run_through_reconnects(sub, cycles=1)
+    assert order == ['subscribe', 'consume']
+
+
+def test_viewer_catches_up_settings_on_subscribe() -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'load_settings') as m_load,
+        mock.patch.object(viewer, '_maybe_reapply_rotation') as m_rot,
+        mock.patch.object(viewer, '_maybe_reapply_dark_mode') as m_dark,
+    ):
+        viewer._catch_up_settings()
+    m_load.assert_called_once_with()
+    m_rot.assert_called_once_with()
+    m_dark.assert_called_once_with()
