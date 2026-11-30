@@ -1,6 +1,6 @@
 # Web screens protocol
 
-Status: **draft, v1, revision 7**. Nothing here is implemented yet. The
+Status: **draft, v1, revision 8**. Nothing here is implemented yet. The
 relay, the controller and the web client are all built against this
 document, so change it first and the code second. Requirement words
 (**must**, **must not**, **should**, **may**) are used in the RFC 2119
@@ -31,7 +31,7 @@ optional browser policy in [§1.3](#13-browser-support-and-the-local-network-acc
 11. [Failure behaviour](#11-failure-behaviour)
 12. [Limits, timers and errors](#12-limits-timers-and-errors)
 13. [Threat model](#13-threat-model)
-14. [Reference deployments: the relay on Cloudflare Workers, the client on GitHub Pages](#14-reference-deployments)
+14. [Reference deployments: the relay on Cloudflare Workers, the client on Cloudflare Pages](#14-reference-deployments)
 15. [Release gates](#15-release-gates)
 16. [Test vectors](#16-test-vectors)
 
@@ -41,7 +41,7 @@ optional browser policy in [§1.3](#13-browser-support-and-the-local-network-acc
 
 | Role | What it is | Where it runs |
 |---|---|---|
-| **TV** | Anthias Web, managed-only build | `https://web.anthias.io`, a static site on GitHub Pages ([§14.2](#142-the-client-github-pages)), in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
+| **TV** | Anthias Web, managed-only build | `https://web.anthias.io`, a static site on Cloudflare Pages ([§14.2](#142-the-client-cloudflare-pages)), in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
 | **Controller** | Anthias with controller mode on, plus the `anthias-webrtc` process | The operator's LAN |
 | **Relay** | Rendezvous and signalling service | `https://relay.anthias.io`. The protocol doesn't depend on how it's built; [§14](#141-the-relay-cloudflare-workers-and-durable-objects) describes the reference deployment. |
 
@@ -1098,15 +1098,15 @@ re-provisioning one.
 - **Loading `/reset` never deletes anything.**
   - The page shows the TV's state, its `tv_id` (first 12 hex characters)
     and instructions.
-  - **Framing is refused by script, not by a header.** GitHub Pages can't
-    send `frame-ancestors` ([§14.2](#142-the-client-github-pages)), so the
-    whole app, not only `/reset`, checks `window.top === window.self`
-    before it does anything else. In a frame it renders a blank page and
-    never opens IndexedDB, the identity key or the relay connection.
-  - Chrome partitions storage for third-party frames, so a page that frames
-    `web.anthias.io` would get an empty, separate storage partition anyway,
-    without the TV's key. The script check is the primary guard; the
-    partitioning is defence in depth.
+  - **Framing is refused by the HTTP header** `Content-Security-Policy:
+    frame-ancestors 'none'`, served on every page of the app
+    ([§14.2](#142-the-client-cloudflare-pages)). That's the primary control.
+  - **Defence in depth:** the whole app, not only `/reset`, also checks
+    `window.top === window.self` before it does anything else. In a frame
+    it renders a blank page and never opens IndexedDB, the identity key or
+    the relay connection. On top of that, Chrome partitions storage for
+    third-party frames, so a framing page would get an empty partition
+    without the TV's key anyway.
   - Wherever a reset is triggered, it still needs the controller's token
     or the typed `tv_id` prefix below. Loading the page alone never resets.
   - All content frames on `web.anthias.io` are sandboxed **without**
@@ -1461,8 +1461,8 @@ a deliberate trade, so that the bound above holds.
 | **Someone on the network** | Disrupt LAN reachability | Read the DTLS-encrypted data channel, or impersonate either side |
 | **Someone guessing codes, or a malicious controller** | Claim a lookup, and burn that TV's code | Pair without the secret part, which is only ever on the TV's screen ([§12](#12-limits-timers-and-errors)) |
 | **Content shown on the TV** (a web-page asset) | Run inside a sandboxed frame | Navigate the top frame, reach `/reset`, or use the TV's key |
-| **A compromise of the `web.anthias.io` deployment** (the Anthias-Web repo, its Pages deploy, the custom domain, or the service worker) | **Everything on every TV:** it runs as the client, so it can use the identity keys and read content | Nothing beyond that. **Treat the hosted client as trusted software:** a strict `<meta>` CSP, no third-party scripts, pinned dependencies, reviewed releases, and content frames sandboxed. **Deploy access is the GitHub repo and org** ([§14.2](#142-the-client-github-pages)): branch protection on the Pages source branch, a protected `github-pages` environment for the deploy workflow, and a short list of who can change the Pages and custom-domain settings. The `anthias.io` domain must be **verified** in the GitHub org, so no other account can claim `web.anthias.io` if the site is ever unpublished. |
-| **Someone who frames `web.anthias.io`** on another site | Show a blank frame | Use the TV's key or storage: the app refuses to start when `window.top !== window.self`, and the frame gets its own storage partition |
+| **A compromise of the `web.anthias.io` deployment** (the Anthias-Web repo and its deploy workflow, the Cloudflare account and Pages project, the `_headers` file, or the service worker) | **Everything on every TV:** it runs as the client, so it can use the identity keys and read content | Nothing beyond that. **Treat the hosted client as trusted software:** a strict CSP served as a header, no third-party scripts, pinned dependencies, reviewed releases, and content frames sandboxed. **Deploy access is the Cloudflare account plus the repo's deploy secret** ([§14.2](#142-the-client-cloudflare-pages)): few account members, with 2FA; a `CLOUDFLARE_API_TOKEN` scoped to Pages edit on that one account; the secret held in a protected GitHub environment that only the release branch or tags can use; branch protection with required reviews. |
+| **Someone who frames `web.anthias.io`** on another site | Nothing: the browser refuses to render the frame | Use the TV's key or storage: `frame-ancestors 'none'` blocks the frame; if it were ever missing, the app still refuses to start when `window.top !== window.self`, and the frame would get its own storage partition |
 | **Someone who can copy the browser profile** | Possibly clone the TV's identity. Non-extractable stops export through the API, not copying the profile. | — The controller shows two TVs presenting the same identity as a conflict. |
 | **Someone with access to `anthias-server`** | Instruct `anthias-webrtc` through the internal API | Read the identity key, which lives only in `anthias-webrtc` |
 
@@ -1551,7 +1551,7 @@ Cloudflare offers 30-day point-in-time recovery. The restore flow in
 [§11.1](#111-relay-outage-and-data-loss) stays in the protocol anyway.
 
 **Kept apart from the client.** `web.anthias.io` is a separate static site
-([§14.2](#142-the-client-github-pages)), so a relay deploy never touches
+([§14.2](#142-the-client-cloudflare-pages)), so a relay deploy never touches
 the player.
 
 **Repo conventions:**
@@ -1561,87 +1561,85 @@ the player.
 - a **wrangler deploy** triggered by tags;
 - calver, as in the other Screenly-Labs repos.
 
-### 14.2 The client: GitHub Pages
+### 14.2 The client: Cloudflare Pages
 
-`web.anthias.io` is the managed-only build of Anthias Web. It's deployed by
-the existing Pages workflow in the `Screenly-Labs/Anthias-Web` repo, as
-part of W4, with `web.anthias.io` as the Pages custom domain (the `CNAME` file in the build output) and HTTPS
-enforced.
+`web.anthias.io` is the managed-only build of Anthias Web, on **Cloudflare
+Pages**, in the same Cloudflare account as the `anthias.io` DNS and the
+relay.
+- **Deploy:** by `deploy-cloudflare.yml` in the `Screenly-Labs/Anthias-Web`
+  repo, as part of W4. It's the repo's only deploy workflow.
+- **Domain:** `web.anthias.io` is the Pages project's custom domain.
 
-**GitHub Pages can't set response headers.** That shapes the following.
-
-**The CSP is a `<meta http-equiv="Content-Security-Policy">`** element.
-It's the first element in `<head>`, before any script:
+**Response headers come from the `_headers` file** in the build output.
+Every HTML route gets:
 
 ```text
-default-src 'none';
-script-src 'self' 'wasm-unsafe-eval';
-connect-src 'self' https://relay.anthias.io wss://relay.anthias.io https:;
-img-src 'self' https: data: blob:;
-media-src 'self' https: blob:;
-frame-src https:;
-worker-src 'self';
-style-src 'self';
-font-src 'self';
-manifest-src 'self';
-object-src 'none';
-base-uri 'none';
-form-action 'none'
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://relay.anthias.io wss://relay.anthias.io https://www.google-analytics.com https://o4512299107287040.ingest.us.sentry.io https:; img-src 'self' https: data: blob:; media-src 'self' https: blob:; frame-src https:; worker-src 'self'; style-src 'self'; font-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
+**What's in the policy, and why:**
+- **`frame-ancestors 'none'`** is the primary control against framing
+  ([§9.3](#93-reset-on-the-tv)). The `window.top` check in the app stays,
+  as defence in depth.
 - **`'wasm-unsafe-eval'`** is needed to compile the SPAKE2 WebAssembly
-  ([§3.3](#33-the-pake-spake2)). It allows WebAssembly only, not
-  JavaScript `eval`.
-- **`connect-src` includes `https:`** only because `hls.js` fetches HLS
-  streams from operator-chosen hosts. If stream playback moves into a
-  sandboxed content frame, drop `https:` and keep only `'self'` and the
-  relay. Either way, exfiltration first needs script execution, which
-  `script-src 'self'` prevents.
-- **`frame-src https:`** is there for web-page and app assets, which load
-  in frames sandboxed **without** `allow-top-navigation` or
-  `allow-same-origin`. `sandbox` is an iframe attribute, so it works
-  without headers.
-- **What a `<meta>` CSP can't do:** `frame-ancestors`, `report-uri` /
-  `report-to`, and the `sandbox` directive are all ignored there.
-  - Framing is refused by script instead
-    ([§9.3](#93-reset-on-the-tv)).
-  - There's no CSP violation reporting. W5 checks the policy in tests
-    instead.
-- **The service worker** gets no CSP from a header. It must import
-  nothing from other origins and use no `eval`; G6 checks this.
+  ([§3.3](#33-the-pake-spake2)). It allows WebAssembly, not JavaScript
+  `eval`.
+- **`connect-src`** names the relay, Google Analytics' Measurement
+  Protocol endpoint, and the Sentry ingest host. It also allows `https:`,
+  only because `hls.js` fetches HLS streams from hosts the operator
+  chooses. If stream playback moves into a sandboxed content frame, drop
+  `https:`; the named hosts keep working. Exfiltration would first need
+  script execution, which `script-src 'self'` prevents.
+- **`frame-src https:`** is for web-page and app assets. They load in
+  frames sandboxed **without** `allow-top-navigation` or
+  `allow-same-origin`.
+- **`report-to`** may be added later for CSP violation reports. It isn't
+  required in v1.
 
-**No COOP/COEP headers.** The page isn't cross-origin isolated, so
-`SharedArrayBuffer` and high-resolution timers aren't available. Nothing
-in this protocol needs them:
+**A `<meta>` copy as a fallback.** The same policy, minus
+`frame-ancestors` (which a `<meta>` CSP ignores), is also a `<meta
+http-equiv="Content-Security-Policy">` element: the first thing in
+`<head>`, before any script. It still applies if the page is ever served
+without the headers, e.g. from a local preview.
+
+**The service worker** gets the header CSP too. It must import nothing
+from other origins and use no `eval`.
+
+**No COOP/COEP**, so `SharedArrayBuffer` and high-resolution timers aren't
+available. Nothing in this protocol needs them:
 - SPAKE2 WASM runs single-threaded;
 - OPFS `FileSystemSyncAccessHandle` works in a dedicated worker without
   isolation;
 - streaming SHA-256 runs in JS or WASM.
 
 A dependency that needs `SharedArrayBuffer`, such as threaded WASM,
-**must not** be added.
+**must not** be added. COOP/COEP could be turned on later through
+`_headers` if that ever changes.
 
-**Routes.** Pages has no rewrites.
-- `/reset` and the other client routes are served by the existing
-  `404.html` copy of the app on a cold load. That responds with a 404
-  status, but it renders the right route.
-- Once the service worker is installed, it answers navigations from the
-  precached shell with a 200.
-- The reset parameters stay in the **fragment** (`#token=…`,
-  `#confirm=…`), which is never sent to GitHub.
+**Routes.** The `_redirects` rule `/* /index.html 200` serves the app
+for every client route, `/reset` included, with a 200. Static files
+match first. Reset parameters stay in the **fragment** (`#token=…`,
+`#confirm=…`), which never reaches the server.
 
-**Caching.** Pages serves assets with a short `max-age`. The service
-worker is what makes the client work offline
-([§11.3](#113-what-works-offline-on-the-tv)), and a new deploy reaches a
-TV at the service worker's next update check.
+**Caching.**
+- `_headers` marks `/sw.js` and the web manifest `no-cache`, and the
+  content-hashed `/assets/*` as immutable.
+- The service worker makes the client work offline
+  ([§11.3](#113-what-works-offline-on-the-tv)).
+- A new deploy reaches a TV at the service worker's next update check.
 
-**Deploy access** is the GitHub repo and org ([§13](#13-threat-model)):
-- branch protection and required reviews on the branch the Pages workflow
-  deploys from;
-- the deploy job runs in a protected `github-pages` environment that only
-  allows that branch;
-- only org owners can change the repo's Pages and custom-domain settings;
-- the `anthias.io` domain is verified in the GitHub org.
+**Deploy access** is the Cloudflare account plus the repo's deploy
+secret ([§13](#13-threat-model)):
+- **Cloudflare account:** few members, with 2FA required.
+- **The token:** `CLOUDFLARE_API_TOKEN` is scoped to *Cloudflare Pages:
+  Edit* on that one account, and is rotated when someone leaves.
+- **Where the token lives:** in a protected GitHub environment that only
+  the release branch or tags can use.
+- **The repo:** branch protection, with required reviews on that branch.
 
 ## 15. Release gates
 
@@ -1655,7 +1653,7 @@ that owns it.
 | **G3 Pi 4 under load** | C2 + W5 | On a Pi 4 **playing 1080p video**, while the UI is in use: measure throughput and CPU, and set the default `rate_limit_bps` from the result. **Player dropped frames no higher than without a transfer.** `ctl` ping round trip p95 **< 1 s** during a transfer. |
 | **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. After relay storage is wiped (in staging), every screen whose TV and controller are both online is re-bound by fresh consent, without pairing again. A relay deploy doesn't disconnect hibernated sockets. A removed screen is not re-bound. |
 | **G5 Storage and replacement** | W5 | Clearing a TV's site data, then **Replace screen**, restores the playlist. A reload mid-download resumes from the committed length. A full disk keeps the old playlist. |
-| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; a flood of unauthenticated sockets carrying a valid `controller_id` is limited in the Worker, capped at 64 per object and closed at 10 s, while that controller's bound TVs stay connected and keep exchanging signalling with no added delay; the app does nothing in a frame (it never opens IndexedDB or the relay), and `/reset` without the token or prefix does nothing; the built `index.html` and `404.html` carry the `<meta>` CSP as the first element in `<head>`, and the policy blocks an inline script and a connection to a host outside it; the service worker imports nothing from other origins; no dependency uses `SharedArrayBuffer`. |
+| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; a flood of unauthenticated sockets carrying a valid `controller_id` is limited in the Worker, capped at 64 per object and closed at 10 s, while that controller's bound TVs stay connected and keep exchanging signalling with no added delay; **against the deployed `web.anthias.io` response**: every HTML route returns the `Content-Security-Policy` header from §14.2, including `frame-ancestors 'none'`, plus `X-Content-Type-Options`, `Referrer-Policy` and `Permissions-Policy`, and `/sw.js` is `no-cache`; an attempt to frame the site is refused by the browser; with the header removed (local preview), the app still does nothing in a frame (it never opens IndexedDB or the relay); `/reset` without the token or prefix does nothing; the built `index.html` carries the `<meta>` fallback CSP as the first element in `<head>`, and the policy blocks an inline script and a connection to a host outside it; the service worker imports nothing from other origins; no dependency uses `SharedArrayBuffer`. |
 
 ## 16. Test vectors
 
