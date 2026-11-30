@@ -21,13 +21,13 @@ This page covers three players, all maintained by Screenly:
 - **No account.** None of the players needs an account with Screenly or any other cloud service.
 - **Your content stays on your devices.** Your assets, playlists, schedules and settings are stored on your own devices, not uploaded to a Screenly service. Crash reports can contain request and app details, as described below.
 - **Anthias and Anthias for Android send usage statistics and crash reports by default.** Usage statistics go to Google Analytics once a day, and crash reports go to Sentry. Both are tied to a random ID for each installation, not to your name, but they aren't anonymous: the services that receive them also receive the device's IP address. You can turn both off, as described below.
-- **Anthias Web sends nothing.** It has no analytics or crash reporting.
+- **Anthias Web also sends usage statistics to Google Analytics and crash reports to Sentry.** The details and how to turn them off are documented in [its source](https://github.com/Screenly-Labs/Anthias-Web).
 
 | | Anthias | Anthias for Android | Anthias Web |
 |---|---|---|---|
-| Daily usage statistics | Google Analytics, on by default | Google Analytics, on by default | None |
-| Crash reports | Sentry, on by default | Sentry, on by default | None |
-| How to turn them off | [Two settings](#turning-it-off) | Settings → Privacy | Nothing to turn off |
+| Usage statistics | Google Analytics, daily, on by default | Google Analytics, daily, on by default | Google Analytics |
+| Crash reports | Sentry, on by default | Sentry, on by default | Sentry |
+| How to turn them off | [Two settings](#turning-it-off) | Settings → Privacy | See [the Anthias-Web source](https://github.com/Screenly-Labs/Anthias-Web) |
 
 ## Anthias (Raspberry Pi and PC)
 
@@ -106,7 +106,15 @@ It doesn't ask for the camera, microphone, contacts or location.
 
 Source: [Screenly-Labs/Anthias-Web](https://github.com/Screenly-Labs/Anthias-Web)
 
-Anthias Web has no analytics, usage statistics or crash reporting. It uses two browser features:
+### Usage statistics and crash reports
+
+Anthias Web sends usage statistics to Google Analytics and crash reports to Sentry. As with the other two players, usage statistics are tied to an ID for each installation and include details such as the Anthias Web version and the device and browser it runs on. Crash reports include details of the error. The services that receive them also receive the device's IP address.
+
+Exactly what's sent, and how to turn it off, is documented in the [Anthias-Web source](https://github.com/Screenly-Labs/Anthias-Web).
+
+### Browser features
+
+Anthias Web uses two browser features:
 
 - **Persistent storage,** so the browser doesn't clear the player's content to free up space.
 - **Screen wake lock,** so the display doesn't go to sleep while content plays.
@@ -150,8 +158,8 @@ Apart from usage statistics and crash reports, the players make these requests t
 
 | Service | What it receives | Retention and location |
 |---|---|---|
-| [Google Analytics](https://policies.google.com/privacy) | Usage statistics, and the device's IP address | Anthias uses Google Analytics' default data retention; see Google's [data retention](https://support.google.com/analytics/answer/7667196) documentation. For how Google handles the data, see its [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
-| [Sentry](https://sentry.io/privacy/) | Crash reports, and the device's IP address | Reports are sent to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
+| [Google Analytics](https://policies.google.com/privacy) | Usage statistics from Anthias, Anthias for Android and Anthias Web, and the device's IP address | Anthias uses Google Analytics' default data retention; see Google's [data retention](https://support.google.com/analytics/answer/7667196) documentation. For how Google handles the data, see its [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
+| [Sentry](https://sentry.io/privacy/) | Crash reports from Anthias, Anthias for Android and Anthias Web, and the device's IP address | Anthias and Anthias for Android send reports to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
 
 Receiving an IP address isn't the same as storing it. How each provider handles it is described in its own documentation.
 
@@ -159,7 +167,7 @@ We use usage statistics to see which versions, hardware and features are in use,
 
 ## Your choices
 
-- Turn usage statistics and crash reports off, as described for each player above, or uninstall the player.
+- Turn usage statistics and crash reports off, as described for each player above (for Anthias Web, in its source), or uninstall the player.
 - Questions, or a request to see or delete data tied to your installation: email us (see [Contact](#contact)). For a deletion request, include the installation ID if you can, since that's what the data is tied to.
 
 ## This website
