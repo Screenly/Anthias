@@ -12,6 +12,11 @@ does in plain language and links to the files that do the sending, so you can
 check for yourself. If the page and the code ever disagree, the code is right
 and this page has a bug. Please [open an issue](#contact).
 
+This page describes the default builds. Your version and configuration may
+differ. The code shows what a player sends, but not how the services that
+receive it are configured, so for those we link the providers' own
+documentation.
+
 This page covers three players, all maintained by Screenly:
 
 - **Anthias**, for Raspberry Pi and x86 PCs, including installs through balena
@@ -22,13 +27,15 @@ This page covers three players, all maintained by Screenly:
 
 - **No account.** None of the players needs an account with Screenly or any
   other cloud service.
-- **Your content stays with you.** Your assets, playlists, schedules and
-  settings live on your own devices. We never get a copy.
+- **Your content stays on your devices.** Your assets, playlists, schedules
+  and settings are stored on your own devices, not uploaded to a Screenly
+  service. Crash reports can contain request and app details, as described
+  below.
 - **Anthias and Anthias for Android send usage statistics and crash reports
   by default.** Usage statistics go to Google Analytics once a day, and crash
   reports go to Sentry. Both are tied to a random ID for each installation,
   not to your name, but they aren't anonymous: the services that receive them
-  also see the device's IP address. You can turn both off, as described below.
+  also receive the device's IP address. You can turn both off, as described below.
 - **Anthias Web sends nothing.** It has no analytics or crash reporting.
 
 | | Anthias | Anthias for Android | Anthias Web |
@@ -79,17 +86,19 @@ the board type, kernel and similar technical details, and recent log lines.
 Anthias drops some known, harmless errors before sending, but it doesn't
 scrub personal data from what it does send.
 
-While usage statistics are on, a crash that happens during a request to the
-web interface or API also includes that request's details. These can include
-the IP address of the computer making the request, its headers and cookies,
-and the signed-in username.
+A crash that happens while the web interface or API is handling a request can
+include details of that request, such as its URL, headers and body. While
+usage statistics are on, Sentry also adds the IP address of the computer
+making the request, its cookies and the signed-in username.
 
 ### Turning it off
 
 - **Usage statistics:** set `analytics_opt_out = True` in the `[main]`
   section of `~/.anthias/anthias.conf`, then restart Anthias. This stops
-  usage statistics and removes request details (IP addresses, headers,
-  cookies, usernames) from crash reports. **Crash reports are still sent.**
+  usage statistics and turns off Sentry's default collection of personal
+  data (the requester's IP address, cookies and username). **Crash reports
+  are still sent,** and can still include other request and diagnostic
+  details, such as URLs, headers and request bodies.
 - **Crash reports:** set the `SENTRY_DSN` environment variable to an empty
   value for the Anthias containers, then restart them. On balena, set it as a
   device or fleet variable. On other installs, add it to the containers'
@@ -192,7 +201,8 @@ restart the player, all in the browser. It doesn't send any of it anywhere.
   stored by the player.
 - **Sign-in.** If you turn on sign-in for Anthias or Anthias for Android, the
   device stores the username and a hash of the password, and your browser
-  keeps a session cookie.
+  keeps a session cookie. On Anthias, the username can appear in crash reports,
+  as described above.
 - **Anthias for Android** keeps its data in the app's private storage. The app
   allows Android backup, so if your device backs up apps (for example to a
   Google account), the backup can include the app's data.
@@ -213,8 +223,8 @@ your devices on your own network, not through Screenly.
 ## Other network requests
 
 Apart from usage statistics and crash reports, the players make these
-requests to do their job. Each one lets the service on the other end see the
-device's IP address and the usual details a request carries, under that
+requests to do their job. With each one, the service on the other end
+receives the device's IP address and the usual details a request carries, under that
 service's own privacy policy.
 
 - **Update checks:** Anthias and Anthias for Android ask GitHub for the latest
@@ -239,10 +249,13 @@ service's own privacy policy.
 
 ## Where usage statistics and crash reports go
 
-| Service | What it gets | How long it's kept, and where |
+| Service | What it receives | Retention and location |
 |---|---|---|
-| [Google Analytics](https://policies.google.com/privacy) | Usage statistics, and the device's IP address | **[OWNER TO CONFIRM: the retention period set on the Anthias Google Analytics property.]** Location: see [how Google Analytics handles data](https://support.google.com/analytics/answer/6004245). |
-| [Sentry](https://sentry.io/privacy/) | Crash reports, and the device's IP address | **[OWNER TO CONFIRM: the retention period for the Anthias Sentry projects.]** Location: reports go to Sentry's US region; see [Sentry's data storage location](https://docs.sentry.io/organization/data-storage-location/). |
+| [Google Analytics](https://policies.google.com/privacy) | Usage statistics, and the device's IP address | See Google's [data retention](https://support.google.com/analytics/answer/7667196) and [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
+| [Sentry](https://sentry.io/privacy/) | Crash reports, and the device's IP address | Reports are sent to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
+
+Receiving an IP address isn't the same as storing it. How each provider
+handles it is described in its own documentation.
 
 We use usage statistics to see which versions, hardware and features are in
 use, so we know what to support and test. We use crash reports to find and
@@ -253,8 +266,8 @@ fix bugs. We don't sell any of this, and the players contain no ads.
 - Turn usage statistics and crash reports off, as described for each player
   above, or uninstall the player.
 - Questions, or a request to see or delete data tied to your installation:
-  see [Contact](#contact). For a deletion request, include the installation
-  ID if you can, since that's the only thing the data is tied to.
+  email us (see [Contact](#contact)). For a deletion request, include the
+  installation ID if you can, since that's what the data is tied to.
 
 ## This website
 
@@ -271,8 +284,10 @@ pull request. You can see every change to it in the
 
 ## Contact
 
-- **In public:** [open an issue](https://github.com/Screenly/Anthias/issues)
-  or start a
+- **Privacy and deletion requests:** email
+  [legal@screenly.io](mailto:legal@screenly.io).
+- **Questions about this page or the code:**
+  [open an issue](https://github.com/Screenly/Anthias/issues) or start a
   [discussion](https://github.com/Screenly/Anthias/discussions) on GitHub.
-- **In private:** **[OWNER TO CONFIRM: one email address for privacy
-  questions.]**
+  These are public, so don't post installation IDs, logs or other personal
+  information there. Email them instead.
