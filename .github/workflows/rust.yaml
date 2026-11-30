@@ -127,13 +127,17 @@ jobs:
       # A wheel is a zip of what goes into site-packages, so unpacking it
       # onto PYTHONPATH tests exactly what the images install, without
       # resolving or installing anything else.
+      - name: Set up Python 3.13
+        if: matrix.test-platform == ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
       - name: Check the wheel natively
         if: matrix.test-platform == ''
         run: |
-          uv run --no-project --python 3.13 -- \
-            python -m zipfile -e dist/*.whl /tmp/wheel
-          PYTHONPATH=/tmp/wheel uv run --no-project --python 3.13 -- \
-            python rust/scripts/check_wheel.py
+          python -m zipfile -e dist/*.whl /tmp/wheel
+          PYTHONPATH=/tmp/wheel python rust/scripts/check_wheel.py
 
       - name: Set up QEMU
         if: matrix.test-platform != ''
