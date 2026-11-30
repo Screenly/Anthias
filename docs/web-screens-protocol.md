@@ -420,6 +420,11 @@ A client sends `{"t":"ping"}` every 30 s and the relay answers
 
   The TV must pass its persistent certificate. `anthias-webrtc` keeps its
   own DTLS certificate stable too.
+
+  `anthias-webrtc` must pass `RTCConfiguration(iceServers=[])`
+  **explicitly**. With no configuration, aiortc falls back to a public
+  Google STUN server, which would break the no-STUN rule
+  ([§1](#1-roles-and-ground-rules)).
 - **Data channels**, both created by the controller before the offer:
 
   | Label | `id` | Settings | Content |
@@ -818,22 +823,47 @@ the LAN. Two requirements follow:
 
 1. **A fixed, published UDP port range.** `anthias-webrtc` binds its ICE
    sockets only to the ports **40000–40049/udp**, and the compose file
-   publishes that range on the host. A port is used per peer connection,
-   so the range caps the controller at 50 concurrent web-screen sessions
-   in v1.
-2. **Candidates advertise the host's addresses.** The host agent already
+   publishes that range on the host with the same port numbers (`-p
+   40000-40049:40000-40049/udp`).
+   - Each peer connection takes the lowest free port in the range.
+   - Closing the connection frees the port again.
+   - So the range caps the controller at **50 concurrent** web-screen
+     sessions in v1, not 50 sessions in total.
+2. **Candidates advertise the host's address.** The host agent already
    publishes the host's addresses to Redis as `ip_addresses` (a JSON list,
-   ready once `ip_addresses_ready` is `true`). `anthias-webrtc` reads the
-   host's LAN IPv4 and IPv6 addresses from there, and writes them into its host
-   candidates in place of the container address, keeping the published
-   port. It's the same idea as a 1:1 NAT mapping in other WebRTC servers.
-   The TV's connectivity checks then reach the host port and Docker
-   forwards them to the container. The controller learns the TV's address
-   from those checks, as a peer-reflexive candidate.
+   ready once `ip_addresses_ready` is `true`).
+   - `anthias-webrtc` puts the host's LAN **IPv4** addresses from that list
+     into its host candidates, in place of the container address, and keeps
+     the bound port. It's the same idea as a 1:1 NAT mapping in other
+     WebRTC servers.
+   - The TV's connectivity checks reach the host port, and Docker's DNAT
+     forwards them to the container with the TV's source address intact.
+     The controller learns the TV's address from those checks, as a
+     peer-reflexive candidate.
+   - IPv6 candidates are out of scope in v1, because Docker's default
+     bridge network is IPv4-only.
 
-The S0 spike ran aiortc directly on the host. Neither requirement is
-verified yet. **C2 must confirm both first**, and patch aioice if it
-can't restrict its ports or rewrite candidates.
+**aioice needs a patch for both.**
+
+- aioice (0.15.1, the version under aiortc 1.17.0) always binds its host
+  sockets to an ephemeral port (`local_addr=(address, 0)`), and advertises
+  the socket's own address. It has no option for either requirement.
+- The fix replaces one method, `Connection.get_component_candidates`, so
+  that it binds inside a configured port range and advertises the
+  configured addresses. It's about 45 lines.
+- `anthias-webrtc` carries it as a small override, pinned to the aioice
+  version, until the same two options are accepted upstream.
+
+**Verified** with aiortc in a container on Docker's default bridge
+network, with the range published and the candidates rewritten. The peer
+was kiosk Chrome 158 on `https://example.com`, on the same LAN.
+
+| Check | Result |
+|---|---|
+| Connection | Opened in 1.1 s, with no Local Network Access prompt. The selected pair was the host's LAN address on port 40000. |
+| Throughput, 512 MB per run | 36.5 / 34.8 / 38.7 MB/s with 16 / 64 / 256 KiB messages, against 37.8 / 37.8 / 40.8 MB/s for aiortc on the host. No lost or reordered messages. |
+| CPU | 25–29 ms per MB, against 23–25 ms per MB on the host |
+| Without the patch | No connection: ICE timed out, because the TV can't reach a `172.17.x` container address or an unpublished ephemeral port |
 
 The assets volume is mounted read-only in `anthias-webrtc`.
 
