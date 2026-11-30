@@ -7,7 +7,7 @@ document, so change it first and the code second. Requirement words
 sense.
 
 A *web screen* is a TV or kiosk that only ever opens
-`https://tv.anthias.io`. It has no local UI:
+`https://web.anthias.io`. It has no local UI:
 
 - it shows a pairing code;
 - an operator types that code into an Anthias controller;
@@ -41,7 +41,7 @@ optional browser policy in [§1.3](#13-browser-support-and-the-local-network-acc
 
 | Role | What it is | Where it runs |
 |---|---|---|
-| **TV** | Anthias Web, managed-only build | `https://tv.anthias.io`, a static site on GitHub Pages ([§14.2](#142-the-client-github-pages)), in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
+| **TV** | Anthias Web, managed-only build | `https://web.anthias.io`, a static site on GitHub Pages ([§14.2](#142-the-client-github-pages)), in a supported browser ([§1.3](#13-browser-support-and-the-local-network-access-risk)) |
 | **Controller** | Anthias with controller mode on, plus the `anthias-webrtc` process | The operator's LAN |
 | **Relay** | Rendezvous and signalling service | `https://relay.anthias.io`. The protocol doesn't depend on how it's built; [§14](#141-the-relay-cloudflare-workers-and-durable-objects) describes the reference deployment. |
 
@@ -73,7 +73,7 @@ These rules are part of the protocol, not just implementation advice.
     after a PAKE run keyed by the code's secret part has confirmed it
     ([§3](#3-pairing-and-verification)).
   - The DTLS fingerprints sit inside signed offers and answers.
-  - The public certificates on `tv.anthias.io` and `relay.anthias.io`
+  - The public certificates on `web.anthias.io` and `relay.anthias.io`
     protect only the page and the relay connection.
 - **Relay notices are advisory.** Nothing the relay says can, on its own,
   change a pin, wipe a TV or release content
@@ -114,7 +114,7 @@ a generic *unreachable*.
 **The fallback is a managed browser policy on the TV:**
 
 ```json
-{ "LocalNetworkAccessAllowedForUrls": ["https://tv.anthias.io"] }
+{ "LocalNetworkAccessAllowedForUrls": ["https://web.anthias.io"] }
 ```
 
 S0 confirmed that this policy grants LNA for the origin.
@@ -421,7 +421,7 @@ The bound for the whole service is in [§12](#12-limits-timers-and-errors).
 
 - **Base URL:** `https://relay.anthias.io/v1`.
 - Bodies are JSON, **at most 16 KiB**.
-- **CORS:** allowed for `https://tv.anthias.io` only.
+- **CORS:** allowed for `https://web.anthias.io` only.
 
 ### Clock
 
@@ -1104,12 +1104,12 @@ re-provisioning one.
     before it does anything else. In a frame it renders a blank page and
     never opens IndexedDB, the identity key or the relay connection.
   - Chrome partitions storage for third-party frames, so a page that frames
-    `tv.anthias.io` would get an empty, separate storage partition anyway,
+    `web.anthias.io` would get an empty, separate storage partition anyway,
     without the TV's key. The script check is the primary guard; the
     partitioning is defence in depth.
   - Wherever a reset is triggered, it still needs the controller's token
     or the typed `tv_id` prefix below. Loading the page alone never resets.
-  - All content frames on `tv.anthias.io` are sandboxed **without**
+  - All content frames on `web.anthias.io` are sandboxed **without**
     `allow-top-navigation`, so playlist content can't navigate the TV to
     `/reset`.
 - **A reset authorised by the controller.**
@@ -1461,8 +1461,8 @@ a deliberate trade, so that the bound above holds.
 | **Someone on the network** | Disrupt LAN reachability | Read the DTLS-encrypted data channel, or impersonate either side |
 | **Someone guessing codes, or a malicious controller** | Claim a lookup, and burn that TV's code | Pair without the secret part, which is only ever on the TV's screen ([§12](#12-limits-timers-and-errors)) |
 | **Content shown on the TV** (a web-page asset) | Run inside a sandboxed frame | Navigate the top frame, reach `/reset`, or use the TV's key |
-| **A compromise of the `tv.anthias.io` deployment** (the Anthias-Web repo, its Pages deploy, the custom domain, or the service worker) | **Everything on every TV:** it runs as the client, so it can use the identity keys and read content | Nothing beyond that. **Treat the hosted client as trusted software:** a strict `<meta>` CSP, no third-party scripts, pinned dependencies, reviewed releases, and content frames sandboxed. **Deploy access is the GitHub repo and org** ([§14.2](#142-the-client-github-pages)): branch protection on the Pages source branch, a protected `github-pages` environment for the deploy workflow, and a short list of who can change the Pages and custom-domain settings. The `anthias.io` domain must be **verified** in the GitHub org, so no other account can claim `tv.anthias.io` if the site is ever unpublished. |
-| **Someone who frames `tv.anthias.io`** on another site | Show a blank frame | Use the TV's key or storage: the app refuses to start when `window.top !== window.self`, and the frame gets its own storage partition |
+| **A compromise of the `web.anthias.io` deployment** (the Anthias-Web repo, its Pages deploy, the custom domain, or the service worker) | **Everything on every TV:** it runs as the client, so it can use the identity keys and read content | Nothing beyond that. **Treat the hosted client as trusted software:** a strict `<meta>` CSP, no third-party scripts, pinned dependencies, reviewed releases, and content frames sandboxed. **Deploy access is the GitHub repo and org** ([§14.2](#142-the-client-github-pages)): branch protection on the Pages source branch, a protected `github-pages` environment for the deploy workflow, and a short list of who can change the Pages and custom-domain settings. The `anthias.io` domain must be **verified** in the GitHub org, so no other account can claim `web.anthias.io` if the site is ever unpublished. |
+| **Someone who frames `web.anthias.io`** on another site | Show a blank frame | Use the TV's key or storage: the app refuses to start when `window.top !== window.self`, and the frame gets its own storage partition |
 | **Someone who can copy the browser profile** | Possibly clone the TV's identity. Non-extractable stops export through the API, not copying the profile. | — The controller shows two TVs presenting the same identity as a conflict. |
 | **Someone with access to `anthias-server`** | Instruct `anthias-webrtc` through the internal API | Read the identity key, which lives only in `anthias-webrtc` |
 
@@ -1550,7 +1550,7 @@ controller's object.
 Cloudflare offers 30-day point-in-time recovery. The restore flow in
 [§11.1](#111-relay-outage-and-data-loss) stays in the protocol anyway.
 
-**Kept apart from the client.** `tv.anthias.io` is a separate static site
+**Kept apart from the client.** `web.anthias.io` is a separate static site
 ([§14.2](#142-the-client-github-pages)), so a relay deploy never touches
 the player.
 
@@ -1563,9 +1563,9 @@ the player.
 
 ### 14.2 The client: GitHub Pages
 
-`tv.anthias.io` is the managed-only build of Anthias Web. It's deployed by
+`web.anthias.io` is the managed-only build of Anthias Web. It's deployed by
 the existing Pages workflow in the `Screenly-Labs/Anthias-Web` repo, as
-part of W4, with `tv.anthias.io` as the Pages custom domain and HTTPS
+part of W4, with `web.anthias.io` as the Pages custom domain (the `CNAME` file in the build output) and HTTPS
 enforced.
 
 **GitHub Pages can't set response headers.** That shapes the following.
