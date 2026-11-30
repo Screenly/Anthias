@@ -2263,6 +2263,22 @@ def load_settings() -> None:
         timezone.deactivate()
 
 
+def _catch_up_settings() -> None:
+    """Re-read settings once the command subscription is live.
+
+    ``setup()`` loads settings, then spends seconds starting the webview
+    before ``main()`` subscribes to the viewer channel; a ``reload``
+    published in that window (or while Redis is reconnecting) is dropped
+    by pub/sub, and the viewer kept the old settings until the next
+    change. Re-reading from disk right after subscribing closes the gap:
+    anything saved before is picked up here, anything after arrives as a
+    ``reload``. Runs on the subscriber thread, like ``_handle_reload``.
+    """
+    load_settings()
+    _maybe_reapply_rotation()
+    _maybe_reapply_dark_mode()
+
+
 def _handle_reload() -> None:
     """Process a ``reload`` message from the server.
 
@@ -3685,7 +3701,9 @@ def main() -> None:
 
     setup()
 
-    subscriber = ViewerSubscriber(r, commands)
+    subscriber = ViewerSubscriber(
+        r, commands, on_subscribed=_catch_up_settings
+    )
     subscriber.daemon = True
     subscriber.start()
 

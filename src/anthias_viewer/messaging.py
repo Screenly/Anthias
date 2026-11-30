@@ -27,6 +27,13 @@ class ViewerSubscriber(Thread):
     host-side wifi-connect publisher that used to gate on it has been
     removed); kept as a generic readiness signal for any future
     publisher that needs to wait before sending.
+
+    Pub/sub doesn't queue: a command published while this thread isn't
+    subscribed (before the first subscribe, which the viewer only reaches
+    after the slow webview start, or while reconnecting) is lost. For
+    ``reload`` that leaves the viewer on stale settings until the next
+    change. ``on_subscribed`` runs after every successful subscribe so
+    the owner can catch up on whatever it may have missed.
     """
 
     INITIAL_RETRY_DELAY_S = 1
@@ -37,11 +44,13 @@ class ViewerSubscriber(Thread):
         redis_connection: Any,
         commands: dict[str, Callable[[str | None], Any]],
         topic: str = 'viewer',
+        on_subscribed: Callable[[], Any] | None = None,
     ) -> None:
         Thread.__init__(self)
         self.redis_connection = redis_connection
         self.commands = commands
         self.topic = topic
+        self.on_subscribed = on_subscribed
 
     def run(self) -> None:
         delay = self.INITIAL_RETRY_DELAY_S
@@ -59,6 +68,10 @@ class ViewerSubscriber(Thread):
                 # at INITIAL_RETRY_DELAY_S again.
                 self.redis_connection.set('viewer-subscriber-ready', int(True))
                 delay = self.INITIAL_RETRY_DELAY_S
+
+                # Now that nothing published from here on can be missed,
+                # catch up on anything published before (see class doc).
+                self._catch_up()
 
                 self._consume(pubsub)
             except redis.ConnectionError:
@@ -88,6 +101,18 @@ class ViewerSubscriber(Thread):
                         pubsub.close()
                     except redis.ConnectionError:
                         pass
+
+    def _catch_up(self) -> None:
+        if self.on_subscribed is None:
+            return
+        try:
+            self.on_subscribed()
+        except Exception:
+            # A failed catch-up must not take down the subscriber: it
+            # would stop every later command too.
+            logger.exception(
+                'ViewerSubscriber catch-up after subscribe failed'
+            )
 
     def _consume(self, pubsub: Any) -> None:
         for raw in pubsub.listen():
