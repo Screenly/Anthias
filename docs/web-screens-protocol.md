@@ -1,6 +1,6 @@
 # Web screens protocol
 
-Status: **draft, v1, revision 3**. Nothing here is implemented yet. The
+Status: **draft, v1, revision 4**. Nothing here is implemented yet. The
 relay, the controller and the web client are all built against this
 document, so change it first and the code second. Requirement words
 (**must**, **must not**, **should**, **may**) are used in the RFC 2119
@@ -234,7 +234,11 @@ three groups of four: **`K7QD-2XP4-HR9T`**.
 ```text
 unpaired ──claimed──▶ pake ──controller's confirmation verifies──▶ verified
     ▲                   │ any failure, abort or 2-min timeout:            │
-    └── new code ◀──────┘ the code is burned                              │
+    │                   │ the code is burned                              │
+    │                   ▼                                                 │
+    └── new code ◀── cooldown ──(48 failures in 24 h)──▶ paused           │
+    ▲          (§3.4)                                    │                │
+    └────────────── window clears ◀──────────────────────┘                │
     ▲                                                                     │
     └──────────────── verified revoke (§9.1) or reset (§9.3) ─────────────┘
 ```
@@ -359,6 +363,8 @@ consent ([§11.1](#111-relay-outage-and-data-loss)).
   - a `pair_abort`;
   - no `pake_confirm` within **2 minutes** of `claimed`.
 - The TV's identity key is kept, because nothing was trusted.
+- The new code appears only after the cooldown in
+  [§3.4](#34-attempt-budget-enforced-by-the-tv).
 - The operator types the new code; the controller UI says *The TV
   rejected the code. Enter the new code shown on the screen.*
 
@@ -370,6 +376,42 @@ consent ([§11.1](#111-relay-outage-and-data-loss)).
   help: SPAKE2 allows no offline dictionary attack on the transcript.
 - **A relay that swaps keys** has to run the PAKE itself, under its own
   key, and so has to know the secret.
+
+### 3.4 Attempt budget, enforced by the TV
+
+The TV limits how many PAKE runs can fail. This matters because the relay
+issues codes and could, if malicious, ignore its own rate limits.
+
+**What counts as a failure.** A run counts once the TV has **sent
+`msg_B`**: from that moment the other side has had its one password
+guess. The run counts as failed if it then ends any way other than
+`verified`, whether through a bad `mac`, a malformed or out-of-order
+message, `pair_abort`, or the 2-minute timeout.
+
+A code burned **before** the TV sent `msg_B` (e.g. `claimed` followed by
+nothing) burns the code without counting, because no guess was possible.
+
+**The counter:**
+- It's stored **persistently** in IndexedDB, as the timestamps of failed
+  runs on the TV's own wall clock (`Date.now()`).
+- It **never** uses relay time: `/v1/time` only corrects signing
+  timestamps.
+- A timestamp in the future (the clock went backwards) is treated as now,
+  so moving the clock can't shorten the window.
+
+**The rules.** Let *k* be the number of consecutive failures since the
+last success:
+
+| Rule | Value |
+|---|---|
+| Cooldown before the next code is requested | `min(5 s × 2^k, 15 min)`: 10 s after the first failure, 20 s after the second … 15 min from the eighth on |
+| Hard cap | **48 failed runs in any rolling 24 h**. At the cap the TV shows *Pairing paused: too many failed attempts* and requests no code until the oldest failure in the window is more than 24 h old. |
+| Reset | A successful pairing, or a local reset ([§9.3](#93-reset-on-the-tv)), clears the counter |
+
+With the cooldowns, 48 failures take at least about 10.6 hours, so the cap
+of 48 is the limit that binds in any 24 h. Clearing the TV's site storage
+also clears the counter. Whoever can do that already controls the TV
+([§13](#13-threat-model)).
 
 The bound for the whole service is in [§12](#12-limits-timers-and-errors).
 
@@ -1314,23 +1356,31 @@ one "offline":
 | WebSocket messages | 20 per second, bursts of 50, per socket. Over the limit: `error rate_limited`, then close **4429**. |
 
 **The online guessing bound.**
-- Taking over a TV means completing a PAKE run with it, and that requires
-  its 40-bit secret.
-- **Each claim gives at most one PAKE attempt**, because the TV burns the
-  code after one run. SPAKE2 allows one password guess per run, and no
-  offline guessing.
-- So each attempt succeeds with probability at most **2⁻⁴⁰ ≈ 9.1 × 10⁻¹³**,
-  even when the attacker is the relay, or a malicious controller that has
-  the lookup.
-- The global claim cap allows at most 1,000 × 1,440 = **1.44 × 10⁶ attempts
-  per day** across the whole service, however many IPs or keys an attacker
-  has.
-- **Expected successful takeovers, at the cap sustained all day:**
-  1.44 × 10⁶ × 2⁻⁴⁰ ≈ **1.3 × 10⁻⁶ per day**, i.e. about one in 2,100 years,
-  for all TVs together.
-- **A single targeted TV:** the attacker gets at most one attempt per code
-  the TV shows. With codes lasting 10 minutes, that's at most 144 attempts
-  a day, or about 1.3 × 10⁻¹⁰ per day.
+
+Taking over a TV means completing a PAKE run with it, which requires its
+40-bit secret. SPAKE2 allows one password guess per run and no offline
+guessing, so each run succeeds with probability at most **2⁻⁴⁰ ≈ 9.1 ×
+10⁻¹³**.
+
+**The guaranteed bound, enforced by each TV, including against a malicious
+relay:**
+- Each TV accepts at most **48 failed runs in any rolling 24 h**
+  ([§3.4](#34-attempt-budget-enforced-by-the-tv)).
+- So for any one TV, the chance of a takeover in a day is at most 48 × 2⁻⁴⁰
+  ≈ **4.4 × 10⁻¹¹**, whoever runs the attack: the relay, a malicious
+  controller holding the lookup, or anyone else.
+- For a fleet of `N` TVs, the expected takeovers per day are at most
+  `N` × 4.4 × 10⁻¹¹. That's about 4.4 × 10⁻⁶ for 100,000 TVs, i.e. about
+  one in 600 years.
+
+**A tighter estimate, assuming an honest relay that enforces the global
+claim cap:**
+- The cap allows at most 1,000 × 1,440 = **1.44 × 10⁶ attempts a day** for
+  the whole service, however many IPs or keys an attacker has.
+- That gives 1.44 × 10⁶ × 2⁻⁴⁰ ≈ **1.3 × 10⁻⁶ expected takeovers a day**
+  for all TVs together, i.e. about one in 2,100 years.
+- **A malicious relay doesn't obey the cap.** For that case only the
+  per-TV bound above holds.
 
 **The cost.** An attacker who claims live lookups at random (about 10% of
 claims hit one at the cap) can make TVs burn their codes. An operator in
@@ -1347,6 +1397,8 @@ a deliberate trade, so that the bound above holds.
 | Code tombstone | 10 min |
 | PAKE completion | 2 min from `claimed`, or the code is burned |
 | PAKE attempts per code | 1 |
+| Cooldown after the *k*-th consecutive failed run | `min(5 s × 2^k, 15 min)` |
+| Failed PAKE runs per TV | At most 48 in any rolling 24 h, then *Pairing paused* |
 | Restore challenge | 10 min |
 | REST `ts` window | ±300 s against `/v1/time`; nonces kept 10 min, durably |
 | WebSocket auth deadline | 10 s |
@@ -1429,7 +1481,7 @@ that owns it.
 | **G3 Pi 4 under load** | C2 + W5 | On a Pi 4 **playing 1080p video**, while the UI is in use: measure throughput and CPU, and set the default `rate_limit_bps` from the result. **Player dropped frames no higher than without a transfer.** `ctl` ping round trip p95 **< 1 s** during a transfer. |
 | **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. After the relay's volume is wiped, every screen whose TV and controller are both online is re-bound by fresh consent, without pairing again. A removed screen is not re-bound. |
 | **G5 Storage and replacement** | W5 | Clearing a TV's site data, then **Replace screen**, restores the playlist. A reload mid-download resumes from the committed length. A full disk keeps the old playlist. |
-| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; `/reset` in a frame or without the token or prefix does nothing. |
+| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; `/reset` in a frame or without the token or prefix does nothing. |
 
 ## 16. Test vectors
 
