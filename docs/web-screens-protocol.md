@@ -1,6 +1,6 @@
 # Web screens protocol
 
-Status: **draft, v1, revision 6**. Nothing here is implemented yet. The
+Status: **draft, v1, revision 7**. Nothing here is implemented yet. The
 relay, the controller and the web client are all built against this
 document, so change it first and the code second. Requirement words
 (**must**, **must not**, **should**, **may**) are used in the RFC 2119
@@ -526,6 +526,9 @@ Connect to `wss://relay.anthias.io/v1/ws?role=tv&id=<tv_id>` or
 
 **Failures:**
 - If the authentication fails, the relay closes with **4401**.
+- If no valid `auth` arrives within 10 s, it closes with **4408**.
+- If too many sockets are already waiting to authenticate in the same
+  object, it closes with **4503**. The client backs off normally.
 - One socket per identity: a newer socket closes the older one with
   **4409**.
 - **4302** means *reconnect now*: the relay has moved where this
@@ -1374,7 +1377,7 @@ one "offline":
 | `POST /claim`, all clients together | **At most 1,000 per minute, whatever the outcome.** Above that, 429 for everyone. This cap bounds PAKE attempts across the whole service. |
 | Failed claims (`code_invalid`, `code_claimed`, and every `pair_failed` reported by a TV) | 5 per 10 min per key and per IP, then a growing lockout of 1, 2, 4 … up to 60 min |
 | Other signed REST calls | 30 per minute per key |
-| WebSocket connections that aren't authenticated yet | 10 per minute per IP |
+| WebSocket connections that aren't authenticated yet | 10 per minute per IP, enforced **in the Worker, before** the upgrade reaches any Durable Object. Then, in each object: at most **64** sockets waiting to authenticate (4503 above that), each with a 10 s deadline (4408). |
 | Authenticated reconnects of identities that have a binding | 120 per minute per IP. That lets a site's 40 TVs plus its controller reconnect together after a relay restart. |
 | WebSocket messages | 20 per second, bursts of 50, per socket. Over the limit: `error rate_limited`, then close **4429**. |
 
@@ -1444,6 +1447,8 @@ a deliberate trade, so that the bound above holds.
 |---|---|
 | 4400 | Malformed message |
 | 4401 | Authentication failed |
+| 4408 | No authentication within the deadline |
+| 4503 | Too many sockets waiting to authenticate in this object |
 | 4302 | Reconnect now; routing changed |
 | 4409 | Replaced by a newer socket |
 | 4429 | Rate limited |
@@ -1502,6 +1507,28 @@ TVs. So they can't all wait in the registry.
   minute.
 - If that ever gets tight, shard the lookups by first symbol. The global
   claim cap then needs a single counter object, or a split budget.
+
+**Sockets that haven't authenticated yet.** The routing hint is untrusted,
+so anyone who knows a `controller_id` can open sockets into that
+controller's object.
+- **Rate-limited before the object:** the Worker applies the per-IP limit
+  on unauthenticated connections ([§12](#12-limits-timers-and-errors))
+  before it routes an upgrade to any object. A flood never reaches the
+  controller's object at all.
+- **Bounded in the object:** at most **64** sockets may be waiting to
+  authenticate at once. The 65th is closed with **4503**.
+- **A deadline:** each waiting socket gets a **10 s** deadline, after which
+  it's closed with **4408**. The deadline is a single object alarm for the
+  earliest pending socket, not a timer per socket.
+- **Kept out of the object's state:**
+  - waiting sockets are tagged `pending`;
+  - only a successful `auth` retags them with the identity;
+  - nothing about them is written to storage;
+  - they never receive notices or forwarded envelopes, and never count as
+    presence.
+
+  Once the deadline has passed and they're closed, the object can
+  hibernate again.
 
 **Keepalive.** `ctx.setWebSocketAutoResponse` answers the exact
 `{"t":"ping"}` with `{"t":"pong"}` without waking the object
@@ -1628,7 +1655,7 @@ that owns it.
 | **G3 Pi 4 under load** | C2 + W5 | On a Pi 4 **playing 1080p video**, while the UI is in use: measure throughput and CPU, and set the default `rate_limit_bps` from the result. **Player dropped frames no higher than without a transfer.** `ctl` ping round trip p95 **< 1 s** during a transfer. |
 | **G4 Relay and network failures** | W5 | Stopping the relay keeps sessions syncing. Restarting it brings all screens back. Changing the controller's IP restores sessions within 2 min. After relay storage is wiped (in staging), every screen whose TV and controller are both online is re-bound by fresh consent, without pairing again. A relay deploy doesn't disconnect hibernated sockets. A removed screen is not re-bound. |
 | **G5 Storage and replacement** | W5 | Clearing a TV's site data, then **Replace screen**, restores the playlist. A reload mid-download resumes from the committed length. A full disk keeps the old playlist. |
-| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; the app does nothing in a frame (it never opens IndexedDB or the relay), and `/reset` without the token or prefix does nothing; the built `index.html` and `404.html` carry the `<meta>` CSP as the first element in `<head>`, and the policy blocks an inline script and a connection to a host outside it; the service worker imports nothing from other origins; no dependency uses `SharedArrayBuffer`. |
+| **G6 Security behaviour** | C1 + W1 + R1 | **PAKE interop:** python-spake2 0.9 (controller) against the `spake2` crate 0.4 built for WASM in Chrome (TV), with the inputs in §3.3, in CI. Tests for: a wrong secret burns the code after **one** attempt; the **attempt budget** — the cooldown doubles from 10 s up to 15 min, the 49th failure within 24 h is refused with *Pairing paused*, the counter survives a reload, a backwards clock step doesn't shorten the window, a code burned before `msg_B` doesn't count, and a successful pairing or local reset clears it; the secret never appears in relay traffic or logs; a relay key swap (simulated) fails; a replayed `offer`, a stale `neg`, and a replayed `revoke` are rejected; `binding_removed` doesn't wipe; restore without both consents, or over a different current binding, is refused; oversized or expired `part` assemblies are discarded; a flood of unauthenticated sockets carrying a valid `controller_id` is limited in the Worker, capped at 64 per object and closed at 10 s, while that controller's bound TVs stay connected and keep exchanging signalling with no added delay; the app does nothing in a frame (it never opens IndexedDB or the relay), and `/reset` without the token or prefix does nothing; the built `index.html` and `404.html` carry the `<meta>` CSP as the first element in `<head>`, and the policy blocks an inline script and a connection to a host outside it; the service worker imports nothing from other origins; no dependency uses `SharedArrayBuffer`. |
 
 ## 16. Test vectors
 
