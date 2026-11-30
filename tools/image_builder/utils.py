@@ -4,6 +4,11 @@ from jinja2 import Environment, FileSystemLoader
 
 from tools.image_builder.constants import BASE_IMAGE, GITHUB_REPO_URL
 
+# Docker platforms the boards build for.
+PLATFORM_AMD64 = 'linux/amd64'
+PLATFORM_ARM64 = 'linux/arm64/v8'
+PLATFORM_ARMV7 = 'linux/arm/v7'
+
 
 def get_build_parameters(build_target: str) -> dict[str, Any]:
     # Every surviving board now lands on vanilla `debian:trixie`. The
@@ -14,13 +19,13 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'pi5',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi4-64':
         return {
             'board': 'pi4-64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi3-64':
         # 64-bit (arm64) Raspberry Pi 3 stream. Same Qt 6 / eglfs image
@@ -30,7 +35,7 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'pi3-64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'arm64':
         # Generic 64-bit ARM SBC fallback (Orange Pi, Rock Pi, Banana Pi, …).
@@ -41,25 +46,25 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'arm64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi3':
         return {
             'board': 'pi3',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm/v7',
+            'target_platform': PLATFORM_ARMV7,
         }
     if build_target == 'pi2':
         return {
             'board': 'pi2',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm/v7',
+            'target_platform': PLATFORM_ARMV7,
         }
 
     return {
         'board': 'x86',
         'base_image': BASE_IMAGE,
-        'target_platform': 'linux/amd64',
+        'target_platform': PLATFORM_AMD64,
     }
 
 
@@ -154,9 +159,9 @@ def get_uv_builder_context(
 # (Cortex-A7) and the 32-bit Pi 3 image; Pi 1 / Zero (ARMv6) are not
 # build targets.
 NATIVE_RUST_TARGETS = {
-    'linux/amd64': 'x86_64-unknown-linux-gnu',
-    'linux/arm64/v8': 'aarch64-unknown-linux-gnu',
-    'linux/arm/v7': 'armv7-unknown-linux-gnueabihf',
+    PLATFORM_AMD64: 'x86_64-unknown-linux-gnu',
+    PLATFORM_ARM64: 'aarch64-unknown-linux-gnu',
+    PLATFORM_ARMV7: 'armv7-unknown-linux-gnueabihf',
 }
 
 # The uv groups that depend on anthias-native (see pyproject.toml).

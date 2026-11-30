@@ -45,6 +45,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # pyo3's build script reads the interpreter on PATH and refuses one
+      # older than the abi3-py313 floor; the runner's own python3 is 3.12.
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
       # rustup is preinstalled on the runner; rust-toolchain.toml pins
       # the version and components, so this installs exactly those.
       - name: Install the pinned toolchain
@@ -117,12 +124,16 @@ jobs:
               --compatibility manylinux_2_28 \
               --out ../../dist
 
+      # A wheel is a zip of what goes into site-packages, so unpacking it
+      # onto PYTHONPATH tests exactly what the images install, without
+      # resolving or installing anything else.
       - name: Check the wheel natively
         if: matrix.test-platform == ''
         run: |
-          uv venv --python 3.13 /tmp/wheel-venv
-          uv pip install --python /tmp/wheel-venv/bin/python dist/*.whl
-          /tmp/wheel-venv/bin/python rust/scripts/check_wheel.py
+          uv run --no-project --python 3.13 -- \
+            python -m zipfile -e dist/*.whl /tmp/wheel
+          PYTHONPATH=/tmp/wheel uv run --no-project --python 3.13 -- \
+            python rust/scripts/check_wheel.py
 
       - name: Set up QEMU
         if: matrix.test-platform != ''
@@ -138,10 +149,9 @@ jobs:
             mirror.gcr.io/library/debian:trixie \
             sh -euc '
               apt-get update -qq
-              apt-get install -y -qq --no-install-recommends python3 python3-venv >/dev/null
-              python3 -m venv /tmp/venv
-              /tmp/venv/bin/pip install --quiet --no-index dist/*.whl
-              /tmp/venv/bin/python rust/scripts/check_wheel.py
+              apt-get install -y -qq --no-install-recommends python3 >/dev/null
+              python3 -m zipfile -e dist/*.whl /tmp/wheel
+              PYTHONPATH=/tmp/wheel python3 rust/scripts/check_wheel.py
             '
 
       - name: Upload the wheel

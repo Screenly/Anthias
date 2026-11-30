@@ -36,7 +36,7 @@ from anthias_server.lib.backup_helper import (
 )
 
 
-@pytest.fixture(autouse=True, params=['rust', 'python'])
+@pytest.fixture(params=['rust', 'python'])
 def member_checks(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -50,6 +50,9 @@ def member_checks(
     monkeypatch.setattr(
         backup_helper, '_member_checks', implementation[request.param]
     )
+
+
+pytestmark = pytest.mark.usefixtures('member_checks')
 
 
 @pytest.fixture
