@@ -1415,7 +1415,7 @@ def test_screens_page_keeps_headings_and_fingerprints_reachable(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('port', [22, 6379, 8080, 443])
+@pytest.mark.parametrize('port', [22, 6379, 8080, 443, 8442, 8453])
 def test_join_only_calls_back_the_management_port(
     controller_on: None, screen_ok: list[Any], port: int
 ) -> None:
@@ -1428,6 +1428,24 @@ def test_join_only_calls_back_the_management_port(
     assert response.status_code == 400
     assert '8443' in response.json()['detail']
     assert screen_ok == []
+
+
+@pytest.mark.django_db
+def test_join_calls_back_the_port_the_screen_named(
+    controller_on: None, screen_ok: list[Any]
+) -> None:
+    # Android screens move off 8443 when Google Cast holds it.
+    response = Client().post(
+        JOIN_URL,
+        _body(join.current_secret(), screen_host='10.0.0.7', screen_port=8444),
+        content_type='application/json',
+        headers=M2M,
+    )
+    assert response.status_code == 202
+    assert [r.screen_port for r in screen_ok] == [8444]
+    pending = JoinRequest.objects.get()
+    assert pending.port == 8444
+    assert pending.base_url == 'https://10.0.0.7:8444'
 
 
 @pytest.mark.django_db
