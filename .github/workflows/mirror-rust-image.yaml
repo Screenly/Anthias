@@ -8,10 +8,14 @@
 # The tag is read from rust/rust-toolchain.toml, so the mirror always
 # carries the toolchain the repo pins. Bumping the toolchain: update
 # rust/rust-toolchain.toml and `rust_version` in
-# docker/native-builder.j2 in the same PR. The push to that PR's
-# branch runs this workflow, which mirrors the new tag before the
-# change merges; re-run the PR's Docker test job if it raced ahead of
-# the mirror.
+# docker/native-builder.j2 in the same PR, then have a maintainer run
+# `gh workflow run mirror-rust-image.yaml --ref <pr-branch>` so the new
+# tag is mirrored before the PR's Docker test job pulls it (re-run that
+# job if it raced ahead). PRs deliberately don't trigger this workflow:
+# it holds a packages:write token, and PR-controlled code must not.
+#
+# ghcr.io/screenly/rust is a public package, so local and CI builds
+# pull it anonymously.
 
 name: Mirror rust image to GHCR
 
@@ -25,10 +29,6 @@ on:
     paths:
       - rust/rust-toolchain.toml
       - .github/workflows/mirror-rust-image.yaml
-  pull_request:
-    paths:
-      - rust/rust-toolchain.toml
-      - .github/workflows/mirror-rust-image.yaml
   workflow_dispatch:
 
 permissions:
@@ -37,12 +37,6 @@ permissions:
 
 jobs:
   mirror:
-    # Fork and Dependabot PRs get a read-only GITHUB_TOKEN and can't
-    # push to GHCR.
-    if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository &&
-       github.actor != 'dependabot[bot]')
     runs-on: ubuntu-24.04
     env:
       SRC_IMAGE: rust
