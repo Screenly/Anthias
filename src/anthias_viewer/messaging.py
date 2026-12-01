@@ -22,7 +22,7 @@ class ViewerSubscriber(Thread):
     to receive ``next``/``previous``/``stop``/``reload``/``current_asset_id``
     commands for the rest of the process lifetime).
 
-    ``viewer-subscriber-ready`` is set once subscribe() returns and
+    ``viewer-subscriber-ready`` is set once Redis acknowledges subscribe and
     cleared on disconnect. No live consumer reads it today (the
     host-side wifi-connect publisher that used to gate on it has been
     removed); kept as a generic readiness signal for any future
@@ -58,20 +58,11 @@ class ViewerSubscriber(Thread):
             pubsub: Any = None
             try:
                 pubsub = self.redis_connection.pubsub(
-                    ignore_subscribe_messages=True
+                    ignore_subscribe_messages=False
                 )
                 pubsub.subscribe(VIEWER_CHANNEL)
 
-                # Subscribe succeeded — clear the readiness flag from any
-                # prior crash, then signal we're live so publishers can
-                # send. Reset the backoff so the next disconnect starts
-                # at INITIAL_RETRY_DELAY_S again.
-                self.redis_connection.set('viewer-subscriber-ready', int(True))
                 delay = self.INITIAL_RETRY_DELAY_S
-
-                # Now that nothing published from here on can be missed,
-                # catch up on anything published before (see class doc).
-                self._catch_up()
 
                 self._consume(pubsub)
             except redis.ConnectionError:
@@ -116,6 +107,20 @@ class ViewerSubscriber(Thread):
 
     def _consume(self, pubsub: Any) -> None:
         for raw in pubsub.listen():
+            if raw.get('type') == 'subscribe':
+                if raw.get('channel') in (
+                    VIEWER_CHANNEL,
+                    VIEWER_CHANNEL.encode(),
+                ):
+                    # subscribe() only sends a command. The ack proves
+                    # the subscription is live, including redis-py's
+                    # automatic resubscriptions inside listen(). Catch
+                    # up before handling any subsequent commands.
+                    self.redis_connection.set(
+                        'viewer-subscriber-ready', int(True)
+                    )
+                    self._catch_up()
+                continue
             data = raw.get('data')
             if not isinstance(data, str):
                 continue

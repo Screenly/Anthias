@@ -404,9 +404,16 @@ def _run_through_reconnects(sub: ViewerSubscriber, cycles: int) -> list[str]:
     pubsub.subscribe.side_effect = lambda *_: events.append('subscribe')
     sub.redis_connection.pubsub.return_value = pubsub
 
-    def fake_consume(_pubsub: Any) -> None:
+    def messages() -> Any:
         events.append('consume')
+        yield {
+            'type': 'subscribe',
+            'channel': settings_module.VIEWER_CHANNEL,
+            'data': 1,
+        }
         raise redis.ConnectionError()
+
+    pubsub.listen.side_effect = messages
 
     sleeps = {'n': 0}
 
@@ -416,7 +423,6 @@ def _run_through_reconnects(sub: ViewerSubscriber, cycles: int) -> list[str]:
             raise SystemExit
 
     with (
-        mock.patch.object(sub, '_consume', fake_consume),
         mock.patch('anthias_viewer.messaging.sleep', side_effect=fake_sleep),
         pytest.raises(SystemExit),
     ):
@@ -460,3 +466,31 @@ def test_viewer_catches_up_settings_on_subscribe() -> None:
     m_load.assert_called_once_with()
     m_rot.assert_called_once_with()
     m_dark.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    'channel',
+    [settings_module.VIEWER_CHANNEL, settings_module.VIEWER_CHANNEL.encode()],
+)
+def test_catch_up_runs_on_ack_before_next_command(
+    channel: str | bytes,
+) -> None:
+    events: list[str] = []
+    sub = ViewerSubscriber(
+        MagicMock(),
+        {'next': lambda _: events.append('command')},
+        on_subscribed=lambda: events.append('catch-up'),
+    )
+    pubsub = MagicMock()
+    pubsub.listen.return_value = iter(
+        [
+            {'type': 'subscribe', 'channel': 'unrelated', 'data': 1},
+            {'type': 'subscribe', 'channel': channel, 'data': 2},
+            {'type': 'message', 'data': 'viewer next'},
+            {'type': 'subscribe', 'channel': channel, 'data': 2},
+            {'type': 'message', 'data': 'viewer next'},
+        ]
+    )
+    sub._consume(pubsub)
+    assert events == ['catch-up', 'command', 'catch-up', 'command']
+    assert sub.redis_connection.set.call_count == 2

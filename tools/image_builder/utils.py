@@ -156,9 +156,10 @@ def get_test_context() -> dict[str, Any]:
     # tooling from the base image (curl, ca-certificates, etc.).
     # redis-tools brings redis-check-aof and redis-check-rdb, which
     # tests/test_redis_entrypoint.py drives the Redis image's
-    # AOF-recovery entrypoint against.
+    # AOF-recovery entrypoint against. redis-server also lets messaging
+    # tests exercise real pub/sub reconnects in an isolated local instance.
     return {
-        'apt_dependencies': ['redis-tools'],
+        'apt_dependencies': ['redis-tools', 'redis-server'],
     }
 
 
