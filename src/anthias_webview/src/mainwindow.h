@@ -38,6 +38,7 @@ class MainWindow : public QMainWindow
         void setPageIsolated(bool isolated);
         void setAllowedSites(const QString &sitesJson);
         qint64 msSinceInput();
+        quint64 blockedTapCount();
         void resetSession();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         // libmpv-in-Qt video playback (issue #2904). Replaces the

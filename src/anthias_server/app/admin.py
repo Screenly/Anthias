@@ -24,3 +24,8 @@ class AssetAdmin(admin.ModelAdmin[Asset]):
         'play_time_to',
         'skip_asset_check',
     )
+    # Read-only here: the default ModelForm would write the column
+    # directly, bypassing set_touch_home() (which moves the role off the
+    # previous home asset and refuses non-interactive assets) and hitting
+    # the single_touch_home_asset constraint instead.
+    readonly_fields = ('touch_home',)

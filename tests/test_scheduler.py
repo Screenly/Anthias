@@ -41,6 +41,7 @@ ASSET_X = {
     'is_reachable': True,
     'last_reachability_check': None,
     'metadata': {},
+    'touch_home': False,
 }
 
 ASSET_X_DIFF = {'duration': 10}
@@ -65,6 +66,7 @@ ASSET_Y = {
     'is_reachable': True,
     'last_reachability_check': None,
     'metadata': {},
+    'touch_home': False,
 }
 
 ASSET_Z = {
@@ -87,6 +89,7 @@ ASSET_Z = {
     'is_reachable': True,
     'last_reachability_check': None,
     'metadata': {},
+    'touch_home': False,
 }
 
 ASSET_TOMORROW = {
@@ -109,6 +112,7 @@ ASSET_TOMORROW = {
     'is_reachable': True,
     'last_reachability_check': None,
     'metadata': {},
+    'touch_home': False,
 }
 
 FAKE_DB_PATH = '/tmp/fakedb'

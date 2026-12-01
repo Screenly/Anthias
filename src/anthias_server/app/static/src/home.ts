@@ -49,6 +49,7 @@ interface AssetEdit {
   play_days_list: number[]
   play_time_from: string | null
   play_time_to: string | null
+  touch_home?: boolean
   metadata?: {
     refresh_interval_s?: number
     headers?: Record<string, string>

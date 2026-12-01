@@ -65,6 +65,7 @@ The same settings are fields on `/api/v2/assets`:
 | `interactive` | boolean | `false` | Accept touch on this web page asset |
 | `idle_timeout_s` | integer, 5-3600 | `60` | Seconds without a touch before the page starts over |
 | `allowed_sites` | list of strings | `[]` | Extra sites the page may open (see above) |
+| `touch_home` | boolean | `false` | Start here on touch (see below); only one asset at a time |
 
 ```bash
 curl -sk -X PATCH -H "Authorization: Bearer ${TOKEN}" \
@@ -72,6 +73,34 @@ curl -sk -X PATCH -H "Authorization: Bearer ${TOKEN}" \
     -d '{"interactive": true, "idle_timeout_s": 90, "allowed_sites": ["booking.example.com"]}' \
     "https://<device-ip>/api/v2/assets/<asset-id>"
 ```
+
+## Touch to start
+
+Normally a touch on an image, a video or an ordinary web page is
+ignored, so a visitor has to wait for the kiosk page to come round. To
+skip the wait, switch on **Start here on touch** for that page (in its
+edit dialog, under **Interactive (touch)**):
+
+1. A touch on any other asset jumps straight to that page, usually
+   within a second.
+2. That first touch only wakes the screen. It doesn't press whatever
+   happens to be under the finger on the page that appears.
+3. When the visitor leaves, the page resets after its idle time and the
+   playlist carries on with the asset after the one that was
+   interrupted. An interrupted video plays from the start next time.
+
+Only one asset can be the touch home page. Switching it on for one
+asset switches it off for the one that had it. Only interactive web
+page assets can have it, and an asset that stops being interactive
+loses it. If the touch home page is disabled or outside its schedule,
+touches on other assets are ignored as usual; it never overrides your
+schedule. Touches while the screen is switched off by the display
+schedule are ignored too.
+
+Because it's part of the asset, it's published to managed screens with
+the rest of the asset's settings when you use a controller.
+
+Over the API this is the `touch_home` field on `/api/v2/assets`.
 
 ## Usage statistics
 
@@ -81,7 +110,10 @@ interactive pages are enabled. On a day when people used one, it also
 reports how many visits there were, their total length, and how many
 lasted under 10 seconds, 10 to 60 seconds, 1 to 5 minutes, and longer.
 A visit runs from the first touch to the last one before the page goes
-idle or leaves the screen. No addresses, page content, tap positions or
+idle or leaves the screen. With touch to start, it also reports
+whether a touch home page is set, how many visits started with a touch
+on another asset, and how many touches were ignored because no
+interactive page was on screen. No addresses, page content, tap positions or
 anything typed are sent. Opting out turns this off together with the
 rest of the usage statistics, and the screen stops counting.
 

@@ -696,3 +696,11 @@ def test_api_rejects_non_string_allowed_sites(serializer_name: str) -> None:
         ['Booking.example.com']
     )
     assert serializer.validate_allowed_sites(raw) == ['booking.example.com']
+
+
+def test_admin_cannot_write_touch_home_directly() -> None:
+    """The admin form must not bypass set_touch_home()."""
+    from django.contrib import admin as django_admin
+
+    model_admin = django_admin.site._registry[Asset]
+    assert 'touch_home' in model_admin.get_readonly_fields(mock.Mock())

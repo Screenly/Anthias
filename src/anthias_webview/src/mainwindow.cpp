@@ -61,6 +61,11 @@ qint64 MainWindow::msSinceInput()
     return view->msSinceInput();
 }
 
+quint64 MainWindow::blockedTapCount()
+{
+    return view->blockedTapCount();
+}
+
 void MainWindow::resetSession()
 {
     view->resetSession();

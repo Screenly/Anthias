@@ -47,6 +47,11 @@
           <span class="schedule-chip" title="Interactive: people can use this page on a touchscreen">
             <i class="ti ti-hand-finger"></i><span>Touch</span>
           </span>
+          {% if asset.touch_home %}
+          <span class="schedule-chip" title="Start here on touch: a touch on any other asset jumps here">
+            <i class="ti ti-home"></i><span>Touch home</span>
+          </span>
+          {% endif %}
           {% endif %}
         </span>
         {% endif %}
