@@ -5,6 +5,7 @@
 #include <QAuthenticator>
 #include <QByteArray>
 #include <QList>
+#include <QStringList>
 #include <QNetworkAccessManager>
 #include <QImage>
 #include <QMovie>
@@ -23,6 +24,10 @@
 // hold a pointer without pulling the QtWebEngineCore interceptor headers
 // into every translation unit that includes view.h.
 class RequestHeaderInterceptor;
+// Defined in view.cpp: application-wide input gate for interactive
+// (touch) assets, closed by default (SIRI-2498).
+class InputGate;
+class QWebEngineProfile;
 
 class View : public QWidget
 {
@@ -41,6 +46,21 @@ public:
     // interceptor is armed when the navigation fires; the headers are
     // scoped to the loaded URL's origin (scheme+host+port) at load time.
     void setRequestHeaders(const QString &headersJson);
+    // Interactive (touch) webpage assets (SIRI-2498). ``enabled`` opens
+    // the input gate and pins navigation to the current page's origin;
+    // false (the default) swallows all input. ``msSinceInput`` is -1
+    // until someone touches the page. ``resetSession`` wipes cookies,
+    // cache and Web Storage and reloads the asset's own URL.
+    void setInteractive(bool enabled);
+    // Whether the next loadPage() is an interactive page, which runs in
+    // its own off-the-record profile so a reset can discard everything a
+    // visitor left behind. Sent by the viewer before every loadPage().
+    void setPageIsolated(bool isolated);
+    // Extra sites the interactive page may open, as a JSON array of
+    // ``host`` / ``*.host`` / ``scheme://host[:port]`` strings.
+    void setAllowedSites(const QString& sitesJson);
+    qint64 msSinceInput() const;
+    void resetSession();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Hands the URI + option dict to VideoView (QtMultimedia
     // QMediaPlayer rendering into a QML VideoOutput) and switches
@@ -217,4 +237,21 @@ private:
     int pendingReloadIntervalS;
     void stopReloadTimer();
     void armReloadTimer();
+
+    // Interactive assets (SIRI-2498).
+    void applyNavigationGuard();
+    InputGate* inputGate;
+    QString lastPageUri;
+    bool lastPageSkipSsl = false;
+    QStringList allowedSites;
+    // Interactive pages run in an isolated off-the-record profile
+    // (usePageProfile); ``nextPageIsolated`` is set by setPageIsolated
+    // before each loadPage.
+    QWebEngineProfile* isolatedProfile = nullptr;
+    bool nextPageIsolated = false;
+    void configureProfile(QWebEngineProfile* profile);
+    QWebEnginePage* createPage(
+        QWebEngineProfile* profile, QWebEngineView* view);
+    void usePageProfile(bool isolated, bool fresh);
+    friend class TestInteractive;
 };

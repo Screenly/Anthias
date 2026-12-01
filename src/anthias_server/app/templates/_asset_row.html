@@ -33,7 +33,7 @@
       </span>
       <span class="asset-cell-name__title">
         <span class="asset-cell-name__primary" title="{{ asset.name }}">{{ asset.name }}</span>
-        {% if pills %}
+        {% if pills or asset|is_interactive_asset %}
         <span class="schedule-chips">
           {% for pill in pills %}
           <span class="schedule-chip schedule-chip--{{ pill.kind }}">
@@ -43,6 +43,11 @@
             <span>{{ pill.label }}</span>
           </span>
           {% endfor %}
+          {% if asset|is_interactive_asset %}
+          <span class="schedule-chip" title="Interactive: people can use this page on a touchscreen">
+            <i class="ti ti-hand-finger"></i><span>Touch</span>
+          </span>
+          {% endif %}
         </span>
         {% endif %}
       </span>

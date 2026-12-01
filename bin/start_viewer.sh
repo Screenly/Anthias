@@ -24,6 +24,7 @@ viewer_clean_locale_env
 viewer_prepare_runtime
 viewer_detect_scale_factor
 viewer_setup_render_group
+viewer_setup_touch_input
 
 # --- Display bring-up. Each step self-guards on QT_QPA_PLATFORM /
 # DEVICE_TYPE, so calling them unconditionally preserves the exact boot

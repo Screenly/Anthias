@@ -194,6 +194,143 @@ def clamp_refresh_interval(value: Any) -> int:
     return max(0, min(interval, REFRESH_INTERVAL_S_MAX))
 
 
+# Interactive (touch) webpage assets (SIRI-2498). ``metadata['interactive']``
+# lets a viewer touch the page; once touched, rotation holds on the asset
+# until nobody has touched it for ``metadata['idle_timeout_s']`` seconds,
+# then the page's session is wiped and rotation resumes. The floor keeps
+# a typo from resetting a kiosk mid-tap; the ceiling is a typo guard (an
+# hour of idle is already "never resets" for a kiosk). Mirrored by the
+# viewer, which clamps on read.
+IDLE_TIMEOUT_S_DEFAULT = 60
+IDLE_TIMEOUT_S_MIN = 5
+IDLE_TIMEOUT_S_MAX = 3600
+
+
+def clamp_idle_timeout(value: Any) -> int:
+    """Coerce ``metadata['idle_timeout_s']`` to an int in
+    ``[IDLE_TIMEOUT_S_MIN, IDLE_TIMEOUT_S_MAX]``.
+
+    Unlike ``clamp_refresh_interval``, garbage (or a missing key) falls
+    back to ``IDLE_TIMEOUT_S_DEFAULT`` rather than 0: there is no "off"
+    value for an idle reset, and 0 would reset the page the instant the
+    user lifts their finger.
+    """
+    if isinstance(value, bool):
+        return IDLE_TIMEOUT_S_DEFAULT
+    try:
+        timeout = int(value)
+    except (TypeError, ValueError):
+        return IDLE_TIMEOUT_S_DEFAULT
+    return max(IDLE_TIMEOUT_S_MIN, min(timeout, IDLE_TIMEOUT_S_MAX))
+
+
+def is_interactive(metadata: Any) -> bool:
+    """True only for an explicit JSON ``true`` in
+    ``metadata['interactive']``. Strict on purpose: a truthy string such
+    as ``"false"`` in a hand-edited row must not open a screen to input.
+    """
+    return isinstance(metadata, dict) and metadata.get('interactive') is True
+
+
+# Extra sites an interactive page may navigate to, beyond its own
+# (``metadata['allowed_sites']``, SIRI-2498). Each entry is either a host
+# (``booking.example.com``), a host with every subdomain
+# (``*.example.com``, which also matches ``example.com`` itself) or a full
+# origin (``https://pay.example.com:8443``) to pin the scheme and port.
+# Hosts match over http and https on any port. The caps keep a pasted
+# blob from growing the row or the per-navigation check without bound.
+MAX_ALLOWED_SITES = 50
+MAX_ALLOWED_SITE_LEN = 260
+
+_HOST_LABEL_RE = re.compile(r'^(?!-)[a-z0-9-]{1,63}(?<!-)$')
+
+
+def _valid_host(host: str) -> bool:
+    if not host or len(host) > 253:
+        return False
+    return all(_HOST_LABEL_RE.match(label) for label in host.split('.'))
+
+
+def normalize_allowed_site(value: Any) -> str | None:
+    """Canonical form of one allow-list entry, or ``None`` if invalid.
+
+    Lower-cased; a full origin keeps only ``scheme://host[:port]`` (any
+    path is dropped) and only http/https; a host may carry a leading
+    ``*.``. IPv4 addresses pass as hosts. IPv6 literals and anything with
+    credentials, spaces or other punctuation are rejected.
+    """
+    if not isinstance(value, str):
+        return None
+    entry = value.strip().lower()
+    if not entry or len(entry) > MAX_ALLOWED_SITE_LEN:
+        return None
+    if '://' in entry:
+        from urllib.parse import urlsplit
+
+        try:
+            parts = urlsplit(entry)
+            port = parts.port
+        except ValueError:
+            return None
+        host = parts.hostname or ''
+        if (
+            parts.scheme not in ('http', 'https')
+            or parts.username
+            or parts.password
+            or not _valid_host(host)
+        ):
+            return None
+        return f'{parts.scheme}://{host}' + (
+            f':{port}' if port is not None else ''
+        )
+    wildcard = entry.startswith('*.')
+    host = entry[2:] if wildcard else entry
+    if not _valid_host(host):
+        return None
+    return f'*.{host}' if wildcard else host
+
+
+def normalize_allowed_sites(value: Any) -> list[str]:
+    """Sanitise ``metadata['allowed_sites']`` on read: keep valid entries
+    in their canonical form, drop the rest and duplicates, cap the count.
+    A non-list (legacy / hand-edited row) reads as no extra sites."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for item in value:
+        entry = normalize_allowed_site(item)
+        if entry and entry not in out:
+            out.append(entry)
+        if len(out) >= MAX_ALLOWED_SITES:
+            break
+    return out
+
+
+def validate_allowed_sites(value: Any) -> tuple[list[str], list[str]]:
+    """Strict write-side check for the v2 API: the canonical entries and
+    the raw entries that were rejected (empty when all are valid)."""
+    if not isinstance(value, list):
+        return [], ['must be a list of strings']
+    if len(value) > MAX_ALLOWED_SITES:
+        return [], [f'at most {MAX_ALLOWED_SITES} entries']
+    good: list[str] = []
+    bad: list[str] = []
+    for item in value:
+        entry = normalize_allowed_site(item)
+        if entry is None:
+            bad.append(str(item))
+        elif entry not in good:
+            good.append(entry)
+    return good, bad
+
+
+def parse_allowed_sites_lines(text: str) -> list[str]:
+    """Form side: one entry per line (commas also separate), invalid
+    entries dropped, like the custom-headers textarea. Spaces don't
+    separate: a line like ``not valid`` must not yield the host ``not``."""
+    return normalize_allowed_sites(re.split(r'[\r\n,]+', text or ''))
+
+
 def generate_asset_id() -> str:
     return uuid.uuid4().hex
 

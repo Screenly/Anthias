@@ -1432,3 +1432,125 @@ def test_create_heic_image_does_not_dispatch_on_legacy_endpoints(
 
     assert response.status_code == status.HTTP_201_CREATED, response.data
     mock_dispatch.assert_not_called()
+
+
+# --- Interactive (touch) webpage assets (SIRI-2498) -------------------------
+
+
+@pytest.mark.django_db
+def test_v2_post_interactive_round_trips(api_client: APIClient) -> None:
+    response = api_client.post(
+        reverse('api:asset_list_v2'),
+        data={
+            **ASSET_CREATION_DATA,
+            'interactive': True,
+            'idle_timeout_s': 90,
+        },
+        format='json',
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.data['interactive'] is True
+    assert response.data['idle_timeout_s'] == 90
+    assert response.data['metadata'] == {
+        'interactive': True,
+        'idle_timeout_s': 90,
+    }
+
+
+@pytest.mark.django_db
+def test_v2_asset_defaults_to_not_interactive(api_client: APIClient) -> None:
+    response = api_client.post(
+        reverse('api:asset_list_v2'),
+        data=ASSET_CREATION_DATA,
+        format='json',
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.data['interactive'] is False
+    assert response.data['idle_timeout_s'] == 60
+    assert 'interactive' not in response.data['metadata']
+
+
+@pytest.mark.django_db
+def test_v2_patch_interactive_off_pops_key_and_keeps_timeout(
+    api_client: APIClient, v2_asset_detail_url: str
+) -> None:
+    api_client.patch(
+        v2_asset_detail_url,
+        data={'interactive': True, 'idle_timeout_s': 120},
+        format='json',
+    )
+    response = api_client.patch(
+        v2_asset_detail_url,
+        data={'interactive': False},
+        format='json',
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data['interactive'] is False
+    assert response.data['metadata'] == {'idle_timeout_s': 120}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('value', [0, 4, 3601, 'soon'])
+def test_v2_idle_timeout_out_of_range_rejected(
+    api_client: APIClient, v2_asset_detail_url: str, value: Any
+) -> None:
+    response = api_client.patch(
+        v2_asset_detail_url,
+        data={'idle_timeout_s': value},
+        format='json',
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_v2_allowed_sites_round_trip_and_clear(
+    api_client: APIClient, v2_asset_detail_url: str
+) -> None:
+    response = api_client.patch(
+        v2_asset_detail_url,
+        data={
+            'interactive': True,
+            'allowed_sites': [
+                'Booking.Example.com',
+                'https://pay.example.com/x',
+            ],
+        },
+        format='json',
+    )
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data['allowed_sites'] == [
+        'booking.example.com',
+        'https://pay.example.com',
+    ]
+    response = api_client.patch(
+        v2_asset_detail_url, data={'allowed_sites': []}, format='json'
+    )
+    assert response.data['allowed_sites'] == []
+    assert 'allowed_sites' not in response.data['metadata']
+
+
+@pytest.mark.django_db
+def test_v2_allowed_sites_rejects_invalid_entries(
+    api_client: APIClient, v2_asset_detail_url: str
+) -> None:
+    response = api_client.patch(
+        v2_asset_detail_url,
+        data={'allowed_sites': ['ok.example.com', 'ftp://nope.example.com']},
+        format='json',
+    )
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_v2_post_with_allowed_sites(api_client: APIClient) -> None:
+    response = api_client.post(
+        reverse('api:asset_list_v2'),
+        data={
+            **ASSET_CREATION_DATA,
+            'interactive': True,
+            'allowed_sites': ['*.example.org'],
+        },
+        format='json',
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.data['allowed_sites'] == ['*.example.org']

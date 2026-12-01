@@ -24,11 +24,17 @@ from anthias_server.api.serializers import UpdateAssetSerializer
 from anthias_server.api.serializers.mixins import CreateAssetSerializerMixin
 from anthias_server.app.models import (
     DURATION_S_MAX,
+    IDLE_TIMEOUT_S_MAX,
+    IDLE_TIMEOUT_S_MIN,
     MAX_ASSET_HEADERS,
     REFRESH_INTERVAL_S_MAX,
     Asset,
+    clamp_idle_timeout,
     clamp_refresh_interval,
+    is_interactive,
+    normalize_allowed_sites,
     normalize_asset_headers,
+    validate_allowed_sites,
     validate_asset_headers,
 )
 from anthias_server.django_project.settings import is_valid_time_zone
@@ -143,11 +149,52 @@ def _validate_time_window(
     return attrs
 
 
+def _fold_interactive(data: dict[str, Any], target: dict[str, Any]) -> None:
+    """Fold the write-side ``interactive`` / ``idle_timeout_s`` fields
+    into ``target['metadata']`` (SIRI-2498).
+
+    ``interactive: false`` drops the key instead of storing ``false`` so
+    ``metadata`` stays a clean ``{}`` for ordinary assets. The idle
+    timeout is kept regardless, so toggling interactive off and back on
+    doesn't lose a tuned value.
+    """
+    if not {'interactive', 'idle_timeout_s', 'allowed_sites'} & set(data):
+        return
+    metadata = dict(target.get('metadata') or {})
+    if 'interactive' in data:
+        if data['interactive']:
+            metadata['interactive'] = True
+        else:
+            metadata.pop('interactive', None)
+    if 'idle_timeout_s' in data:
+        metadata['idle_timeout_s'] = int(data['idle_timeout_s'])
+    if 'allowed_sites' in data:
+        if data['allowed_sites']:
+            metadata['allowed_sites'] = list(data['allowed_sites'])
+        else:
+            metadata.pop('allowed_sites', None)
+    target['metadata'] = metadata
+
+
+def _validate_allowed_sites(value: Any) -> list[str]:
+    good, bad = validate_allowed_sites(value)
+    if bad:
+        raise serializers.ValidationError(
+            'Not a valid site (use a host such as booking.example.com, '
+            '*.example.com, or an origin such as https://pay.example.com): '
+            + ', '.join(bad[:5])
+        )
+    return good
+
+
 class AssetSerializerV2(ModelSerializer[Asset], CreateAssetSerializerMixin):
     is_active = SerializerMethodField()
     play_days = SerializerMethodField()
     refresh_interval_s = SerializerMethodField()
     custom_headers = SerializerMethodField()
+    interactive = SerializerMethodField()
+    idle_timeout_s = SerializerMethodField()
+    allowed_sites = SerializerMethodField()
     metadata = SerializerMethodField()
 
     @extend_schema_field(OpenApiTypes.BOOL)
@@ -188,6 +235,27 @@ class AssetSerializerV2(ModelSerializer[Asset], CreateAssetSerializerMixin):
         # value or a non-string blob. Empty {} = no custom headers.
         return normalize_asset_headers((obj.metadata or {}).get('headers'))
 
+    @extend_schema_field(OpenApiTypes.BOOL)
+    def get_interactive(self, obj: Asset) -> bool:
+        # Touch-interactive webpage (SIRI-2498), stored in
+        # ``metadata['interactive']``. Strict: only a JSON ``true``.
+        return is_interactive(obj.metadata)
+
+    @extend_schema_field(OpenApiTypes.INT)
+    def get_idle_timeout_s(self, obj: Asset) -> int:
+        # Seconds without a touch before an interactive page resets and
+        # rotation resumes. Defaulted + clamped so a row without the key
+        # still reports the value the viewer will actually use.
+        return clamp_idle_timeout((obj.metadata or {}).get('idle_timeout_s'))
+
+    @extend_schema_field({'type': 'array', 'items': {'type': 'string'}})
+    def get_allowed_sites(self, obj: Asset) -> list[str]:
+        # Extra sites an interactive page may navigate to beyond its own
+        # (``metadata['allowed_sites']``). Sanitised on read.
+        return normalize_allowed_sites(
+            (obj.metadata or {}).get('allowed_sites')
+        )
+
     @extend_schema_field({'type': 'object', 'additionalProperties': True})
     def get_metadata(self, obj: Asset) -> dict[str, Any]:
         # Sanitise ``refresh_interval_s`` in the embedded metadata too,
@@ -206,6 +274,14 @@ class AssetSerializerV2(ModelSerializer[Asset], CreateAssetSerializerMixin):
         # ``custom_headers`` field a client also reads off this response.
         if 'headers' in raw:
             raw['headers'] = normalize_asset_headers(raw['headers'])
+        if 'interactive' in raw:
+            raw['interactive'] = is_interactive(raw)
+        if 'idle_timeout_s' in raw:
+            raw['idle_timeout_s'] = clamp_idle_timeout(raw['idle_timeout_s'])
+        if 'allowed_sites' in raw:
+            raw['allowed_sites'] = normalize_allowed_sites(
+                raw['allowed_sites']
+            )
         return raw
 
     class Meta:
@@ -233,6 +309,9 @@ class AssetSerializerV2(ModelSerializer[Asset], CreateAssetSerializerMixin):
             'metadata',
             'refresh_interval_s',
             'custom_headers',
+            'interactive',
+            'idle_timeout_s',
+            'allowed_sites',
         ]
         read_only_fields: ClassVar = [
             'is_reachable',
@@ -308,6 +387,22 @@ class CreateAssetSerializerV2(
     # can 400 non-string values (and no CharField trimming mangles a
     # value we send on the wire byte-for-byte).
     custom_headers = DictField(required=False, write_only=True)
+    # Touch-interactive webpage + its idle reset (SIRI-2498). write_only
+    # and folded into ``metadata`` for the same reason as the two above.
+    interactive = BooleanField(required=False, write_only=True)
+    idle_timeout_s = IntegerField(
+        required=False,
+        write_only=True,
+        min_value=IDLE_TIMEOUT_S_MIN,
+        max_value=IDLE_TIMEOUT_S_MAX,
+    )
+    # No ``child=CharField``: it would coerce ``42`` to ``'42'`` before
+    # validation. The unvalidated child keeps value types so
+    # ``validate_allowed_sites`` rejects non-string entries with a 400.
+    allowed_sites = ListField(required=False, write_only=True)
+
+    def validate_allowed_sites(self, value: Any) -> list[str]:
+        return _validate_allowed_sites(value)
 
     def validate_play_days(self, value: Any) -> list[int]:
         return _normalise_play_days(value)
@@ -346,6 +441,7 @@ class CreateAssetSerializerV2(
             else:
                 metadata.pop('headers', None)
             prepared['metadata'] = metadata
+        _fold_interactive(data, prepared)
         return prepared
 
 
@@ -371,6 +467,17 @@ class UpdateAssetSerializerV2(UpdateAssetSerializer):
     # the unvalidated child preserves value types so a non-string value is
     # rejected (not coerced) and header values aren't trimmed.
     custom_headers = DictField(required=False)
+    interactive = BooleanField(required=False)
+    idle_timeout_s = IntegerField(
+        required=False,
+        min_value=IDLE_TIMEOUT_S_MIN,
+        max_value=IDLE_TIMEOUT_S_MAX,
+    )
+    # Unvalidated child, as in CreateAssetSerializerV2.allowed_sites.
+    allowed_sites = ListField(required=False)
+
+    def validate_allowed_sites(self, value: Any) -> list[str]:
+        return _validate_allowed_sites(value)
 
     def validate_play_days(self, value: Any) -> list[int]:
         return _normalise_play_days(value)
@@ -415,6 +522,14 @@ class UpdateAssetSerializerV2(UpdateAssetSerializer):
             else:
                 metadata.pop('headers', None)
             instance.metadata = metadata
+        if {'interactive', 'idle_timeout_s', 'allowed_sites'} & set(
+            validated_data
+        ):
+            # Merge into metadata (pipeline-owned keys must survive), same
+            # as the two fields above.
+            holder = {'metadata': dict(instance.metadata or {})}
+            _fold_interactive(validated_data, holder)
+            instance.metadata = holder['metadata']
         return super().update(instance, validated_data)
 
 

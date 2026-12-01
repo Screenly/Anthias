@@ -54,6 +54,9 @@ PATCHABLE = (
     'play_time_to',
     'refresh_interval_s',
     'custom_headers',
+    'interactive',
+    'idle_timeout_s',
+    'allowed_sites',
 )
 
 
@@ -213,7 +216,10 @@ def build_manifest(*, hash_files: bool = True) -> Manifest:
     from anthias_server.app.models import (
         Asset,
         clamp_duration,
+        clamp_idle_timeout,
         clamp_refresh_interval,
+        is_interactive,
+        normalize_allowed_sites,
         normalize_asset_headers,
     )
     from anthias_server.settings import settings
@@ -253,6 +259,13 @@ def build_manifest(*, hash_files: bool = True) -> Manifest:
                 metadata.get('refresh_interval_s', 0)
             ),
             'custom_headers': normalize_asset_headers(metadata.get('headers')),
+            'interactive': is_interactive(metadata),
+            'idle_timeout_s': clamp_idle_timeout(
+                metadata.get('idle_timeout_s')
+            ),
+            'allowed_sites': normalize_allowed_sites(
+                metadata.get('allowed_sites')
+            ),
         }
         item = ManifestItem(asset_id=asset.asset_id, name=name, spec=spec)
         file_path = _local_file(uri, settings['assetdir'])
@@ -300,6 +313,12 @@ def _create_remote(
 
 def _drifted(remote: dict[str, Any], item: ManifestItem) -> bool:
     for key, expected in item.patch_body().items():
+        # A screen on an older release doesn't report a field added
+        # since (it also ignores it on PATCH), so there is nothing to
+        # compare. Without this every sync would see "drift" and
+        # re-PATCH the asset forever.
+        if key not in remote:
+            continue
         actual = remote.get(key)
         # DRF uses Z for UTC and can omit fractional seconds. Compare
         # date/time values rather than their wire spelling to keep an

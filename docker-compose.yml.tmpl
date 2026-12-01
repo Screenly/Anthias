@@ -202,6 +202,10 @@ services:
       - /home/${USER}/anthias_assets:/data/anthias_assets
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
+      # Host udev database, for touchscreens on interactive web assets.
+      # Only the input-device entries are copied into the container's
+      # /run/udev (bin/lib/viewer/common.sh viewer_setup_touch_input).
+      - /run/udev:/run/udev-host:ro
     labels:
       io.balena.features.supervisor-api: '1'
     logging:

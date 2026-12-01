@@ -1,10 +1,14 @@
+#include <QCoreApplication>
 #include <QDebug>
+#include <QElapsedTimer>
+#include <QEvent>
 #include <QFileInfo>
 #include <QLocale>
 #include <QUrl>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QWebEnginePage>
+#include <QWebEngineCookieStore>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
 #include <QWebEngineUrlRequestInfo>
@@ -21,6 +25,7 @@
 #include <QMovie>
 #include <QBuffer>
 #include <QByteArray>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
@@ -28,7 +33,10 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPair>
+#include <QSet>
 #include <QtGlobal>
+#include <memory>
+#include <utility>
 
 #include "view.h"
 #include "image_fallback.h"
@@ -121,6 +129,91 @@ private:
     QList<QPair<QByteArray, QByteArray>> m_headers;
 };
 
+// Touch / pointer / keyboard gate for the whole application (SIRI-2498).
+// Installed on qApp so it sees every input event before any widget —
+// including the QtWebEngine delegate widget the page renders into.
+//
+// Closed by default: a signage screen must not be operable by whoever
+// walks up to it. Every input event is swallowed unless the viewer has
+// opened the gate for an interactive webpage asset. While open, events
+// pass through and the time of the last one is recorded so the viewer
+// can tell "someone is using the page" from "idle" and reset the page
+// once they walk away.
+//
+// No Q_OBJECT: only eventFilter is overridden, no signals/slots.
+class InputGate : public QObject
+{
+public:
+    explicit InputGate(QObject* parent = nullptr) : QObject(parent) {}
+
+    void setOpen(bool open)
+    {
+        if (open && !m_open) {
+            clearActivity();
+        }
+        m_open = open;
+    }
+    bool isOpen() const { return m_open; }
+
+    // Forget earlier input: called on every new asset and on reset, so
+    // a touch on the previous page never counts toward this one.
+    void clearActivity() { m_lastInput.invalidate(); }
+
+    // True once input has arrived since the last clearActivity().
+    bool engaged() const { return m_open && m_lastInput.isValid(); }
+
+    // Milliseconds since the last input, or -1 when nobody has touched
+    // the page since the last clearActivity() (or the gate is closed).
+    qint64 msSinceInput() const
+    {
+        return engaged() ? m_lastInput.elapsed() : -1;
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (!isUserInput(event->type())) {
+            return QObject::eventFilter(watched, event);
+        }
+        if (!m_open) {
+            return true;  // swallow
+        }
+        m_lastInput.start();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    static bool isUserInput(QEvent::Type type)
+    {
+        switch (type) {
+        case QEvent::TouchBegin:
+        case QEvent::TouchUpdate:
+        case QEvent::TouchEnd:
+        case QEvent::TouchCancel:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::MouseMove:
+        case QEvent::Wheel:
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+        case QEvent::ShortcutOverride:
+        case QEvent::TabletPress:
+        case QEvent::TabletMove:
+        case QEvent::TabletRelease:
+        case QEvent::ContextMenu:
+        case QEvent::NativeGesture:
+        case QEvent::Gesture:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    bool m_open = false;
+    QElapsedTimer m_lastInput;
+};
+
 namespace {
 QString getServerHost()
 {
@@ -168,10 +261,101 @@ public:
     AnthiasWebEnginePage(QWebEngineProfile* profile, QObject* parent)
         : QWebEnginePage(profile, parent)
     {
+        // The asset's own load (our load() and the server redirects that
+        // follow it) ends when it finishes. Anything after that, such as
+        // a meta refresh the page sets later, is judged by where it goes.
+        connect(this, &QWebEnginePage::loadFinished, this,
+            [this](bool) { m_inOwnLoad = false; });
     }
 
     void setSkipSslVerify(bool skip) { m_skipSslVerify = skip; }
     bool skipSslVerify() const { return m_skipSslVerify; }
+
+    // Interactive assets (SIRI-2498): pin main-frame navigation to the
+    // asset's own origin so a visitor can't follow a link off to the
+    // open web. Empty = unrestricted (every non-interactive asset).
+    void setAllowedOrigin(const QString& origin) { m_allowedOrigin = origin; }
+    // Extra sites the operator allowed for this interactive asset
+    // (``metadata['allowed_sites']``): ``host``, ``*.host`` (the host and
+    // its subdomains) or ``scheme://host[:port]``. Hosts match over http
+    // and https on any port.
+    void setAllowedSites(const QStringList& sites) { m_allowedSites = sites; }
+
+    bool matchesAllowedSite(const QUrl& url) const
+    {
+        const QString scheme = url.scheme().toLower();
+        if (scheme != QLatin1String("http") && scheme != QLatin1String("https")) {
+            return false;
+        }
+        const QString host = url.host().toLower();
+        const QString origin = originKey(url);
+        for (const QString& rule : m_allowedSites) {
+            if (rule.contains(QLatin1String("://"))) {
+                if (originKey(QUrl(rule)) == origin) {
+                    return true;
+                }
+            } else if (rule.startsWith(QLatin1String("*."))) {
+                const QString base = rule.mid(2);
+                if (host == base || host.endsWith(QLatin1Char('.') + base)) {
+                    return true;
+                }
+            } else if (host == rule) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+protected:
+    bool acceptNavigationRequest(
+        const QUrl& url, NavigationType type, bool isMainFrame) override
+    {
+        if (!isMainFrame) {
+            // Subframes remain available for widgets (maps, embeds).
+            return QWebEnginePage::acceptNavigationRequest(
+                url, type, isMainFrame);
+        }
+        const QString origin = originKey(url);
+        // Track the asset's own load: our load() (Typed) and the
+        // redirects that directly follow it. Wherever that chain lands
+        // (an http -> https hop, a sign-in page) counts as the asset's
+        // site too. Without this, the viewer's setInteractive(true),
+        // which arrives right after loadPage, would block the asset's
+        // own redirect and the page would never load. Tracked even while
+        // unrestricted, because the gate opens after the load starts.
+        if (type == QWebEnginePage::NavigationTypeTyped) {
+            m_inOwnLoad = true;
+            m_landingOrigins = {origin};
+        } else if (type == QWebEnginePage::NavigationTypeRedirect
+                   && m_inOwnLoad) {
+            m_landingOrigins.insert(origin);
+        } else if (type != QWebEnginePage::NavigationTypeReload) {
+            // Anything a visitor (or the page's script) starts ends the
+            // asset's own load: a redirect after it, such as a same-site
+            // link's off-site 302, must pass the origin check.
+            m_inOwnLoad = false;
+        }
+        if (m_allowedOrigin.isEmpty()
+            || type == QWebEnginePage::NavigationTypeTyped
+            || type == QWebEnginePage::NavigationTypeReload
+            || origin == m_allowedOrigin
+            || m_landingOrigins.contains(origin)
+            || matchesAllowedSite(url)) {
+            return QWebEnginePage::acceptNavigationRequest(
+                url, type, isMainFrame);
+        }
+        qDebug() << "Interactive: blocked navigation off the asset origin";
+        return false;
+    }
+
+    // Never open a native file picker on a kiosk.
+    QStringList chooseFiles(
+        FileSelectionMode, const QStringList&, const QStringList&) override
+    {
+        return {};
+    }
+
+public:
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     // Qt5: return true to ignore the error and continue loading.
@@ -189,6 +373,10 @@ public:
 
 private:
     bool m_skipSslVerify = false;
+    QString m_allowedOrigin;
+    bool m_inOwnLoad = false;
+    QSet<QString> m_landingOrigins;
+    QStringList m_allowedSites;
 };
 
 // Build an Accept-Language header value from the system locale so
@@ -323,63 +511,25 @@ View::View(QWidget* parent) : QWidget(parent)
     // from /data/.cache/... (forum 983 — most-viewed bug). Memory-only
     // means the cache is dropped on every viewer restart; within a
     // single session QtWebEngine still honors the response's
-    // cache-control headers. Clear once at startup to drop any disk
-    // cache left behind by older builds so users upgrading from a
-    // stale-cache version see fresh content on their next load.
-    QWebEngineProfile* profile = QWebEngineProfile::defaultProfile();
-    profile->setHttpCacheType(QWebEngineProfile::MemoryHttpCache);
-    profile->clearHttpCache();
-
-    const QString acceptLanguage = detectAcceptLanguage();
-    if (!acceptLanguage.isEmpty()) {
-        profile->setHttpAcceptLanguage(acceptLanguage);
-        qDebug() << "Accept-Language:" << acceptLanguage;
-    }
-
-    // Append the Anthias product token to QtWebEngine's default
-    // User-Agent so sites still see a normal "Mozilla/5.0 ...
-    // Chrome/... Safari/..." string (preserving compatibility) while
-    // ops at the receiving end can spot that the request came from an
-    // Anthias screen and which release. The token ("Anthias/<version>")
-    // is composed once in Python by get_anthias_product_token() and
-    // passed through ANTHIAS_UA_TOKEN by _build_webview_env() in
-    // src/anthias_viewer/__init__.py, so the format lives in a single
-    // place. Left untouched when the token is absent — the Python side
-    // always sets it, so this only guards a standalone launch.
-    const QByteArray uaToken = qgetenv("ANTHIAS_UA_TOKEN");
-    if (!uaToken.isEmpty()) {
-        const QString userAgent = profile->httpUserAgent()
-            + QStringLiteral(" ") + QString::fromUtf8(uaToken);
-        profile->setHttpUserAgent(userAgent);
-        qDebug() << "User-Agent:" << userAgent;
-    }
-
-    // Per-asset custom request headers (#2215). Installed on the shared
-    // profile once; the headers themselves are staged per asset by
-    // setRequestHeaders and scoped to the target origin in startPageLoad.
-    // ``setUrlRequestInterceptor`` on QWebEngineProfile is available
-    // identically on Qt 5.13+ and Qt 6, so no version macro is needed.
-    // Parent the interceptor to the *profile* (process-lifetime), not to
-    // ``this``: the default profile can outlive the View, and if the
-    // interceptor were destroyed first the profile would be left holding
-    // a dangling pointer (use-after-free at teardown). ~View also detaches
+    // cache-control headers. The memory cache does not read the old
+    // disk cache, so no asynchronous startup clear is needed (starting
+    // navigation while that clear runs can stall the first page load).
+    // Per-asset custom request headers (#2215). One interceptor, shared
+    // by the default profile and every isolated interactive profile; the
+    // headers themselves are staged per asset by setRequestHeaders and
+    // scoped to the target origin in startPageLoad. Parented to the
+    // *default profile* (process-lifetime), not to ``this``: the default
+    // profile can outlive the View, and if the interceptor were destroyed
+    // first the profile would hold a dangling pointer. ~View also detaches
     // it defensively.
+    QWebEngineProfile* profile = QWebEngineProfile::defaultProfile();
     headerInterceptor = new RequestHeaderInterceptor(profile);
-    profile->setUrlRequestInterceptor(headerInterceptor);
+    configureProfile(profile);
 
     currentWebView = webView1;
     nextWebView = webView2;
     nextWebViewReady = false;
 
-    connect(webView1->page(), &QWebEnginePage::authenticationRequired,
-            this, &View::handleAuthRequest);
-    if (webView2 != webView1) {
-        // Skip the duplicate connect when low-RAM aliased webView2
-        // onto webView1 — Qt's connect would otherwise fire the auth
-        // handler twice per challenge.
-        connect(webView2->page(), &QWebEnginePage::authenticationRequired,
-                this, &View::handleAuthRequest);
-    }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // QtMultimedia-backed video surface. Created hidden — only
@@ -392,6 +542,11 @@ View::View(QWidget* parent) : QWidget(parent)
     videoView->setVisible(false);
     connect(videoView, &VideoView::videoEnded, this, &View::videoEnded);
 #endif
+
+    // Input is closed until the viewer opens it for an interactive
+    // asset (SIRI-2498).
+    inputGate = new InputGate(this);
+    QCoreApplication::instance()->installEventFilter(inputGate);
 
     networkManager = new QNetworkAccessManager(this);
     movie = nullptr;
@@ -425,18 +580,51 @@ View::~View()
 
 void View::configureWebView(QWebEngineView* view)
 {
-    // Install our certificate-error-aware page (see AnthiasWebEnginePage)
-    // in place of the default one so ``skip_ssl_verify`` web-page assets
-    // can proceed past a self-signed cert. Parented to the view, which
-    // takes ownership on setPage(). Done first so the settings/background
-    // tweaks below apply to the page that will actually be used.
-    auto* page =
-        new AnthiasWebEnginePage(QWebEngineProfile::defaultProfile(), view);
-    view->setPage(page);
+    view->setPage(createPage(QWebEngineProfile::defaultProfile(), view));
+    // No right-click / long-press menu (Back, Reload, Inspect, ...) on a
+    // signage screen.
+    view->setContextMenuPolicy(Qt::NoContextMenu);
+    view->setVisible(false);
+}
+
+// Sets up a profile the way every page expects it: in-memory HTTP cache
+// (the on-disk cache kept URL assets stale for days across restarts,
+// forum 983), the system locale as Accept-Language (issue #480), the
+// Anthias product token on the User-Agent, and the shared custom-header
+// interceptor (#2215). Used for the default profile and for each isolated
+// interactive profile.
+void View::configureProfile(QWebEngineProfile* profile)
+{
+    profile->setHttpCacheType(QWebEngineProfile::MemoryHttpCache);
+
+    const QString acceptLanguage = detectAcceptLanguage();
+    if (!acceptLanguage.isEmpty()) {
+        profile->setHttpAcceptLanguage(acceptLanguage);
+    }
+
+    // The token ("Anthias/<version>") is composed once in Python by
+    // get_anthias_product_token() and passed through ANTHIAS_UA_TOKEN by
+    // _build_webview_env(); left untouched when absent (standalone run).
+    const QByteArray uaToken = qgetenv("ANTHIAS_UA_TOKEN");
+    if (!uaToken.isEmpty()) {
+        profile->setHttpUserAgent(profile->httpUserAgent()
+            + QStringLiteral(" ") + QString::fromUtf8(uaToken));
+    }
+
+    profile->setUrlRequestInterceptor(headerInterceptor);
+}
+
+// Builds a page on ``profile`` for ``view`` with everything the old
+// single-page setup did: the certificate-error-aware page class
+// (skip_ssl_verify), HTTP auth, black backdrop, no scrollbars, and the
+// linuxfb rotation stylesheet.
+QWebEnginePage* View::createPage(
+    QWebEngineProfile* profile, QWebEngineView* view)
+{
+    auto* page = new AnthiasWebEnginePage(profile, view);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Qt6: certificateError is a signal. Accept or reject based on the
-    // per-navigation flag loadPage() set on this page. Capturing the
-    // typed page pointer avoids a qobject_cast in the handler.
+    // per-navigation flag loadPage() set on this page.
     connect(page, &QWebEnginePage::certificateError, this,
         [page](QWebEngineCertificateError error) {
             if (page->skipSslVerify()) {
@@ -448,37 +636,18 @@ void View::configureWebView(QWebEngineView* view)
             }
         });
 #endif
+    connect(page, &QWebEnginePage::authenticationRequired,
+            this, &View::handleAuthRequest);
 
-    view->settings()->setAttribute(QWebEngineSettings::LocalStorageEnabled, true);
-    view->settings()->setAttribute(QWebEngineSettings::ShowScrollBars, false);
+    page->settings()->setAttribute(QWebEngineSettings::LocalStorageEnabled, true);
+    page->settings()->setAttribute(QWebEngineSettings::ShowScrollBars, false);
     // Match the widget's black backdrop so dark-themed URL assets don't
     // flash white between the page-load start and the first paint.
     page->setBackgroundColor(Qt::black);
 
-    // linuxfb webpage rotation: the QPA plugin doesn't rotate the
-    // QtWebEngine surface (see linuxfbRotationOverride), so images/video
-    // rotate elsewhere (paintEvent / GStreamer videoflip) but web pages
-    // would stay upright. Inject a stylesheet that turns the page root to
-    // match the physically-rotated screen so every asset type rotates on
-    // linuxfb. No-op on eglfs / wayland (imageRotation is 0 there — those
-    // rotate the whole compositor output already).
-    //
-    // Injected imperatively from loadFinished rather than as a declarative
-    // QWebEngineScript: on this Qt 5.15 (qt5pi) build a page-collection
-    // QWebEngineScript in ApplicationWorld silently never fires, whereas
-    // runJavaScript() executes reliably. ApplicationWorld (an isolated
-    // world) is used so the injection bypasses any page Content-Security-
-    // Policy that would otherwise block a stylesheet. The handler is
-    // persistent (not the one-shot swap handler in startPageLoad) so the
-    // rotation re-applies after every auto-refresh reload; the in-page
-    // MutationObserver (see webpageRotationScript) keeps it asserted across
-    // SPA DOM rewrites within a single document.
-    //
-    // Injected regardless of loadFinished's ``ok`` flag: a failed load
-    // (DNS failure, refused connection, captive portal) still leaves a
-    // QtWebEngine error-page document on screen, which must rotate too so
-    // a physically-turned panel never shows sideways text. runJavaScript
-    // on a cancelled/empty document is a harmless no-op.
+    // linuxfb webpage rotation (see linuxfbRotationOverride): re-applied
+    // after every load, failed ones included, so an error page rotates
+    // too. ApplicationWorld bypasses the page's Content-Security-Policy.
     if (imageRotation != 0) {
         const QString script = rotation::webpageRotationScript(imageRotation);
         connect(page, &QWebEnginePage::loadFinished, this,
@@ -487,8 +656,50 @@ void View::configureWebView(QWebEngineView* view)
                     script, QWebEngineScript::ApplicationWorld);
             });
     }
+    return page;
+}
 
-    view->setVisible(false);
+// Interactive pages (SIRI-2498) run in their own off-the-record profile,
+// so a visitor's cookies, Web Storage, IndexedDB, service workers and
+// cache stay in memory and are thrown away as a whole, on every site the
+// visitor reached, by discarding the profile. Ordinary pages keep the
+// persistent default profile (dashboard logins survive restarts).
+//
+// ``fresh`` replaces the isolated profile even when one is in use;
+// loadPage() asks for that on every interactive load (a new visit, or a
+// session reset). Leaving interactive mode discards it too.
+void View::usePageProfile(bool isolated, bool fresh)
+{
+    QWebEngineProfile* retired = nullptr;
+    QWebEngineProfile* wanted = QWebEngineProfile::defaultProfile();
+    if (isolated) {
+        if (fresh || !isolatedProfile) {
+            retired = isolatedProfile;
+            isolatedProfile = new QWebEngineProfile(this);  // off-the-record
+            configureProfile(isolatedProfile);
+        }
+        wanted = isolatedProfile;
+    } else if (isolatedProfile) {
+        retired = isolatedProfile;
+        isolatedProfile = nullptr;
+    }
+    if (webView1->page()->profile() != wanted) {
+        // setPage() deletes the old page (a child of the view), so the
+        // retired profile has no pages left when it goes.
+        webView1->setPage(createPage(wanted, webView1));
+        if (webView2 != webView1) {
+            webView2->setPage(createPage(wanted, webView2));
+        }
+        applyNavigationGuard();
+    }
+    if (retired) {
+        retired->deleteLater();
+    }
+}
+
+void View::setPageIsolated(bool isolated)
+{
+    nextPageIsolated = isolated;
 }
 
 void View::stopAnimation()
@@ -512,8 +723,21 @@ void View::loadPage(const QString &uri, bool skipSslVerify)
     // persists on the page across watchdog retries of the same URI.
     // static_cast is safe: configureWebView() installs an
     // AnthiasWebEnginePage on every view.
+    // Pick the page's profile first: an interactive page gets its own
+    // off-the-record profile (see usePageProfile), and a fresh one on
+    // every load, so a visit never inherits a previous visitor's cookies
+    // or storage, even when an image or video played in between (which
+    // closes the gate but doesn't load a page) or the previous asset was
+    // another interactive page.
+    usePageProfile(nextPageIsolated, nextPageIsolated);
     static_cast<AnthiasWebEnginePage*>(nextWebView->page())
         ->setSkipSslVerify(skipSslVerify);
+    // Remembered for resetSession(), which reloads the asset's own URL
+    // after a visitor has wandered around the page.
+    lastPageUri = uri;
+    lastPageSkipSsl = skipSslVerify;
+    applyNavigationGuard();
+    inputGate->clearActivity();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Drop back to the web/image surface in case the previous asset
     // was a video. Stops the QMediaPlayer (frees its decoder
@@ -714,6 +938,10 @@ void View::loadImage(const QString &preUri, bool skipSslVerify)
 {
     qDebug() << "Type: Image";
     const quint64 requestId = ++loadGenerationId;
+    // Not a webpage any more: nothing for resetSession() to reload.
+    lastPageUri.clear();
+    applyNavigationGuard();
+    inputGate->clearActivity();
 
     // Set before hideVideoSurface() below, not after, so this doesn't
     // rely on hideVideoSurface()'s setVisible(false) deferring the
@@ -1047,6 +1275,9 @@ void View::playVideo(const QString &uri, const QVariantMap &options)
 {
     qDebug() << "Type: Video";
     ++loadGenerationId;
+    lastPageUri.clear();
+    applyNavigationGuard();
+    inputGate->clearActivity();
 
     // Cancel any pending QWebEngineView load so a slow page-load
     // completion doesn't race the video onto the screen mid-play.
@@ -1196,6 +1427,11 @@ void View::armReloadTimer()
     // pageLoadConnection / loadFinished path; reload() succeeding is
     // the boring case.
     connect(reloadTimer, &QTimer::timeout, this, [this]() {
+        // Never auto-refresh a page out from under someone using it
+        // (SIRI-2498); the idle reset reloads it once they've left.
+        if (inputGate->engaged()) {
+            return;
+        }
         if (currentWebView) {
             currentWebView->reload();
         }
@@ -1255,4 +1491,79 @@ void View::switchToNextWebView()
     // pendingReloadIntervalS and deferred to here. No-op if the asset
     // didn't request auto-refresh.
     armReloadTimer();
+}
+
+void View::setInteractive(bool enabled)
+{
+    if (enabled != inputGate->isOpen()) {
+        qDebug() << "Interactive input" << (enabled ? "enabled" : "disabled");
+    }
+    inputGate->setOpen(enabled);
+    applyNavigationGuard();
+}
+
+qint64 View::msSinceInput() const
+{
+    return inputGate->msSinceInput();
+}
+
+void View::applyNavigationGuard()
+{
+    const bool restricted = inputGate->isOpen() && !lastPageUri.isEmpty();
+    const QString origin =
+        restricted ? originKey(QUrl(lastPageUri)) : QString();
+    const QStringList sites = restricted ? allowedSites : QStringList();
+    for (QWebEngineView* view : {webView1, webView2}) {
+        auto* page = static_cast<AnthiasWebEnginePage*>(view->page());
+        page->setAllowedOrigin(origin);
+        page->setAllowedSites(sites);
+    }
+}
+
+void View::setAllowedSites(const QString& sitesJson)
+{
+    // The server and viewer already sanitise the list; this slot is still
+    // a trust-no-one boundary (anything on the session bus can call it),
+    // so keep only short, plain entries and cap the count.
+    constexpr int kMaxAllowedSites = 50;
+    constexpr int kMaxAllowedSiteLen = 260;
+    QStringList sites;
+    const QJsonArray array = QJsonDocument::fromJson(sitesJson.toUtf8()).array();
+    for (const QJsonValue& value : array) {
+        const QString site = value.toString().trimmed().toLower();
+        if (site.isEmpty() || site.size() > kMaxAllowedSiteLen
+            || site.contains(QLatin1Char(' ')) || sites.contains(site)) {
+            continue;
+        }
+        sites.append(site);
+        if (sites.size() >= kMaxAllowedSites) {
+            break;
+        }
+    }
+    allowedSites = sites;
+    applyNavigationGuard();
+}
+
+void View::resetSession()
+{
+    // Wipe what the previous visitor left behind and start the asset over
+    // (SIRI-2498): swap in a fresh off-the-record profile, which takes the
+    // old one's cookies, storage, IndexedDB, service workers and cache
+    // with it, on every site the visitor reached. Then reload the asset's
+    // own URL (the visitor may have wandered elsewhere), keeping its
+    // auto-refresh interval and input gate. Synchronous: there is no
+    // asynchronous cache clear to wait for, so later commands can't race.
+    inputGate->clearActivity();
+    if (lastPageUri.isEmpty()) {
+        return;
+    }
+    const QString uri = lastPageUri;
+    const bool skipSsl = lastPageSkipSsl;
+    const int reloadInterval = pendingReloadIntervalS;
+    // loadPage() swaps in a fresh isolated profile for an interactive page.
+    loadPage(uri, skipSsl);
+    // loadPage() drops the interval for a fresh asset; this is the same
+    // asset, so keep refreshing it. Armed once the load lands.
+    pendingReloadIntervalS = reloadInterval;
+    qDebug() << "Interactive: session reset";
 }

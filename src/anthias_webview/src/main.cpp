@@ -248,12 +248,31 @@ QString dbusFailureReason(
     return QString::fromUtf8(fallback);
 }
 
+// Interactive (touch) assets (SIRI-2498): a kiosk page must not be
+// pinch-zoomed into a state the next visitor can't get out of. Applies
+// to every page — nothing on a signage screen should zoom. Appended to
+// any operator-supplied QTWEBENGINE_CHROMIUM_FLAGS; must run before
+// QApplication creates the Chromium context.
+void disablePinchZoom()
+{
+    QByteArray flags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+    if (flags.contains("--disable-pinch")) {
+        return;
+    }
+    if (!flags.isEmpty()) {
+        flags.append(' ');
+    }
+    flags.append("--disable-pinch");
+    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags);
+}
+
 }  // namespace
 
 int main(int argc, char *argv[])
 {
     installCrashHandler();
     applyDarkModePreference();
+    disablePinchZoom();
 
     QApplication app(argc, argv);
 

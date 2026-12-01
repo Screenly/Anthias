@@ -6,8 +6,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
 from requests.exceptions import ConnectionError as RequestsConnectionError
-from requests.exceptions import Timeout
+from requests.exceptions import HTTPError, Timeout
 
+from anthias_common import touch_stats
 from anthias_server.app.models import Asset
 from anthias_server.lib import telemetry
 
@@ -383,3 +384,129 @@ def test_controller_health_event_reads_stored_readings() -> None:
     # Counts only: nothing that identifies a screen.
     assert all(isinstance(v, int) for v in params.values())
     assert 'lobby' not in json.dumps(event).lower()
+
+
+# --- touch (SIRI-2498) ------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_touch_setup_counts_only_enabled_interactive_pages() -> None:
+    common = {'duration': 10, 'is_processing': False}
+    Asset.objects.create(
+        name='kiosk',
+        uri='https://example.com',
+        mimetype='webpage',
+        is_enabled=True,
+        metadata={'interactive': True},
+        **common,
+    )
+    Asset.objects.create(
+        name='off',
+        uri='https://example.org',
+        mimetype='webpage',
+        is_enabled=False,
+        metadata={'interactive': True},
+        **common,
+    )
+    Asset.objects.create(
+        name='plain',
+        uri='https://example.net',
+        mimetype='webpage',
+        is_enabled=True,
+        metadata={'interactive': 'true'},
+        **common,
+    )
+    with patch.object(touch_stats, 'touchscreen_attached', return_value=True):
+        assert telemetry._touch_setup() == {
+            'asset_interactive_count': 1,
+            'touchscreen_attached': True,
+        }
+
+
+def test_touch_setup_degrades_on_faults() -> None:
+    with (
+        patch.object(Asset.objects, 'filter', side_effect=OSError),
+        patch.object(touch_stats, 'touchscreen_attached', side_effect=OSError),
+    ):
+        assert telemetry._touch_setup() == {
+            'asset_interactive_count': 0,
+            'touchscreen_attached': False,
+        }
+
+
+_TOUCH_STATS = {
+    'sessions': 3,
+    'session_seconds': 95,
+    'sessions_lt10s': 1,
+    'sessions_10_60s': 1,
+    'sessions_1_5m': 1,
+    'sessions_gt5m': 0,
+}
+
+
+@patch.object(telemetry, 'requests_post')
+def test_touch_activity_event_is_sent_and_consumed(
+    mock_post: Any, telemetry_env: None
+) -> None:
+    with (
+        patch.object(touch_stats, 'snapshot', return_value=_TOUCH_STATS),
+        patch.object(touch_stats, 'consume') as consume,
+    ):
+        assert telemetry.send_telemetry() is True
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    names = [e['name'] for e in payload['events']]
+    assert names == ['device_active', 'touch_activity']
+    device = payload['events'][0]['params']
+    assert 'asset_interactive_count' in device
+    assert 'touchscreen_attached' in device
+    assert len(device) <= 25
+    assert payload['events'][1]['params'] == {
+        'touch_sessions': 3,
+        'touch_session_seconds': 95,
+        'touch_sessions_lt10s': 1,
+        'touch_sessions_10_60s': 1,
+        'touch_sessions_1_5m': 1,
+        'touch_sessions_gt5m': 0,
+    }
+    consume.assert_called_once_with(telemetry.r, _TOUCH_STATS)
+
+
+@patch.object(telemetry, 'requests_post')
+def test_no_touch_activity_event_without_activity(
+    mock_post: Any, telemetry_env: None
+) -> None:
+    idle = dict.fromkeys(_TOUCH_STATS, 0)
+    with (
+        patch.object(touch_stats, 'snapshot', return_value=idle),
+        patch.object(touch_stats, 'consume') as consume,
+    ):
+        assert telemetry.send_telemetry() is True
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    assert [e['name'] for e in payload['events']] == ['device_active']
+    consume.assert_not_called()
+
+
+@patch.object(telemetry, 'requests_post', side_effect=Timeout)
+def test_failed_send_keeps_touch_stats(
+    _mock_post: Any, telemetry_env: None
+) -> None:
+    with (
+        patch.object(touch_stats, 'snapshot', return_value=_TOUCH_STATS),
+        patch.object(touch_stats, 'consume') as consume,
+    ):
+        assert telemetry.send_telemetry() is False
+    consume.assert_not_called()
+
+
+@patch.object(telemetry, 'requests_post')
+def test_rejected_send_keeps_touch_stats_and_cooldown(
+    mock_post: Any, telemetry_env: None, redis_data: dict[str, str]
+) -> None:
+    mock_post.return_value.raise_for_status.side_effect = HTTPError('500')
+    with (
+        patch.object(touch_stats, 'snapshot', return_value=_TOUCH_STATS),
+        patch.object(touch_stats, 'consume') as consume,
+    ):
+        assert telemetry.send_telemetry() is False
+    consume.assert_not_called()
+    assert telemetry.TELEMETRY_COOLDOWN_KEY not in redis_data

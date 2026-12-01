@@ -45,7 +45,9 @@ from anthias_server.api.views.v2 import wifi_setup_state
 from anthias_server.app import page_context
 from anthias_server.app.models import (
     clamp_duration,
+    clamp_idle_timeout,
     clamp_refresh_interval,
+    parse_allowed_sites_lines,
     parse_header_lines,
 )
 from anthias_server.celery_tasks import reboot_anthias, shutdown_anthias
@@ -1140,6 +1142,31 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
             metadata['headers'] = headers
         else:
             metadata.pop('headers', None)
+        asset.metadata = metadata
+
+    # Touch-interactive page (SIRI-2498). Webpage-only like the two
+    # above: the modal only renders these for webpages, so a missing
+    # field means "leave the bag alone". Unticking pops the key (clean
+    # metadata for ordinary assets); the idle timeout is clamped rather
+    # than 400'd, the strict reject lives in the v2 API.
+    if 'interactive' in request.POST:
+        metadata = dict(asset.metadata or {})
+        if _checkbox(request, 'interactive'):
+            metadata['interactive'] = True
+        else:
+            metadata.pop('interactive', None)
+        raw_idle = request.POST.get('idle_timeout_s')
+        if raw_idle is not None and raw_idle.strip():
+            metadata['idle_timeout_s'] = clamp_idle_timeout(raw_idle.strip())
+        # Extra allowed sites, one per line; malformed lines are dropped
+        # (the strict reject lives in the v2 API). Empty pops the key.
+        raw_sites = request.POST.get('allowed_sites')
+        if raw_sites is not None:
+            sites = parse_allowed_sites_lines(raw_sites)
+            if sites:
+                metadata['allowed_sites'] = sites
+            else:
+                metadata.pop('allowed_sites', None)
         asset.metadata = metadata
 
     # Store-app reconfiguration. When editing an app asset (one carrying
