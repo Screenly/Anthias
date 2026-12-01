@@ -15,6 +15,9 @@ on:
       - 'rust/**'
       - 'src/anthias_server/lib/backup_paths.py'
       - 'docker/native-builder.j2'
+      - 'docker/uv-builder.j2'
+      - 'tools/image_builder/utils.py'
+      - 'tools/image_builder/__main__.py'
       - '.github/workflows/rust.yaml'
   pull_request:
     branches:
@@ -23,6 +26,9 @@ on:
       - 'rust/**'
       - 'src/anthias_server/lib/backup_paths.py'
       - 'docker/native-builder.j2'
+      - 'docker/uv-builder.j2'
+      - 'tools/image_builder/utils.py'
+      - 'tools/image_builder/__main__.py'
       - '.github/workflows/rust.yaml'
   workflow_dispatch:
 

@@ -88,7 +88,9 @@ def generate_dockerfile(service: str, context: dict[str, Any]) -> None:
 
 
 def get_uv_builder_context(
-    service: str, board: str | None = None
+    service: str,
+    board: str | None = None,
+    target_platform: str | None = None,
 ) -> dict[str, Any]:
     service_to_group = {
         'server': 'server',
@@ -150,7 +152,7 @@ def get_uv_builder_context(
         'uv_group': uv_group,
         'builder_extra_apt': builder_extra_apt,
         'uv_system_site_packages': service in {'viewer', 'test'},
-        **get_native_context(uv_group, board),
+        **get_native_context(uv_group, board, target_platform),
     }
 
 
@@ -161,6 +163,7 @@ def get_uv_builder_context(
 NATIVE_RUST_TARGETS = {
     PLATFORM_AMD64: 'x86_64-unknown-linux-gnu',
     PLATFORM_ARM64: 'aarch64-unknown-linux-gnu',
+    'linux/arm64': 'aarch64-unknown-linux-gnu',
     PLATFORM_ARMV7: 'armv7-unknown-linux-gnueabihf',
 }
 
@@ -168,17 +171,33 @@ NATIVE_RUST_TARGETS = {
 NATIVE_UV_GROUPS = {'server', 'test'}
 
 
-def get_native_context(uv_group: str, board: str | None) -> dict[str, Any]:
+def get_native_context(
+    uv_group: str,
+    board: str | None,
+    target_platform: str | None = None,
+) -> dict[str, Any]:
     """Template variables for docker/native-builder.j2.
 
     Empty for groups that don't use the extension, which leaves the
-    native-builder stage out of the Dockerfile.
+    native-builder stage out of the Dockerfile. The wheel follows the
+    platform the image is actually built for: ``--target-platform`` when
+    given, otherwise the board's default.
     """
     if uv_group not in NATIVE_UV_GROUPS:
         return {}
-    platform = get_build_parameters(board or 'x86')['target_platform']
+    platform = (
+        target_platform
+        or get_build_parameters(board or 'x86')['target_platform']
+    )
+    rust_target = NATIVE_RUST_TARGETS.get(platform)
+    if rust_target is None:
+        supported = ', '.join(sorted(NATIVE_RUST_TARGETS))
+        raise ValueError(
+            f'No anthias_native wheel target for platform {platform!r}; '
+            f'supported: {supported}'
+        )
     return {
-        'native_rust_target': NATIVE_RUST_TARGETS[platform],
+        'native_rust_target': rust_target,
         # glibc 2.28 is the floor the wheel is linked against; every
         # image is Debian trixie (2.41), so this only keeps the wheel
         # usable on older hosts for local testing.

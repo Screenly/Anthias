@@ -143,7 +143,7 @@ def build_image(
     elif service == 'caddy':
         context['caddy_base_image'] = CADDY_BASE_IMAGE
 
-    context.update(get_uv_builder_context(service, board))
+    context.update(get_uv_builder_context(service, board, target_platform))
 
     generate_dockerfile(
         service,
