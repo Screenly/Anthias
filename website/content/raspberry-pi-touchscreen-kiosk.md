@@ -24,9 +24,9 @@ Anthias handles the parts a public touchscreen needs:
 A dedicated kiosk is a blank menu until someone walks up to it. With Anthias the screen earns its place the rest of the time:
 
 1. **Nobody touching it:** the screen plays your playlist as normal, including the interactive page, which simply takes its turn.
-2. **Someone touches it:** with **Start here on touch** switched on for your kiosk page, a tap on anything jumps straight to that page, usually within a second. The first tap only wakes the screen, so it doesn't press whatever happens to be under the visitor's finger.
+2. **Someone touches it:** with **Start here on touch** switched on for your kiosk page, a tap on any other asset jumps straight to that page, usually within a second, as long as the page is enabled and inside its schedule and the screen is on. The first tap only wakes the screen, so it doesn't press whatever happens to be under the visitor's finger.
 3. **While they use it:** the playlist waits for as long as they need, even past the page's normal duration, and auto-refresh holds off so the page doesn't reload under their finger.
-4. **They leave:** after the idle time (60 seconds unless you change it) the page resets and the playlist picks up where it left off.
+4. **They leave:** after the idle time (60 seconds unless you change it) the page resets and the playlist carries on with the asset after the one that was interrupted. An interrupted video plays from the start next time.
 
 ## What people build with it
 
