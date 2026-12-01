@@ -26,7 +26,7 @@ A dedicated kiosk is a blank menu until someone walks up to it. With Anthias the
 1. **Nobody touching it:** the screen plays your playlist as normal, including the interactive page, which simply takes its turn.
 2. **Someone touches it:** with **Start here on touch** switched on for your kiosk page, a tap on any other asset jumps straight to that page, usually within a second, as long as the page is enabled and inside its schedule and the screen is on. The first tap only wakes the screen, so it doesn't press whatever happens to be under the visitor's finger.
 3. **While they use it:** the playlist waits for as long as they need, even past the page's normal duration, and auto-refresh holds off so the page doesn't reload under their finger.
-4. **They leave:** after the idle time (60 seconds unless you change it) the page resets and the playlist carries on with the asset after the one that was interrupted. An interrupted video plays from the start next time.
+4. **They leave:** after the idle time (60 seconds unless you change it) the page resets. If its normal duration is already up, the playlist carries on straight away; otherwise the fresh page stays on screen until it is. The playlist then continues with the asset after the one that was interrupted. An interrupted video plays from the start next time.
 
 ## What people build with it
 
@@ -50,7 +50,7 @@ If the page lives on a web service, it plays from that service's URL. Wayfinding
 2. **Connect the touchscreen** before the screen starts. USB touch panels and touch monitors appear as standard touch devices, with no drivers to install.
 3. **Add your kiosk page** as a web page asset.
 4. **Make it interactive.** In the asset's edit dialog, switch on **Interactive (touch)** and set **Reset after idle** to suit the page: shorter for a menu, longer for a form.
-5. **Optionally switch on Start here on touch**, so a tap anywhere in the playlist brings the visitor to the kiosk page.
+5. **Optionally switch on Start here on touch**, so a tap on any other asset in the playlist brings the visitor to the kiosk page, as long as the page is enabled and inside its schedule and the screen is on.
 
 The full reference, including allowed sites and the API fields, is in the [touchscreens documentation](/docs/touchscreens/).
 
