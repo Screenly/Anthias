@@ -386,6 +386,12 @@ services:
       # Captive-portal probes do not count, so a phone left associated
       # cannot hold a screen in setup mode.
       - ACTIVITY_TIMEOUT=900
+      # Sentry in the portal follows `analytics_opt_out` in
+      # ~/.anthias/anthias.conf, the same switch as the rest of
+      # Anthias: upgrade_containers.sh renders `true` or `false` here
+      # from it on every run (bin/analytics_opt_out.sh), so the opt-out
+      # survives an upgrade without editing this file.
+      - WIFI_CONNECT_NO_SENTRY=${WIFI_CONNECT_NO_SENTRY}
     # Deliberately NOT `restart: always`. wifi-connect is a one-shot:
     # it exits 0 the moment it finds the device online, so a restart
     # policy turns into a container start every 60s forever, and — far

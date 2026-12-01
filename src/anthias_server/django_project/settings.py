@@ -98,12 +98,20 @@ IS_TEST = ENVIRONMENT == 'test' or _running_under_pytest
 # the events are not actionable for anyone but their author, who has
 # the traceback in their own terminal already.
 #
+# The same goes for an operator who opted out of analytics in
+# anthias.conf. `analytics_opt_out` is the one switch for everything
+# that reports home: GA telemetry (lib/telemetry.py), this, and Sentry
+# in the anthias-wifi-connect container, which upgrade_containers.sh
+# renders from the same key (bin/analytics_opt_out.sh).
+#
 # An explicit SENTRY_DSN still wins, so the integration stack — and a
-# developer who genuinely wants to exercise the reporting path — can
-# opt in deliberately.
+# developer who genuinely wants to exercise the reporting path, or an
+# operator reporting to their own Sentry — can opt in deliberately.
 _default_sentry_dsn = (
     ''
-    if IS_TEST or ENVIRONMENT == 'development'
+    if IS_TEST
+    or ENVIRONMENT == 'development'
+    or device_settings['analytics_opt_out']
     else (
         'https://da18c7bdab65c9adc4afcd311f5b6f09'
         '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
@@ -650,9 +658,10 @@ sentry_sdk.init(
     release=get_sentry_release(),
     # Request headers and user IPs are PII. Attach them only when the
     # operator hasn't opted out of analytics in anthias.conf — the
-    # same knob that gates GA telemetry (see lib/telemetry.py). Crash
-    # events themselves still flow; this gates only the PII
-    # enrichment. See
+    # same knob that gates GA telemetry (see lib/telemetry.py) and
+    # the default DSN above. With the default DSN an opt-out sends
+    # nothing at all; this still matters when SENTRY_DSN points at the
+    # operator's own project. See
     # https://docs.sentry.io/platforms/python/data-management/data-collected/
     send_default_pii=not device_settings['analytics_opt_out'],
 )

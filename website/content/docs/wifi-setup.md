@@ -133,6 +133,20 @@ same setup network at the same time could capture the handshake. The passphrase
 being different every time and the network being short-lived is what bounds
 that; it isn't a wall between two devices on the same setup network.
 
+## Error reporting
+
+The setup service reports its own crashes and errors to Sentry, like the rest
+of Anthias. Wi-Fi passphrases are removed from every report, but a report can
+name the network someone tried to join.
+
+It follows the same switch as the rest of Anthias: `analytics_opt_out = True`
+in the `[main]` section of `~/.anthias/anthias.conf`. The upgrade script
+(`$HOME/anthias/bin/run_upgrade.sh`) applies it to the setup service on every
+run, so set it once and run the upgrade; there is no need to edit
+`docker-compose.yml`, and the setting survives later upgrades. On balena, where
+the setup service can't read that file, set the device variable
+`WIFI_CONNECT_NO_SENTRY` to `true` as well.
+
 ## Troubleshooting
 
 **The setup page never appears.** Check that the service ran, and what it
