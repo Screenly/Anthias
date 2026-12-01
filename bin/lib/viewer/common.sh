@@ -445,3 +445,82 @@ while kill -0 "$PID"; do
   sleep 1
 done
 }
+
+viewer_setup_touch_input() {
+# Touchscreen support for interactive web assets (SIRI-2498).
+#
+# libinput (used by cage on x86/arm64/pi5 and by Qt's eglfs/linuxfb
+# input plugin elsewhere) only accepts a device that udev has tagged
+# (ID_INPUT, ID_INPUT_TOUCHSCREEN, ...), and it reads those tags from
+# udev's database under /run/udev. There is no udevd in this container,
+# so without help libinput sees no input devices at all.
+#
+# The host's database is mounted read-only at /run/udev-host. Copy only
+# the entries for touchscreens and keyboards (char major 13) into the
+# container's own /run/udev. Mounting the host's tree wholesale would
+# also mark the DRM, V4L2 and sound devices as initialized and change how
+# cage, GStreamer and friends pick them, which is not something to change
+# for touch. Pointer devices stay out on purpose: a mouse (or the
+# separate "Mouse" node many touch panels also expose) gives cage a
+# pointer, and it then draws a cursor on the screen.
+#
+# A touchscreen must be connected when the container starts: there are
+# no udev events in here, so a later hotplug is not seen until restart.
+#
+# The webview's own input gate drops every event unless the asset on
+# screen is marked interactive, so making devices visible here does not
+# make ordinary assets touchable.
+local host_db=/run/udev-host/data
+[ -d "$host_db" ] || return 0
+mkdir -p /run/udev/data
+local entry
+for entry in "$host_db"/c13:*; do
+    [ -e "$entry" ] || continue
+    grep -qE '^E:ID_INPUT_(TOUCHSCREEN|KEYBOARD)=1$' "$entry" || continue
+    cp -f "$entry" /run/udev/data/
+done
+
+# Turn touch with the screen. ``screen_rotation`` turns the content
+# clockwise, but neither cage nor Qt's eglfs input rotates touch with
+# it: they only scale it to the rotated size, so taps land in the wrong
+# place. libinput applies LIBINPUT_CALIBRATION_MATRIX (read from the
+# udev entry when the device is added) to map the panel's own
+# coordinates onto the turned content. A matrix the host already set
+# (a panel quirk rule) is left alone. libinput reads it only at device
+# add, so the viewer restarts when the rotation changes with a
+# touchscreen attached (see _maybe_reapply_rotation).
+local rotation matrix
+rotation=$(sed -n 's/^screen_rotation *= *\([0-9]*\).*/\1/p' \
+    /data/.anthias/anthias.conf 2>/dev/null | tail -n 1)
+case "$rotation" in
+    90) matrix='0 1 0 -1 0 1' ;;
+    180) matrix='-1 0 1 0 -1 1' ;;
+    270) matrix='0 -1 1 1 0 0' ;;
+    *) matrix='' ;;
+esac
+if [ -n "$matrix" ]; then
+    for entry in /run/udev/data/c13:*; do
+        [ -e "$entry" ] || continue
+        grep -q '^E:ID_INPUT_TOUCHSCREEN=1' "$entry" || continue
+        grep -q '^E:LIBINPUT_CALIBRATION_MATRIX=' "$entry" && continue
+        echo "E:LIBINPUT_CALIBRATION_MATRIX=$matrix" >> "$entry"
+    done
+fi
+
+# cage runs as root; on the eglfs/linuxfb boards the unprivileged
+# viewer (the Qt process) opens the event nodes itself, and they carry
+# the host's ``input`` GID, whose number is distro-dependent. Same
+# approach as viewer_setup_render_group above.
+local node input_gid input_group
+for node in /dev/input/event*; do
+    [ -e "$node" ] || continue
+    input_gid=$(stat -c %g "$node")
+    [ "$input_gid" -ne 0 ] || continue
+    if ! getent group "$input_gid" >/dev/null; then
+        groupadd -g "$input_gid" host-input
+    fi
+    input_group=$(getent group "$input_gid" | cut -d: -f1)
+    usermod -aG "$input_group" viewer
+    break
+done
+}

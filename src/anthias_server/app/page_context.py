@@ -700,7 +700,12 @@ def assets() -> dict[str, Any]:
             inactive.append(asset)
     active.sort(key=lambda a: a.play_order)
     inactive.sort(key=lambda a: a.play_order)
-    from anthias_server.app.models import REFRESH_INTERVAL_S_MAX
+    from anthias_server.app.models import (
+        IDLE_TIMEOUT_S_DEFAULT,
+        IDLE_TIMEOUT_S_MAX,
+        IDLE_TIMEOUT_S_MIN,
+        REFRESH_INTERVAL_S_MAX,
+    )
 
     return {
         'active_assets': active,
@@ -709,6 +714,9 @@ def assets() -> dict[str, Any]:
         # same constant the v2 serializer / form handler use, so the
         # client-side and server-side caps can't drift.
         'refresh_interval_s_max': REFRESH_INTERVAL_S_MAX,
+        'idle_timeout_s_min': IDLE_TIMEOUT_S_MIN,
+        'idle_timeout_s_max': IDLE_TIMEOUT_S_MAX,
+        'idle_timeout_s_default': IDLE_TIMEOUT_S_DEFAULT,
     }
 
 

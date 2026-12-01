@@ -52,6 +52,9 @@ interface AssetEdit {
   metadata?: {
     refresh_interval_s?: number
     headers?: Record<string, string>
+    interactive?: boolean
+    idle_timeout_s?: number
+    allowed_sites?: string[]
   } | null
 }
 

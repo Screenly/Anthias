@@ -30,7 +30,7 @@ import redis.exceptions
 import requests
 import sh as sh
 
-from anthias_common import smart, storage_health
+from anthias_common import smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
 from anthias_server.lib import cec, cec_client
@@ -108,7 +108,10 @@ from anthias_common.utils import (
 from anthias_server.app.models import (
     Asset,
     clamp_duration,
+    clamp_idle_timeout,
     clamp_refresh_interval,
+    is_interactive,
+    normalize_allowed_sites,
     normalize_asset_headers,
 )
 from anthias_server.django_project.settings import (
@@ -130,6 +133,10 @@ current_browser_url: str | None = None
 # currently-displayed asset (URI unchanged) still re-issues the load
 # with the new policy instead of being swallowed by the URI dedup.
 current_browser_skip_ssl: bool = False
+# Whether the page on screen was loaded in the webview's isolated
+# (interactive) profile, SIRI-2498. Part of the reload key in
+# view_webpage, like the skip-SSL flag.
+current_browser_isolated: bool = False
 # Latched True->False on the first failure of ``setReloadInterval`` —
 # version skew between the running viewer and the AnthiasViewer
 # binary persists for the lifetime of the viewer process, so once we
@@ -148,6 +155,20 @@ current_browser_headers: dict[str, str] = {}
 # predates it raises UnknownMethod once, after which we stop paying the
 # D-Bus round-trip until the viewer restarts.
 _webview_supports_set_request_headers: bool = True
+# Same latch for the interactive (touch) slots added for SIRI-2498:
+# ``setInteractive`` / ``msSinceInput`` / ``resetSession``. An older
+# AnthiasViewer has no input gate at all, so interactive assets simply
+# play as ordinary webpages until the webview restarts.
+_webview_supports_interactive: bool = True
+# How often the viewer asks the webview how long ago the page was last
+# touched while an interactive asset is on screen.
+INTERACTIVE_POLL_S = 1.0
+# Set by the subscriber thread when the rotation changes on a screen with
+# a touchscreen; consumed at the top of asset_loop (SIRI-2498).
+_touch_rotation_restart_pending: bool = False
+# udev entries the start script copied into the container
+# (bin/lib/viewer/common.sh viewer_setup_touch_input).
+TOUCH_UDEV_GLOB = '/run/udev/data/c13:*'
 # Version-skew latch for the ``skipSslVerify`` argument added to the
 # ``loadPage`` / ``loadImage`` slots in this release. An AnthiasViewer
 # binary that predates it exposes only the 1-arg slots, so the 2-arg
@@ -1671,6 +1692,7 @@ def load_browser(
     """
     global browser, _webview_supports_set_reload_interval
     global _webview_supports_set_request_headers, _webview_supports_ssl_arg
+    global _webview_supports_interactive
     global _last_applied_rotation, current_browser_url, current_browser_headers
     global _last_applied_dark_mode, current_browser_skip_ssl
     logger.info('Loading browser...')
@@ -1709,6 +1731,8 @@ def load_browser(
     # Same re-probe for the custom-headers slot (#2215): a webview
     # restart may bring up a binary that now supports setRequestHeaders.
     _webview_supports_set_request_headers = True
+    # Same for the interactive (touch) slots (SIRI-2498).
+    _webview_supports_interactive = True
     # And the same re-probe for the loadPage/loadImage skipSslVerify arg.
     _webview_supports_ssl_arg = True
 
@@ -1754,6 +1778,8 @@ def load_browser(
     # the flag rather than assume the previous process's policy carried
     # over.
     current_browser_skip_ssl = False
+    global current_browser_isolated
+    current_browser_isolated = False
 
     # Retry the spawn with capped exponential backoff so a board that
     # intermittently crashes during Qt/WebEngine init self-heals on a
@@ -2010,10 +2036,7 @@ def _apply_request_headers(headers: dict[str, str]) -> bool:
         browser_bus.setRequestHeaders(payload)
         return True
     except Exception as exc:
-        message = str(exc)
-        method_missing = (
-            'UnknownMethod' in message or 'no such method' in message.lower()
-        )
+        method_missing = _dbus_method_missing(exc)
         if method_missing:
             _webview_supports_set_request_headers = False
             logger.warning(
@@ -2030,14 +2053,166 @@ def _apply_request_headers(headers: dict[str, str]) -> bool:
         return False
 
 
+def _dbus_method_missing(exc: Exception) -> bool:
+    message = str(exc)
+    return 'UnknownMethod' in message or 'no such method' in message.lower()
+
+
+def _interactive_call(name: str, *args: Any) -> tuple[bool, Any]:
+    """Call one of the interactive (touch) webview slots (SIRI-2498).
+
+    Returns ``(ok, result)``. Version-skew tolerant like
+    ``setRequestHeaders``: a webview that predates the slots latches
+    the capability off until it is respawned; any other failure is
+    transient and reported as ``ok=False`` without latching.
+    """
+    global _webview_supports_interactive
+    if not _webview_supports_interactive:
+        return False, None
+    try:
+        return True, getattr(browser_bus, name)(*args)
+    except Exception as exc:
+        if _dbus_method_missing(exc):
+            _webview_supports_interactive = False
+            logger.warning(
+                'Interactive (touch) assets not supported by webview '
+                '(version skew?); disabled until it restarts: %s',
+                exc,
+            )
+        else:
+            logger.debug('Transient %s failure: %s', name, exc)
+        return False, None
+
+
+def _set_webview_interactive(enabled: bool) -> None:
+    """Open (``True``) or close the webview's input gate. Closed means
+    every touch, click and key press is dropped, which is what every
+    non-interactive asset gets."""
+    _interactive_call('setInteractive', bool(enabled))
+
+
+def _webview_ms_since_input() -> int | None:
+    """Milliseconds since the page was last touched, ``-1`` when nobody
+    has touched it since it loaded (or was reset), ``None`` when the
+    webview can't tell us."""
+    ok, result = _interactive_call('msSinceInput')
+    if not ok:
+        return None
+    try:
+        return int(result)
+    except (TypeError, ValueError):
+        return None
+
+
+def _interactive_next_wait(since: int, remaining: float) -> float | None:
+    """One poll of ``_wait_interactive`` on a page that isn't due for an
+    idle reset: how long to wait before polling again, or ``None`` when
+    an untouched page's slot is over."""
+    if since >= 0:
+        return INTERACTIVE_POLL_S
+    if remaining <= 0:
+        return None
+    return min(INTERACTIVE_POLL_S, remaining)
+
+
+def _interactive_touched(since: int, was_touched: bool) -> bool:
+    """Whether the page is in use, logging the moment it starts being."""
+    touched = since >= 0
+    if touched and not was_touched:
+        logger.info('Interactive asset in use; holding rotation')
+    return touched
+
+
+def _reset_idle_interactive(idle_timeout_s: int, deadline: float) -> bool:
+    """Reset an interactive page left idle; ``True`` when its slot is
+    already over, so the page should leave now."""
+    logger.info('Interactive asset idle for %ss; resetting', idle_timeout_s)
+    ok, _ = _interactive_call('resetSession')
+    return ok and _seconds_until(deadline) <= 0
+
+
+class _TouchSession:
+    """One visitor's use of an interactive page, for telemetry: from
+    the first touch to the last one before the page goes idle or
+    leaves the screen."""
+
+    def __init__(self) -> None:
+        self._first: float | None = None
+        self._last: float | None = None
+
+    def observe(self, since_ms: int) -> None:
+        if since_ms < 0:
+            return
+        last = monotonic() - since_ms / 1000
+        if self._first is None:
+            self._first = last
+        self._last = last
+
+    def end(self) -> None:
+        if self._first is not None and self._last is not None:
+            _record_touch_session(self._last - self._first)
+        self._first = self._last = None
+
+
+def _wait_interactive(deadline: float, idle_timeout_s: int) -> None:
+    """Wait out an interactive webpage's slot in the rotation.
+
+    Untouched, it behaves like any webpage: it leaves at ``deadline``.
+    Once someone touches it, rotation holds for as long as they keep
+    using it. After ``idle_timeout_s`` without a touch the page's session
+    is reset (cookies, cache, Web Storage, back to the asset's URL) and
+    the page carries on as an untouched one until ``deadline`` (or
+    leaves at once if that has passed). A skip still moves on straight
+    away, resetting first if the page was in use.
+    """
+    skip_event = get_skip_event()
+    skip_event.clear()
+    idle_ms = idle_timeout_s * 1000
+    touched = False
+    session = _TouchSession()
+    while True:
+        since = _webview_ms_since_input()
+        if since is None:
+            # The webview can't report input (version skew, or it is
+            # restarting): fall back to the plain timed wait.
+            skip_event.wait(timeout=_seconds_until(deadline))
+            break
+        touched = _interactive_touched(since, touched)
+        if since >= idle_ms:
+            session.end()
+            if _reset_idle_interactive(idle_timeout_s, deadline):
+                return
+            # Reset may fail, or still be completing asynchronously.
+            # Retry at the normal poll cadence and keep skips usable.
+            if skip_event.wait(timeout=INTERACTIVE_POLL_S):
+                break
+            continue
+        session.observe(since)
+        timeout = _interactive_next_wait(since, _seconds_until(deadline))
+        if timeout is None:
+            return
+        if skip_event.wait(timeout=timeout):
+            logger.info('Skip detected, moving to next asset immediately')
+            break
+    session.end()
+    if touched:
+        _interactive_call('resetSession')
+
+
 def view_webpage(
     uri: str,
     reload_interval_s: int = 0,
     nocache: bool = False,
     headers: dict[str, str] | None = None,
     skip_ssl_verify: bool = False,
+    interactive: bool = False,
+    allowed_sites: list[str] | None = None,
 ) -> None:
     """Display a webpage and arm its per-asset auto-refresh timer.
+
+    ``interactive`` (SIRI-2498) opens the webview's input gate once this
+    page is the one loaded; every other page gets the gate closed before
+    it loads, so a touch never lands on a non-interactive asset.
 
     ``reload_interval_s`` mirrors ``Asset.metadata['refresh_interval_s']``:
     0 (the default, and the value used for splash / fallback URLs)
@@ -2054,7 +2229,7 @@ def view_webpage(
     HTTP cache or skipped by the unchanged-URL short-circuit below.
     """
     global current_browser_url, current_browser_headers
-    global current_browser_skip_ssl
+    global current_browser_skip_ssl, current_browser_isolated
 
     headers = headers or {}
 
@@ -2075,6 +2250,8 @@ def view_webpage(
     # (empty {} for header-less assets) so switching away from a
     # header-carrying asset clears the previous asset's headers.
     headers_applied = _apply_request_headers(headers)
+    if not interactive:
+        _set_webview_interactive(False)
     # ``!=`` (value comparison): an ``is not`` identity check would
     # only short-circuit when the asset_loop happens to pass the same
     # str object on consecutive ticks, which a JSON-reconstructed URL
@@ -2082,12 +2259,26 @@ def view_webpage(
     # too — a header-only edit must still refetch so the new headers
     # reach the main document (not just later same-origin XHR), and
     # flipping skip-SSL on the current page must re-load immediately.
-    if (
-        current_browser_url != uri
-        or current_browser_headers != headers
-        or current_browser_skip_ssl != skip_ssl_verify
-    ):
-        if headers_applied:
+    # Whether this asset's page (URL, headers, skip-SSL and profile) is
+    # the one up once this call is done; a deferred load leaves it False.
+    page_staged = (
+        current_browser_url == uri
+        and current_browser_headers == headers
+        and current_browser_skip_ssl == skip_ssl_verify
+        and current_browser_isolated == interactive
+    )
+    if not page_staged:
+        # An interactive page loads in its own off-the-record profile so
+        # a reset can discard everything a visitor left on every site; an
+        # ordinary page in the persistent default profile. A transient
+        # setPageIsolated failure defers the load like a header failure,
+        # so a visitor's data never lands in the wrong profile. A webview
+        # without the slot (latched off) has only the default profile.
+        isolation_applied = headers_applied and (
+            _interactive_call('setPageIsolated', bool(interactive))[0]
+            or not _webview_supports_interactive
+        )
+        if isolation_applied:
             _load_via_webview(
                 lambda: browser_bus.loadPage(uri, skip_ssl_verify),
                 lambda: browser_bus.loadPage(uri),
@@ -2100,8 +2291,11 @@ def view_webpage(
             # dict each tick, but the copy keeps that a non-assumption.
             current_browser_headers = dict(headers)
             current_browser_skip_ssl = skip_ssl_verify
+            current_browser_isolated = interactive
+            page_staged = True
         else:
-            # setRequestHeaders failed transiently, so the webview still
+            # setRequestHeaders (or setPageIsolated) failed transiently,
+            # so the webview still
             # holds the PREVIOUS asset's staged headers. Issuing loadPage
             # now would make the C++ interceptor scope those stale headers
             # to THIS asset's origin — a cross-asset credential leak (e.g.
@@ -2112,9 +2306,24 @@ def view_webpage(
             # single-asset playlist self-heals the same way (the mismatch
             # persists until the send lands).
             logger.debug(
-                'Deferring loadPage until request headers apply '
-                '(transient setRequestHeaders failure)'
+                'Deferring loadPage until request headers and page '
+                'isolation apply (transient D-Bus failure)'
             )
+    if interactive:
+        # Only once this asset's page is the one requested (every reload
+        # key, not just the URL): opening the gate while a deferred load
+        # leaves the previous page up would make that page touchable. The
+        # page's extra allowed sites go first, so the navigation guard is
+        # complete the moment the gate opens; if they don't land, the
+        # gate stays closed rather than open with a stale allow-list, and
+        # the next tick retries.
+        sites_ok = (
+            page_staged
+            and _interactive_call(
+                'setAllowedSites', json.dumps(allowed_sites or [])
+            )[0]
+        )
+        _set_webview_interactive(sites_ok)
     # ``setReloadInterval`` is a new D-Bus method. A viewer running
     # against an older AnthiasViewer (version skew across a fleet
     # rollout, where the viewer container has rotated to a newer image
@@ -2130,15 +2339,11 @@ def view_webpage(
         try:
             browser_bus.setReloadInterval(int(reload_interval_s))
         except Exception as exc:
-            message = str(exc)
             # pydbus surfaces missing-slot errors with the D-Bus error
             # code 'org.freedesktop.DBus.Error.UnknownMethod' in the
             # exception message. Match either the code or the human
             # phrasing so we don't miss it across pydbus versions.
-            method_missing = (
-                'UnknownMethod' in message
-                or 'no such method' in message.lower()
-            )
+            method_missing = _dbus_method_missing(exc)
             if method_missing:
                 _webview_supports_set_reload_interval = False
                 logger.warning(
@@ -2173,6 +2378,8 @@ def view_image(uri: str, skip_ssl_verify: bool = False) -> None:
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
             startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
         )
+    # Images (and the blank behind a video) are never interactive.
+    _set_webview_interactive(False)
     # Value comparison (matches view_webpage): an ``is not`` identity
     # check would only short-circuit when the asset_loop happens to
     # pass the same str object on consecutive ticks, which a JSON-
@@ -2221,6 +2428,11 @@ def view_video(uri: str, duration: int, deadline: float) -> None:
     logger.debug('Displaying video %s for %s ', uri, duration)
     media_player = MediaPlayerProxy.get_instance()
 
+    # Close the input gate before playback starts, not only in the
+    # view_image('null') sweep after play(): starting the player can
+    # take a while (an external gst_fbdev_player spawn on Qt 5), and a
+    # previous interactive page must not take touches meanwhile.
+    _set_webview_interactive(False)
     media_player.set_asset(uri, duration)
     media_player.play()
 
@@ -2316,6 +2528,7 @@ def _maybe_reapply_rotation() -> None:
     the screen.
     """
     global _last_applied_rotation, _rotation_bounce_pending
+    global _touch_rotation_restart_pending
     rotation = _rotation_value()
     if rotation == _last_applied_rotation:
         return
@@ -2325,6 +2538,18 @@ def _maybe_reapply_rotation() -> None:
         _last_applied_rotation,
         rotation,
     )
+
+    # Touch is turned with the screen by a libinput calibration matrix
+    # the start script writes into the touchscreen's udev entry, and
+    # libinput only reads it when the device is added. Restart the
+    # viewer so the start script rewrites it for the new angle (the
+    # rotation itself is applied on the way back up). Handed to the
+    # main thread like the linuxfb bounce below.
+    if _touchscreen_attached():
+        _last_applied_rotation = rotation
+        _touch_rotation_restart_pending = True
+        get_skip_event().set()
+        return
 
     # Drop the cached media player on linuxfb only — VLC bakes the
     # transform filter into the instance at construction, so the new
@@ -2760,6 +2985,49 @@ def _wayland_output_watchdog() -> None:
     sys.exit(1)
 
 
+def _touchscreen_attached() -> bool:
+    """True when the start script found a touchscreen (SIRI-2498)."""
+    for entry in glob(TOUCH_UDEV_GLOB):
+        try:
+            with open(entry) as fh:
+                if 'E:ID_INPUT_TOUCHSCREEN=1' in fh.read().splitlines():
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def _publish_touchscreen_attached() -> None:
+    """Tell telemetry whether this screen has a touchscreen."""
+    try:
+        touch_stats.set_touchscreen_attached(r, _touchscreen_attached())
+    except Exception as exc:
+        logger.debug('Could not publish touchscreen state: %s', exc)
+
+
+def _record_touch_session(seconds: float) -> None:
+    """Count one visitor's use of an interactive page for telemetry."""
+    if settings['analytics_opt_out']:
+        return
+    try:
+        touch_stats.record_session(r, seconds)
+    except Exception as exc:
+        logger.debug('Could not record touch session: %s', exc)
+
+
+def _consume_touch_rotation_restart() -> None:
+    """Main-thread half of the touch-rotation handoff: exit so the
+    container restarts and the start script re-calibrates touch for the
+    new rotation. ``restart: always`` brings the viewer straight back."""
+    if not _touch_rotation_restart_pending:
+        return
+    logger.info(
+        'Rotation changed with a touchscreen attached; restarting the '
+        'viewer so touch turns with the screen.'
+    )
+    sys.exit(0)
+
+
 def _consume_pending_rotation_bounce() -> None:
     """Main-thread half of the linuxfb rotation handoff.
 
@@ -3013,6 +3281,7 @@ def asset_loop(scheduler: Any) -> None:
     # invocation below will see browser.is_alive()==False and
     # respawn via load_browser() with the updated rotation env.
     _consume_pending_rotation_bounce()
+    _consume_touch_rotation_restart()
 
     # Issue #2856 — and retry the Wayland rotation if the boot-time
     # attempt in load_browser() raced cage's wayland-socket setup.
@@ -3080,6 +3349,7 @@ def asset_loop(scheduler: Any) -> None:
         # thing blocking rotation, so let the next failure speak up again.
         _unavailable_asset_logged = None
         name, mime, uri = asset['name'], asset['mimetype'], asset['uri']
+        interactive = False
         # Both waits below feed this into ``threading.Event.wait``,
         # where an out-of-range timeout raises OverflowError and
         # crash-loops the whole viewer (Sentry ANTHIAS-3E). The API
@@ -3123,12 +3393,18 @@ def asset_loop(scheduler: Any) -> None:
             # could hold junk, and the C++ interceptor trusts what it's
             # handed, so this is the last gate before the wire.
             headers = normalize_asset_headers(metadata.get('headers'))
+            interactive = is_interactive(metadata)
+            allowed_sites = normalize_allowed_sites(
+                metadata.get('allowed_sites')
+            )
             view_webpage(
                 uri,
                 reload_interval_s=interval,
                 nocache=bool(asset.get('nocache')),
                 headers=headers,
                 skip_ssl_verify=skip_ssl,
+                interactive=interactive,
+                allowed_sites=allowed_sites,
             )
         elif 'video' in mime or 'streaming' in mime:
             # ``'video' or 'streaming' in mime`` parses as ``'video'
@@ -3139,7 +3415,14 @@ def asset_loop(scheduler: Any) -> None:
         else:
             logger.error('Unknown MimeType %s', mime)
 
-        if 'image' in mime or 'web' in mime:
+        if interactive:
+            _wait_interactive(
+                deadline,
+                clamp_idle_timeout(
+                    (asset.get('metadata') or {}).get('idle_timeout_s')
+                ),
+            )
+        elif 'image' in mime or 'web' in mime:
             timeout = _seconds_until(deadline)
             logger.info('Sleeping for %.1f of %ss', timeout, duration)
             skip_event = get_skip_event()
@@ -3708,6 +3991,8 @@ def main() -> None:
     subscriber.start()
 
     _publish_cec_availability()
+
+    _publish_touchscreen_attached()
 
     _publish_display_resolution_loop()
 

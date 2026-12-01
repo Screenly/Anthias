@@ -94,6 +94,15 @@ def schedule_pills(asset: Any) -> list[dict[str, str]]:
 
 
 @register.filter
+def is_interactive_asset(asset: Any) -> bool:
+    """Whether the asset list should mark this row as a touch-interactive
+    page (SIRI-2498). Same strict check the viewer uses."""
+    from anthias_server.app.models import is_interactive
+
+    return is_interactive(getattr(asset, 'metadata', None))
+
+
+@register.filter
 def asset_date(value: datetime | None) -> str:
     """Format an Asset start/end datetime using the configured
     date_format + use_24_hour_clock device settings.
@@ -166,6 +175,29 @@ def _to_dict(obj: Any) -> Any:
 
             meta = dict(meta)
             meta['headers'] = normalize_asset_headers(meta['headers'])
+            out['metadata'] = meta
+        # Same for the touch fields (SIRI-2498): an out-of-range idle
+        # timeout would leave the number input :invalid and block Save.
+        meta = out.get('metadata')
+        if isinstance(meta, dict) and (
+            'interactive' in meta
+            or 'idle_timeout_s' in meta
+            or 'allowed_sites' in meta
+        ):
+            from anthias_server.app.models import (
+                clamp_idle_timeout,
+                is_interactive,
+                normalize_allowed_sites,
+            )
+
+            meta = dict(meta)
+            meta['interactive'] = is_interactive(meta)
+            meta['idle_timeout_s'] = clamp_idle_timeout(
+                meta.get('idle_timeout_s')
+            )
+            meta['allowed_sites'] = normalize_allowed_sites(
+                meta.get('allowed_sites')
+            )
             out['metadata'] = meta
         return out
     return _coerce(obj)

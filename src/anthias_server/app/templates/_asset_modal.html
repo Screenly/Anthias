@@ -308,7 +308,7 @@
     {# ---- Edit mode ---- #}
     {% comment %} `advancedOpen` auto-expands when the asset already has any
        non-default value in the Advanced block (weekday subset, day-parting
-       times, nocache, skip_asset_check) so existing settings aren't hidden
+       times, nocache, skip_asset_check, refresh interval, touch) so existing settings aren't hidden
        behind a closed disclosure. `isUploadedAsset` collapses the readonly
        URI row for filesystem-stored uploads — the path is meaningless to
        operators; remote URLs (web pages, hosted media, streaming) keep it.
@@ -338,7 +338,8 @@
                    !editAsset.play_time_to &&
                    !editAsset.nocache &&
                    !editAsset.skip_asset_check &&
-                   !refresh;
+                   !refresh &&
+                   !(editAsset.metadata && editAsset.metadata.interactive === true);
           },
           advancedOpen: false,
         }"
@@ -608,6 +609,47 @@
                   <p class="modal-section__hint mt-2 mb-0">
                     One <code>Name: Value</code> per line, sent only with requests to the asset's own origin (same scheme, host, and port). Leave empty for none.
                   </p>
+                  {% comment %}
+                    Touch-interactive page (SIRI-2498). Stored in
+                    metadata.interactive / metadata.idle_timeout_s. The
+                    hidden "false" pairs with the checkbox so an unchecked
+                    box still posts; assets_update only touches these keys
+                    when the field is present (webpage edits).
+                  {% endcomment %}
+                  <div class="modal-section__divider"></div>
+                  <div x-data="{ interactive: !!(editAsset.metadata && editAsset.metadata.interactive === true) }">
+                    <div class="app-check app-switch m-0">
+                      <input type="hidden" name="interactive" value="false">
+                      <input type="checkbox" class="app-check-input" id="edit-interactive" name="interactive" value="true" x-model="interactive">
+                      <label class="app-check-label ml-2" for="edit-interactive">Interactive (touch)</label>
+                    </div>
+                    <div class="app-floating app-floating--lifted mt-3" x-show="interactive">
+                      <input type="number" class="app-input" id="edit-idle-timeout"
+                        name="idle_timeout_s"
+                        min="{{ idle_timeout_s_min }}" max="{{ idle_timeout_s_max }}" step="1"
+                        :value="(editAsset.metadata && editAsset.metadata.idle_timeout_s) || {{ idle_timeout_s_default }}">
+                      <label for="edit-idle-timeout">Reset after idle (seconds)</label>
+                    </div>
+                    <p class="modal-section__hint mt-2 mb-0">
+                      Lets people use the page on a touchscreen. While someone is using it the playlist waits; after this many seconds without a touch the page starts over and the playlist moves on.
+                    </p>
+                    {% comment %}
+                      Extra sites an interactive page may open (metadata.allowed_sites),
+                      one per line. Parsed and sanitised by parse_allowed_sites_lines.
+                    {% endcomment %}
+                    <div x-show="interactive">
+                      <div class="app-floating app-floating--lifted mt-3">
+                        <textarea class="app-input" id="edit-allowed-sites"
+                          name="allowed_sites" rows="3"
+                          placeholder="booking.example.com"
+                          :value="(editAsset.metadata && editAsset.metadata.allowed_sites) ? editAsset.metadata.allowed_sites.join('\n') : ''"></textarea>
+                        <label for="edit-allowed-sites">Allowed sites</label>
+                      </div>
+                      <p class="modal-section__hint mt-2 mb-0">
+                        The page can always open other pages on its own site. To let it open other sites too, list them here, one per line: a host such as <code>booking.example.com</code>, <code>*.example.com</code> for a site and all its subdomains, or <code>https://pay.example.com</code> to pin the scheme. Everything else is blocked.
+                      </p>
+                    </div>
+                  </div>
                 </div>
               </template>
             </div>
