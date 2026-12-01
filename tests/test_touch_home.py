@@ -324,6 +324,7 @@ def test_touch_jumps_to_home_asset() -> None:
     assert result is True
     navigate.assert_called_once()
     assert navigate.call_args[0][1] == 'home'
+    assert navigate.call_args.kwargs == {'from_playlist': True}
     assert waits == 3
 
 
@@ -549,3 +550,51 @@ def test_wake_revalidates_home_during_playback(change: str) -> None:
         # Even the old explicit-jump path must not be queued: it would
         # serve a disabled asset without checking the active playlist.
         assert sched.current_asset_id == plain.asset_id
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', ['none', 'disabled', 'expired'])
+def test_queued_home_is_revalidated_when_it_plays(change: str) -> None:
+    """The touch jump is queued after validation but consumed on the
+    next loop pass: a home asset disabled or out of schedule in between
+    must not play (it never overrides the schedule)."""
+    from anthias_viewer.playback import navigate_to_asset
+
+    plain = _asset('plain', False)
+    home = _asset('home', True)
+    set_touch_home(home, True)
+    sched = Scheduler()
+    sched.current_asset_id = plain.asset_id
+    with mock.patch('anthias_viewer.playback.skip_event'):
+        navigate_to_asset(sched, home.asset_id, from_playlist=True)
+    if change == 'disabled':
+        Asset.objects.filter(pk=home.pk).update(is_enabled=False)
+    elif change == 'expired':
+        Asset.objects.filter(pk=home.pk).update(
+            end_date=timezone.now() - timedelta(seconds=1)
+        )
+    shown = sched.get_next_asset()
+    assert shown is not None
+    assert sched.extra_asset is None
+    assert sched.extra_asset_from_playlist is False
+    if change == 'none':
+        assert shown['asset_id'] == home.asset_id
+    else:
+        assert shown['asset_id'] == plain.asset_id
+
+
+@pytest.mark.django_db
+def test_operator_jump_stays_unconditional() -> None:
+    """An explicit operator jump keeps its old meaning: it plays even
+    an asset that isn't in the active playlist."""
+    from anthias_viewer.playback import navigate_to_asset
+
+    _asset('plain', False)
+    other = _asset('other', True)
+    Asset.objects.filter(pk=other.pk).update(is_enabled=False)
+    sched = Scheduler()
+    with mock.patch('anthias_viewer.playback.skip_event'):
+        navigate_to_asset(sched, other.asset_id)
+    shown = sched.get_next_asset()
+    assert shown is not None
+    assert shown['asset_id'] == other.asset_id

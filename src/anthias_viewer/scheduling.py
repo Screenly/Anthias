@@ -125,6 +125,7 @@ class Scheduler:
         self.current_asset_id: str | None = None
         self.deadline: datetime | None = None
         self.extra_asset: str | None = None
+        self.extra_asset_from_playlist: bool = False
         self.index: int = 0
         self.reverse: bool = False
         self.last_update_db_mtime: float = 0
@@ -132,6 +133,26 @@ class Scheduler:
 
     def get_next_asset(self) -> dict[str, Any] | None:
         logger.debug('get_next_asset')
+
+        if self.extra_asset is not None and self.extra_asset_from_playlist:
+            # A jump the viewer queued itself (touch to start) must obey
+            # the schedule at the moment it plays, not only when it was
+            # queued: rebuild the active playlist and take the asset
+            # from it, or drop the jump if it has left it.
+            self.extra_asset_from_playlist = False
+            requested, self.extra_asset = self.extra_asset, None
+            self.update_playlist()
+            for candidate in self.assets:
+                if candidate.get('asset_id') == requested and not (
+                    candidate.get('is_processing')
+                ):
+                    self.current_asset_id = requested
+                    return candidate
+            logger.info(
+                'Queued asset %s left the active playlist before it '
+                'played; continuing the playlist',
+                requested,
+            )
 
         if self.extra_asset is not None:
             asset = get_specific_asset(self.extra_asset)

@@ -2231,7 +2231,7 @@ def _wait_or_wake(timeout: float) -> bool:
             logger.info('Screen touched; showing the touch home asset')
             _record_touch_stat(touch_stats.HOME_WAKES)
             _skip_home_turn_if_next(home)
-            navigate_to_asset(scheduler, home)
+            navigate_to_asset(scheduler, home, from_playlist=True)
             return True
 
 
