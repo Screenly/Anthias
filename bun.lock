@@ -7,7 +7,7 @@
       "dependencies": {
         "@alpinejs/focus": "^3.17.5",
         "@fontsource/plus-jakarta-sans": "^5.3.0",
-        "@tabler/icons-webfont": "^3.52.0",
+        "@tabler/icons-webfont": "^3.53.0",
         "alpinejs": "^3.17.5",
         "flatpickr": "^4.6.13",
         "htmx.org": "^2.0.11",
@@ -18,7 +18,7 @@
         "@happy-dom/global-registrator": "^21.0.4",
         "@tailwindcss/cli": "^4.3.5",
         "@tailwindcss/forms": "^0.5.11",
-        "@types/leaflet": "^1.9.22",
+        "@types/leaflet": "^1.9.23",
         "@types/qrcode": "^1.5.6",
         "happy-dom": "^21.0.4",
         "sass": "^1.108.2",
@@ -70,9 +70,9 @@
 
     "@parcel/watcher-win32-x64": ["@parcel/watcher-win32-x64@2.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-cA+/pXV2YkfxlIcXOQ5fSWqAzzPyD78/x5qbK/I0vUkrlYHA8TIz+MXjAbGouguKVSI4bOmkTSJ1/poVSsgt+A=="],
 
-    "@tabler/icons": ["@tabler/icons@3.52.0", "", {}, "sha512-dldKlJNfO/gZnGLcIY0X2EFFKIMGwL/rEvTqglvBgAPFiwj9pZOCN5V3Sf0Gyjq6foX4VQmLdOmsS4w5FdWKAw=="],
+    "@tabler/icons": ["@tabler/icons@3.53.0", "", {}, "sha512-7V77PESErZob7+Ie4ibDs9tjRoMmZyjr3RpxRK3KLJejwggzxrkhVunbQ7xGYewjwdUyPc6dHpMvvft0prkkzQ=="],
 
-    "@tabler/icons-webfont": ["@tabler/icons-webfont@3.52.0", "", { "dependencies": { "@tabler/icons": "3.52.0" } }, "sha512-Kdr77t4sXa1YiznEcj8aFsqDTPbCjTNV2V5c3UccXa1hFm6n4qrsnMMXHtEX5puBbXmcrTZcUgJyOVrhk6+u0A=="],
+    "@tabler/icons-webfont": ["@tabler/icons-webfont@3.53.0", "", { "dependencies": { "@tabler/icons": "3.53.0" } }, "sha512-wEQBk30jagN6DrDbD4dmmiL+pdIUJQ9DkLAc3zPIOXGgnOFbG5dJLK9jhzoY0ndWXqdOZhVdkDpk26sBFSV2RA=="],
 
     "@tailwindcss/cli": ["@tailwindcss/cli@4.3.5", "", { "dependencies": { "@parcel/watcher": "2.6.0", "@tailwindcss/node": "4.3.5", "@tailwindcss/oxide": "4.3.5", "enhanced-resolve": "^5.24.5", "mri": "^1.2.0", "picocolors": "^1.1.1", "tailwindcss": "4.3.5" }, "bin": { "tailwindcss": "./dist/index.mjs" } }, "sha512-+evrrLZEgNPDXgdIxD6Zfc23WhSYZQeGwniO5u9M4zC92kbEtIjKd8l2QWeO7du8kl4gF8z7YArnUGHG4y2Jzg=="],
 
@@ -108,7 +108,7 @@
 
     "@types/geojson": ["@types/geojson@7946.0.16", "", {}, "sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg=="],
 
-    "@types/leaflet": ["@types/leaflet@1.9.22", "", { "dependencies": { "@types/geojson": "*" } }, "sha512-h3lhECYEKDasG7LFHu+GiHqAvsgLuQvlJvVZzJDGONo3sEL+wUOqSFLnwkZlK0qVxnxbuGFW8iBlJNYs5wgndA=="],
+    "@types/leaflet": ["@types/leaflet@1.9.23", "", { "dependencies": { "@types/geojson": "*" } }, "sha512-rpvCoR7fQ2I4tFGIDjuyRAXl25e9YiJ9eE7AdJY5aJF8tkgg4ph3fRb9zafM6ZB1YO5LYziZQwh/vW3IOat/+Q=="],
 
     "@types/node": ["@types/node@25.6.0", "", { "dependencies": { "undici-types": "~7.19.0" } }, "sha512-+qIYRKdNYJwY3vRCZMdJbPLJAtGjQBudzZzdzwQYkEPQd+PJGixUL5QfvCLDaULoLv+RhT3LDkwEfKaAkgSmNQ=="],
 
