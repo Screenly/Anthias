@@ -105,6 +105,7 @@ The [REST API](/api/) covers uploads, playlist changes and the scheduling fields
 
 - [Raspberry Pi advertising display](/raspberry-pi-advertising-display/) for promotions, offers and video ads in a shop or venue.
 - [Raspberry Pi info screen](/raspberry-pi-info-screen/) for dashboards, calendars and notice boards.
+- [Raspberry Pi touchscreen kiosk](/raspberry-pi-touchscreen-kiosk/) for wayfinding maps, directories and menus people can touch.
 - [Free digital signage software](/free-digital-signage-software/) for what free does and does not include.
 - [The full feature list](/features/), or the [FAQ](/faq/).
 

@@ -85,9 +85,11 @@ edit dialog, under **Interactive (touch)**):
    within a second.
 2. That first touch only wakes the screen. It doesn't press whatever
    happens to be under the finger on the page that appears.
-3. When the visitor leaves, the page resets after its idle time and the
-   playlist carries on with the asset after the one that was
-   interrupted. An interrupted video plays from the start next time.
+3. When the visitor leaves, the page resets after its idle time. If
+   the page's duration is already up, the playlist moves on straight
+   away; otherwise the fresh page stays until it is. The playlist then
+   carries on with the asset after the one that was interrupted. An
+   interrupted video plays from the start next time.
 
 Only one asset can be the touch home page. Switching it on for one
 asset switches it off for the one that had it. Only interactive web
