@@ -41,6 +41,17 @@ updates:
       # patch bumps are still allowed.
       - dependency-name: "pillow-heif"
         versions: [">=1.5.0"]
+  # The Rust workspace (rust/anthias_native). The toolchain itself is
+  # pinned in rust/rust-toolchain.toml and docker/native-builder.j2, and
+  # bumped by hand in both.
+  - package-ecosystem: "cargo"
+    directory: "/rust"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo:
+        patterns:
+          - "*"
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

@@ -2,6 +2,10 @@
    prebuilt-image COPY (amd64/arm64) and the PyPI fallback
    (32-bit ARM), so both paths stay byte-pinned and reproducible. #}
 {% set uv_version = '0.9.17' %}
+{% if native_rust_target %}
+{% include 'native-builder.j2' %}
+
+{% endif %}
 FROM {{ base_image }}:{{ base_image_tag }} AS uv-builder
 
 {# ghcr.io/astral-sh/uv only publishes linux/amd64 and linux/arm64
@@ -63,4 +67,13 @@ RUN \
 RUN --mount=type=cache,target=/root/.cache/uv \
 {% endif %}
     uv sync --frozen --no-install-project --no-default-groups \
-        --group {{ uv_group }}
+        --group {{ uv_group }}{% if native_rust_target %} \
+        --no-install-package anthias-native{% endif %}
+
+{% if native_rust_target %}
+{# The lockfile points anthias-native at rust/anthias_native, which uv
+   would compile here, under QEMU on pi2/pi3. Install the wheel the
+   native-builder stage cross-compiled instead. #}
+COPY --from=native-builder /wheels /wheels
+RUN uv pip install --python /venv/bin/python --no-deps /wheels/*.whl
+{% endif %}

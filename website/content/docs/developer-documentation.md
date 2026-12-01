@@ -126,7 +126,8 @@ $ docker compose \
 ```
 
 The unit tests (everything except the integration suite) can also run directly on
-your machine, without Docker or Redis:
+your machine, without Docker or Redis. `uv sync` compiles the Rust extension, so
+this needs a Rust toolchain (see [the Rust extension](#the-rust-extension-anthias_native)):
 
 ```bash
 $ uv sync --group test
@@ -218,6 +219,81 @@ To run the linter on a specific file, run the following command:
 $ uv run ruff check /path/to/file.py
 ```
 
+## The Rust extension (`anthias_native`)
+
+Some modules have a Rust implementation in `rust/anthias_native`, a Python
+extension module built with [PyO3](https://pyo3.rs/) and
+[maturin](https://www.maturin.rs/). Django stays the application: the Python
+module is still the public interface and calls into Rust, and the Python
+implementation stays next to it as a fallback. Today that covers the backup
+member checks (`src/anthias_server/lib/backup_paths.py`).
+
+### Building it locally
+
+Install Rust with [rustup](https://rustup.rs/). `rust/rust-toolchain.toml` pins
+the compiler version, and rustup installs it the first time you build. Then:
+
+```bash
+$ uv sync --group test
+```
+
+`uv sync` builds the extension and installs it into `.venv`. It rebuilds it
+whenever a file under `rust/anthias_native/src/` or a `Cargo.toml` changes. To
+force a rebuild:
+
+```bash
+$ uv sync --group test --reinstall-package anthias-native
+```
+
+The checks CI runs on the Rust code (from `rust/`):
+
+```bash
+$ cargo fmt --all --check
+$ cargo clippy --all-targets --all-features -- -D warnings
+$ cargo test --no-default-features
+$ cargo deny check    # needs cargo-deny
+```
+
+`cargo test` runs without the `python` feature: that tests the plain Rust code
+without linking against libpython. The Python bindings are covered by the
+Python tests, which run against both implementations (see
+`tests/test_backup_helper.py` and `tests/test_native_backup_paths.py`).
+
+### How it ships
+
+The images never compile Rust under QEMU. The `native-builder` stage in
+`docker/native-builder.j2` runs on the build machine's own architecture and
+cross-compiles an abi3 wheel (CPython 3.13 and later) for the board, using zig
+as the linker. `uv-builder` then installs that wheel into the image's virtualenv.
+The `Rust` workflow builds the same wheels for x86_64, aarch64 and armv7, checks
+each one, and keeps them as build artifacts.
+
+To check a wheel on a device, install it into a Python 3.13 virtualenv and run
+the check script from a checkout:
+
+```bash
+$ python3 -m venv /tmp/venv
+$ /tmp/venv/bin/pip install anthias_native-*-manylinux_2_28_armv7l.whl
+$ /tmp/venv/bin/python rust/scripts/check_wheel.py
+```
+
+It compares every Rust function with its Python version and times both.
+
+### Switching back to Python
+
+Set `ANTHIAS_NATIVE_DISABLE` on the `anthias-server` and `anthias-celery`
+containers to a comma-separated list of modules (`backup`), or to `all`, and
+restart them. Those modules then run their Python implementation.
+
+### Moving a module to Rust
+
+1. Put the logic in a plain Rust module under `rust/anthias_native/src/` with
+   its own `cargo test` tests, and add the Python bindings in `lib.rs`.
+2. Keep the Python implementation, and have the Python module pick one with
+   `anthias_common.native.enabled('<module>')`.
+3. Run the module's existing tests against both implementations, and add the
+   functions to `rust/scripts/check_wheel.py`.
+4. Add type stubs under `stubs/anthias_native/`.
 
 ## Managing releases
 ### Creating a new release

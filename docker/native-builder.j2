@@ -1,0 +1,57 @@
+{# Builds the anthias_native Rust extension (rust/anthias_native) into a
+   wheel for the board's architecture.
+
+   The stage runs on the *build* platform and cross-compiles for the
+   target, so it never runs under QEMU: the 32-bit Pi images (pi2/pi3)
+   are emulated in CI, and compiling Rust there would take far longer
+   than this. zig is the cross linker; the wheel is abi3 (CPython 3.13+),
+   so one wheel per architecture covers every Python version.
+
+   uv-builder.j2 copies /wheels from here and installs the wheel into
+   /venv. Only included for the uv groups that need the extension. #}
+{# Same toolchain as rust/rust-toolchain.toml. RUSTUP_TOOLCHAIN below
+   overrides that file, so rustup doesn't fetch clippy/rustfmt here. #}
+{% set rust_version = '1.99.1' %}
+{% set rust_image = 'mirror.gcr.io/library/rust:' ~ rust_version ~ '-slim-trixie' %}
+{% set maturin_version = '1.16.0' %}
+{% set ziglang_version = '0.17.1' %}
+FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:{{ uv_version }} AS native-uv
+
+FROM --platform=$BUILDPLATFORM {{ rust_image }} AS native-builder
+
+COPY --from=native-uv /uv /usr/local/bin/
+
+ENV RUSTUP_TOOLCHAIN={{ rust_version }} \
+    UV_TOOL_DIR=/opt/uv-tools \
+    UV_TOOL_BIN_DIR=/usr/local/bin \
+    UV_PYTHON_INSTALL_DIR=/opt/uv-python
+
+{% if disable_cache_mounts %}
+RUN \
+{% else %}
+RUN --mount=type=cache,target=/root/.cache/uv \
+{% endif %}
+    rustup target add {{ native_rust_target }} && \
+    uv tool install --python 3.13 \
+        --with ziglang=={{ ziglang_version }} \
+        maturin=={{ maturin_version }}
+
+{# maturin runs zig as `python -m ziglang`, so the python that has
+   ziglang (the maturin tool venv) has to come first on PATH. #}
+ENV PATH=/opt/uv-tools/maturin/bin:$PATH
+
+WORKDIR /src/rust
+COPY rust/ /src/rust/
+
+{% if disable_cache_mounts %}
+RUN \
+{% else %}
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/rust/target,id=anthias-native-{{ native_rust_target }} \
+{% endif %}
+    cd anthias_native && \
+    maturin build --release --locked --zig \
+        --target {{ native_rust_target }} \
+        --compatibility {{ native_wheel_compatibility }} \
+        --out /wheels
+

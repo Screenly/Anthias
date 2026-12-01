@@ -1,0 +1,6 @@
+# Kept in step with the rust image in docker/native-builder.j2, so CI,
+# the images and a contributor's machine all build with the same compiler.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"

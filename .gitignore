@@ -103,3 +103,6 @@ website/.hugo_build.lock
 
 # QA overlay tarballs built by bin/ scripts for testbed runs
 wc-overlay.tgz
+
+# Rust build output (rust/anthias_native).
+rust/target/

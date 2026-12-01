@@ -4,6 +4,11 @@ from jinja2 import Environment, FileSystemLoader
 
 from tools.image_builder.constants import BASE_IMAGE, GITHUB_REPO_URL
 
+# Docker platforms the boards build for.
+PLATFORM_AMD64 = 'linux/amd64'
+PLATFORM_ARM64 = 'linux/arm64/v8'
+PLATFORM_ARMV7 = 'linux/arm/v7'
+
 
 def get_build_parameters(build_target: str) -> dict[str, Any]:
     # Every surviving board now lands on vanilla `debian:trixie`. The
@@ -14,13 +19,13 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'pi5',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi4-64':
         return {
             'board': 'pi4-64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi3-64':
         # 64-bit (arm64) Raspberry Pi 3 stream. Same Qt 6 / eglfs image
@@ -30,7 +35,7 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'pi3-64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'arm64':
         # Generic 64-bit ARM SBC fallback (Orange Pi, Rock Pi, Banana Pi, …).
@@ -41,25 +46,25 @@ def get_build_parameters(build_target: str) -> dict[str, Any]:
         return {
             'board': 'arm64',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm64/v8',
+            'target_platform': PLATFORM_ARM64,
         }
     if build_target == 'pi3':
         return {
             'board': 'pi3',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm/v7',
+            'target_platform': PLATFORM_ARMV7,
         }
     if build_target == 'pi2':
         return {
             'board': 'pi2',
             'base_image': BASE_IMAGE,
-            'target_platform': 'linux/arm/v7',
+            'target_platform': PLATFORM_ARMV7,
         }
 
     return {
         'board': 'x86',
         'base_image': BASE_IMAGE,
-        'target_platform': 'linux/amd64',
+        'target_platform': PLATFORM_AMD64,
     }
 
 
@@ -83,7 +88,9 @@ def generate_dockerfile(service: str, context: dict[str, Any]) -> None:
 
 
 def get_uv_builder_context(
-    service: str, board: str | None = None
+    service: str,
+    board: str | None = None,
+    target_platform: str | None = None,
 ) -> dict[str, Any]:
     service_to_group = {
         'server': 'server',
@@ -145,6 +152,56 @@ def get_uv_builder_context(
         'uv_group': uv_group,
         'builder_extra_apt': builder_extra_apt,
         'uv_system_site_packages': service in {'viewer', 'test'},
+        **get_native_context(uv_group, board, target_platform),
+    }
+
+
+# The Rust target the native-builder stage cross-compiles
+# rust/anthias_native for, per image platform. armv7 covers the Pi 2
+# (Cortex-A7) and the 32-bit Pi 3 image; Pi 1 / Zero (ARMv6) are not
+# build targets.
+NATIVE_RUST_TARGETS = {
+    PLATFORM_AMD64: 'x86_64-unknown-linux-gnu',
+    PLATFORM_ARM64: 'aarch64-unknown-linux-gnu',
+    'linux/arm64': 'aarch64-unknown-linux-gnu',
+    PLATFORM_ARMV7: 'armv7-unknown-linux-gnueabihf',
+}
+
+# The uv groups that depend on anthias-native (see pyproject.toml).
+NATIVE_UV_GROUPS = {'server', 'test'}
+
+
+def get_native_context(
+    uv_group: str,
+    board: str | None,
+    target_platform: str | None = None,
+) -> dict[str, Any]:
+    """Template variables for docker/native-builder.j2.
+
+    Empty for groups that don't use the extension, which leaves the
+    native-builder stage out of the Dockerfile. The wheel follows the
+    platform the image is actually built for: ``--target-platform`` when
+    given, otherwise the board's default.
+    """
+    if uv_group not in NATIVE_UV_GROUPS:
+        return {}
+    platform = (
+        target_platform
+        or get_build_parameters(board or 'x86')['target_platform']
+    )
+    rust_target = NATIVE_RUST_TARGETS.get(platform)
+    if rust_target is None:
+        supported = ', '.join(sorted(NATIVE_RUST_TARGETS))
+        raise ValueError(
+            f'No anthias_native wheel target for platform {platform!r}; '
+            f'supported: {supported}'
+        )
+    return {
+        'native_rust_target': rust_target,
+        # glibc 2.28 is the floor the wheel is linked against; every
+        # image is Debian trixie (2.41), so this only keeps the wheel
+        # usable on older hosts for local testing.
+        'native_wheel_compatibility': 'manylinux_2_28',
     }
 
 

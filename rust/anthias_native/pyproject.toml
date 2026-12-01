@@ -1,0 +1,27 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "anthias-native"
+description = "Native (Rust) implementations of selected Anthias modules"
+requires-python = ">=3.13"
+license = "GPL-2.0-only"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+dynamic = ["version"]
+
+[tool.maturin]
+module-name = "anthias_native"
+
+# `uv sync` rebuilds a path dependency only when one of these changes.
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "../Cargo.toml" },
+    { file = "../Cargo.lock" },
+    { file = "src/**/*.rs" },
+]
