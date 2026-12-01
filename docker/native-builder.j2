@@ -10,9 +10,12 @@
    uv-builder.j2 copies /wheels from here and installs the wheel into
    /venv. Only included for the uv groups that need the extension. #}
 {# Same toolchain as rust/rust-toolchain.toml. RUSTUP_TOOLCHAIN below
-   overrides that file, so rustup doesn't fetch clippy/rustfmt here. #}
+   overrides that file, so rustup doesn't fetch clippy/rustfmt here.
+   The image comes from our GHCR mirror (mirror-rust-image.yaml, which
+   reads the tag from rust-toolchain.toml): every board's build pulls
+   it, and mirror.gcr.io's per-project quota couldn't take that. #}
 {% set rust_version = '1.99.1' %}
-{% set rust_image = 'mirror.gcr.io/library/rust:' ~ rust_version ~ '-slim-trixie' %}
+{% set rust_image = 'ghcr.io/screenly/rust:' ~ rust_version ~ '-slim-trixie' %}
 {% set maturin_version = '1.16.0' %}
 {% set ziglang_version = '0.17.1' %}
 FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:{{ uv_version }} AS native-uv
