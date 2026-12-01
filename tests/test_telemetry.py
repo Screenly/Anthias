@@ -398,6 +398,7 @@ def test_touch_setup_counts_only_enabled_interactive_pages() -> None:
         mimetype='webpage',
         is_enabled=True,
         metadata={'interactive': True},
+        touch_home=True,
         **common,
     )
     Asset.objects.create(
@@ -420,6 +421,7 @@ def test_touch_setup_counts_only_enabled_interactive_pages() -> None:
         assert telemetry._touch_setup() == {
             'asset_interactive_count': 1,
             'touchscreen_attached': True,
+            'touch_home_set': True,
         }
 
 
@@ -431,6 +433,7 @@ def test_touch_setup_degrades_on_faults() -> None:
         assert telemetry._touch_setup() == {
             'asset_interactive_count': 0,
             'touchscreen_attached': False,
+            'touch_home_set': False,
         }
 
 

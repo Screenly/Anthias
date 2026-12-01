@@ -60,6 +60,9 @@ public:
     // ``host`` / ``*.host`` / ``scheme://host[:port]`` strings.
     void setAllowedSites(const QString& sitesJson);
     qint64 msSinceInput() const;
+    // Taps swallowed while the input gate was closed, as an ever-growing
+    // count. The viewer polls it to jump to the touch home asset.
+    quint64 blockedTapCount() const;
     void resetSession();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Hands the URI + option dict to VideoView (QtMultimedia

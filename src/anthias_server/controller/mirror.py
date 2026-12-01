@@ -57,6 +57,7 @@ PATCHABLE = (
     'interactive',
     'idle_timeout_s',
     'allowed_sites',
+    'touch_home',
 )
 
 
@@ -266,6 +267,7 @@ def build_manifest(*, hash_files: bool = True) -> Manifest:
             'allowed_sites': normalize_allowed_sites(
                 metadata.get('allowed_sites')
             ),
+            'touch_home': bool(asset.touch_home),
         }
         item = ManifestItem(asset_id=asset.asset_id, name=name, spec=spec)
         file_path = _local_file(uri, settings['assetdir'])

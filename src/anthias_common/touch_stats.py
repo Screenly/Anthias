@@ -15,6 +15,10 @@ TOUCHSCREEN_KEY = 'anthias:touchscreen_attached'
 STATS_TTL_S = 8 * 24 * 3600
 
 SESSIONS = 'sessions'
+# Touch to start: a touch on another asset that jumped to the touch home
+# page, and touches dropped because no interactive page was on screen.
+HOME_WAKES = 'home_wakes'
+IGNORED_TAPS = 'ignored_taps'
 SESSION_SECONDS = 'session_seconds'
 # Upper bounds (seconds) of the session length buckets; the last one is
 # open. A short session is usually a stray tap, a long one real use.
@@ -24,7 +28,7 @@ SESSION_BUCKETS: tuple[tuple[float | None, str], ...] = (
     (300, 'sessions_1_5m'),
     (None, 'sessions_gt5m'),
 )
-FIELDS = (SESSIONS, SESSION_SECONDS) + tuple(
+FIELDS = (SESSIONS, SESSION_SECONDS, HOME_WAKES, IGNORED_TAPS) + tuple(
     name for _, name in SESSION_BUCKETS
 )
 

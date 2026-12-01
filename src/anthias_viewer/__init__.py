@@ -160,9 +160,15 @@ _webview_supports_set_request_headers: bool = True
 # AnthiasViewer has no input gate at all, so interactive assets simply
 # play as ordinary webpages until the webview restarts.
 _webview_supports_interactive: bool = True
+# Same, for the ``blockedTapCount`` slot touch to start reads.
+_webview_supports_tap_count: bool = True
 # How often the viewer asks the webview how long ago the page was last
 # touched while an interactive asset is on screen.
 INTERACTIVE_POLL_S = 1.0
+# How often the viewer checks for a touch on a non-interactive asset when
+# a touch home asset is set (touch to start). Short, so the jump feels
+# immediate; the D-Bus call is a cheap counter read.
+TOUCH_WAKE_POLL_S = 0.5
 # Set by the subscriber thread when the rotation changes on a screen with
 # a touchscreen; consumed at the top of asset_loop (SIRI-2498).
 _touch_rotation_restart_pending: bool = False
@@ -1692,7 +1698,7 @@ def load_browser(
     """
     global browser, _webview_supports_set_reload_interval
     global _webview_supports_set_request_headers, _webview_supports_ssl_arg
-    global _webview_supports_interactive
+    global _webview_supports_interactive, _webview_supports_tap_count
     global _last_applied_rotation, current_browser_url, current_browser_headers
     global _last_applied_dark_mode, current_browser_skip_ssl
     logger.info('Loading browser...')
@@ -1733,6 +1739,7 @@ def load_browser(
     _webview_supports_set_request_headers = True
     # Same for the interactive (touch) slots (SIRI-2498).
     _webview_supports_interactive = True
+    _webview_supports_tap_count = True
     # And the same re-probe for the loadPage/loadImage skipSslVerify arg.
     _webview_supports_ssl_arg = True
 
@@ -2131,6 +2138,126 @@ def _reset_idle_interactive(idle_timeout_s: int, deadline: float) -> bool:
     return ok and _seconds_until(deadline) <= 0
 
 
+def _touch_home_target(*, refresh: bool = False) -> str | None:
+    """The asset a touch should jump to right now (touch to start), or
+    ``None``. That is the playlist's ``touch_home`` asset (the database
+    allows only one), provided it is in the active playlist (enabled and
+    inside its schedule), still interactive, playable (the same check the
+    rotation uses) and not already on screen."""
+    if scheduler is None:
+        return None
+    if refresh:
+        # A playback wait can outlive schedule boundaries and DB edits.
+        # Rebuild on a wake tap, not on every poll, so the explicit-jump
+        # path never relies on the playlist snapshot from the slot start.
+        scheduler.update_playlist()
+    for asset in getattr(scheduler, 'assets', None) or []:
+        if not asset.get('touch_home'):
+            continue
+        home = asset.get('asset_id')
+        if not home or getattr(scheduler, 'current_asset_id', None) == home:
+            return None
+        eligible = (
+            'web' in (asset.get('mimetype') or '')
+            and not asset.get('is_processing')
+            and is_interactive(asset.get('metadata'))
+            and _asset_is_displayable(asset)
+        )
+        return str(home) if eligible else None
+    return None
+
+
+def _blocked_tap_count() -> int | None:
+    """Presses the closed input gate has swallowed (monotonic), or
+    ``None`` when the webview can't say. Latched separately from the
+    other interactive slots: a webview that has those but predates this
+    one must keep its interactive pages working."""
+    global _webview_supports_tap_count
+    if not (_webview_supports_interactive and _webview_supports_tap_count):
+        return None
+    try:
+        result = browser_bus.blockedTapCount()
+    except Exception as exc:
+        if _dbus_method_missing(exc):
+            _webview_supports_tap_count = False
+            logger.warning(
+                'Touch to start not supported by webview (version skew?); '
+                'disabled until it restarts: %s',
+                exc,
+            )
+        else:
+            logger.debug('Transient blockedTapCount failure: %s', exc)
+        return None
+    try:
+        return int(result)
+    except (TypeError, ValueError):
+        return None
+
+
+def _wait_or_wake(timeout: float) -> bool:
+    """``skip_event.wait(timeout)`` for a non-interactive asset, that
+    also jumps to the touch home asset when someone touches the screen.
+
+    Returns ``True`` when the wait was cut short (a skip, or a touch that
+    queued the home asset via ``navigate_to_asset``). The touch itself
+    never reaches the page: the closed input gate swallows it, so the
+    first tap only wakes the screen. Without a home asset (or with a
+    webview that can't count taps) this is exactly the plain wait.
+    """
+    skip_event = get_skip_event()
+    home = _touch_home_target()
+    counting = not settings['analytics_opt_out']
+    baseline = _blocked_tap_count() if home or counting else None
+    if home is None or baseline is None:
+        woke = skip_event.wait(timeout=timeout)
+        _count_ignored_taps(baseline)
+        return woke
+    give_up = monotonic() + timeout
+    while True:
+        remaining = give_up - monotonic()
+        if remaining <= 0:
+            return False
+        if skip_event.wait(timeout=min(TOUCH_WAKE_POLL_S, remaining)):
+            _count_ignored_taps(baseline)
+            return True
+        taps = _blocked_tap_count()
+        if taps is not None and taps > baseline:
+            home = _touch_home_target(refresh=True)
+            if home is None:
+                _record_touch_stat(touch_stats.IGNORED_TAPS, taps - baseline)
+                baseline = taps
+                continue
+            baseline = taps
+            logger.info('Screen touched; showing the touch home asset')
+            _record_touch_stat(touch_stats.HOME_WAKES)
+            _skip_home_turn_if_next(home)
+            navigate_to_asset(scheduler, home)
+            return True
+
+
+def _count_ignored_taps(baseline: int | None) -> None:
+    """Count, for telemetry, touches the closed input gate swallowed
+    since ``baseline`` without waking anything: someone tried to use a
+    screen that had no interactive page up."""
+    if baseline is None:
+        return
+    taps = _blocked_tap_count()
+    if taps is not None and taps > baseline:
+        _record_touch_stat(touch_stats.IGNORED_TAPS, taps - baseline)
+
+
+def _skip_home_turn_if_next(home: str) -> None:
+    """After a jump to the home asset the playlist resumes where it was;
+    if the home asset was the very next asset anyway, step past its turn
+    so it doesn't play twice in a row."""
+    assets = getattr(scheduler, 'assets', None) or []
+    if not assets:
+        return
+    index = int(getattr(scheduler, 'index', 0)) % len(assets)
+    if assets[index].get('asset_id') == home:
+        scheduler.index = (index + 1) % len(assets)
+
+
 class _TouchSession:
     """One visitor's use of an interactive page, for telemetry: from
     the first touch to the last one before the page goes idle or
@@ -2443,7 +2570,7 @@ def view_video(uri: str, duration: int, deadline: float) -> None:
         logger.info('Playing video for %.1f of %ss', timeout, duration)
         skip_event = get_skip_event()
         skip_event.clear()
-        if skip_event.wait(timeout=timeout):
+        if _wait_or_wake(timeout):
             logger.info('Skip detected during video playback, stopping video')
             media_player.stop()
         else:
@@ -3005,6 +3132,16 @@ def _publish_touchscreen_attached() -> None:
         logger.debug('Could not publish touchscreen state: %s', exc)
 
 
+def _record_touch_stat(field: str, amount: int = 1) -> None:
+    """Count a touch event for telemetry, unless it is opted out."""
+    if settings['analytics_opt_out']:
+        return
+    try:
+        touch_stats.record(r, field, amount)
+    except Exception as exc:
+        logger.debug('Could not record touch stat %s: %s', field, exc)
+
+
 def _record_touch_session(seconds: float) -> None:
     """Count one visitor's use of an interactive page for telemetry."""
     if settings['analytics_opt_out']:
@@ -3427,7 +3564,7 @@ def asset_loop(scheduler: Any) -> None:
             logger.info('Sleeping for %.1f of %ss', timeout, duration)
             skip_event = get_skip_event()
             skip_event.clear()
-            if skip_event.wait(timeout=timeout):
+            if _wait_or_wake(timeout):
                 # Skip was triggered, continue immediately to next iteration
                 logger.info('Skip detected, moving to next asset immediately')
             else:

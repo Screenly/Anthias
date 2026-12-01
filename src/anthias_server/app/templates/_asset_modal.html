@@ -638,6 +638,18 @@
                       one per line. Parsed and sanitised by parse_allowed_sites_lines.
                     {% endcomment %}
                     <div x-show="interactive">
+                      {% comment %}
+                        Touch to start (Asset.touch_home). Only one asset can
+                        have it; saving it here takes it from any other.
+                      {% endcomment %}
+                      <div class="app-check app-switch m-0 mt-3">
+                        <input type="hidden" name="touch_home" value="false">
+                        <input type="checkbox" class="app-check-input" id="edit-touch-home" name="touch_home" value="true" :checked="editAsset.touch_home === true">
+                        <label class="app-check-label ml-2" for="edit-touch-home">Start here on touch</label>
+                      </div>
+                      <p class="modal-section__hint mt-2 mb-0">
+                        A touch on any other asset jumps straight to this page. Only one asset can have this; switching it on here switches it off for the other.
+                      </p>
                       <div class="app-floating app-floating--lifted mt-3">
                         <textarea class="app-input" id="edit-allowed-sites"
                           name="allowed_sites" rows="3"

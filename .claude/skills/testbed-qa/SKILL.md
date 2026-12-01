@@ -155,7 +155,14 @@ For server/viewer/common Python changes on a full-stack testbed:
    `touch ~/.anthias/anthias.db`.
 4. **Restore to pristine:** `cd ~/anthias && docker compose up -d
    --force-recreate <services>` drops the overlay writable layer back to the
-   pinned image. Delete any injected assets first.
+   pinned image. Delete any injected assets first. **If the overlay carried a
+   migration, roll it back while the overlay is still mounted**
+   (`python -m anthias_server.manage migrate anthias_app <previous>` in the
+   server container):
+   the server applies it on start, and a NOT NULL column without a DB default
+   left behind makes every asset create on the pinned image fail. Undoing it
+   after the overlay is gone means hand-editing SQLite (drop the index and
+   column, delete the `django_migrations` row).
 
 **Never build the overlay from the shared working tree — extract from the commit
 object.** The dev-host checkout is shared across concurrent sessions and *will*

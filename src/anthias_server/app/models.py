@@ -2,7 +2,7 @@ import json
 import re
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from django.db import models
 from django.utils import timezone
@@ -331,6 +331,40 @@ def parse_allowed_sites_lines(text: str) -> list[str]:
     return normalize_allowed_sites(re.split(r'[\r\n,]+', text or ''))
 
 
+def can_be_touch_home(asset: 'Asset') -> bool:
+    """Only an interactive web page asset can be the touch home asset."""
+    return 'web' in (asset.mimetype or '') and is_interactive(asset.metadata)
+
+
+def set_touch_home(asset: 'Asset', value: bool) -> None:
+    """Make ``asset`` the touch home asset (or stop it being one).
+
+    Clears whichever asset held it before in the same transaction, so the
+    ``single_touch_home_asset`` constraint is never hit. Turning it on for
+    an asset that can't be home (not an interactive web page) is a no-op
+    that leaves it off.
+    """
+    from django.db import IntegrityError, transaction
+
+    value = bool(value) and can_be_touch_home(asset)
+    # Two moves at once can each clear the old home and then both set
+    # their own row; the constraint fails the loser. Retry it: by then
+    # the winner's row is visible and gets cleared like any other.
+    for attempt in range(3):
+        try:
+            with transaction.atomic():
+                if value:
+                    Asset.objects.filter(touch_home=True).exclude(
+                        pk=asset.pk
+                    ).update(touch_home=False)
+                Asset.objects.filter(pk=asset.pk).update(touch_home=value)
+            break
+        except IntegrityError:
+            if attempt == 2:
+                raise
+    asset.touch_home = value
+
+
 def generate_asset_id() -> str:
     return uuid.uuid4().hex
 
@@ -377,12 +411,37 @@ class Asset(models.Model):
     # None) so callers can ``asset.metadata['k'] = v`` without an
     # ``or {}`` guard.
     metadata = models.JSONField(default=dict, blank=True)
+    # Touch to start (SIRI-2498): a touch on any other asset jumps to this
+    # one. Only an interactive web page asset can be it, and at most one
+    # asset can be it at a time (``single_touch_home_asset``). Always set
+    # it through :func:`set_touch_home`, which clears the previous one in
+    # the same transaction. A column (not a ``metadata`` key) so the
+    # database itself enforces "only one".
+    touch_home = models.BooleanField(default=False)
 
     class Meta:
         db_table = 'assets'
+        constraints: ClassVar = [
+            models.UniqueConstraint(
+                fields=['touch_home'],
+                condition=models.Q(touch_home=True),
+                name='single_touch_home_asset',
+            ),
+        ]
 
     def __str__(self) -> str:
         return str(self.name)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # Any save path (the admin, a form, a script) that turns the
+        # touch home asset into something that can't be home drops the
+        # role, so it never lingers on an image or a non-interactive page.
+        if self.touch_home and not can_be_touch_home(self):
+            self.touch_home = False
+            update_fields = kwargs.get('update_fields')
+            if update_fields is not None:
+                kwargs['update_fields'] = {*update_fields, 'touch_home'}
+        super().save(*args, **kwargs)
 
     def get_play_days(self) -> list[int]:
         """Parse play_days into a sorted, deduped list of ints 1-7.

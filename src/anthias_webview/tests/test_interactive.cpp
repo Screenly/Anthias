@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QMouseEvent>
 #include <QNetworkProxy>
 #include <QPointer>
 #include <QSignalSpy>
@@ -8,9 +9,24 @@
 #include <QTest>
 #include <QWebEngineProfile>
 #include <QWebEngineScript>
+#include <QWidget>
 #include <memory>
 
 #include "view.h"
+
+// Counts the mouse presses that actually reach it.
+class PressProbe : public QWidget
+{
+public:
+    int presses = 0;
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override
+    {
+        ++presses;
+        QWidget::mousePressEvent(event);
+    }
+};
 
 class TestInteractive : public QObject
 {
@@ -386,6 +402,54 @@ private slots:
         QVERIFY(view.isolatedProfile != first.data());
         QVERIFY(view.currentWebView->page()->profile()->isOffTheRecord());
         QTRY_VERIFY(first.isNull());
+    }
+
+    void closedGateCountsAndSwallowsPresses()
+    {
+        // Touch to start relies on this: with the gate closed a press is
+        // swallowed (nothing reaches the page) but counted, so the viewer
+        // can see it and jump to the touch home asset.
+        View view(nullptr);
+        view.setInteractive(false);
+        PressProbe probe;
+        probe.resize(100, 100);
+        probe.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&probe));
+
+        const quint64 before = view.blockedTapCount();
+        QTest::mousePress(&probe, Qt::LeftButton);
+        QTest::mouseRelease(&probe, Qt::LeftButton);
+        QCOMPARE(view.blockedTapCount(), before + 1);
+        QCOMPARE(probe.presses, 0);
+
+        // Open, presses pass through and are no longer counted.
+        view.setInteractive(true);
+        QTest::mousePress(&probe, Qt::LeftButton);
+        QTest::mouseRelease(&probe, Qt::LeftButton);
+        QCOMPARE(view.blockedTapCount(), before + 1);
+        QCOMPARE(probe.presses, 1);
+    }
+
+    void closedGateCountsATouchOnce()
+    {
+        // A tap arrives as a touch and, when the touch isn't taken, as a
+        // mouse press Qt synthesizes from it. Ignored-touch telemetry
+        // must see one tap, not two.
+        View view(nullptr);
+        view.setInteractive(false);
+        PressProbe probe;
+        probe.resize(100, 100);
+        probe.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&probe));
+
+        // QTouchDevice* on Qt 5, QPointingDevice* on Qt 6.
+        auto* touch = QTest::createTouchDevice();
+        const quint64 before = view.blockedTapCount();
+        QTest::touchEvent(&probe, touch).press(0, QPoint(10, 10));
+        QTest::touchEvent(&probe, touch).release(0, QPoint(10, 10));
+        QCoreApplication::processEvents();
+        QCOMPARE(view.blockedTapCount(), before + 1);
+        QCOMPARE(probe.presses, 0);
     }
 };
 

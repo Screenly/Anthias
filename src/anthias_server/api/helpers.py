@@ -87,6 +87,12 @@ def persist_new_asset(serializer: Any) -> Asset:
         existing.update(post_create_metadata)
         asset.metadata = existing
         asset.save(update_fields=['metadata'])
+    if serializer.validated_data.get('touch_home'):
+        # Touch to start: through the helper, which clears any other
+        # home asset first (the DB allows only one).
+        from anthias_server.app.models import set_touch_home
+
+        set_touch_home(asset, True)
     asset.refresh_from_db()
 
     # Kick off any out-of-band work the serializer flagged. The row is

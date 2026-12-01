@@ -47,8 +47,10 @@ from anthias_server.app.models import (
     clamp_duration,
     clamp_idle_timeout,
     clamp_refresh_interval,
+    is_interactive,
     parse_allowed_sites_lines,
     parse_header_lines,
+    set_touch_home,
 )
 from anthias_server.celery_tasks import reboot_anthias, shutdown_anthias
 from anthias_server.django_project.settings import is_valid_time_zone
@@ -1210,6 +1212,13 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
         asset.uri = app_uri
 
     asset.save()
+    # Touch to start (SIRI-2498): through the helper, which clears any
+    # other home asset first (the DB allows only one). An asset that is no
+    # longer interactive stops being home.
+    if 'touch_home' in request.POST:
+        set_touch_home(asset, _checkbox(request, 'touch_home'))
+    elif asset.touch_home and not is_interactive(asset.metadata):
+        set_touch_home(asset, False)
     ViewerPublisher.get_instance().send_to_viewer('reload')
     return _asset_table_response(request, toast=('success', 'Changes saved'))
 

@@ -29,12 +29,16 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMouseEvent>
 #include <QList>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPair>
 #include <QSet>
 #include <QtGlobal>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QPointingDevice>
+#endif
 #include <memory>
 #include <utility>
 
@@ -164,6 +168,9 @@ public:
 
     // Milliseconds since the last input, or -1 when nobody has touched
     // the page since the last clearActivity() (or the gate is closed).
+    // Presses swallowed while closed, ever (monotonic).
+    quint64 blockedPresses() const { return m_blockedPresses; }
+
     qint64 msSinceInput() const
     {
         return engaged() ? m_lastInput.elapsed() : -1;
@@ -176,6 +183,14 @@ protected:
             return QObject::eventFilter(watched, event);
         }
         if (!m_open) {
+            // Count the presses we swallow: the viewer reads the count
+            // to jump to the touch home asset (touch to start) and
+            // reports it as ignored touches. A touch also arrives as a
+            // mouse press synthesized from it; count only the touch.
+            if (event->type() == QEvent::TouchBegin
+                || isRealMousePress(event)) {
+                ++m_blockedPresses;
+            }
             return true;  // swallow
         }
         m_lastInput.start();
@@ -183,6 +198,22 @@ protected:
     }
 
 private:
+    // A mouse press from a mouse, not one Qt made up from a touch.
+    static bool isRealMousePress(QEvent* event)
+    {
+        if (event->type() != QEvent::MouseButtonPress) {
+            return false;
+        }
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        const QPointingDevice* device = mouse->pointingDevice();
+        return !device
+            || device->type() != QInputDevice::DeviceType::TouchScreen;
+#else
+        return mouse->source() == Qt::MouseEventNotSynthesized;
+#endif
+    }
+
     static bool isUserInput(QEvent::Type type)
     {
         switch (type) {
@@ -211,6 +242,7 @@ private:
     }
 
     bool m_open = false;
+    quint64 m_blockedPresses = 0;
     QElapsedTimer m_lastInput;
 };
 
@@ -1505,6 +1537,11 @@ void View::setInteractive(bool enabled)
 qint64 View::msSinceInput() const
 {
     return inputGate->msSinceInput();
+}
+
+quint64 View::blockedTapCount() const
+{
+    return inputGate->blockedPresses();
 }
 
 void View::applyNavigationGuard()

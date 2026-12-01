@@ -96,6 +96,13 @@ def _touch_setup() -> dict[str, object]:
         logger.debug('interactive asset count failed: %s', exc)
         interactive = 0
     try:
+        home_set = Asset.objects.filter(touch_home=True).exists()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('touch home lookup failed: %s', exc)
+        home_set = False
+    try:
         attached = touch_stats.touchscreen_attached(r)
     except Exception as exc:
         logger.debug('touchscreen lookup failed: %s', exc)
@@ -103,6 +110,7 @@ def _touch_setup() -> dict[str, object]:
     return {
         'asset_interactive_count': interactive,
         'touchscreen_attached': attached,
+        'touch_home_set': home_set,
     }
 
 

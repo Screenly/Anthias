@@ -34,6 +34,7 @@ from anthias_server.app.models import (
     is_interactive,
     normalize_allowed_sites,
     normalize_asset_headers,
+    set_touch_home,
     validate_allowed_sites,
     validate_asset_headers,
 )
@@ -176,6 +177,11 @@ def _fold_interactive(data: dict[str, Any], target: dict[str, Any]) -> None:
     target['metadata'] = metadata
 
 
+TOUCH_HOME_ERROR = (
+    'Only an interactive web page asset can be the touch home asset.'
+)
+
+
 def _validate_allowed_sites(value: Any) -> list[str]:
     good, bad = validate_allowed_sites(value)
     if bad:
@@ -312,6 +318,7 @@ class AssetSerializerV2(ModelSerializer[Asset], CreateAssetSerializerMixin):
             'interactive',
             'idle_timeout_s',
             'allowed_sites',
+            'touch_home',
         ]
         read_only_fields: ClassVar = [
             'is_reachable',
@@ -400,6 +407,10 @@ class CreateAssetSerializerV2(
     # validation. The unvalidated child keeps value types so
     # ``validate_allowed_sites`` rejects non-string entries with a 400.
     allowed_sites = ListField(required=False, write_only=True)
+    # Touch to start (SIRI-2498). write_only like the fields above: it is
+    # applied after create through set_touch_home(), which clears any
+    # other home asset first (the DB allows only one).
+    touch_home = BooleanField(required=False, write_only=True)
 
     def validate_allowed_sites(self, value: Any) -> list[str]:
         return _validate_allowed_sites(value)
@@ -442,6 +453,14 @@ class CreateAssetSerializerV2(
                 metadata.pop('headers', None)
             prepared['metadata'] = metadata
         _fold_interactive(data, prepared)
+        if data.get('touch_home'):
+            if 'web' not in str(data.get('mimetype') or '') or not data.get(
+                'interactive'
+            ):
+                raise serializers.ValidationError(
+                    {'touch_home': [TOUCH_HOME_ERROR]}
+                )
+            prepared['touch_home'] = True
         return prepared
 
 
@@ -475,6 +494,7 @@ class UpdateAssetSerializerV2(UpdateAssetSerializer):
     )
     # Unvalidated child, as in CreateAssetSerializerV2.allowed_sites.
     allowed_sites = ListField(required=False)
+    touch_home = BooleanField(required=False)
 
     def validate_allowed_sites(self, value: Any) -> list[str]:
         return _validate_allowed_sites(value)
@@ -486,7 +506,16 @@ class UpdateAssetSerializerV2(UpdateAssetSerializer):
         return _validate_custom_headers(value)
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
-        return _validate_time_window(data, instance=self.instance)
+        data = _validate_time_window(data, instance=self.instance)
+        if data.get('touch_home') and self.instance is not None:
+            interactive = data.get(
+                'interactive', is_interactive(self.instance.metadata)
+            )
+            if 'web' not in (self.instance.mimetype or '') or not interactive:
+                raise serializers.ValidationError(
+                    {'touch_home': [TOUCH_HOME_ERROR]}
+                )
+        return data
 
     def update(self, instance: Asset, validated_data: dict[str, Any]) -> Asset:
         # Apply schedule fields before delegating: super().update() calls
@@ -530,7 +559,16 @@ class UpdateAssetSerializerV2(UpdateAssetSerializer):
             holder = {'metadata': dict(instance.metadata or {})}
             _fold_interactive(validated_data, holder)
             instance.metadata = holder['metadata']
-        return super().update(instance, validated_data)
+        # Never written through the generic save: set_touch_home() clears
+        # the previous home asset first (the DB allows only one), and an
+        # asset that stops being interactive stops being home too.
+        touch_home = validated_data.pop('touch_home', None)
+        instance = super().update(instance, validated_data)
+        if touch_home is not None:
+            set_touch_home(instance, touch_home)
+        elif instance.touch_home and not is_interactive(instance.metadata):
+            set_touch_home(instance, False)
+        return instance
 
 
 class DeviceSettingsSerializerV2(Serializer[Any]):
