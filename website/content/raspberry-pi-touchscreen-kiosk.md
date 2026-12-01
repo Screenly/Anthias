@@ -95,7 +95,7 @@ Yes. Add the map or directory as a web page asset and mark it interactive. Visit
 
 ### What happens when someone walks away?
 
-After the page's idle time with no touch, the page wipes its cookies and stored data, reloads its own address, and the playlist continues.
+After the page's idle time with no touch, the page wipes its cookies and stored data and reloads its own address. If the page's normal duration is already up, the playlist moves on straight away; otherwise the fresh page stays on screen until it is, then the playlist continues with the next asset.
 
 ### Can visitors browse to other websites?
 
