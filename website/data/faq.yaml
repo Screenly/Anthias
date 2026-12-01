@@ -225,7 +225,7 @@
 
     - question: Is there a software bill of materials (SBOM) for Anthias?
       answer: |
-        Yes. Anthias publishes a software bill of materials (SBOM) that lists the components it ships, so you can audit its dependencies for security and compliance. View and download the current SBOMs from the [Anthias Trust Center](https://trust.screenly.io/product/anthias/).
+        Yes. Anthias publishes a software bill of materials (SBOM) that lists the components it ships, so you can audit its dependencies for security and compliance. View and download the current SBOMs from the [Anthias Trust Center](https://screenly-labs.trustctr.com/product/anthias/).
 
     - question: How do I turn off analytics and error reporting?
       answer: |
