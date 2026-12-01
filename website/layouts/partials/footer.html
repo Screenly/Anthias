@@ -1,5 +1,6 @@
 {{- $logoMobile := resources.Get "images/logo-full-mobile.svg" -}}
 {{- $logoDesk := resources.Get "images/logo-full.svg" -}}
+{{- $sbomBadge := resources.Get "images/sbomified-badge.svg" | fingerprint -}}
 <footer class="bg-brand-dark text-white">
     <div class="max-w-7xl mx-auto px-6 md:px-12 lg:px-20 py-12 lg:py-16">
         <div class="flex flex-col lg:flex-row justify-between items-start gap-8">
@@ -36,7 +37,7 @@
                         <li><a class="text-white/70 no-underline text-sm hover:text-white transition-colors" href="/docs/">Docs</a></li>
                         <li><a class="text-white/70 no-underline text-sm hover:text-white transition-colors" href="/api/">API Reference</a></li>
                         <li><a class="text-white/70 no-underline text-sm hover:text-white transition-colors" href="/agents/">AI Agents</a></li>
-                        <li><a class="text-white/70 no-underline text-sm hover:text-white transition-colors" href="https://trust.screenly.io/product/anthias/" target="_blank" rel="noopener">Trust Center</a></li>
+                        <li><a class="text-white/70 no-underline text-sm hover:text-white transition-colors" href="https://screenly-labs.trustctr.com/product/anthias/" target="_blank" rel="noopener">Trust Center</a></li>
                         <li><a class="inline-flex items-center gap-1.5 text-white/70 no-underline text-sm hover:text-white transition-colors" href="https://github.com/sponsors/Screenly" target="_blank" rel="noopener">{{ partial "icon.html" (dict "name" "heart" "size" "0.875rem" "class" "text-[#ea4aaa]") }}Sponsor</a></li>
                     </ul>
                 </div>
@@ -51,8 +52,11 @@
             </div>
         </div>
 
-        <div class="text-white/60 border-t border-white/10 mt-12 pt-6 text-sm">
-            &copy; 2012&ndash;{{ now.Year }} Screenly, Inc.
+        <div class="text-white/60 border-t border-white/10 mt-12 pt-6 text-sm flex flex-wrap items-center justify-between gap-4">
+            <span>&copy; 2012&ndash;{{ now.Year }} Screenly, Inc.</span>
+            <a href="https://screenly-labs.trustctr.com/product/anthias/" target="_blank" rel="noopener" class="inline-flex opacity-80 hover:opacity-100 transition-opacity" aria-label="Anthias software bill of materials on sbomify">
+                <img src="{{ $sbomBadge.RelPermalink }}" alt="sbomified" width="120" height="28" style="aspect-ratio: 120.25 / 28" loading="lazy" decoding="async" />
+            </a>
         </div>
     </div>
 </footer>
