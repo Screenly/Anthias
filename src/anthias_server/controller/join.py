@@ -56,6 +56,11 @@ from anthias_server.lib.management import JOIN_PREFIX, M2M_PORT
 SNIPPET_PREFIX = JOIN_PREFIX
 SNIPPET_VERSION = 1
 CONTROLLER_PORT = M2M_PORT
+# The ports a screen may name for its management site. Anthias on a Pi
+# always uses M2M_PORT; Anthias for Android moves to the next free port
+# when another app holds 8443 (Google Cast does on many TV boxes). The
+# range stays small: the callback goes to whatever port is named here.
+SCREEN_PORTS = range(M2M_PORT, M2M_PORT + 10)
 _SECRET_BYTES = 32
 _FP_RE = re.compile(r'^[0-9a-f]{64}$')
 _CONTAINER_ID_RE = re.compile(r'^[0-9a-f]{12}$')
@@ -218,12 +223,14 @@ def parse_join_request(data: Any, client_ip: str) -> JoinRequest:
     port = data.get('screen_port', DEFAULT_NODE_PORT)
     if isinstance(port, bool) or not isinstance(port, int):
         raise JoinError(400, '"screen_port" must be a number.')
-    # Screens always serve management on M2M_PORT. Accepting any port
-    # would let a secret holder point the callback at arbitrary
-    # services next to the controller and read the outcome.
-    if port != M2M_PORT:
+    # Screens serve management on M2M_PORT, or a few ports above it.
+    # Accepting any port would let a secret holder point the callback at
+    # arbitrary services next to the controller and read the outcome.
+    if port not in SCREEN_PORTS:
         raise JoinError(
-            400, f'"screen_port" must be {M2M_PORT}, the management port.'
+            400,
+            f'"screen_port" must be a management port, {SCREEN_PORTS[0]}'
+            f' to {SCREEN_PORTS[-1]}.',
         )
     host = text('screen_host', 253) or client_ip
     if not host or not _valid_host(host):
