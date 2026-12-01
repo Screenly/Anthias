@@ -7,7 +7,8 @@ the only thing that decides what Caddy serves:
 * ``:80`` keeps answering ``/api/*`` over plain HTTP for one
   deprecation release, because a script that POSTs to
   ``http://screen/api/...`` breaks on a redirect (a 301 turns its POST
-  into a GET). Everything else redirects to HTTPS.
+  into a GET). Everything else redirects to HTTPS, except on balena
+  for the device's public URL (see ``BALENA_PUBLIC_URL_HOSTS``).
 * ``:443`` serves the UI and API with the web certificate
   (``lib.web_certificate``): the operator's upload, a Let's Encrypt
   certificate, or by default the node certificate.
@@ -110,6 +111,17 @@ CONTENT_SECURITY_POLICY = (
 # plain HTTP for the session that matters.
 HSTS_VALUE = 'max-age=86400'
 
+# balenaCloud's Public Device URL terminates HTTPS on balena's side and
+# forwards to the device's port 80 over plain HTTP, keeping the public
+# host name. Redirecting those requests to https:// sends the browser
+# back to the same URL, forever (ERR_TOO_MANY_REDIRECTS). On balena,
+# :80 serves the UI for these hosts instead, telling Django the
+# browser is on HTTPS so its CSRF origin check and secure cookies
+# match what the browser sees. A LAN client that sends this Host
+# header on purpose only gets plain HTTP, as it would from any
+# pre-HTTPS release; it cannot downgrade anyone else.
+BALENA_PUBLIC_URL_HOSTS = ('*.balena-devices.com',)
+
 ServerProvider = Callable[[], dict[str, dict[str, Any]]]
 _server_providers: list[ServerProvider] = []
 
@@ -146,14 +158,22 @@ def certs_dir() -> Path:
     return RUN_DIR / 'certs'
 
 
-def proxy_handler() -> dict[str, Any]:
-    """The reverse_proxy handler every UI route ends in."""
+def proxy_handler(*, forwarded_https: bool = False) -> dict[str, Any]:
+    """The reverse_proxy handler every UI route ends in.
+
+    ``forwarded_https`` overrides the ``X-Forwarded-Proto`` Caddy would
+    send (``http`` on :80) for traffic an upstream proxy already
+    received over HTTPS.
+    """
+    request_set: dict[str, list[str]] = {LISTENER_HEADER: [UI_LISTENER_VALUE]}
+    if forwarded_https:
+        request_set['X-Forwarded-Proto'] = ['https']
     return {
         'handler': 'reverse_proxy',
         'upstreams': [{'dial': UPSTREAM}],
         'headers': {
             'request': {
-                'set': {LISTENER_HEADER: [UI_LISTENER_VALUE]},
+                'set': request_set,
                 'delete': [CLIENT_CERT_HEADER],
             }
         },
@@ -172,20 +192,23 @@ def _security_headers(hsts: bool) -> dict[str, Any]:
     return {'handler': 'headers', 'response': {'set': headers}}
 
 
-def _ui_routes(*, hsts: bool) -> list[dict[str, Any]]:
+def _ui_routes(
+    *, hsts: bool, forwarded_https: bool = False
+) -> list[dict[str, Any]]:
     """Routes shared by the UI sites: small-body caps, then the proxy."""
     headers = _security_headers(hsts)
+    proxy = proxy_handler(forwarded_https=forwarded_https)
     return [
         {
             'match': [{'path': list(SMALL_BODY_PATHS)}],
             'handle': [
                 headers,
                 body_limit(SMALL_BODY_MAX_BYTES),
-                proxy_handler(),
+                proxy,
             ],
             'terminal': True,
         },
-        {'handle': [headers, proxy_handler()]},
+        {'handle': [headers, proxy]},
     ]
 
 
@@ -201,10 +224,32 @@ def _server_limits() -> dict[str, Any]:
     }
 
 
-def _http_server(http_port: int) -> dict[str, Any]:
+def _public_url_hosts() -> tuple[str, ...]:
+    """Hosts whose plain-HTTP traffic was HTTPS before a proxy."""
+    return BALENA_PUBLIC_URL_HOSTS if os.getenv('BALENA') else ()
+
+
+def _http_server(
+    http_port: int, public_url_hosts: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    routes: list[dict[str, Any]] = []
+    if public_url_hosts:
+        routes.append(
+            {
+                'match': [{'host': list(public_url_hosts)}],
+                'handle': [
+                    {
+                        'handler': 'subroute',
+                        'routes': _ui_routes(hsts=False, forwarded_https=True),
+                    }
+                ],
+                'terminal': True,
+            }
+        )
     return {
         'listen': [f':{http_port}'],
         'routes': [
+            *routes,
             {
                 'match': [{'path': ['/api/*']}],
                 'handle': [proxy_handler()],
@@ -318,7 +363,7 @@ def build_config(
         }
 
     servers: dict[str, dict[str, Any]] = {
-        'anthias_http': _http_server(http_port),
+        'anthias_http': _http_server(http_port, _public_url_hosts()),
         'anthias_web': _https_server(https_port, state, web_tag),
     }
     for provider in tuple(_server_providers):

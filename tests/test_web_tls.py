@@ -648,7 +648,10 @@ def test_acme_config() -> None:
     assert web['automatic_https'] == {'disable_redirects': True}
 
 
-def test_http_server_keeps_api_and_redirects_ui() -> None:
+def test_http_server_keeps_api_and_redirects_ui(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv('BALENA', raising=False)
     http = _servers(caddy.build_config())['anthias_http']
 
     api, redirect = http['routes']
@@ -659,6 +662,43 @@ def test_http_server_keeps_api_and_redirects_ui() -> None:
     assert redirect['handle'][0]['headers']['Location'] == [
         'https://{http.request.host}{http.request.uri}'
     ]
+
+
+def test_http_server_serves_balena_public_url_without_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # balena's Public Device URL terminates HTTPS and forwards to :80,
+    # so a redirect to https:// would loop back to the same URL.
+    monkeypatch.setenv('BALENA', '1')
+    http = _servers(caddy.build_config())['anthias_http']
+
+    public, api, redirect = http['routes']
+    assert public['match'] == [{'host': ['*.balena-devices.com']}]
+    assert public['terminal'] is True
+    (subroute,) = public['handle']
+    assert subroute['handler'] == 'subroute'
+    assert subroute['routes'] == caddy._ui_routes(
+        hsts=False, forwarded_https=True
+    )
+    proxy = subroute['routes'][-1]['handle'][-1]
+    assert proxy['headers']['request']['set'] == {
+        'X-Anthias-Listener': ['ui'],
+        'X-Forwarded-Proto': ['https'],
+    }
+    assert 'Strict-Transport-Security' not in json.dumps(public)
+    # Everyone else on :80 still gets the API and the HTTPS redirect.
+    assert api['match'] == [{'path': ['/api/*']}]
+    assert api['handle'] == [caddy.proxy_handler()]
+    assert redirect['handle'][0]['status_code'] == 308
+
+
+def test_http_server_ignores_balena_hosts_off_balena(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv('BALENA', raising=False)
+    http = _servers(caddy.build_config())['anthias_http']
+
+    assert 'balena-devices.com' not in json.dumps(http)
 
 
 def test_ui_proxies_tag_the_listener_and_strip_the_client_cert() -> None:
