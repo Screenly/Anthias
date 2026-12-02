@@ -47,7 +47,7 @@ We run any hosted services as a convenience. We may change them, limit them or s
 
 ## Trademarks
 
-The Anthias and Screenly names and logos belong to Screenly, Inc. The software licenses do not grant trademark rights or permission to imply endorsement by Screenly. Copyright permissions for artwork remain governed by the applicable licenses. You can use the names to refer to the project accurately, for example to say that your product runs Anthias. Don't use them in a way that suggests Screenly made, endorses or supports your product, service or modified version, unless we've agreed to that in writing. If you distribute a modified version, make it clear that it's modified.
+Screenly® is a registered trademark of Screenly, Inc. in the United States (U.S. Reg. No. 6,140,529). The Anthias name and logos are trademarks of Screenly, Inc. The software licenses do not grant trademark rights or permission to imply endorsement by Screenly. Copyright permissions for artwork remain governed by the applicable licenses. You can use the names to refer to the project accurately, for example to say that your product runs Anthias. Don't use them in a way that suggests Screenly made, endorses or supports your product, service or modified version, unless we've agreed to that in writing. If you distribute a modified version, make it clear that it's modified.
 
 Other names on this site, such as Raspberry Pi, belong to their owners.
 
