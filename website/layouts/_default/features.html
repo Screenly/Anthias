@@ -2,10 +2,55 @@
 <header class="bg-brand-dark py-16 md:py-20 px-6 md:px-12 lg:px-20">
     <div class="max-w-7xl mx-auto">
         <h1 class="text-white text-4xl md:text-5xl font-extrabold tracking-tight">Features</h1>
-        <p class="text-white/60 text-lg mt-4 max-w-xl">Everything Anthias does, in plain language: what you can show, when it plays, and how you manage it all.</p>
+        <p class="text-white/60 text-lg mt-4 max-w-xl">Everything Anthias does, in plain language: touchscreen kiosks, managing several screens from one, what you can show, and when it plays.</p>
         {{ partial "page-tools.html" . }}
     </div>
 </header>
+
+<section class="bg-bg-light py-16 lg:py-24 px-6 md:px-12 lg:px-20">
+    <div class="max-w-7xl mx-auto">
+        <h2 class="text-2xl font-bold">Highlights</h2>
+        <p class="text-zinc-500 mt-2 max-w-xl">Let visitors use the screen, and run every screen in the building from one.</p>
+        <div class="grid lg:grid-cols-2 gap-8 mt-8">
+            <div class="feature-card flex flex-col scroll-mt-24" id="touch">
+                <div class="w-12 h-12 rounded-lg bg-brand-yellow/20 flex items-center justify-center mb-5">
+                    <svg class="w-6 h-6 text-brand-dark" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.6-2.2L4.6 16a1.5 1.5 0 0 1 2.3-1.9L9 16.5"/></svg>
+                </div>
+                <h3 class="text-xl font-bold">Touchscreen kiosks and wayfinding</h3>
+                <p class="text-zinc-500 mt-3 leading-relaxed">Plug in a touchscreen and mark a web page as interactive. Visitors can tap and scroll a wayfinding map, a building directory, a menu or a check-in form, while images, videos and every other page ignore touch.</p>
+                <ul class="mt-5 space-y-2.5 list-none m-0 p-0 text-sm text-zinc-600 flex-grow">
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Start here on touch.</strong> A tap on any other asset jumps straight to your kiosk page.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">The playlist waits.</strong> While someone is using the page it stays on screen and won&rsquo;t auto-refresh under their finger.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">A fresh start for every visitor.</strong> After an idle timeout the page wipes its cookies and stored data and goes back to its own address.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Visitors stay on your site.</strong> Links to other sites do nothing unless you allow them, and pinch-zoom, long-press menus and file pickers are off.</span></li>
+                </ul>
+                <p class="text-zinc-500 text-xs mt-5">Pi 3 (64-bit), Pi 4, Pi 5 and x86 on Raspberry Pi OS / Debian installs.</p>
+                <div class="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+                    <a class="text-brand-purple font-semibold text-sm no-underline hover:underline" href="/raspberry-pi-touchscreen-kiosk/">Build a touchscreen kiosk &rarr;</a>
+                    <a class="text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/touchscreens/">How touch works</a>
+                </div>
+            </div>
+
+            <div class="feature-card flex flex-col scroll-mt-24" id="multi-screen">
+                <div class="w-12 h-12 rounded-lg bg-brand-purple/10 flex items-center justify-center mb-5">
+                    <svg class="w-6 h-6 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="9" height="7" rx="1"/><rect x="13" y="3" width="9" height="7" rx="1"/><rect x="7.5" y="14" width="9" height="7" rx="1"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg>
+                </div>
+                <h3 class="text-xl font-bold">Manage multiple screens from one</h3>
+                <p class="text-zinc-500 mt-3 leading-relaxed">Make one Anthias device the controller and publish its playlist to the other screens on your network. Built for a lobby, a shop or a classroom wing: a handful up to a few dozen screens.</p>
+                <ul class="mt-5 space-y-2.5 list-none m-0 p-0 text-sm text-zinc-600 flex-grow">
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Build once, publish everywhere.</strong> Every screen plays the controller&rsquo;s playlist.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Every screen on one page.</strong> Status, health and last publish, plus reboot and playback controls.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Keeps playing on its own.</strong> A screen carries on if the controller or the network goes down.</span></li>
+                    <li class="flex gap-3"><svg class="w-4 h-4 mt-0.5 shrink-0 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span><strong class="font-semibold text-brand-near-black">Private by design.</strong> You approve each screen, management traffic is encrypted, and nothing leaves your network.</span></li>
+                </ul>
+                <div class="mt-6">
+                    <a class="text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/multi-screen/">Set up multi-screen &rarr;</a>
+                </div>
+            </div>
+        </div>
+        {{ partial "screenshot-figure.html" (dict "name" "screens" "alt" "The Screens page of a controller: a screen waiting for approval, and the managed screens with their status, health and last publish" "caption" "A controller's **Screens** page." "class" "mt-12 max-w-5xl mx-auto" "sizes" "(min-width: 64rem) 64rem, 100vw") }}
+    </div>
+</section>
 
 <section class="bg-white py-16 lg:py-24 px-6 md:px-12 lg:px-20">
     <div class="max-w-7xl mx-auto">
@@ -220,7 +265,7 @@
 <section class="bg-white py-16 lg:py-24 px-6 md:px-12 lg:px-20">
     <div class="max-w-7xl mx-auto">
         <h2 class="text-2xl font-bold">Backups and integrations</h2>
-        <p class="text-zinc-500 mt-2 max-w-xl">Move things around, plug Anthias into your tools, or manage many screens at once.</p>
+        <p class="text-zinc-500 mt-2 max-w-xl">Move things around, plug Anthias into your tools, or roll it out across a fleet.</p>
         <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
             <div class="feature-card">
                 <div class="w-10 h-10 rounded-lg bg-brand-yellow/20 flex items-center justify-center mb-4">
@@ -245,16 +290,11 @@
                 <h3 class="text-lg font-bold">Manage many screens with Balena</h3>
                 <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Deploy and update Anthias across a fleet of devices through Balena, with over-the-air updates handled for you.</p>
             </div>
-
-            <div class="feature-card">
-                <div class="w-10 h-10 rounded-lg bg-brand-purple/10 flex items-center justify-center mb-4">
-                    <svg class="w-5 h-5 text-brand-purple" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="9" height="7" rx="1"/><rect x="13" y="3" width="9" height="7" rx="1"/><rect x="7.5" y="14" width="9" height="7" rx="1"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg>
-                </div>
+        </div>
                 <h3 class="text-lg font-bold">One playlist, several screens</h3>
                 <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Make one device the controller and publish its playlist to the other screens on your network, with their status and health on one page. <a href="/docs/multi-screen/" class="text-brand-purple underline">How it works</a>.</p>
             </div>
         </div>
-        {{ partial "screenshot-figure.html" (dict "name" "screens" "alt" "The Screens page of a controller: a screen waiting for approval, and the managed screens with their status, health and last publish" "caption" "A controller's **Screens** page." "class" "mt-12 max-w-5xl mx-auto" "sizes" "(min-width: 64rem) 64rem, 100vw") }}
     </div>
 </section>
 
