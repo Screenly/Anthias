@@ -4,7 +4,7 @@ description: "What Anthias, Anthias for Android and Anthias Web store, what they
 layout: legal
 ---
 
-**Last updated:** November 30, 2026
+**Last updated:** December 2, 2026
 
 All three Anthias players are open source, so you don't have to take this page's word for anything. **The code is the source of truth.** This page explains what it does in plain language and links to the files that do the sending, so you can check for yourself. If the page and the code ever disagree, the code is right and this page has a bug. Please [open an issue](#contact).
 
@@ -20,14 +20,14 @@ This page covers three players, all maintained by Screenly:
 
 - **No account.** None of the players needs an account with Screenly or any other cloud service.
 - **Your content stays on your devices.** Your assets, playlists, schedules and settings are stored on your own devices, not uploaded to a Screenly service. Crash reports can contain request and app details, as described below.
-- **Anthias and Anthias for Android send usage statistics and crash reports by default.** Usage statistics go to Google Analytics once a day, and crash reports go to Sentry. Both are tied to a random ID for each installation, not to your name, but they aren't anonymous: the services that receive them also receive the device's IP address. You can turn both off, as described below.
+- **Anthias and Anthias for Android send usage statistics and crash reports by default.** Usage statistics go to Google Analytics once a day, and crash reports go to Sentry. Usage statistics use a persistent installation or device ID: Anthias generates a random value, while Android uses `ANDROID_ID` when available and a random fallback otherwise. Android crash reports use a separate random installation ID; Anthias crash reports can include request and user details as described below. These reports aren't anonymous: the services that receive them also receive the device's IP address. You can turn both off, as described below.
 - **Anthias Web also sends usage statistics to Google Analytics and crash reports to Sentry.** The details and how to turn them off are documented in [its source](https://github.com/Screenly-Labs/Anthias-Web).
 
 | | Anthias | Anthias for Android | Anthias Web |
 |---|---|---|---|
 | Usage statistics | Google Analytics, daily, on by default | Google Analytics, daily, on by default | Google Analytics |
 | Crash reports | Sentry, on by default | Sentry, on by default | Sentry |
-| How to turn them off | [Two settings](#turning-it-off) | Settings → Privacy | See [the Anthias-Web source](https://github.com/Screenly-Labs/Anthias-Web) |
+| How to turn them off | [`analytics_opt_out`](#turning-it-off) stops both by default; check explicit Sentry overrides | Settings → Privacy | See [the Anthias-Web source](https://github.com/Screenly-Labs/Anthias-Web) |
 
 ## Anthias (Raspberry Pi and PC)
 
@@ -35,7 +35,7 @@ This page covers three players, all maintained by Screenly:
 
 Source: [`lib/telemetry.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/lib/telemetry.py) and [`controller/health.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/controller/health.py)
 
-Anthias sends one event to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. The event contains:
+Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. A request contains a `device_active` event and can include separate controller-health and touch-activity events. The `device_active` event contains:
 
 - **An installation ID:** a random 15-character value generated on the device and kept with Anthias's data. It isn't derived from a serial number or network address, but it does link one installation's events over time.
 - **Software:** the Anthias version, and the branch and commit it runs.
@@ -43,8 +43,11 @@ Anthias sends one event to Google Analytics over HTTPS, then waits at least 24 h
 - **Configuration:** the display resolution, the audio output, and whether HTTPS is on.
 - **Content counts:** the *number* of enabled assets, in total and by type (images, videos, web pages). Never their names, URLs or files.
 - **Multi-screen role:** whether the device is a controller, and whether a controller manages it.
+- **Touch setup:** the number of enabled interactive web assets (`asset_interactive_count`), whether a touchscreen is attached (`touchscreen_attached`), and whether a touch home page is set (`touch_home_set`).
 
 A controller also sends counts describing the screens it manages: how many there are; how many are online, offline or otherwise unreachable; how many published content successfully or failed to; and how many report low disk space, storage problems, low memory or under-voltage. It never sends the screens' names, addresses or versions.
+
+When touch activity has been recorded, a separate `touch_activity` event reports session counts, total session duration in seconds, session-length buckets (under 10 seconds, 10–60 seconds, 1–5 minutes and over 5 minutes), touches that start the touch home page, and ignored taps. These are counts and durations, not touch coordinates, content URLs or what a visitor typed. Source: [`anthias_common/touch_stats.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_common/touch_stats.py).
 
 ### Crash reports
 
@@ -56,8 +59,9 @@ A crash that happens while the web interface or API is handling a request can in
 
 ### Turning it off
 
-- **Usage statistics:** set `analytics_opt_out = True` in the `[main]` section of `~/.anthias/anthias.conf`, then restart Anthias. This stops usage statistics and turns off Sentry's default collection of personal data (the requester's IP address, cookies and username). **Crash reports are still sent,** and can still include other request and diagnostic details, such as URLs, headers and request bodies.
-- **Crash reports:** set the `SENTRY_DSN` environment variable to an empty value for the Anthias containers, then restart them. On balena, set it as a device or fleet variable. On other installs, add it to the containers' environment yourself.
+- **Usage statistics and default crash reporting:** set `analytics_opt_out = True` in the `[main]` section of `~/.anthias/anthias.conf`, then restart Anthias. This stops Google Analytics requests and makes the default Sentry DSN empty, so default crash reporting stops too.
+- **Explicit Sentry overrides:** a non-empty `SENTRY_DSN` environment variable overrides the default and can keep crash reporting enabled even after opting out. Remove that override or set it to an empty value in the reporting containers, then restart them. If you deliberately keep an override, Sentry's default personal-data enrichment is disabled by the opt-out, but reports can still include URLs, headers, request bodies and other diagnostic details. On balena, change device or fleet variables; on other installs, update the containers' environment.
+- **Wi-Fi setup portal:** the installer/upgrade script reads the same opt-out and writes `WIFI_CONNECT_NO_SENTRY` into the generated Docker Compose configuration. Regenerate that configuration through the installer/upgrade script and recreate the portal container to apply a changed setting there. Source: [`bin/analytics_opt_out.sh`](https://github.com/Screenly/Anthias/blob/master/bin/analytics_opt_out.sh).
 
 ## Anthias for Android
 
@@ -67,13 +71,16 @@ Source: [Screenly-Labs/Anthias-Android](https://github.com/Screenly-Labs/Anthias
 
 Source: [`TelemetryService.kt`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/kotlin/io/screenly/labs/anthias/backend/services/TelemetryService.kt)
 
-The app sends one event to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. The event contains:
+The app sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. It contains a `device_active` event and, when touch activity has been recorded, a separate `touch_activity` event. The `device_active` event contains:
 
 - **A device ID:** the Android ID that Android gives the app or, if that isn't available, a random ID generated on the device. It links one device's events over time.
 - **App:** the version name and version code.
 - **Device:** the manufacturer, model, Android version and SDK level.
 - **Configuration:** the screen rotation and whether shuffle is on.
 - **Content counts:** the *number* of enabled assets, in total and by type (images, videos, web pages). Never their names, URLs or files.
+- **Touch setup:** the number of enabled interactive web assets (`asset_interactive_count`), whether a touchscreen is attached (`touchscreen_attached`), and whether a touch home page is set (`touch_home_set`).
+
+The `touch_activity` event reports the same session counts, durations, session-length buckets, touch-home starts and ignored taps described for Anthias above. It does not report touch coordinates, content URLs or what a visitor typed. Source: [`TouchStats.kt`](https://github.com/Screenly-Labs/Anthias-Android/blob/master/app/src/main/kotlin/io/screenly/labs/anthias/backend/services/TouchStats.kt).
 
 ### Crash reports
 
@@ -167,7 +174,7 @@ We use usage statistics to see which versions, hardware and features are in use,
 
 ## Your choices
 
-- Turn usage statistics and crash reports off, as described for each player above (for Anthias Web, in its source), or uninstall the player.
+- Turn usage statistics and crash reports off, as described for each player above (for Anthias Web, in its source), or uninstall the player. On Anthias, `analytics_opt_out` stops both default reporting streams; also remove or empty any explicit `SENTRY_DSN` override and apply the setting to the Wi-Fi portal as described above.
 - Questions, or a request to see or delete data tied to your installation: email us (see [Contact](#contact)). For a deletion request, include the installation ID if you can, since that's what the data is tied to.
 
 ## This website
