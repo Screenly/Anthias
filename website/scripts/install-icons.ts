@@ -23,9 +23,6 @@ const ICONS: ReadonlyArray<{ name: string; pack: 'brands' | 'solid' }> = [
   { name: 'youtube', pack: 'brands' },
   { name: 'heart', pack: 'solid' },
   { name: 'universal-access', pack: 'solid' },
-  // Home hero highlight chips (layouts/index.html).
-  { name: 'hand-pointer', pack: 'solid' },
-  { name: 'display', pack: 'solid' },
   // Page tools (layouts/partials/page-tools.html).
   { name: 'copy', pack: 'solid' },
   { name: 'markdown', pack: 'brands' },
