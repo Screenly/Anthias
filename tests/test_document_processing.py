@@ -84,7 +84,7 @@ def _convert(asset: Asset) -> Asset:
 @needs_poppler
 def test_multi_page_pdf_becomes_looping_slideshow(asset_dir: str) -> None:
     src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4, A4])
-    row = _convert(_processing_row(src, duration=7))
+    row = _convert(_processing_row(src, duration=21))
 
     assert row.uri == path.join(asset_dir, 'doc1.webp')
     assert row.mimetype == 'image'
@@ -129,6 +129,47 @@ def test_zero_duration_falls_back_to_default(asset_dir: str) -> None:
     with mock.patch.dict(anthias_settings.data, {'default_duration': 4}):
         row = _convert(_processing_row(src, duration=0))
     assert row.duration == 8
+
+
+@needs_poppler
+def test_duration_is_the_total_spread_over_pages(asset_dir: str) -> None:
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4, A4])
+    row = _convert(_processing_row(src, duration=10))
+
+    assert row.duration == 10
+    assert abs(sum(_frame_durations(row.uri)) - 10000) <= 3
+
+
+@needs_poppler
+def test_duration_below_one_second_per_page_is_raised(asset_dir: str) -> None:
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4, A4])
+    row = _convert(_processing_row(src, duration=2))
+
+    assert row.duration == 3
+    assert _frame_durations(row.uri) == [1000, 1000, 1000]
+
+
+@needs_poppler
+def test_duration_edited_during_conversion_is_applied(asset_dir: str) -> None:
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4])
+    asset = _processing_row(src, duration=10)
+    real_encode = processing._encode_document
+
+    def encode_while_operator_edits(
+        pdf_path: str, pages: int, total_seconds: int, output_path: str
+    ) -> None:
+        Asset.objects.filter(asset_id=asset.asset_id).update(duration=30)
+        real_encode(pdf_path, pages, total_seconds, output_path)
+
+    with mock.patch.object(
+        processing, '_encode_document', encode_while_operator_edits
+    ):
+        row = _convert(asset)
+
+    assert row.duration == 30
+    assert _frame_durations(row.uri) == [15000, 15000]
+    assert row.uri != path.join(asset_dir, 'doc1.webp')
+    assert not path.exists(path.join(asset_dir, 'doc1.webp'))
 
 
 @needs_poppler

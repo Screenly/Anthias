@@ -949,7 +949,9 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
     )
     is_processing = is_video or needs_image_pipeline
 
-    duration = settings['default_duration']
+    # A PDF's duration is the whole document; 0 lets the conversion
+    # give every page the default duration once it knows the count.
+    duration = 0 if is_document_upload else settings['default_duration']
 
     now = timezone.now()
     # Count is_enabled rows (the same partition the home page uses to
@@ -1032,6 +1034,7 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
     # update would let the row desync from the actual content (an image
     # row marked as 'webpage', etc.). The edit modal renders mimetype
     # read-only for the same reason.
+    new_duration: int | None = None
     if asset.mimetype == 'video':
         # Video duration is owned by the probe_video_duration Celery
         # task, not the edit form. Leave the persisted value alone so
@@ -1044,14 +1047,11 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
     else:
         # Clamp (rather than reject) like the refresh-interval handler
         # below — an out-of-range duration would crash-loop the
-        # viewer's Event.wait (Sentry ANTHIAS-3E).
-        from anthias_server.processing import set_asset_duration
-
-        set_asset_duration(
-            asset,
-            clamp_duration(
-                request.POST.get('duration') or asset.duration or 0
-            ),
+        # viewer's Event.wait (Sentry ANTHIAS-3E). Applied just before
+        # the save: for a converted PDF it rewrites the file, which
+        # must not happen when a later check rejects the form.
+        new_duration = clamp_duration(
+            request.POST.get('duration') or asset.duration or 0
         )
     start = request.POST.get('start_date')
     end = request.POST.get('end_date')
@@ -1228,6 +1228,10 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
         asset.metadata = metadata
         asset.uri = app_uri
 
+    if new_duration is not None:
+        from anthias_server.processing import set_asset_duration
+
+        set_asset_duration(asset, new_duration)
     asset.save()
     # Touch to start (SIRI-2498): through the helper, which clears any
     # other home asset first (the DB allows only one). An asset that is no

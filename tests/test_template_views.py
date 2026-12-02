@@ -5452,6 +5452,7 @@ def test_assets_upload_pdf_queues_document_conversion(client: Client) -> None:
     assert created.mimetype == 'image'
     assert created.is_processing is True
     assert created.uri and created.uri.endswith('.pdf')
+    assert created.duration == 0
     delay_mock.assert_called_once_with(created.asset_id)
     assert 'converting PDF' in response.headers.get('HX-Trigger', '') or (
         response.status_code == 302
@@ -5477,6 +5478,30 @@ def test_assets_update_duration_retimes_converted_pdf(client: Client) -> None:
         _update_asset(client, asset, duration='60')
     retime_mock.assert_called_once()
     assert retime_mock.call_args.args[1] == 60
+
+
+@pytest.mark.django_db
+def test_assets_update_rejected_form_leaves_pdf_timing_alone(
+    client: Client,
+) -> None:
+    now = timezone.now()
+    asset = Asset.objects.create(
+        name='Deck',
+        uri='/tmp/deck.webp',
+        mimetype='image',
+        duration=30,
+        is_enabled=True,
+        start_date=now,
+        end_date=now + timedelta(days=30),
+        metadata={'document': {'pages': 3}},
+    )
+    with mock.patch(
+        'anthias_server.processing.retime_document'
+    ) as retime_mock:
+        _update_asset(client, asset, duration='60', start_date='not a date')
+    retime_mock.assert_not_called()
+    asset.refresh_from_db()
+    assert asset.duration == 30
 
 
 @pytest.mark.django_db

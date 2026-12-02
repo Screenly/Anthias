@@ -2016,8 +2016,8 @@ def _run_video_normalisation(asset: Asset) -> None:
 # PDF documents
 # ---------------------------------------------------------------------------
 #
-# A PDF upload becomes one animated WebP: every page is a frame shown
-# for ``seconds_per_page``, looping. The row is a plain image asset
+# A PDF upload becomes one animated WebP: every page is a frame, the
+# asset's duration is the total spread evenly over the pages, looping. The row is a plain image asset
 # afterwards, so the viewer, deletion, cleanup, backups and the
 # multi-screen mirror handle it without knowing it was a PDF. poppler
 # renders each page; ffmpeg's libwebp_anim encoder assembles the frames
@@ -2128,7 +2128,7 @@ def _png_size(png: bytes) -> tuple[int, int]:
 
 
 def _encode_document(
-    pdf_path: str, pages: int, seconds_per_page: int, output_path: str
+    pdf_path: str, pages: int, total_seconds: int, output_path: str
 ) -> None:
     """Stream the rendered pages into ffmpeg as one animated WebP.
 
@@ -2162,7 +2162,7 @@ def _encode_document(
             '-f',
             'image2pipe',
             '-framerate',
-            f'1/{seconds_per_page}',
+            f'{pages}/{total_seconds}',
             '-c:v',
             'png',
             '-i',
@@ -2206,11 +2206,20 @@ def _encode_document(
         raise RuntimeError(f'ffmpeg could not build the slideshow: {tail}')
 
 
-def _seconds_per_page(asset: Asset) -> int:
+def _document_total(duration: int | None, pages: int) -> int:
+    """Total seconds for a PDF of ``pages``, from the asset's duration.
+
+    The duration is the whole document, spread over the pages, at least
+    ``MIN_SECONDS_PER_PAGE`` each. No duration (the web UI upload, or 0
+    from the API) means the default duration for every page.
+    """
+    from anthias_server.app.models import clamp_duration
     from anthias_server.settings import settings
 
-    requested = asset.duration or settings['default_duration']
-    return max(MIN_SECONDS_PER_PAGE, int(requested))
+    requested = clamp_duration(duration)
+    if requested <= 0:
+        requested = pages * int(settings['default_duration'] or 0)
+    return clamp_duration(max(requested, pages * MIN_SECONDS_PER_PAGE))
 
 
 def _run_document_normalisation(asset: Asset) -> None:
@@ -2231,11 +2240,12 @@ def _run_document_normalisation(asset: Asset) -> None:
             'upload them separately.'
         )
 
-    seconds_per_page = _seconds_per_page(asset)
+    requested = asset.duration
+    total = _document_total(requested, pages)
     final_uri = f'{path.splitext(src_uri)[0]}.webp'
     staging = f'{final_uri}.tmp'
     try:
-        _encode_document(src_uri, pages, seconds_per_page, staging)
+        _encode_document(src_uri, pages, total, staging)
         size = path.getsize(staging)
         if size > MAX_DOCUMENT_BYTES:
             raise DocumentError(
@@ -2262,13 +2272,21 @@ def _run_document_normalisation(asset: Asset) -> None:
     metadata['original_ext'] = DOCUMENT_EXT
     metadata['converted'] = True
     metadata.pop('error_message', None)
-    Asset.objects.filter(asset_id=asset_id).update(
+    rows = Asset.objects.filter(asset_id=asset_id)
+    edited = rows.values_list('duration', flat=True).first()
+    rows.update(
         uri=final_uri,
         mimetype='image',
-        duration=clamp_duration(pages * seconds_per_page),
+        duration=total,
         is_processing=False,
         metadata=metadata,
     )
+    # An operator edit that landed while the pages were rendering is
+    # the newer intent: apply it to the finished file.
+    if edited != requested and edited and pages > 1:
+        converted = rows.first()
+        if converted is not None:
+            set_asset_duration(converted, clamp_duration(edited))
     _notify(asset_id)
 
 
