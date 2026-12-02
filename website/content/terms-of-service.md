@@ -6,7 +6,7 @@ layout: legal
 
 **Last updated:** December 2, 2026
 
-Anthias is an open-source project maintained by Screenly, Inc. These terms are short because most of what matters is already in the software license. They cover three things: the software, this website (anthias.screenly.io), and any services we host for the project, such as a hosted copy of Anthias Web. By using any of them, you agree to these terms.
+Anthias is an open-source project maintained by Screenly, Inc. These terms are short because most of what matters is already in the software license. These website and hosted-service terms apply when you use this website (anthias.screenly.io) or services we operate for the project, such as a hosted copy of Anthias Web. Your use, modification and redistribution of the software are governed by its applicable license; this page adds no conditions to those rights.
 
 ## The software is licensed under its license
 
@@ -20,13 +20,13 @@ Each repository's license file is the authoritative text. For a commercial licen
 
 ## No warranty
 
-The software, this website and any hosted services are provided **"as is"**, without warranty of any kind, express or implied. That includes warranties of merchantability, fitness for a particular purpose and non-infringement. The GPLv2's own "NO WARRANTY" section applies to the software as well.
+Except as required by applicable law or expressly agreed in writing, the software, this website and project-hosted services are provided **"as is"**, without warranties of any kind, express or implied. That includes warranties of merchantability, fitness for a particular purpose and non-infringement. The GPLv2's own "NO WARRANTY" section applies to the software as well.
 
 You're responsible for how you deploy Anthias: the hardware it runs on, the network it's connected to, keeping it updated and secured, and the content it shows.
 
 ## Limitation of liability
 
-To the extent the law allows, Screenly, Inc. and the project's contributors aren't liable for any damages arising from your use of, or inability to use, the software, this website or any hosted service. This covers direct, indirect, incidental, special and consequential damages, including lost data, lost revenue or downtime, even if we were told they were possible. Some places don't allow some of these limits, so they may not all apply to you.
+Except as required by applicable law or expressly agreed in writing, Screenly, Inc. and the project's contributors aren't liable for any damages arising from your use of, or inability to use, the software, this website or any hosted service. This covers direct, indirect, incidental, special and consequential damages, including lost data, lost revenue or downtime, even if we were told they were possible. Some places don't allow some of these limits, so they may not all apply to you. Nothing here limits rights you have that can't be excluded by law.
 
 ## Acceptable use
 
@@ -43,11 +43,11 @@ The content you show on your screens is your responsibility. Anthias plays what 
 
 ## Hosted services can change
 
-We run any hosted services as a convenience. We may change them, limit them or shut them down at any time, without notice. The software itself stays available under its license.
+We run any hosted services as a convenience. We may change them, limit them or shut them down at any time, without notice. Ending a hosted service does not change your rights to software you have already received under its license.
 
 ## Trademarks
 
-The Anthias and Screenly names and logos belong to Screenly, Inc. The software licenses cover the code, not the names or logos. You can use the names to refer to the project accurately, for example to say that your product runs Anthias. Don't use them in a way that suggests Screenly made, endorses or supports your product, service or modified version, unless we've agreed to that in writing. If you distribute a modified version, make it clear that it's modified.
+The Anthias and Screenly names and logos belong to Screenly, Inc. The software licenses do not grant trademark rights or permission to imply endorsement by Screenly. Copyright permissions for artwork remain governed by the applicable licenses. You can use the names to refer to the project accurately, for example to say that your product runs Anthias. Don't use them in a way that suggests Screenly made, endorses or supports your product, service or modified version, unless we've agreed to that in writing. If you distribute a modified version, make it clear that it's modified.
 
 Other names on this site, such as Raspberry Pi, belong to their owners.
 
