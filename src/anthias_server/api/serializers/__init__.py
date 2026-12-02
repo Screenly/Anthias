@@ -187,10 +187,12 @@ class UpdateAssetSerializer(Serializer[Asset]):
             'skip_ssl_verify', instance.skip_ssl_verify
         )
 
-        if 'video' not in (instance.mimetype or ''):
-            instance.duration = validated_data.get(
-                'duration', instance.duration
-            )
+        if 'video' not in (instance.mimetype or '') and (
+            'duration' in validated_data
+        ):
+            from anthias_server.processing import set_asset_duration
+
+            set_asset_duration(instance, validated_data['duration'])
 
         instance.save()
 

@@ -18,7 +18,7 @@ from anthias_server.api.tests.test_common import (
     ASSET_UPDATE_DATA_V2,
     get_request_data,
 )
-from anthias_server.app.models import DURATION_S_MAX
+from anthias_server.app.models import DURATION_S_MAX, Asset
 
 
 @pytest.fixture
@@ -1554,3 +1554,70 @@ def test_v2_post_with_allowed_sites(api_client: APIClient) -> None:
     )
     assert response.status_code == status.HTTP_201_CREATED
     assert response.data['allowed_sites'] == ['*.example.org']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('version', ['v1_2', 'v2'])
+def test_create_pdf_becomes_image_row_and_dispatches(
+    api_client: APIClient,
+    version: str,
+) -> None:
+    """A PDF uploaded through file_asset is created as an image row and
+    routed to the pipeline, whatever mimetype the client claimed."""
+    payload = {
+        **ASSET_CREATION_DATA,
+        'uri': '/data/anthias_assets/upload.tmp',
+        'mimetype': 'webpage',
+        'ext': '.pdf',
+    }
+    with (
+        mock.patch(
+            'anthias_server.processing.dispatch_normalize_image'
+        ) as mock_dispatch,
+        mock.patch('anthias_server.api.serializers.mixins.rename'),
+        mock.patch(
+            'anthias_server.api.serializers.mixins.validate_uri',
+            return_value=True,
+        ),
+        mock.patch(
+            'anthias_server.api.serializers.mixins.url_fails',
+            return_value=False,
+        ),
+    ):
+        response = api_client.post(
+            reverse(f'api:asset_list_{version}'),
+            data=get_request_data(payload, version),
+        )
+
+    assert response.status_code == status.HTTP_201_CREATED, response.data
+    assert response.data['mimetype'] == 'image'
+    assert response.data['uri'].endswith('.pdf')
+    mock_dispatch.assert_called_once_with(response.data['asset_id'])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('version', ['v1', 'v1_1'])
+def test_create_pdf_rejected_on_v1_and_v1_1(
+    api_client: APIClient,
+    version: str,
+    tmp_path: Any,
+) -> None:
+    upload = tmp_path / 'upload.tmp'
+    upload.write_bytes(b'%PDF-1.7\n')
+    payload = {
+        **ASSET_CREATION_DATA,
+        'uri': str(upload),
+        'mimetype': 'image',
+    }
+    with mock.patch(
+        'anthias_server.api.serializers.v1_1.validate_uri',
+        return_value=True,
+    ):
+        response = api_client.post(
+            reverse(f'api:asset_list_{version}'),
+            data=get_request_data(payload, version),
+        )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert 'v1.2' in str(response.data)
+    assert not Asset.objects.exists()

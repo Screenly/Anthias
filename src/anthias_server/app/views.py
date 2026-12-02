@@ -795,10 +795,20 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
                 file_type = f'image/{ext.lstrip(".")}'
             elif ext in video_exts:
                 file_type = f'video/{ext.lstrip(".")}'
-    if file_type.split('/')[0] not in ('image', 'video'):
+    # A PDF is stored as an image row: the pipeline turns it into an
+    # animated WebP slideshow (processing._run_document_normalisation).
+    is_document_upload = 'application/pdf' in (file_type, client_type) or (
+        path.splitext(upload_name)[1].lower() == '.pdf'
+    )
+    if is_document_upload:
+        file_type = 'application/pdf'
+    elif file_type.split('/')[0] not in ('image', 'video'):
         return _asset_table_response(
             request,
-            toast=('error', 'Invalid file type. Expected image or video.'),
+            toast=(
+                'error',
+                'Invalid file type. Expected image, video or PDF.',
+            ),
         )
 
     # Operator-friendly display name: 'My_day-2.mp4' → 'My Day 2'.
@@ -808,7 +818,7 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
     # has a breadcrumb back to what they picked.
     display_name = _prettify_upload_name(upload_name)
 
-    mimetype = file_type.split('/')[0]
+    mimetype = 'image' if is_document_upload else file_type.split('/')[0]
 
     # Preserve the source extension on disk so the normalisation
     # pipeline can identify the format from the filename without
@@ -994,7 +1004,9 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'info',
-                f'Uploaded {upload_name} — converting image…',
+                f'Uploaded {upload_name} — converting '
+                + ('PDF' if is_document_upload else 'image')
+                + '…',
             ),
             offer_review_cta=True,
         )
@@ -1033,8 +1045,13 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
         # Clamp (rather than reject) like the refresh-interval handler
         # below — an out-of-range duration would crash-loop the
         # viewer's Event.wait (Sentry ANTHIAS-3E).
-        asset.duration = clamp_duration(
-            request.POST.get('duration') or asset.duration or 0
+        from anthias_server.processing import set_asset_duration
+
+        set_asset_duration(
+            asset,
+            clamp_duration(
+                request.POST.get('duration') or asset.duration or 0
+            ),
         )
     start = request.POST.get('start_date')
     end = request.POST.get('end_date')
@@ -1563,7 +1580,12 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         base_qs.update(**shared)
     nonvideo_count = 0
     if apply_duration:
-        nonvideo_qs = base_qs.exclude(mimetype='video')
+        # A converted PDF's duration is spread over its pages, so one
+        # shared value would squeeze a long document; it is edited one
+        # row at a time instead.
+        nonvideo_qs = base_qs.exclude(mimetype='video').exclude(
+            metadata__has_key='document'
+        )
         nonvideo_count = nonvideo_qs.count()
         if nonvideo_count:
             nonvideo_qs.update(duration=new_duration)

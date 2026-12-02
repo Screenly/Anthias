@@ -228,6 +228,7 @@ back in an `X-Upload-Id` header on every chunk after the first.
 | --- | --- | --- |
 | Image | `image` | uploaded file |
 | Video file | `video` | uploaded file, or an `http(s)` URL to download |
+| PDF slideshow | `image` | uploaded `.pdf` (v1.2 / v2 only); it is converted to a looping animated WebP, one page per frame, and the row reports `metadata.document.pages` |
 | Web page | `webpage` | any `http(s)` URL |
 | Live stream | `streaming` | RTSP / HLS / DASH URL |
 | YouTube video | `youtube_asset` | the YouTube watch URL |

@@ -5420,3 +5420,87 @@ def test_first_time_auth_setup_writes_the_operator_once(
     operator = User.objects.get(username='alice')
     assert operator.check_password('Correct-Horse-9')
     assert operator.is_staff and operator.is_superuser and operator.is_active
+
+
+@pytest.mark.django_db
+def test_assets_upload_pdf_queues_document_conversion(client: Client) -> None:
+    """A PDF is stored as an image row and handed to the document task,
+    which turns it into an animated WebP slideshow."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    with (
+        mock.patch(
+            'anthias_server.celery_tasks.normalize_document_asset.delay'
+        ) as delay_mock,
+        mock.patch(
+            'anthias_server.settings.ViewerPublisher.send_to_viewer',
+            return_value=None,
+        ),
+    ):
+        response = client.post(
+            reverse('anthias_app:assets_upload'),
+            data={
+                'file_upload': SimpleUploadedFile(
+                    'Quarterly_report.pdf',
+                    b'%PDF-1.7\n',
+                    content_type='application/pdf',
+                ),
+            },
+        )
+
+    created = Asset.objects.get(name='Quarterly Report')
+    assert created.mimetype == 'image'
+    assert created.is_processing is True
+    assert created.uri and created.uri.endswith('.pdf')
+    delay_mock.assert_called_once_with(created.asset_id)
+    assert 'converting PDF' in response.headers.get('HX-Trigger', '') or (
+        response.status_code == 302
+    )
+
+
+@pytest.mark.django_db
+def test_assets_update_duration_retimes_converted_pdf(client: Client) -> None:
+    now = timezone.now()
+    asset = Asset.objects.create(
+        name='Deck',
+        uri='/tmp/deck.webp',
+        mimetype='image',
+        duration=30,
+        is_enabled=True,
+        start_date=now,
+        end_date=now + timedelta(days=30),
+        metadata={'document': {'pages': 3}},
+    )
+    with mock.patch(
+        'anthias_server.processing.retime_document'
+    ) as retime_mock:
+        _update_asset(client, asset, duration='60')
+    retime_mock.assert_called_once()
+    assert retime_mock.call_args.args[1] == 60
+
+
+@pytest.mark.django_db
+def test_assets_bulk_update_duration_skips_converted_pdf(
+    client: Client, bulk_assets: list[Asset]
+) -> None:
+    webpage_one = bulk_assets[0]
+    document = bulk_assets[1]
+    document.mimetype = 'image'
+    document.metadata = {'document': {'pages': 4}}
+    document.save()
+    with mock.patch(
+        'anthias_server.settings.ViewerPublisher.send_to_viewer',
+        return_value=None,
+    ):
+        client.post(
+            reverse('anthias_app:assets_bulk_update'),
+            data={
+                'ids': _bulk_ids_csv(bulk_assets),
+                'apply_duration': 'true',
+                'duration': '42',
+            },
+        )
+    webpage_one.refresh_from_db()
+    document.refresh_from_db()
+    assert webpage_one.duration == 42
+    assert document.duration == 10
