@@ -7,7 +7,7 @@
       "dependencies": {
         "@alpinejs/focus": "^3.17.5",
         "@fontsource/plus-jakarta-sans": "^5.3.0",
-        "@tabler/icons-webfont": "^3.53.0",
+        "@tabler/icons-webfont": "^3.54.0",
         "alpinejs": "^3.17.5",
         "flatpickr": "^4.6.13",
         "htmx.org": "^2.0.11",
@@ -70,9 +70,9 @@
 
     "@parcel/watcher-win32-x64": ["@parcel/watcher-win32-x64@2.6.0", "", { "os": "win32", "cpu": "x64" }, "sha512-cA+/pXV2YkfxlIcXOQ5fSWqAzzPyD78/x5qbK/I0vUkrlYHA8TIz+MXjAbGouguKVSI4bOmkTSJ1/poVSsgt+A=="],
 
-    "@tabler/icons": ["@tabler/icons@3.53.0", "", {}, "sha512-7V77PESErZob7+Ie4ibDs9tjRoMmZyjr3RpxRK3KLJejwggzxrkhVunbQ7xGYewjwdUyPc6dHpMvvft0prkkzQ=="],
+    "@tabler/icons": ["@tabler/icons@3.54.0", "", {}, "sha512-Qak+rt5Q89k2fa5yQOE8IulUDoUJneuzEHMJ3NOQf5mvSnmlCY5xARiCi60ba4Doxqv+KbYOhzWtCauehEitBA=="],
 
-    "@tabler/icons-webfont": ["@tabler/icons-webfont@3.53.0", "", { "dependencies": { "@tabler/icons": "3.53.0" } }, "sha512-wEQBk30jagN6DrDbD4dmmiL+pdIUJQ9DkLAc3zPIOXGgnOFbG5dJLK9jhzoY0ndWXqdOZhVdkDpk26sBFSV2RA=="],
+    "@tabler/icons-webfont": ["@tabler/icons-webfont@3.54.0", "", { "dependencies": { "@tabler/icons": "3.54.0" } }, "sha512-VBHJUf5l0RW+jazg112iD26FEFymcA2g+NYG/4CB2hH1K+PtNm0Ms7o0Mv3NbpoVeNW94XaJhriqBfcZCMcEOw=="],
 
     "@tailwindcss/cli": ["@tailwindcss/cli@4.3.5", "", { "dependencies": { "@parcel/watcher": "2.6.0", "@tailwindcss/node": "4.3.5", "@tailwindcss/oxide": "4.3.5", "enhanced-resolve": "^5.24.5", "mri": "^1.2.0", "picocolors": "^1.1.1", "tailwindcss": "4.3.5" }, "bin": { "tailwindcss": "./dist/index.mjs" } }, "sha512-+evrrLZEgNPDXgdIxD6Zfc23WhSYZQeGwniO5u9M4zC92kbEtIjKd8l2QWeO7du8kl4gF8z7YArnUGHG4y2Jzg=="],
 
