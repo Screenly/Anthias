@@ -43,6 +43,7 @@ Anthias has no software cost at any number of screens. What it does have is labo
 ## Choose Anthias if
 
 - You want zero recurring cost, permanently.
+- You want automatic software and security updates without paying for them.
 - You do not want your signage depending on someone else's cloud, or network policy keeps your content on site.
 - You want the screen to keep playing through an internet outage.
 - You want [open source](https://github.com/Screenly/Anthias) software you can read, change, and keep running with no vendor risk.
@@ -86,6 +87,11 @@ anything goes wrong. The base operating system moves forward this way too, so a
 screen stays current without a site visit and without a half-applied update
 leaving it dark. An Anthias screen doesn't get stuck on the software it shipped
 with.
+
+With our [disk image](/get-started/), you get automatic software and security
+updates, for free. A screen flashed from it receives every new Anthias release
+over the air as soon as it is online, with no account and no subscription.
+Nothing to schedule, and no site visits.
 
 Yodeck's Raspberry Pi images show what being stuck looks like. The image for
 Raspberry Pi 2, 3 and 4, the current download at the time of writing, is built
