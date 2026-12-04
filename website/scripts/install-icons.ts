@@ -22,6 +22,7 @@ const ICONS: ReadonlyArray<{ name: string; pack: 'brands' | 'solid' }> = [
   { name: 'linkedin', pack: 'brands' },
   { name: 'youtube', pack: 'brands' },
   { name: 'heart', pack: 'solid' },
+  { name: 'star', pack: 'solid' },
   { name: 'universal-access', pack: 'solid' },
   // Regulated-industries callout (layouts/index.html).
   { name: 'shield-halved', pack: 'solid' },
