@@ -91,6 +91,19 @@ writing, is built on Raspbian 10 "buster", which
 We will leave you to draw your own conclusion about a signage device that ships
 today on a base OS past its support window.
 
+The Raspberry Pi 5 image is newer, but far from patched. In November 2026
+Screenly's CEO, Viktor Petersson,
+[scanned every paid-for operating system in Raspberry Pi Imager](https://vpetersson.com/2026/11/23/state-of-the-commercial-raspberry-pi-ecosystem/).
+The Yodeck image he downloaded is dated August 2026 but built on Debian 12.5
+from February 2024, with Chromium 125 from June 2024. Out of the box it carried
+3,266 known vulnerabilities outside the kernel, 208 of them critical and 1,201
+high, and Debian had already published a fix for 2,643 of them. SSH is on by
+default with root login allowed, no automatic security updates are set up, and
+updates come only through Yodeck's own package mirror, so moving to a newer
+Debian release means reflashing the device. A screen that has updated itself
+since setup may be in better shape, but every new Yodeck screen starts from
+that image.
+
 ## Try it on spare hardware
 
 Anthias needs no account and no card, so you can put it on a spare Raspberry Pi, mini PC or single-board computer and judge it against your current setup in a few minutes. See [Get Started](/get-started/), or read more on [free digital signage software](/free-digital-signage-software/) and [Raspberry Pi digital signage](/raspberry-pi-digital-signage/).
