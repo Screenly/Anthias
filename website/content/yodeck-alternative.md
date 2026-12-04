@@ -100,10 +100,9 @@ on Raspbian 10 "buster", which
 A device set up from it today starts on a base OS that no longer gets security
 fixes.
 
-The Raspberry Pi 5 image is newer, but far from patched. In November 2026
-Screenly's CEO, Viktor Petersson,
-[scanned every paid-for operating system in Raspberry Pi Imager](https://vpetersson.com/2026/11/23/state-of-the-commercial-raspberry-pi-ecosystem/).
-The Yodeck image he downloaded is dated August 2026 but built on Debian 12.5
+The Raspberry Pi 5 image is newer, but far from patched. In November 2026,
+[a scan of every paid-for operating system in Raspberry Pi Imager](https://vpetersson.com/2026/11/23/state-of-the-commercial-raspberry-pi-ecosystem/)
+found that the Yodeck image is dated August 2026 but built on Debian 12.5
 from February 2024, with Chromium 125 from June 2024. Out of the box it carried
 3,266 known vulnerabilities outside the kernel, 208 of them critical and 1,201
 high, and Debian had already published a fix for 2,643 of them. SSH is on by
