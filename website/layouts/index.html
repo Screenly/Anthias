@@ -16,6 +16,15 @@
                 <a class="btn-secondary" href="https://shop.screenly.io/products/anthias-player-mk2?utm_source=anthias.screenly.io&amp;utm_medium=referral&amp;utm_campaign=buy-a-player&amp;utm_content=home-hero" target="_blank" rel="noopener">Buy a Player</a>
                 <a class="btn-secondary" href="/features/">See Features</a>
             </div>
+            {{- with site.Data.rating }}
+            <p class="mt-6 text-sm text-white/60">
+                <a class="inline-flex items-center gap-2 text-white/60 hover:text-white no-underline transition-colors" href="{{ .url }}" target="_blank" rel="noopener">
+                    {{ partial "icon.html" (dict "name" "star" "size" "1rem" "class" "shrink-0 text-brand-yellow") }}
+                    <span>Rated <strong class="font-semibold text-white">{{ .value }} out of {{ .best }}</strong> on {{ .source }} from {{ .count }} reviews</span>
+                    <span aria-hidden="true">&nearr;</span><span class="sr-only"> (opens in a new tab)</span>
+                </a>
+            </p>
+            {{- end }}
             <div class="mt-8 flex flex-wrap items-center gap-3">
                 <a class="inline-flex items-center gap-2 rounded-md bg-white/10 hover:bg-white/15 border border-white/20 text-white/90 hover:text-white text-sm font-semibold no-underline px-4 py-2 transition-colors"
                    href="https://github.com/Screenly/Anthias" target="_blank" rel="noopener">
