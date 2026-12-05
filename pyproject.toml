@@ -20,7 +20,7 @@ namespaces = false
 
 [dependency-groups]
 dev-host = [
-    "ansible-lint==26.11.0",
+    "ansible-lint==26.11.1",
     "celery-types==0.26.0",
     "django-stubs==6.1.2",
     "djangorestframework-stubs==3.18.2",
@@ -50,11 +50,11 @@ server = [
     "channels-redis==4.3.0",
     "Django==5.2.17",
     "djangorestframework==3.18.3",
-    "django-dbbackup==5.4.1",
+    "django-dbbackup==5.4.2",
     "django-stubs-ext==6.1.2",
     "drf-spectacular==0.30.0",
     "Jinja2==3.1.6",
-    "packaging==26.3",
+    "packaging==26.4",
     # Pillow + pillow-heif power the upload-time image normalisation
     # pipeline (HEIC / HEIF / TIFF → lossless WebP). pillow-heif
     # registers a libheif-backed Pillow plugin at import time; the
@@ -78,13 +78,13 @@ server = [
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
     "PyYAML==6.0.3",
-    "redis==8.1.0",
+    "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==3.0.1",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.55.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
     "yt-dlp>=2026.7.4",
@@ -102,9 +102,9 @@ viewer = [
     "pydbus==0.6.0",
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
-    "redis==8.1.0",
+    "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==3.0.1",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
@@ -121,7 +121,7 @@ dev = [
 ]
 host = [
     "ansible-core==2.22.0",
-    "redis==8.1.0",
+    "redis==8.2.0",
     "requests==2.34.2",
     "tenacity==9.2.1",
 ]
@@ -151,7 +151,7 @@ mypy = [
     "channels-redis==4.3.0",
     "cryptography==50.0.2",
     "Django==5.2.17",
-    "django-dbbackup==5.4.1",
+    "django-dbbackup==5.4.2",
     "django-stubs-ext==6.1.2",
     "djangorestframework==3.18.3",
     "drf-spectacular==0.30.0",
@@ -163,7 +163,7 @@ mypy = [
     # ignored, mirroring the pydbus / sh pattern.
     "Pillow==13.0.0",
     "pytz==2026.6",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==3.0.1",
     "websockets==17.4",
     "whitenoise==6.12.0",
 ]
