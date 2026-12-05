@@ -1,0 +1,89 @@
+# Mirror rust (Docker Hub) onto
+# ghcr.io/screenly/rust. The native-builder stage
+# (docker/native-builder.j2) pulls this image in every board's build,
+# and with seven boards building in parallel the mirror.gcr.io
+# per-project quota (HTTP 429) was failing the master build matrix.
+# Same manifest-level, idempotent copy as mirror-bun-image.yaml.
+#
+# The tag is read from rust/rust-toolchain.toml, so the mirror always
+# carries the toolchain the repo pins. Bumping the toolchain: update
+# rust/rust-toolchain.toml and `rust_version` in
+# docker/native-builder.j2 in the same PR, then have a maintainer run
+# `gh workflow run mirror-rust-image.yaml --ref <pr-branch>` so the new
+# tag is mirrored before the PR's Docker test job pulls it (re-run that
+# job if it raced ahead). PRs deliberately don't trigger this workflow:
+# it holds a packages:write token, and PR-controlled code must not.
+#
+# ghcr.io/screenly/rust is a public package, so local and CI builds
+# pull it anonymously.
+
+name: Mirror rust image to GHCR
+
+on:
+  schedule:
+    # Daily at 04:47 UTC — off-peak, and offset from the bun mirror.
+    - cron: '47 4 * * *'
+  push:
+    branches:
+      - master
+    paths:
+      - rust/rust-toolchain.toml
+      - .github/workflows/mirror-rust-image.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    env:
+      SRC_IMAGE: rust
+      DST_IMAGE: ghcr.io/screenly/rust
+      TAG_SUFFIX: -slim-trixie
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: rust/rust-toolchain.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Read the pinned toolchain
+        id: toolchain
+        run: |
+          set -euo pipefail
+          channel="$(python3 -c 'import tomllib; print(tomllib.load(open("rust/rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          echo "tag=${channel}${TAG_SUFFIX}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mirror ${{ env.SRC_IMAGE }}:${{ steps.toolchain.outputs.tag }} -> ${{ env.DST_IMAGE }}:${{ steps.toolchain.outputs.tag }}
+        env:
+          RUST_TAG: ${{ steps.toolchain.outputs.tag }}
+        run: |
+          set -euo pipefail
+          src="${SRC_IMAGE}:${RUST_TAG}"
+          dst="${DST_IMAGE}:${RUST_TAG}"
+          for attempt in 1 2 3 4 5; do
+            if docker buildx imagetools create -t "${dst}" "${src}"; then
+              echo "Mirrored ${src} -> ${dst}"
+              exit 0
+            fi
+            if [ "${attempt}" -lt 5 ]; then
+              delay=$((2 ** attempt))
+              echo "Attempt ${attempt} failed; retrying in ${delay}s..." >&2
+              sleep "${delay}"
+            fi
+          done
+          echo "Giving up after 5 attempts mirroring ${src} -> ${dst}" >&2
+          exit 1
