@@ -141,6 +141,15 @@ def test_generate_asset_list_assets_should_return_list_sorted_by_play_order(
 
 
 @pytest.mark.django_db
+def test_generate_asset_list_skips_assets_still_processing(
+    restore_shuffle_setting: None,
+) -> None:
+    _create_assets([ASSET_X, {**ASSET_Y, 'is_processing': True}])
+    assets, _ = generate_asset_list()
+    assert assets == [ASSET_X]
+
+
+@pytest.mark.django_db
 def test_generate_asset_list_check_deadline_if_both_active(
     restore_shuffle_setting: None,
 ) -> None:

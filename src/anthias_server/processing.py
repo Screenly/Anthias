@@ -56,12 +56,15 @@ on a 100 MP TIFF can still pressure RAM on a 1 GB Pi 2.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import re
 import shlex
 import struct
+import subprocess
+import uuid
 from collections.abc import Callable
 from os import path
 from typing import Any
@@ -244,8 +247,10 @@ def needs_image_processing(uri_or_filename: str) -> bool:
     testable — and so the extension-only check remains a cheap pure
     function for callers that only care about format.
     """
-    return needs_image_normalisation(uri_or_filename) or (
-        needs_low_ram_image_downscale(uri_or_filename)
+    return (
+        is_document(uri_or_filename)
+        or needs_image_normalisation(uri_or_filename)
+        or needs_low_ram_image_downscale(uri_or_filename)
     )
 
 
@@ -303,7 +308,8 @@ def stamp_processing_start(asset_id: str) -> None:
 
 
 def dispatch_normalize_image(asset_id: str) -> None:
-    """Queue ``normalize_image_asset`` for the just-persisted row.
+    """Queue ``normalize_image_asset`` for the just-persisted row, or
+    ``normalize_document_asset`` when the row's file is a PDF.
 
     Lazy import of ``anthias_server.celery_tasks`` keeps this module
     importable from contexts (the API serializers, tests) that don't
@@ -314,10 +320,21 @@ def dispatch_normalize_image(asset_id: str) -> None:
     age a row that the worker never picked up (crashed worker, OOM
     kill, dispatch enqueue racing a redis flake).
     """
-    from anthias_server.celery_tasks import normalize_image_asset
+    from anthias_server.celery_tasks import (
+        normalize_document_asset,
+        normalize_image_asset,
+    )
 
     stamp_processing_start(asset_id)
-    normalize_image_asset.delay(asset_id)
+    uri = (
+        Asset.objects.filter(asset_id=asset_id)
+        .values_list('uri', flat=True)
+        .first()
+    )
+    if is_document(uri or ''):
+        normalize_document_asset.delay(asset_id)
+    else:
+        normalize_image_asset.delay(asset_id)
 
 
 def dispatch_normalize_video(asset_id: str) -> None:
@@ -744,7 +761,7 @@ class _NormalizeAssetTask(Task):  # type: ignore[type-arg]
                     recipe=exc.recipe,
                     handbrake=exc.handbrake,
                 )
-            elif isinstance(exc, ImageTooLargeError):
+            elif isinstance(exc, ImageTooLargeError | DocumentError):
                 # Already phrased for the operator ("image dimensions
                 # 12000x12000 exceed the 50000000 pixel cap — resize it
                 # and upload again"); prefixing ``ImageTooLargeError:``
@@ -1993,3 +2010,378 @@ def _run_video_normalisation(asset: Asset) -> None:
     raise UnsupportedVideoCodecError(
         message, recipe=recipe, handbrake=handbrake
     )
+
+
+# ---------------------------------------------------------------------------
+# PDF documents
+# ---------------------------------------------------------------------------
+#
+# A PDF upload becomes one animated WebP: every page is a frame, the
+# asset's duration is the total spread evenly over the pages, looping. The row is a plain image asset
+# afterwards, so the viewer, deletion, cleanup, backups and the
+# multi-screen mirror handle it without knowing it was a PDF. poppler
+# renders each page; ffmpeg's libwebp_anim encoder assembles the frames
+# one at a time (Pillow's animated-WebP writer holds every frame in
+# memory, which a 100-page PDF on a 1 GB board cannot afford).
+
+DOCUMENT_EXT = '.pdf'
+MAX_DOCUMENT_PAGES = 100
+MAX_DOCUMENT_BYTES = 48 * 1024 * 1024
+MIN_SECONDS_PER_PAGE = 1
+# ponytail: fixed 1920 px long edge, text on a 4K screen is upscaled;
+# derive it from viewer:display_resolution if 4K documents matter.
+_DOCUMENT_LONG_EDGE_PX = 1920
+_PDFINFO_TIMEOUT_S = 30
+_PDF_PAGE_TIMEOUT_S = 60
+_DOCUMENT_ENCODE_TIMEOUT_S = 120
+_PDF_MAGIC = b'%PDF-'
+# The PDF spec lets the header start anywhere in the first 1024 bytes.
+_PDF_MAGIC_WINDOW = 1024
+_MAX_WEBP_FRAME_MS = 0xFFFFFF
+
+
+class DocumentError(ValueError):
+    """A PDF that cannot be turned into a slideshow, in the operator's
+    words: the document counterpart of ``ImageTooLargeError``."""
+
+
+def is_document(uri_or_filename: str) -> bool:
+    return _ext(uri_or_filename) == DOCUMENT_EXT
+
+
+def is_pdf_file(file_path: str) -> bool:
+    """Sniff the PDF header, for upload paths that drop the extension."""
+    try:
+        with open(file_path, 'rb') as handle:
+            return _PDF_MAGIC in handle.read(_PDF_MAGIC_WINDOW)
+    except OSError:
+        return False
+
+
+def _run_tool(
+    args: list[str], timeout: int
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        args, capture_output=True, timeout=timeout, check=False
+    )
+
+
+def _pdf_page_count(pdf_path: str) -> int:
+    try:
+        result = _run_tool(['pdfinfo', pdf_path], _PDFINFO_TIMEOUT_S)
+    except subprocess.TimeoutExpired as exc:
+        raise DocumentError(
+            'This PDF took too long to open. Re-export it and upload it again.'
+        ) from exc
+    stderr = result.stderr.decode(errors='replace')
+    if result.returncode != 0:
+        if 'password' in stderr.lower():
+            raise DocumentError(
+                'This PDF is password-protected. Remove the password '
+                'and upload it again.'
+            )
+        raise DocumentError(
+            'This file could not be read as a PDF. Re-export it and '
+            'upload it again.'
+        )
+    match = re.search(
+        rb'^Pages:\s+(\d+)\s*$', result.stdout, flags=re.MULTILINE
+    )
+    if match is None:
+        raise DocumentError('This PDF has no pages.')
+    return int(match.group(1))
+
+
+def _render_pdf_page(pdf_path: str, page: int) -> bytes:
+    """Render one page to PNG bytes, longest edge 1920 px."""
+    number = str(page)
+    try:
+        result = _run_tool(
+            [
+                'pdftoppm',
+                '-f',
+                number,
+                '-l',
+                number,
+                '-singlefile',
+                '-png',
+                '-scale-to',
+                str(_DOCUMENT_LONG_EDGE_PX),
+                pdf_path,
+            ],
+            _PDF_PAGE_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DocumentError(
+            f'Page {page} of this PDF took longer than '
+            f'{_PDF_PAGE_TIMEOUT_S}s to render. Simplify the page or '
+            'export it as an image.'
+        ) from exc
+    if result.returncode != 0 or not result.stdout:
+        raise DocumentError(f'Page {page} of this PDF could not be rendered.')
+    return result.stdout
+
+
+def _png_size(png: bytes) -> tuple[int, int]:
+    width, height = struct.unpack('>II', png[16:24])
+    return int(width), int(height)
+
+
+def _encode_document(
+    pdf_path: str, pages: int, total_seconds: int, output_path: str
+) -> None:
+    """Stream the rendered pages into ffmpeg as one animated WebP.
+
+    Every frame is padded with black to the first page's size, so a
+    PDF that mixes portrait and landscape pages keeps one canvas.
+    """
+    first = _render_pdf_page(pdf_path, 1)
+    width, height = _png_size(first)
+    width, height = max(2, width - width % 2), max(2, height - height % 2)
+    canvas = (
+        f'scale={width}:{height}:force_original_aspect_ratio=decrease,'
+        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,'
+        'format=yuv420p'
+    )
+    ffmpeg = subprocess.Popen(
+        [
+            'ffmpeg',
+            '-hide_banner',
+            '-nostats',
+            '-loglevel',
+            'error',
+            # Single-threaded throughout: with default threading ffmpeg
+            # queued decoded frames between stages and peak memory grew
+            # with the page count (345 MB at 40 pages and climbing). One
+            # thread keeps it flat (about 150-210 MB measured for 100
+            # pages) and leaves the other cores to the viewer.
+            '-threads',
+            '1',
+            '-filter_threads',
+            '1',
+            '-f',
+            'image2pipe',
+            '-framerate',
+            f'{pages}/{total_seconds}',
+            '-c:v',
+            'png',
+            '-i',
+            'pipe:0',
+            '-vf',
+            canvas,
+            '-threads',
+            '1',
+            '-c:v',
+            'libwebp_anim',
+            '-lossless',
+            '0',
+            '-quality',
+            '90',
+            '-loop',
+            '0',
+            '-f',
+            'webp',
+            '-y',
+            output_path,
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    assert ffmpeg.stdin is not None
+    try:
+        try:
+            ffmpeg.stdin.write(first)
+            for page in range(2, pages + 1):
+                ffmpeg.stdin.write(_render_pdf_page(pdf_path, page))
+        except BrokenPipeError:
+            pass
+        _, stderr = ffmpeg.communicate(timeout=_DOCUMENT_ENCODE_TIMEOUT_S)
+    finally:
+        if ffmpeg.poll() is None:
+            ffmpeg.kill()
+            ffmpeg.wait()
+    if ffmpeg.returncode != 0:
+        tail = stderr.decode(errors='replace')[-_STDERR_TAIL_BYTES:]
+        raise RuntimeError(f'ffmpeg could not build the slideshow: {tail}')
+
+
+def _document_total(duration: int | None, pages: int) -> int:
+    """Total seconds for a PDF of ``pages``, from the asset's duration.
+
+    The duration is the whole document, spread over the pages, at least
+    ``MIN_SECONDS_PER_PAGE`` each. No duration (the web UI upload, or 0
+    from the API) means the default duration for every page.
+    """
+    from anthias_server.app.models import clamp_duration
+    from anthias_server.settings import settings
+
+    requested = clamp_duration(duration)
+    if requested <= 0:
+        requested = pages * int(settings['default_duration'] or 0)
+    return clamp_duration(max(requested, pages * MIN_SECONDS_PER_PAGE))
+
+
+def _run_document_normalisation(asset: Asset) -> None:
+    from anthias_server.app.models import clamp_duration
+
+    asset_id = asset.asset_id
+    src_uri = asset.uri or ''
+    if not src_uri or not path.isfile(src_uri):
+        raise FileNotFoundError(f'PDF source missing: {src_uri!r}')
+
+    pages = _pdf_page_count(src_uri)
+    if pages < 1:
+        raise DocumentError('This PDF has no pages.')
+    if pages > MAX_DOCUMENT_PAGES:
+        raise DocumentError(
+            f'This PDF has {pages} pages; the limit is '
+            f'{MAX_DOCUMENT_PAGES}. Split it into smaller files and '
+            'upload them separately.'
+        )
+
+    requested = asset.duration
+    total = _document_total(requested, pages)
+    final_uri = f'{path.splitext(src_uri)[0]}.webp'
+    staging = f'{final_uri}.tmp'
+    try:
+        _encode_document(src_uri, pages, total, staging)
+        size = path.getsize(staging)
+        if size > MAX_DOCUMENT_BYTES:
+            raise DocumentError(
+                f'The slideshow made from this PDF is '
+                f'{size // (1024 * 1024)} MB, over the '
+                f'{MAX_DOCUMENT_BYTES // (1024 * 1024)} MB limit. Split '
+                'the PDF into smaller files.'
+            )
+        os.replace(staging, final_uri)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(staging)
+        raise
+
+    try:
+        os.remove(src_uri)
+    except OSError:
+        logger.exception(
+            'normalize_document_asset: removing original %s failed', src_uri
+        )
+
+    metadata = dict(asset.metadata or {})
+    metadata['document'] = {'pages': pages}
+    metadata['original_ext'] = DOCUMENT_EXT
+    metadata['converted'] = True
+    metadata.pop('error_message', None)
+    rows = Asset.objects.filter(asset_id=asset_id)
+    edited = rows.values_list('duration', flat=True).first()
+    rows.update(
+        uri=final_uri,
+        mimetype='image',
+        duration=total,
+        is_processing=False,
+        metadata=metadata,
+    )
+    # An operator edit that landed while the pages were rendering is
+    # the newer intent: apply it to the finished file.
+    if edited != requested and edited and pages > 1:
+        converted = rows.first()
+        if converted is not None:
+            set_asset_duration(converted, clamp_duration(edited))
+    _notify(asset_id)
+
+
+def document_pages(asset: Asset) -> int:
+    """Page count of a converted PDF, ``0`` for every other asset."""
+    document = (asset.metadata or {}).get('document')
+    if not isinstance(document, dict):
+        return 0
+    pages = document.get('pages')
+    return pages if isinstance(pages, int) and pages > 0 else 0
+
+
+def _webp_frame_duration_offsets(data: bytes) -> list[int]:
+    """Byte offsets of every ANMF frame's 24-bit duration field."""
+    if data[:4] != b'RIFF' or data[8:12] != b'WEBP':
+        raise ValueError('not a WebP file')
+    offsets = []
+    position = 12
+    while position + 8 <= len(data):
+        fourcc = data[position : position + 4]
+        (size,) = struct.unpack('<I', data[position + 4 : position + 8])
+        if fourcc == b'ANMF':
+            offsets.append(position + 8 + 12)
+        position += 8 + size + (size & 1)
+    return offsets
+
+
+def _scaled_durations(durations: list[int], total_ms: int) -> list[int]:
+    old_total = sum(durations) or len(durations)
+    scaled = [d * total_ms // old_total for d in durations]
+    scaled[-1] += total_ms - sum(scaled)
+    return [min(_MAX_WEBP_FRAME_MS, max(1, d)) for d in scaled]
+
+
+def retime_document(asset: Asset, duration: int) -> int:
+    """Spread a new total ``duration`` over a converted PDF's pages.
+
+    Rewrites the frame durations into a new file under a new name,
+    because the viewer does not reload an image whose URI is unchanged.
+    The row (and ``asset`` itself) gets the new ``uri`` and
+    ``duration``; the old file is removed. Returns the duration
+    applied, raised to ``MIN_SECONDS_PER_PAGE`` per page when lower.
+    """
+    from anthias_server.app.models import clamp_duration
+
+    pages = document_pages(asset)
+    old_uri = asset.uri or ''
+    applied = clamp_duration(max(duration, pages * MIN_SECONDS_PER_PAGE))
+    with open(old_uri, 'rb') as handle:
+        data = bytearray(handle.read())
+    offsets = _webp_frame_duration_offsets(bytes(data))
+    if not offsets:
+        return applied
+    durations = [int.from_bytes(data[o : o + 3], 'little') for o in offsets]
+    total_ms = min(applied * 1000, _MAX_WEBP_FRAME_MS * len(offsets))
+    for offset, value in zip(
+        offsets, _scaled_durations(durations, total_ms), strict=True
+    ):
+        data[offset : offset + 3] = value.to_bytes(3, 'little')
+
+    new_uri = path.join(path.dirname(old_uri), f'{uuid.uuid4().hex}.webp')
+    staging = f'{new_uri}.tmp'
+    try:
+        with open(staging, 'wb') as handle:
+            handle.write(data)
+        os.replace(staging, new_uri)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(staging)
+        raise
+    Asset.objects.filter(asset_id=asset.asset_id).update(
+        uri=new_uri, duration=applied
+    )
+    asset.uri = new_uri
+    asset.duration = applied
+    try:
+        os.remove(old_uri)
+    except OSError:
+        logger.exception('retime_document: removing %s failed', old_uri)
+    return applied
+
+
+def set_asset_duration(asset: Asset, duration: int) -> None:
+    """Set ``asset.duration`` from an operator edit (the caller saves).
+
+    A converted PDF keeps its timing in the file, so its pages are
+    retimed to the new total; anything else just takes the value.
+    """
+    if document_pages(asset) > 1 and duration != asset.duration:
+        try:
+            retime_document(asset, duration)
+            return
+        except (OSError, ValueError):
+            logger.exception(
+                'retime_document failed for %s; keeping the file timing',
+                asset.asset_id,
+            )
+    asset.duration = duration

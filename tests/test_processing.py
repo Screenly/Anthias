@@ -2469,10 +2469,12 @@ def test_needs_image_normalisation(filename: str, expected: bool) -> None:
     assert processing.needs_image_normalisation(filename) is expected
 
 
+@pytest.mark.django_db
 def test_dispatch_normalize_image_invokes_celery_task() -> None:
     # ``stamp_processing_start`` writes ``metadata.processing_started_at``
     # for the reconciler — irrelevant to this delay-was-called check, so
-    # mocked out to keep the test off the DB.
+    # it is mocked out. The dispatch still reads the row's uri to tell
+    # a PDF from an image; with no row it routes to the image task.
     with (
         mock.patch(
             'anthias_server.celery_tasks.normalize_image_asset.delay'

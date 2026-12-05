@@ -27,7 +27,9 @@ Anthias imports the content types it can play natively:
 Anything Anthias cannot play, or that would not work outside the source
 platform, is **skipped and reported** rather than imported half-way:
 
-- **Audio** and **documents** (PDF, PowerPoint, and similar).
+- **Audio** and **documents** (PDF, PowerPoint, and similar). A PDF you
+  download from the old platform can be uploaded to Anthias by hand, where
+  it plays as a slideshow.
 - **Apps and internally-generated content**: weather, clock, RSS, and
   dashboard widgets render inside the source platform, so their internal
   URLs would only produce broken assets on Anthias.
