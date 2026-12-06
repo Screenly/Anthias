@@ -145,6 +145,11 @@ pub trait Hooks {
     /// `false` renames `staged` over `target`. `staged` is removed either
     /// way.
     ///
+    /// Both are paths: the directory handle the walk verified stays here.
+    /// Anything that reopens them by name (SQLite does, and resolves links
+    /// to a path of its own first) has to check again that they are still
+    /// the files under `root` that were checked, and refuse if not.
+    ///
     /// # Errors
     ///
     /// Whatever the caller's error is; it stops the restore, with nothing

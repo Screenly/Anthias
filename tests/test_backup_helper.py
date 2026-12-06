@@ -1948,6 +1948,42 @@ def test_recover_refuses_a_database_member_that_is_not_one(
     ]
 
 
+def test_recover_refuses_a_parent_swapped_while_sqlite_opens(
+    backup_home: str,
+    tmp_path: Path,
+    member_checks: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SQLite opens the live database by name, after the restore checked
+    the path. A config dir swapped for a link to somewhere else in that
+    gap is caught before a page is copied, and neither database is
+    written."""
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    _write_wal_database(db_path, 'device')
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    _write_wal_database(str(elsewhere / 'anthias.db'), 'elsewhere')
+
+    connect = sqlite3.connect
+
+    def swap_then_connect(database: str, *args: Any, **kwargs: Any) -> Any:
+        if database == path.realpath(db_path) and not path.islink(config):
+            os.rename(config, config + '-moved')
+            os.symlink(elsewhere, config)
+        return connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, 'connect', swap_then_connect)
+
+    with pytest.raises(BackupRecoverError, match='changed while'):
+        recover(archive)
+
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+    assert _read_marker(str(elsewhere / 'anthias.db')) == 'elsewhere'
+    assert _read_marker(path.join(config + '-moved', 'anthias.db')) == 'device'
+
+
 def test_recover_gives_up_on_a_database_that_stays_locked(
     backup_home: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

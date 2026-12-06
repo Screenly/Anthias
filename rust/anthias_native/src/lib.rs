@@ -213,7 +213,9 @@ mod anthias_native {
         /// sibling of its destination and handed to ``on_database(name,
         /// staged, target)`` (paths as bytes); it returns True once it has
         /// restored it itself, or False to have the staged file renamed
-        /// into place. Returns counts of what was written.
+        /// into place. ``on_database`` reopens those paths by name, so it
+        /// must check them again without following links. Returns counts
+        /// of what was written.
         #[pyfunction]
         #[pyo3(signature = (archive, home, *, skip, disk_reserve, on_skip, on_database))]
         fn extract<'py>(

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import sqlite3
+import stat
 import sys
 import tarfile
 import tempfile
@@ -903,7 +904,7 @@ def _restore_database_online(
         raise BackupRecoverError(
             f'Refusing to restore {member.name!r} outside {home!r}.'
         )
-    if not path.isfile(target) or not _is_sqlite_database(target):
+    if _live_database(root, target) is None:
         return False
 
     # Stage the archived copy beside the live file, under a name no
@@ -919,7 +920,12 @@ def _restore_database_online(
         tar.extract(
             member.replace(name=staged_name, deep=False), **extract_kwargs
         )
-        _copy_into_live_database(staged_path, target, member.name)
+        _copy_into_live_database(
+            staged_path,
+            target,
+            member.name,
+            verify=_pin_restore_files(root, staged_path, target, member.name),
+        )
     finally:
         try:
             remove(staged_path)
@@ -928,13 +934,22 @@ def _restore_database_online(
     return True
 
 
-def _copy_into_live_database(staged_path: str, target: str, name: str) -> None:
+def _copy_into_live_database(
+    staged_path: str,
+    target: str,
+    name: str,
+    verify: Callable[[], None] | None = None,
+) -> None:
     """Copy the archived database at ``staged_path`` into the live one at
     ``target`` through SQLite's online-backup API.
 
     See ``_restore_database_online`` for why. Raises
     ``BackupRecoverError``, with ``target`` untouched, if the staged file
     is not a database or the live one stays locked.
+
+    ``verify`` runs once SQLite has opened both files and before a page
+    is copied; raising there leaves ``target`` untouched too. See
+    ``_pin_restore_files``.
     """
     if not _is_sqlite_database(staged_path):
         raise BackupRecoverError(f'{name!r} in the backup is not a database.')
@@ -947,6 +962,8 @@ def _copy_into_live_database(staged_path: str, target: str, name: str) -> None:
         try:
             dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
             try:
+                if verify is not None:
+                    verify()
                 deadline = time.monotonic() + _RESTORE_TIMEOUT_S
 
                 def give_up_when_late(
@@ -970,11 +987,121 @@ def _copy_into_live_database(staged_path: str, target: str, name: str) -> None:
         ) from None
 
 
+_SQLITE_HEADER = b'SQLite format 3\x00'
+_BENEATH_DIR_FLAGS = (
+    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+)
+
+
+def _open_parent_beneath(root: str, file_path: str) -> int | None:
+    """A handle on the directory holding ``file_path``, reached from
+    ``root`` one component at a time without following a link (as
+    ``anthias_native.backup`` walks it). None if the path leaves
+    ``root`` or a component on the way is a link, not a directory, or
+    gone.
+    """
+    relative = path.relpath(path.dirname(file_path), root)
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return None
+    fd = os.open(root, _BENEATH_DIR_FLAGS)
+    if relative == os.curdir:
+        return fd
+    for part in relative.split(os.sep):
+        try:
+            child = os.open(part, _BENEATH_DIR_FLAGS, dir_fd=fd)
+        except OSError:
+            # ELOOP (a link), ENOTDIR, ENOENT: not the directory that
+            # was checked.
+            return None
+        finally:
+            os.close(fd)
+        fd = child
+    return fd
+
+
+def _regular_file_beneath(
+    root: str, file_path: str, *, database: bool = False
+) -> tuple[int, int] | None:
+    """``(st_dev, st_ino)`` of the regular file at ``file_path``, found
+    without following a link anywhere below ``root``; None if there is
+    none (or, with ``database``, if it does not start with the SQLite 3
+    header).
+    """
+    parent = _open_parent_beneath(root, file_path)
+    if parent is None:
+        return None
+    try:
+        leaf = path.basename(file_path)
+        try:
+            fd = os.open(
+                leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent
+            )
+        except OSError:
+            return None
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if database and os.read(fd, 16) != _SQLITE_HEADER:
+                return None
+            return st.st_dev, st.st_ino
+        finally:
+            os.close(fd)
+    finally:
+        os.close(parent)
+
+
+def _live_database(root: str, target: str) -> tuple[int, int] | None:
+    """The identity of the live database at ``target``, if there is one
+    there (see ``_regular_file_beneath``)."""
+    return _regular_file_beneath(root, target, database=True)
+
+
+def _pin_restore_files(
+    root: str, staged_path: str, target: str, name: str
+) -> Callable[[], None]:
+    """Record which files ``staged_path`` and ``target`` are now, and
+    return a check that they still are.
+
+    SQLite can only be given a path: it opens it by name, and resolves
+    links (``/proc/self/fd`` ones included) to a path of its own first,
+    so it cannot be handed the directory ``anthias_native.backup``
+    verified. The check is therefore made on both sides of the open:
+    the identities here, taken through a no-follow walk from ``root``,
+    and the same walk again once SQLite holds both files open
+    (``_copy_into_live_database`` runs it before the first page is
+    written). A component swapped for a link, or a file swapped for
+    another, between the walk and the open is refused, and the live
+    database is left as it was.
+    """
+    pinned = (
+        _regular_file_beneath(root, staged_path),
+        _live_database(root, target),
+    )
+    if None in pinned:
+        raise BackupRecoverError(
+            f'The destination of {name!r} changed while it was restored.'
+        )
+
+    def verify() -> None:
+        now = (
+            _regular_file_beneath(root, staged_path),
+            _live_database(root, target),
+        )
+        if now != pinned:
+            raise BackupRecoverError(
+                f'The destination of {name!r} changed while it was '
+                'restored; nothing was restored into it.'
+            )
+
+    return verify
+
+
 def _is_sqlite_database(file_path: str) -> bool:
     """True if ``file_path`` starts with the SQLite 3 header."""
     try:
         with open(file_path, 'rb') as f:
-            return f.read(16) == b'SQLite format 3\x00'
+            return f.read(16) == _SQLITE_HEADER
     except OSError:
         return False
 
@@ -1209,12 +1336,23 @@ def _recover_natively(
             result.keys_state = KeysRestore.SKIPPED
 
     restored_dbs: set[str] = set()
+    root = path.realpath(home)
 
     def on_database(name: str, staged: bytes, target: bytes) -> bool:
         result.restored_any_db = True
         staged_path, target_path = os.fsdecode(staged), os.fsdecode(target)
-        if path.isfile(target_path) and _is_sqlite_database(target_path):
-            _copy_into_live_database(staged_path, target_path, name)
+        # Both paths are handed back by name, so look at them the way
+        # the extension did: no link followed below ``root``. And check
+        # again once SQLite has them open (see _pin_restore_files).
+        if _live_database(root, target_path) is not None:
+            _copy_into_live_database(
+                staged_path,
+                target_path,
+                name,
+                verify=_pin_restore_files(
+                    root, staged_path, target_path, name
+                ),
+            )
             return True
         # No live database there: the file is renamed into place as-is.
         # ``target`` is where it lands after any back-compat symlink
