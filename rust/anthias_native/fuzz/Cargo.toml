@@ -1,0 +1,30 @@
+# Fuzz targets for anthias_native (cargo-fuzz, needs a nightly toolchain).
+# Run from rust/anthias_native:
+#
+#     cargo +nightly fuzz run decode
+#
+# Its own workspace, so the main build and `cargo deny` never see
+# libfuzzer.
+[package]
+name = "anthias_native-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-2.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+anthias_native = { path = "..", default-features = false }
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

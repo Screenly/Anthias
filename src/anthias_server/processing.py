@@ -52,6 +52,13 @@ wraps the worker with ``nice -n 19 ionice -c 3`` and a memory limit;
 those are defensive — none of the remaining task bodies are CPU-bound
 now that the on-device video transcode is gone, but a Pillow decode
 on a 100 MP TIFF can still pressure RAM on a 1 GB Pi 2.
+
+The image decode itself runs in Rust (``anthias_native.image``,
+``rust/anthias_native/src/imaging.rs``) for JPEG / PNG / TIFF / BMP /
+ICO / TGA, so the untrusted upload never reaches a C decoder; HEIC /
+HEIF, AVIF and JPEG 2000 still go through Pillow. The Pillow path stays
+complete for every format, and ``ANTHIAS_NATIVE_DISABLE=image`` switches
+back to it (see ``anthias_common.native``).
 """
 
 from __future__ import annotations
@@ -64,13 +71,15 @@ import shlex
 import struct
 from collections.abc import Callable
 from os import path
-from typing import Any
+from typing import Any, Literal
 
 import sh
+from anthias_native import image as native_image
 from celery import Task
 from celery.exceptions import SoftTimeLimitExceeded
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from anthias_common import native
 from anthias_common.board import (
     ARM64_DEVICE_TYPES,
     is_low_ram_device,
@@ -107,9 +116,10 @@ logger = logging.getLogger(__name__)
 # still get resized on low-RAM boards; see
 # ``DOWNSCALE_ONLY_IMAGE_EXTS`` below.
 #
-# All formats above are handled by Pillow's built-in decoders (no
-# extra apt or wheel dependency beyond pillow-heif, which is
-# already required for HEIC/HEIF).
+# TIFF / BMP / ICO / TGA decode in Rust (``anthias_native.image``);
+# the rest use Pillow's built-in decoders plus pillow-heif for
+# HEIC/HEIF. Pillow can decode all of them, and does when the Rust
+# module is switched off.
 NORMALIZE_IMAGE_EXTS = frozenset(
     {
         '.heic',
@@ -179,10 +189,10 @@ def needs_low_ram_image_downscale(uri_or_filename: str) -> bool:
     is the union the upload paths actually branch on.
 
     Unlike ``needs_image_normalisation`` (a pure extension check) this
-    reads the file header to learn the dimensions. ``Image.open`` is
-    lazy — ``.size`` comes from the format header without decoding a
-    single pixel — so the cost is one small read even for a 90 MB
-    source.
+    reads the file header to learn the dimensions: with the Rust probe
+    (``_native_probe``), or with ``Image.open`` for what Rust declines.
+    Both are header-only — no pixel is decoded — so the cost is one
+    small read even for a 90 MB source.
 
     Returns ``False`` (never blocks or delays an upload) when:
       * the board is not low-RAM — a Pi 4 / 5 / x86 renders these
@@ -216,6 +226,16 @@ def needs_low_ram_image_downscale(uri_or_filename: str) -> bool:
         return False
     if not is_low_ram_device():
         return False
+    try:
+        info = _native_probe(uri_or_filename)
+    except (OSError, ValueError):
+        return False
+    if info is not None:
+        width, height = info['source_size']
+        if width * height > _MAX_IMAGE_PIXELS:
+            # Over the cap: the task rejects it, as for the bomb below.
+            return True
+        return _exceeds_low_ram_pixel_cap(width, height)
     try:
         with Image.open(uri_or_filename) as image:
             width, height = image.size
@@ -616,6 +636,83 @@ _MAX_IMAGE_PIXELS = 50_000_000
 Image.MAX_IMAGE_PIXELS = _MAX_IMAGE_PIXELS
 
 
+def _native_image_enabled() -> bool:
+    """Rust decodes images, unless ``ANTHIAS_NATIVE_DISABLE`` says no."""
+    if native.enabled('image'):
+        return True
+    logger.info('Image normalisation: using the Pillow implementation')
+    return False
+
+
+_use_native_image = _native_image_enabled()
+
+
+def _native_probe(input_path: str) -> native_image.ProbeInfo | None:
+    """The Rust header read, or ``None`` when Pillow should do it.
+
+    ``None`` when the Rust module is switched off or has no decoder for
+    the format (HEIC, AVIF, JPEG 2000, ...). A corrupt header raises
+    ``ImageDecodeError`` (a ``ValueError``) and a missing file an
+    ``OSError``, the same families Pillow's ``Image.open`` raises.
+    """
+    if not _use_native_image:
+        return None
+    try:
+        return native_image.probe(input_path)
+    except native_image.UnsupportedImageError:
+        return None
+
+
+def _too_large_message(width: int, height: int) -> str:
+    return (
+        f'image dimensions {width}x{height} exceed the '
+        f'{_MAX_IMAGE_PIXELS} pixel decode cap — resize it and '
+        'upload again'
+    )
+
+
+def _native_normalise(
+    input_path: str, output_path: str, target: Literal['webp', 'source']
+) -> bool:
+    """Normalise with the Rust pipeline; ``False`` if Pillow has to.
+
+    The Rust side applies the same steps as the Pillow functions below,
+    in the same order: the decode cap from the header, the low-RAM fit
+    (to the size ``Image.thumbnail`` picks), the EXIF orientation baked
+    into the pixels, then lossless RGBA WebP (``'webp'``) or the source
+    JPEG/PNG again (``'source'``). Its errors come out as the ones the
+    Pillow path raises, so the runner and ``on_failure`` can't tell the
+    two apart: ``ImageTooLargeError`` with the same wording, and
+    ``UnidentifiedImageError`` for a file that doesn't decode.
+
+    Formats it has no decoder for return ``False`` before anything is
+    written, and the caller carries on with Pillow.
+    """
+    if not _use_native_image:
+        return False
+    try:
+        native_image.normalise(
+            input_path,
+            output_path,
+            target=target,
+            max_pixels=_MAX_IMAGE_PIXELS,
+            fit_pixels=_LOW_RAM_MAX_PIXELS if is_low_ram_device() else None,
+        )
+    except native_image.UnsupportedImageError as exc:
+        logger.debug(
+            'normalize_image_asset: Pillow handles %s (%s)', input_path, exc
+        )
+        return False
+    except native_image.ImageTooLargeError as exc:
+        width, height = exc.args
+        raise ImageTooLargeError(_too_large_message(width, height)) from None
+    except native_image.ImageDecodeError as exc:
+        raise UnidentifiedImageError(
+            f'cannot decode image file {input_path!r}: {exc}'
+        ) from exc
+    return True
+
+
 def describe_task_failure(exc: BaseException) -> str:
     """Render a failed media task's cause for the asset table.
 
@@ -782,7 +879,12 @@ def _convert_image_to_webp(input_path: str, output_path: str) -> None:
     The decompression-bomb cap and the low-RAM downscale both live in
     ``_guard_and_fit_for_board``, shared with the in-place JPEG/PNG
     downscale path.
+
+    Rust does all of this for the formats it decodes
+    (``_native_normalise``); the Pillow code below handles the rest.
     """
+    if _native_normalise(input_path, output_path, 'webp'):
+        return
     with _open_image(input_path) as image:
         _guard_and_fit_for_board(image)
         # Bake the EXIF Orientation into the pixels before we drop the
@@ -840,11 +942,7 @@ def _guard_and_fit_for_board(image: Image.Image) -> None:
     """
     width, height = image.size
     if width * height > _MAX_IMAGE_PIXELS:
-        raise ImageTooLargeError(
-            f'image dimensions {width}x{height} exceed the '
-            f'{_MAX_IMAGE_PIXELS} pixel decode cap — resize it and '
-            'upload again'
-        )
+        raise ImageTooLargeError(_too_large_message(width, height))
     if not _exceeds_low_ram_pixel_cap(width, height):
         return
     # Floor (not round) both target dimensions so the box area stays
@@ -939,6 +1037,15 @@ def _display_size(image: Image.Image) -> tuple[int, int]:
     return width, height
 
 
+def _source_display_size(input_path: str) -> tuple[int, int]:
+    """The upload's dimensions as displayed, from the header only."""
+    info = _native_probe(input_path)
+    if info is not None:
+        return info['display_size']
+    with _open_image(input_path) as probe:
+        return _display_size(probe)
+
+
 def _downscale_image_in_place(input_path: str, output_path: str) -> None:
     """Resize an over-cap JPEG/PNG to the board's budget, same format.
 
@@ -985,6 +1092,9 @@ def _downscale_image_in_place(input_path: str, output_path: str) -> None:
         source_bytes = os.path.getsize(input_path)
     except OSError:
         pass
+    if _native_normalise(input_path, output_path, 'source'):
+        _log_if_output_grew(input_path, output_path, source_bytes)
+        return
     with _open_image(input_path) as image:
         source_format = (image.format or '').upper()
         _guard_and_fit_for_board(image)
@@ -1080,8 +1190,7 @@ def _run_image_normalisation(asset: Asset) -> None:
         # will raise a real decode error a moment later if the file is
         # genuinely broken.
         try:
-            with _open_image(src_uri) as probe:
-                src_width, src_height = _display_size(probe)
+            src_width, src_height = _source_display_size(src_uri)
         except (OSError, UnidentifiedImageError, ValueError):
             logger.warning(
                 'normalize_image_asset: could not read dimensions of %s',

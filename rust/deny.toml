@@ -23,6 +23,10 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "MIT",
     "Unicode-3.0",
+    # jpeg-encoder (the low-RAM JPEG re-encode) is a port of libjpeg's
+    # DCT, so it keeps the Independent JPEG Group licence as well. The
+    # FSF lists it as GPL-compatible.
+    "IJG",
 ]
 confidence-threshold = 0.93
 
