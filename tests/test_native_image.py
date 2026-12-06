@@ -329,6 +329,45 @@ def _cases() -> list[Case]:
             'webp',
             'exact',
         ),
+        # Colour-keyed transparency (tRNS on a gray or RGB PNG): the
+        # block drawn in 30s is the key, kept through a resize and
+        # turned into alpha on the way to WebP.
+        Case(
+            'png-gray-key',
+            lambda: _scene('L', small),
+            'PNG',
+            '.png',
+            'source',
+            'exact',
+            save=lambda _im: {'transparency': 30},
+        ),
+        Case(
+            'png-rgb-key',
+            lambda: _scene('RGB', small),
+            'PNG',
+            '.png',
+            'source',
+            'exact',
+            save=lambda _im: {'transparency': (30, 30, 30)},
+        ),
+        Case(
+            'png-rgb-key-to-webp',
+            lambda: _scene('RGB', small),
+            'PNG',
+            '.png',
+            'webp',
+            'exact',
+            save=lambda _im: {'transparency': (30, 30, 30)},
+        ),
+        Case(
+            'png-gray-key-to-webp',
+            lambda: _scene('L', small),
+            'PNG',
+            '.png',
+            'webp',
+            'exact',
+            save=lambda _im: {'transparency': 30},
+        ),
         Case(
             'png-1bit',
             lambda: _scene('L', small).convert('1'),
@@ -480,10 +519,12 @@ def test_rust_matches_pillow(tmp_path: Any, case: Case) -> None:
             assert rust.mode == pillow.mode
         largest, mean = _difference(rust, pillow)
     max_allowed, mean_allowed = _BARS[case.bar]
-    assert largest <= max_allowed and mean <= mean_allowed, (
+    detail = (
         f'{case.name}: max {largest} (allowed {max_allowed}), '
         f'mean {mean:.3f} (allowed {mean_allowed})'
     )
+    assert largest <= max_allowed, detail
+    assert mean <= mean_allowed, detail
 
 
 def test_gray16_tiff_keeps_its_tones(tmp_path: Any) -> None:

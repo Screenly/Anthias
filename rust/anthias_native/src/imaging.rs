@@ -280,7 +280,7 @@ fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
 
 fn has_tga_extension(path: &Path) -> bool {
     path.extension()
-        .and_then(|ext| ext.to_str())
+        .and_then(std::ffi::OsStr::to_str)
         .is_some_and(|ext| ext.eq_ignore_ascii_case("tga"))
 }
 
@@ -488,8 +488,9 @@ struct Raster {
     height: u32,
     layout: Layout,
     data: Vec<u8>,
-    /// PNG tRNS colour key for L/RGB images, as stored in the file.
-    trns_key: Option<Vec<u8>>,
+    /// PNG tRNS colour key for L/RGB images: one value per channel, at
+    /// the raster's own depth (0-255, or 0-65535 for `L16`).
+    trns_key: Option<Vec<u16>>,
 }
 
 impl Raster {
@@ -535,7 +536,7 @@ impl Raster {
         let mut out = Vec::with_capacity(pixels * 4);
         match &self.layout {
             Layout::L8 | Layout::Bilevel => {
-                let key = self.trns_key.as_deref().and_then(gray_key);
+                let key = self.trns_key.as_deref().and_then(|k| k.first().copied());
                 for &v in &self.data {
                     let a = if key == Some(u16::from(v)) { 0 } else { 255 };
                     out.extend_from_slice(&[v, v, v, a]);
@@ -547,7 +548,10 @@ impl Raster {
                 }
             }
             Layout::Rgb8 => {
-                let key = self.trns_key.as_deref().and_then(rgb_key);
+                let key = self
+                    .trns_key
+                    .as_deref()
+                    .and_then(|k| <[u16; 3]>::try_from(k).ok());
                 for px in self.data.as_chunks::<3>().0 {
                     let transparent = key.is_some_and(|k| {
                         k == [u16::from(px[0]), u16::from(px[1]), u16::from(px[2])]
@@ -562,9 +566,13 @@ impl Raster {
             }
             Layout::Rgba8 => out.extend_from_slice(&self.data),
             Layout::L16 => {
+                // The key is a 16-bit sample: compare before narrowing.
+                let key = self.trns_key.as_deref().and_then(|k| k.first().copied());
                 for px in self.data.as_chunks::<2>().0 {
-                    let v = high_byte(u16::from_ne_bytes([px[0], px[1]]));
-                    out.extend_from_slice(&[v, v, v, 255]);
+                    let sample = u16::from_ne_bytes([px[0], px[1]]);
+                    let a = if key == Some(sample) { 0 } else { 255 };
+                    let v = high_byte(sample);
+                    out.extend_from_slice(&[v, v, v, a]);
                 }
             }
             Layout::Indexed { palette, trns } => {
@@ -584,18 +592,31 @@ fn high_byte(v: u16) -> u8 {
     v.to_be_bytes()[0]
 }
 
-fn gray_key(trns: &[u8]) -> Option<u16> {
-    (trns.len() >= 2).then(|| u16::from_be_bytes([trns[0], trns[1]]))
-}
-
-fn rgb_key(trns: &[u8]) -> Option<[u16; 3]> {
-    (trns.len() >= 6).then(|| {
-        [
-            u16::from_be_bytes([trns[0], trns[1]]),
-            u16::from_be_bytes([trns[2], trns[3]]),
-            u16::from_be_bytes([trns[4], trns[5]]),
-        ]
-    })
+/// The tRNS colour key in the raster's scale. The png crate keeps one
+/// byte per channel below 16 bits and the raw big-endian pairs at 16.
+fn png_trns_key(trns: &[u8], depth: png::BitDepth, strip: bool, unpack: Unpack) -> Vec<u16> {
+    let samples: Vec<u16> = if depth == png::BitDepth::Sixteen {
+        trns.as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair))
+            .collect()
+    } else {
+        trns.iter().map(|&v| u16::from(v)).collect()
+    };
+    samples
+        .into_iter()
+        .map(|v| match unpack {
+            // 16 bits narrowed to the high byte, like the samples.
+            _ if strip => v >> 8,
+            // 1/2/4-bit gray samples are scaled to 0-255; so is the key.
+            Unpack::Bits { depth, scale: true } => {
+                let mask = (1u16 << depth) - 1;
+                (v & mask) * 255 / mask
+            }
+            _ => v,
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -608,7 +629,7 @@ struct RowSink {
     width: u32,
     height: u32,
     layout: Layout,
-    trns_key: Option<Vec<u8>>,
+    trns_key: Option<Vec<u16>>,
     mode: SinkMode,
     row: u32,
 }
@@ -645,7 +666,7 @@ impl RowSink {
         width: u32,
         height: u32,
         layout: Layout,
-        trns_key: Option<Vec<u8>>,
+        trns_key: Option<Vec<u16>>,
         target: Option<((u32, u32), (f64, f64))>,
     ) -> RowSink {
         let bpp = layout.bytes_per_pixel();
@@ -1047,13 +1068,10 @@ fn decode_png<R: BufRead + Seek>(reader: R, limits: Limits) -> Result<(Probe, Ra
     let (width, height) = (info.width, info.height);
     let (layout, unpack) = png_layout(info, color, depth)?;
     let trns_key = match color {
-        png::ColorType::Grayscale | png::ColorType::Rgb => info.trns.as_deref().map(|t| {
-            if strip {
-                t.iter().step_by(2).flat_map(|&hi| [0, hi]).collect()
-            } else {
-                t.to_vec()
-            }
-        }),
+        png::ColorType::Grayscale | png::ColorType::Rgb => info
+            .trns
+            .as_deref()
+            .map(|t| png_trns_key(t, depth, strip, unpack)),
         _ => None,
     };
     let plan = plan_fit(width, height, limits);
@@ -1389,7 +1407,14 @@ fn encode_png<W: Write>(raster: &Raster, out: &mut W) -> Result<()> {
         }
     };
     if let Some(key) = &raster.trns_key {
-        encoder.set_trns(key.clone());
+        // The chunk holds a big-endian pair per channel; a 1-bit image
+        // is written at depth 1, so its 0/255 key goes back to 0/1.
+        let bilevel = raster.layout == Layout::Bilevel;
+        let chunk: Vec<u8> = key
+            .iter()
+            .flat_map(|&v| (if bilevel { v / 255 } else { v }).to_be_bytes())
+            .collect();
+        encoder.set_trns(chunk);
     }
     let mut writer = encoder
         .write_header()
@@ -1584,6 +1609,55 @@ mod tests {
         prefixed.extend_from_slice(&le);
         assert_eq!(exif_orientation(&prefixed), 6);
         assert_eq!(exif_orientation(b"junk"), 1);
+    }
+
+    fn gray_png(
+        width: u32,
+        height: u32,
+        depth: png::BitDepth,
+        trns: &[u8],
+        data: &[u8],
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(depth);
+        encoder.set_trns(trns.to_vec());
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(data).unwrap();
+        writer.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn low_depth_gray_key_is_scaled_with_the_samples() {
+        // 4-bit gray, two pixels per byte: 15 (white, the key) and 0.
+        let png = gray_png(2, 1, png::BitDepth::Four, &[0, 15], &[0xF0]);
+        let (_, webp) = normalise_bytes(&png, false, Target::Webp, LIMITS).unwrap();
+        let rgba = image::load_from_memory_with_format(&webp, ImageFormat::WebP)
+            .unwrap()
+            .into_rgba8()
+            .into_raw();
+        assert_eq!(rgba[3], 0, "the keyed white pixel is transparent");
+        assert_eq!(rgba[7], 255);
+    }
+
+    #[test]
+    fn gray16_key_is_compared_at_16_bits() {
+        // 0x1234 is the key; 0x12FF shares its high byte but isn't it.
+        let png = gray_png(
+            2,
+            1,
+            png::BitDepth::Sixteen,
+            &[0x12, 0x34],
+            &[0x12, 0x34, 0x12, 0xFF],
+        );
+        let (_, webp) = normalise_bytes(&png, false, Target::Webp, LIMITS).unwrap();
+        let rgba = image::load_from_memory_with_format(&webp, ImageFormat::WebP)
+            .unwrap()
+            .into_rgba8()
+            .into_raw();
+        assert_eq!((rgba[3], rgba[7]), (0, 255));
     }
 
     #[test]

@@ -128,6 +128,80 @@ def _child(implementation: str, operation: str, src: str, out: str) -> None:
     )
 
 
+def _run_once(
+    implementation: str, operation: str, src: Path, out: Path
+) -> dict[str, Any]:
+    proc = subprocess.run(
+        [
+            sys.executable,
+            __file__,
+            '--child',
+            implementation,
+            operation,
+            str(src),
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    out.unlink(missing_ok=True)
+    if proc.returncode != 0:
+        print(proc.stderr[-2000:], file=sys.stderr)
+        return {'error': proc.returncode}
+    result: dict[str, Any] = json.loads(proc.stdout.splitlines()[-1])
+    return result
+
+
+def _bench(
+    name: str,
+    operation: str,
+    implementation: str,
+    src: Path,
+    out: Path,
+    repeat: int,
+) -> dict[str, Any]:
+    """Best of ``repeat`` runs; stops at the first failure."""
+    runs = []
+    for _ in range(repeat):
+        runs.append(_run_once(implementation, operation, src, out))
+        if 'error' in runs[-1]:
+            break
+    row: dict[str, Any] = {
+        'fixture': name,
+        'operation': operation,
+        'implementation': implementation,
+        'runs': runs,
+    }
+    label = f'{name:10} {operation:5} {implementation:7}'
+    ok = [r for r in runs if 'error' not in r]
+    if not ok:
+        print(f'{label} FAILED (exit {runs[0]["error"]})', flush=True)
+        return row
+    row['wall_s'] = min(r['wall_s'] for r in ok)
+    row['peak_mb'] = max(r['peak_mb'] for r in ok)
+    row['delta_mb'] = max(r['delta_mb'] for r in ok)
+    row['out_bytes'] = ok[-1]['out_bytes']
+    print(
+        f'{label} wall {row["wall_s"]:7.2f}s  '
+        f'peak {row["peak_mb"]:7.1f} MB  '
+        f'delta {row["delta_mb"]:7.1f} MB  '
+        f'out {row["out_bytes"] / 1e6:6.2f} MB',
+        flush=True,
+    )
+    return row
+
+
+def _ensure_fixture(name: str, src: Path) -> None:
+    if src.exists():
+        return
+    print(f'generating {src} ...', flush=True)
+    # In a child, so this process stays small.
+    subprocess.run(
+        [sys.executable, __file__, '--fixture', name, str(src)], check=True
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--workdir', type=Path, default=Path('bench-image'))
@@ -148,7 +222,10 @@ def main() -> int:
         _make_fixture(args.fixture[0], Path(args.fixture[1]))
         return 0
 
-    args.workdir.mkdir(parents=True, exist_ok=True)
+    # The operator picks where the fixtures go on their own machine;
+    # nothing here is reachable by anyone else.
+    workdir = args.workdir.resolve()  # NOSONAR: local benchmark CLI path
+    workdir.mkdir(parents=True, exist_ok=True)
     mem_kb = _mem_total_kb()
     run_webp = args.webp == 'yes' or (
         args.webp == 'auto' and mem_kb >= 1536 * 1024
@@ -161,69 +238,20 @@ def main() -> int:
 
     results = []
     for name, (filename, _size) in FIXTURES.items():
-        src = args.workdir / filename
-        if not src.exists():
-            print(f'generating {src} ...', flush=True)
-            # In a child, so this process stays small.
-            subprocess.run(
-                [sys.executable, __file__, '--fixture', name, str(src)],
-                check=True,
-            )
+        src = workdir / filename
+        _ensure_fixture(name, src)
         for operation in operations:
             out_ext = '.webp' if operation == 'webp' else src.suffix
             for implementation in ('pillow', 'rust'):
-                out = args.workdir / f'out-{implementation}{out_ext}'
-                runs = []
-                for _ in range(args.repeat):
-                    proc = subprocess.run(
-                        [
-                            sys.executable,
-                            __file__,
-                            '--child',
-                            implementation,
-                            operation,
-                            str(src),
-                            str(out),
-                        ],
-                        capture_output=True,
-                        text=True,
-                        check=False,
+                out = workdir / f'out-{implementation}{out_ext}'
+                results.append(
+                    _bench(
+                        name, operation, implementation, src, out, args.repeat
                     )
-                    if proc.returncode != 0:
-                        runs.append({'error': proc.returncode})
-                        print(proc.stderr[-2000:], file=sys.stderr)
-                        break
-                    runs.append(json.loads(proc.stdout.splitlines()[-1]))
-                    out.unlink(missing_ok=True)
-                ok = [r for r in runs if 'error' not in r]
-                row: dict[str, Any] = {
-                    'fixture': name,
-                    'operation': operation,
-                    'implementation': implementation,
-                    'runs': runs,
-                }
-                if ok:
-                    row['wall_s'] = min(r['wall_s'] for r in ok)
-                    row['peak_mb'] = max(r['peak_mb'] for r in ok)
-                    row['delta_mb'] = max(r['delta_mb'] for r in ok)
-                    row['out_bytes'] = ok[-1]['out_bytes']
-                    print(
-                        f'{name:10} {operation:5} {implementation:7} '
-                        f'wall {row["wall_s"]:7.2f}s  '
-                        f'peak {row["peak_mb"]:7.1f} MB  '
-                        f'delta {row["delta_mb"]:7.1f} MB  '
-                        f'out {row["out_bytes"] / 1e6:6.2f} MB',
-                        flush=True,
-                    )
-                else:
-                    print(
-                        f'{name:10} {operation:5} {implementation:7} '
-                        f'FAILED (exit {runs[0]["error"]})',
-                        flush=True,
-                    )
-                results.append(row)
+                )
     print(json.dumps({'machine': platform.machine(), 'results': results}))
-    return 0
+    failed = any('wall_s' not in row for row in results)
+    return 1 if failed else 0
 
 
 if __name__ == '__main__':

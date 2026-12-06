@@ -13,7 +13,8 @@ name = "anthias_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-fast_image_resize = { version = "6", default-features = false }
+# `std` brings the runtime CPU feature detection its x86 SIMD paths need.
+fast_image_resize = { version = "6", default-features = false, features = ["std"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "tiff", "bmp", "ico", "tga", "webp"] }
 image-webp = "0.2.5"
 jpeg-decoder = { version = "0.3", default-features = false }
