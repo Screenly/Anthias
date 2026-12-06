@@ -134,7 +134,9 @@ fn is_link_local(address: &str) -> bool {
 /// One reachability check. `curl` is on every bare-metal install (the
 /// installer needs it) and reads the same proxy variables
 /// (`/etc/anthias/proxy.env`) the Python agent's `requests` call honoured,
-/// so the agent needs no TLS stack of its own.
+/// so the agent needs no TLS stack of its own. Each attempt is capped at 5
+/// seconds, as the Python agent's request was, so ten failed attempts hold
+/// up the command loop for about a minute at most, not nearly two.
 fn probe_internet_once() -> Result<(), String> {
     let status = Command::new("curl")
         .args([
@@ -149,7 +151,7 @@ fn probe_internet_once() -> Result<(), String> {
             "--connect-timeout",
             "5",
             "--max-time",
-            "10",
+            "5",
             INTERNET_PROBE_URL,
         ])
         .stdin(Stdio::null())

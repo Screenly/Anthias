@@ -62,4 +62,18 @@ if systemctl cat "${UNIT}" >/dev/null 2>&1; then
     if [[ "${CHANGED}" = true ]] || ! systemctl is-active --quiet "${UNIT}"; then
         sudo systemctl restart "${UNIT}"
     fi
+
+    # The Python agent's venv stays until the binary is running, so the
+    # unit can fall back to it (see the unit's ExecStart). Once the unit
+    # is up on the binary, the venv is dead weight: remove it.
+    AGENT_USER="$(systemctl show -p User --value "${UNIT}")"
+    AGENT_HOME="$(getent passwd "${AGENT_USER:-root}" | cut -d: -f6)"
+    LEGACY_VENV="${AGENT_HOME}/installer_venv"
+    if [[ -n "${AGENT_HOME}" && -d "${LEGACY_VENV}" ]]; then
+        sleep 2
+        if systemctl is-active --quiet "${UNIT}"; then
+            sudo rm -rf "${LEGACY_VENV}"
+            echo "Removed the retired host agent venv at ${LEGACY_VENV}."
+        fi
+    fi
 fi

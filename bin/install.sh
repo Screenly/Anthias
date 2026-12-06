@@ -49,8 +49,8 @@ UV_PIN_VERSION="0.9.17"
 # Ephemeral install-time venv for ansible-core. Created in
 # install_ansible(), torn down by the EXIT trap below. Nothing Python
 # stays on the host after the install: the host agent is a static binary
-# (bin/install_host_agent.sh), and the Ansible role removes the venv it
-# used to run from (~/installer_venv) on upgrade.
+# (bin/install_host_agent.sh), which removes the venv the old agent
+# ran from (~/installer_venv) once the binary is running.
 INSTALLER_VENV=""
 
 cleanup_installer_venv() {

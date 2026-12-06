@@ -238,7 +238,10 @@ jobs:
       # Both agents, in turn, against a throwaway Redis in Debian trixie (the
       # Python agent's dependencies come from apt, the way the check wants
       # them: no pip). The empty journal file makes `persistent` true and the
-      # journal readable, so every reply path runs.
+      # journal readable, so every reply path runs. Under QEMU, Redis on
+      # aarch64 sees the emulator's kernel version and refuses to start over
+      # the ARM64 copy-on-write bug, which only matters for background saves;
+      # persistence is off here, so the check is skipped.
       - name: Check the binary against the Python agent
         run: |
           docker run --rm --platform ${{ matrix.platform }} \
@@ -249,7 +252,8 @@ jobs:
               apt-get install -y -qq --no-install-recommends \
                 python3 python3-redis python3-requests python3-tenacity \
                 redis-server curl ca-certificates >/dev/null
-              redis-server --daemonize yes --save "" --appendonly no
+              redis-server --daemonize yes --save "" --appendonly no \
+                --ignore-warnings ARM64-COW-BUG
               mkdir -p /var/log/journal/ci
               touch /var/log/journal/ci/system.journal
               dist/anthias-host-agent --version

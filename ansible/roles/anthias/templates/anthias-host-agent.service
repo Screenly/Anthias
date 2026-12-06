@@ -7,14 +7,19 @@ StartLimitIntervalSec=10
 StartLimitBurst=3
 # The static binary comes out of the server image (bin/install_host_agent.sh,
 # run by upgrade_containers.sh), which is pulled after this unit is installed.
-# Until it's there, skip the start instead of failing it; the install script
-# starts the unit once the binary is in place.
-ConditionFileIsExecutable=/usr/local/bin/anthias-host-agent
+# On the first upgrade from the Python agent, the unit keeps running that
+# agent from its venv until the binary is in place, so a failed pull or
+# install never leaves the device without a host agent. The install script
+# restarts the unit onto the binary and only then removes the venv. On a
+# fresh install there is neither yet, so the start is skipped rather than
+# failed, and the install script starts the unit once the binary is there.
+ConditionFileIsExecutable=|/usr/local/bin/anthias-host-agent
+ConditionFileIsExecutable=|/home/{{ anthias_user }}/installer_venv/bin/python
 
 [Service]
 Type=simple
 User={{ anthias_user }}
-ExecStart=/usr/local/bin/anthias-host-agent
+ExecStart=/bin/sh -c 'if [ -x /usr/local/bin/anthias-host-agent ]; then exec /usr/local/bin/anthias-host-agent; fi; cd /home/{{ anthias_user }}/anthias && PYTHONPATH=/home/{{ anthias_user }}/anthias/src exec /home/{{ anthias_user }}/installer_venv/bin/python -m anthias_host_agent'
 # HTTP proxy support (GH #3239): the host agent's internet-connectivity probe
 # runs curl, which honours these. The leading '-' makes a missing file (no
 # proxy configured) non-fatal.

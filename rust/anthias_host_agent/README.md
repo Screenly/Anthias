@@ -122,4 +122,7 @@ it at `/usr/local/lib/anthias/anthias-host-agent`. It never runs there:
 `bin/upgrade_containers.sh` hands the pulled, signature-verified server image to
 `bin/install_host_agent.sh`, which copies the binary to
 `/usr/local/bin/anthias-host-agent` and (re)starts the unit. The Ansible role
-installs the unit and removes the Python venv the old agent ran from.
+installs the unit. Until the binary is in place, the unit falls back to the
+Python agent's venv (`~/installer_venv`) where one exists, so a failed upgrade
+never leaves a device without a host agent; the install script removes that venv
+once the unit is running on the binary.
