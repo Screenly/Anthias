@@ -13,7 +13,12 @@ name = "anthias_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
 pyo3 = { version = "0.30.1", features = ["abi3-py313"], optional = true }
+rustix = { version = "1.1.6", features = ["fs", "rand"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
 
 # The Python bindings are on by default (that is what maturin builds).
 # `cargo test --no-default-features` tests the pure Rust logic without

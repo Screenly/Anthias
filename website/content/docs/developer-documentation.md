@@ -226,7 +226,15 @@ extension module built with [PyO3](https://pyo3.rs/) and
 [maturin](https://www.maturin.rs/). Django stays the application: the Python
 module is still the public interface and calls into Rust, and the Python
 implementation stays next to it as a fallback. Today that covers the backup
-member checks (`src/anthias_server/lib/backup_paths.py`).
+member checks (`src/anthias_server/lib/backup_paths.py`) and the backup restore
+extraction (`recover()` in `src/anthias_server/lib/backup_helper.py`).
+
+The restore is where a device reads a file a user uploaded, so it is the part
+that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`
+reads the tar stream with a fixed memory ceiling, and `restore.rs` writes each
+member through a directory handle it has checked, to a hidden file that is then
+renamed into place. Python still does the steps around it: the version check,
+the database copy through SQLite, the credential reset and the device keys.
 
 ### Building it locally
 
@@ -257,7 +265,23 @@ $ cargo deny check    # needs cargo-deny
 `cargo test` runs without the `python` feature: that tests the plain Rust code
 without linking against libpython. The Python bindings are covered by the
 Python tests, which run against both implementations (see
-`tests/test_backup_helper.py` and `tests/test_native_backup_paths.py`).
+`tests/test_backup_helper.py`, `tests/test_native_backup_paths.py` and
+`tests/test_native_backup_restore.py`).
+
+### Fuzzing
+
+`rust/fuzz` holds [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html)
+targets for the restore: `member_validator` checks that no member name it
+accepts lands outside the runtime directories, and `archive_reader` feeds the
+tar reader arbitrary bytes. They need a nightly toolchain. From `rust/`:
+
+```bash
+$ cargo install cargo-fuzz
+$ cargo +nightly fuzz run member_validator -- -max_total_time=300
+$ cargo +nightly fuzz run archive_reader -- -max_total_time=300 -malloc_limit_mb=16
+```
+
+The `Rust` workflow runs each for a minute on every change.
 
 ### How it ships
 
@@ -277,7 +301,20 @@ $ /tmp/venv/bin/pip install anthias_native-*-manylinux_2_28_armv7l.whl
 $ /tmp/venv/bin/python rust/scripts/check_wheel.py
 ```
 
-It compares every Rust function with its Python version and times both.
+It compares every Rust function with its Python version and times both, and
+restores a small archive with hostile members into a scratch directory.
+
+To measure a restore on a device, run the benchmark where the server runs. It
+builds an archive and restores it with both implementations, each run in a
+fresh process, and prints the time and peak memory of each:
+
+```bash
+$ python3 rust/scripts/bench_restore.py --assets 8 --asset-kb 65536 --tmp ~/bench
+```
+
+`--tmp` should point at the SD card rather than `/tmp`, which is RAM on some
+boards. The scratch space needs room for the archive and two copies of the
+media.
 
 ### Switching back to Python
 

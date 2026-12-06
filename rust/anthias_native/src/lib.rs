@@ -5,7 +5,9 @@
 //! plain Rust modules (tested with `cargo test`); this file only holds the
 //! Python bindings.
 
+pub mod archive;
 pub mod backup;
+pub mod restore;
 
 #[cfg(feature = "python")]
 use pyo3::pymodule;
@@ -20,13 +22,33 @@ mod anthias_native {
         m.add("__version__", env!("CARGO_PKG_VERSION"))
     }
 
-    /// Backup archive member checks (`anthias_server.lib.backup_paths`).
+    /// Backup archive member checks (`anthias_server.lib.backup_paths`)
+    /// and the restore extraction (`backup_helper.recover`).
     #[pymodule]
     mod backup {
-        use pyo3::prelude::*;
-        use pyo3::types::{PyString, PyTuple};
+        use std::collections::HashMap;
+        use std::ffi::OsString;
+        use std::fs::File;
+        use std::io::{BufReader, Read};
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use std::path::{Path, PathBuf};
 
+        use flate2::bufread::MultiGzDecoder;
+        use pyo3::create_exception;
+        use pyo3::exceptions::PyException;
+        use pyo3::prelude::*;
+        use pyo3::types::{PyBytes, PyDict, PyString, PyTuple};
+
+        use crate::archive;
         use crate::backup as checks;
+        use crate::restore::{self, Skip};
+
+        create_exception!(
+            anthias_native.backup,
+            ArchiveError,
+            PyException,
+            "The backup archive is truncated, corrupt or not a tar.gz."
+        );
 
         #[pymodule_init]
         fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -42,6 +64,12 @@ mod anthias_native {
             m.add(
                 "CONFIG_SUBTREES",
                 PyTuple::new(py, checks::CONFIG_SUBTREES)?,
+            )?;
+            m.add("ArchiveError", py.get_type::<ArchiveError>())?;
+            m.add("DB_FILES", PyTuple::new(py, checks::DB_FILES)?)?;
+            m.add(
+                "DB_SIDECAR_SUFFIXES",
+                PyTuple::new(py, checks::DB_SIDECAR_SUFFIXES)?,
             )
         }
 
@@ -61,6 +89,163 @@ mod anthias_native {
         #[pyfunction]
         fn is_safe_member_name(name: &Bound<'_, PyString>) -> bool {
             checks::is_safe_member_name(&name.to_string_lossy())
+        }
+
+        /// True for a database directly under a config directory.
+        #[pyfunction]
+        fn is_db_file(name: &Bound<'_, PyString>) -> bool {
+            checks::is_db_file(&name.to_string_lossy())
+        }
+
+        /// True for a SQLite sidecar directly under a config directory.
+        #[pyfunction]
+        fn is_db_sidecar(name: &Bound<'_, PyString>) -> bool {
+            checks::is_db_sidecar(&name.to_string_lossy())
+        }
+
+        /// True for a member inside the media store.
+        #[pyfunction]
+        fn is_asset_member(name: &Bound<'_, PyString>) -> bool {
+            checks::is_asset_member(&name.to_string_lossy())
+        }
+
+        /// Read buffer between the file and the decompressor, and between
+        /// the decompressor and the tar reader.
+        const READ_BUFFER: usize = 256 * 1024;
+
+        fn open(archive: &Path) -> std::io::Result<impl Read + use<>> {
+            let file = BufReader::with_capacity(READ_BUFFER, File::open(archive)?);
+            Ok(BufReader::with_capacity(
+                READ_BUFFER,
+                MultiGzDecoder::new(file),
+            ))
+        }
+
+        fn archive_error(err: &archive::Error) -> PyErr {
+            ArchiveError::new_err(err.to_string())
+        }
+
+        /// Read a gzipped backup archive end to end without writing.
+        ///
+        /// Returns every member name, and for each name in ``wanted``
+        /// that the archive holds, its data (``None`` if that member is
+        /// not a regular file or is larger than its limit in bytes).
+        /// Raises ``ArchiveError`` if the archive is truncated, corrupt or
+        /// not a tar.gz.
+        #[pyfunction]
+        #[allow(clippy::type_complexity)]
+        fn scan(
+            py: Python<'_>,
+            archive: &Bound<'_, PyAny>,
+            wanted: HashMap<OsString, u64>,
+        ) -> PyResult<(Vec<OsString>, HashMap<OsString, Option<Py<PyBytes>>>)> {
+            let wanted: Vec<(Vec<u8>, u64)> = wanted
+                .into_iter()
+                .map(|(name, limit)| (name.into_vec(), limit))
+                .collect();
+            let archive: PathBuf = archive.extract()?;
+            let found = py.detach(|| -> PyResult<restore::Scan> {
+                let reader = open(&archive)?;
+                restore::scan(reader, &wanted).map_err(|err| archive_error(&err))
+            })?;
+            let names = found.names.iter().map(|n| restore::os_name(n)).collect();
+            let data = found
+                .wanted
+                .into_iter()
+                .map(|(name, data)| {
+                    (
+                        OsString::from_vec(name),
+                        data.map(|d| PyBytes::new(py, &d).unbind()),
+                    )
+                })
+                .collect();
+            Ok((names, data))
+        }
+
+        /// The Python callbacks `extract` drives.
+        struct Callbacks {
+            on_skip: Py<PyAny>,
+            on_database: Py<PyAny>,
+        }
+
+        impl restore::Hooks for Callbacks {
+            type Error = PyErr;
+
+            fn skipped(&mut self, name: &[u8], why: &Skip) -> PyResult<()> {
+                let reason = match why {
+                    Skip::Sidecar => "sidecar",
+                    Skip::Unsafe(_) => "unsafe",
+                    Skip::TooLarge { .. } => "too-large",
+                };
+                Python::attach(|py| {
+                    self.on_skip
+                        .call1(py, (restore::os_name(name), reason, why.to_string()))
+                        .map(drop)
+                })
+            }
+
+            fn database(&mut self, name: &[u8], staged: &Path, target: &Path) -> PyResult<bool> {
+                Python::attach(|py| {
+                    self.on_database
+                        .call1(
+                            py,
+                            (
+                                restore::os_name(name),
+                                staged.as_os_str().as_bytes().to_vec(),
+                                target.as_os_str().as_bytes().to_vec(),
+                            ),
+                        )?
+                        .extract(py)
+                })
+            }
+        }
+
+        /// Restore the safe members of a gzipped backup archive under
+        /// ``home``.
+        ///
+        /// Members named in ``skip`` are passed over silently. Every other
+        /// member that is left out is reported to ``on_skip(name, reason,
+        /// detail)``, where ``reason`` is ``"sidecar"``, ``"unsafe"`` or
+        /// ``"too-large"``. A database member is written to a hidden
+        /// sibling of its destination and handed to ``on_database(name,
+        /// staged, target)`` (paths as bytes); it returns True once it has
+        /// restored it itself, or False to have the staged file renamed
+        /// into place. Returns counts of what was written.
+        #[pyfunction]
+        #[pyo3(signature = (archive, home, *, skip, disk_reserve, on_skip, on_database))]
+        fn extract<'py>(
+            py: Python<'py>,
+            archive: &Bound<'py, PyAny>,
+            home: &Bound<'py, PyAny>,
+            skip: Vec<OsString>,
+            disk_reserve: u64,
+            on_skip: Py<PyAny>,
+            on_database: Py<PyAny>,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let options = restore::Options {
+                skip: skip.into_iter().map(OsString::into_vec).collect(),
+                disk_reserve,
+            };
+            let archive: PathBuf = archive.extract()?;
+            let home: PathBuf = home.extract()?;
+            let mut callbacks = Callbacks {
+                on_skip,
+                on_database,
+            };
+            let stats = py.detach(|| -> PyResult<restore::Stats> {
+                let reader = open(&archive)?;
+                restore::extract(reader, &home, &options, &mut callbacks).map_err(|err| match err {
+                    restore::Error::Archive(err) => archive_error(&err),
+                    restore::Error::Io(err) => err.into(),
+                    restore::Error::Hook(err) => err,
+                })
+            })?;
+            let out = PyDict::new(py);
+            out.set_item("files", stats.files)?;
+            out.set_item("directories", stats.directories)?;
+            out.set_item("bytes", stats.bytes)?;
+            out.set_item("skipped", stats.skipped)?;
+            Ok(out)
         }
     }
 }
