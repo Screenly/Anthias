@@ -1259,23 +1259,40 @@ def _recover_with_tarfile(
         raise BackupRecoverError(f'The archive is unreadable: {exc}') from exc
 
 
-def _drain_gzip(tar: tarfile.TarFile) -> None:
-    """Read the compressed stream behind ``tar`` to its end.
+def _check_tar_end(tar: tarfile.TarFile) -> None:
+    """Hold the ``tarfile`` pass to the rules the native reader applies.
 
-    ``getnames()`` stops at the tar end blocks, so ``gzip`` never reaches
-    the trailer and a corrupt CRC or length goes unnoticed. Reading on to
-    EOF makes ``gzip`` check it, raising ``BadGzipFile`` (or ``EOFError``
-    for a cut-off stream) as the native restore would refuse it. Later
-    reads seek back within the stream as they already do.
+    ``tarfile`` ends the member list at the first header it cannot read
+    (a short block, a bad checksum) as if it were the end of the
+    archive, so a truncated upload would restore its leading members.
+    The archive must instead end exactly between members or with a zero
+    block. After that, the compressed stream is read to EOF so ``gzip``
+    checks its trailer (``BadGzipFile``, or ``EOFError`` for a cut-off
+    stream), and at most ``_TRAILING_DATA_LIMIT`` bytes may follow: a
+    small upload must not make the restore inflate a gzip bomb.
     """
     stream = tar.fileobj
     if stream is None:
         return
-    while stream.read(_GZIP_DRAIN_CHUNK):
-        pass
+    stream.seek(tar.offset)
+    block = stream.read(tarfile.BLOCKSIZE)
+    if block and (len(block) < tarfile.BLOCKSIZE or block.strip(b'\0')):
+        raise BackupRecoverError(
+            'The archive is truncated or damaged after its last readable '
+            'member.'
+        )
+    trailing = 0
+    while chunk := stream.read(_TRAILING_READ_CHUNK):
+        trailing += len(chunk)
+        if trailing > _TRAILING_DATA_LIMIT:
+            raise BackupRecoverError(
+                'The archive has too much data after its end.'
+            )
 
 
-_GZIP_DRAIN_CHUNK = 1024 * 1024
+# Same bound as ``DRAIN_LIMIT`` in ``rust/anthias_native/src/restore.rs``.
+_TRAILING_DATA_LIMIT = 1024 * 1024
+_TRAILING_READ_CHUNK = 64 * 1024
 
 
 def _extract_with_tarfile(
@@ -1286,7 +1303,7 @@ def _extract_with_tarfile(
     result = _RestoreResult()
     with tarfile.open(file_path, 'r:gz') as tar:
         _check_layout(tar.getnames())
-        _drain_gzip(tar)
+        _check_tar_end(tar)
 
         # Version guard: refuse a backup from a newer release before we
         # write anything. Raises IncompatibleBackupError, which the

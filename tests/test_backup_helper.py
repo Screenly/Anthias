@@ -808,8 +808,51 @@ def _corrupt_gzip_trailer(archive: str) -> None:
         f.write(bytes(data))
 
 
+def _last_header_offset(raw: bytes) -> int:
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:  # NOSONAR
+        return tar.getmembers()[-1].offset
+
+
+def _rewrite_tar(archive: str, edit: Callable[[bytes], bytes]) -> None:
+    with open(archive, 'rb') as f:
+        raw = gzip.decompress(f.read())
+    with open(archive, 'wb') as f:
+        f.write(gzip.compress(edit(raw)))
+
+
+def _cut_inside_last_header(archive: str) -> None:
+    """End the tar stream part way through the last member's header,
+    with the members before it whole: ``tarfile`` alone reads that as
+    the end of the archive."""
+    _rewrite_tar(archive, lambda raw: raw[: _last_header_offset(raw) + 100])
+
+
+def _damage_last_header(archive: str) -> None:
+    """Break the last member's header checksum, members before it whole."""
+
+    def edit(raw: bytes) -> bytes:
+        at = _last_header_offset(raw)
+        return raw[:at] + b'\xff' + raw[at + 1 :]
+
+    _rewrite_tar(archive, edit)
+
+
+def _add_trailing_data(archive: str) -> None:
+    """Follow a whole archive with more data than a restore will read
+    past its end (a gzip bomb compresses this to a few KiB)."""
+    _rewrite_tar(archive, lambda raw: raw + bytes(3 * 1024 * 1024))
+
+
 @pytest.mark.parametrize(
-    'truncate', [_truncate_tar, _truncate_gzip, _corrupt_gzip_trailer]
+    'truncate',
+    [
+        _truncate_tar,
+        _truncate_gzip,
+        _corrupt_gzip_trailer,
+        _cut_inside_last_header,
+        _damage_last_header,
+        _add_trailing_data,
+    ],
 )
 def test_recover_refuses_a_truncated_archive_before_writing(
     backup_home: str, truncate: Callable[[str], None]

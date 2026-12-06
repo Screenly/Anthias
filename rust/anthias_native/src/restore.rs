@@ -359,9 +359,18 @@ fn resolve(root: &Path, components: &[&OsStr]) -> io::Result<Resolved> {
         let next = dir.join(component);
         match fs::symlink_metadata(&next) {
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                match fs::create_dir(&next) {
-                    Err(err) if err.kind() != io::ErrorKind::AlreadyExists => return Err(err),
-                    _ => {}
+                // Create it through a handle on `dir` reached without
+                // following links, not by path: a component of the path
+                // swapped for a link since it was checked would otherwise
+                // put the new directory outside `root`.
+                let Some(handle) = open_verified(root, &dir)? else {
+                    return Ok(Resolved::Refused(
+                        "the destination changed while it was checked",
+                    ));
+                };
+                match rustix::fs::mkdirat(&handle, *component, Mode::from_raw_mode(0o777)) {
+                    Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                    Err(err) => return Err(err.into()),
                 }
                 if !fs::symlink_metadata(&next)?.is_dir() {
                     return Ok(Resolved::Refused("a parent on disk is not a directory"));
@@ -606,8 +615,11 @@ mod tests {
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
     use std::path::Path;
 
-    use super::{Hooks, Options, Plan, Skip, extract, open_verified, plan, scan};
+    use super::{
+        Hooks, Options, Plan, Resolved, Skip, extract, open_verified, plan, resolve, scan,
+    };
     use crate::archive::Kind;
+    use std::ffi::OsStr;
 
     const BLOCK: usize = 512;
     const NONE: [&str; 0] = [];
@@ -957,6 +969,21 @@ mod tests {
         assert!(open_verified(&root, &root.join("a")).unwrap().is_none());
         assert!(open_verified(&root, outside.path()).unwrap().is_none());
         assert!(open_verified(&root, &root).unwrap().is_some());
+    }
+
+    #[test]
+    fn missing_parents_are_created_inside_the_root() {
+        let home = home();
+        let root = fs::canonicalize(home.path()).unwrap();
+        let components = [OsStr::new("x"), OsStr::new("y"), OsStr::new("file")];
+        match resolve(&root, &components).unwrap() {
+            Resolved::Target { parent, leaf } => {
+                assert_eq!(parent, root.join("x/y"));
+                assert_eq!(leaf, "file");
+            }
+            _ => panic!("expected a target"),
+        }
+        assert!(root.join("x/y").is_dir());
     }
 
     #[test]
