@@ -2020,3 +2020,86 @@ def test_recover_gives_up_on_a_database_that_stays_locked(
 
     assert isinstance(result.get('error'), BackupRecoverError)
     assert _read_marker(db_path) == 'device'
+
+
+def test_recover_keeps_sidecars_when_the_database_rename_fails(
+    backup_home: str,
+    tmp_path: Path,
+    member_checks: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no live database, the extension renames the staged file into
+    place after ``on_database`` returns. If that rename fails, nothing
+    was replaced, so the sidecars beside the target are left alone."""
+    if member_checks != 'rust':
+        pytest.skip('the staged rename is the native extractor')
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    # Not a database, so there is nothing to restore into through SQLite.
+    with open(db_path, 'wb') as f:
+        f.write(b'not a database')
+    with open(db_path + '-wal', 'wb') as f:
+        f.write(b'someone elses wal')
+
+    extract = native_backup.extract
+
+    def extract_with_a_racer(*args: Any, **kwargs: Any) -> Any:
+        on_database = kwargs['on_database']
+
+        def then_block_the_target(
+            name: str, staged: bytes, target: bytes
+        ) -> bool:
+            consumed = on_database(name, staged, target)
+            # Something takes the target before the rename lands.
+            os.remove(db_path)
+            os.makedirs(path.join(db_path, 'busy'))
+            return bool(consumed)
+
+        kwargs['on_database'] = then_block_the_target
+        return extract(*args, **kwargs)
+
+    fake = mock.Mock(wraps=native_backup)
+    fake.ArchiveError = native_backup.ArchiveError
+    fake.extract = extract_with_a_racer
+    monkeypatch.setattr(backup_helper, '_native_restore', fake)
+
+    with pytest.raises((BackupRecoverError, OSError)):
+        recover(archive)
+
+    with open(db_path + '-wal', 'rb') as wal:
+        assert wal.read() == b'someone elses wal'
+
+
+def test_recover_fails_on_a_swap_made_during_the_copy(
+    backup_home: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The identities are checked again once the pages are copied, so a
+    swap made while SQLite was writing fails the restore."""
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    _write_wal_database(db_path, 'device')
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    _write_wal_database(str(elsewhere / 'anthias.db'), 'elsewhere')
+
+    backup = sqlite3.Connection.backup
+
+    class SwappingConnection(sqlite3.Connection):
+        def backup(self, *args: Any, **kwargs: Any) -> None:
+            backup(self, *args, **kwargs)
+            os.rename(config, config + '-moved')
+            os.symlink(elsewhere, config)
+
+    connect = sqlite3.connect
+
+    def connect_swapping(database: str, *args: Any, **kwargs: Any) -> Any:
+        return connect(database, *args, factory=SwappingConnection, **kwargs)
+
+    monkeypatch.setattr(sqlite3, 'connect', connect_swapping)
+
+    with pytest.raises(BackupRecoverError, match='cannot vouch'):
+        recover(archive)

@@ -938,7 +938,7 @@ def _copy_into_live_database(
     staged_path: str,
     target: str,
     name: str,
-    verify: Callable[[], None] | None = None,
+    verify: Callable[..., None] | None = None,
 ) -> None:
     """Copy the archived database at ``staged_path`` into the live one at
     ``target`` through SQLite's online-backup API.
@@ -948,8 +948,9 @@ def _copy_into_live_database(
     is not a database or the live one stays locked.
 
     ``verify`` runs once SQLite has opened both files and before a page
-    is copied; raising there leaves ``target`` untouched too. See
-    ``_pin_restore_files``.
+    is copied; raising there leaves ``target`` untouched too. It runs
+    again with ``copied=True`` after the copy, where raising can only
+    fail the restore. See ``_pin_restore_files``.
     """
     if not _is_sqlite_database(staged_path):
         raise BackupRecoverError(f'{name!r} in the backup is not a database.')
@@ -976,6 +977,10 @@ def _copy_into_live_database(
                         raise _RestoreTimeout(target)
 
                 src.backup(dst, progress=give_up_when_late)
+                if verify is not None:
+                    # A swap that happened during the copy cannot be
+                    # undone, but the restore must not report success.
+                    verify(copied=True)
             finally:
                 dst.close()
         finally:
@@ -1059,7 +1064,7 @@ def _live_database(root: str, target: str) -> tuple[int, int] | None:
 
 def _pin_restore_files(
     root: str, staged_path: str, target: str, name: str
-) -> Callable[[], None]:
+) -> Callable[..., None]:
     """Record which files ``staged_path`` and ``target`` are now, and
     return a check that they still are.
 
@@ -1070,9 +1075,16 @@ def _pin_restore_files(
     the identities here, taken through a no-follow walk from ``root``,
     and the same walk again once SQLite holds both files open
     (``_copy_into_live_database`` runs it before the first page is
-    written). A component swapped for a link, or a file swapped for
-    another, between the walk and the open is refused, and the live
-    database is left as it was.
+    written, and again after the last one, before the restore counts as
+    done). A component swapped for a link, or a file swapped for
+    another, that is still in place at either check is refused.
+
+    This narrows the window rather than closing it. Nothing here can
+    see the descriptor SQLite opened, so a swap made before the open
+    and undone before the check still gets through, and SQLite opens
+    the ``-wal`` / ``-shm`` by name later still. Racing it takes write
+    access to ``HOME``, which already lets the files be written
+    directly.
     """
     pinned = (
         _regular_file_beneath(root, staged_path),
@@ -1083,15 +1095,20 @@ def _pin_restore_files(
             f'The destination of {name!r} changed while it was restored.'
         )
 
-    def verify() -> None:
+    def verify(copied: bool = False) -> None:
         now = (
             _regular_file_beneath(root, staged_path),
             _live_database(root, target),
         )
         if now != pinned:
+            outcome = (
+                'the restore cannot vouch for where it was copied'
+                if copied
+                else 'nothing was restored into it'
+            )
             raise BackupRecoverError(
                 f'The destination of {name!r} changed while it was '
-                'restored; nothing was restored into it.'
+                f'restored; {outcome}.'
             )
 
     return verify
@@ -1255,8 +1272,11 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
 
     The archive is read and written by ``anthias_native.backup`` (Rust)
     unless ``ANTHIAS_NATIVE_DISABLE`` switches it off, and by ``tarfile``
-    otherwise; both apply the same checks. The steps after it (database
-    migration, credential reset, device keys) are the same either way.
+    otherwise. Both refuse the same members, but only the native path
+    writes through directory handles it walked without following links;
+    the ``tarfile`` fallback is less hardened (see
+    ``_recover_with_tarfile``). The steps after it (database migration,
+    credential reset, device keys) are the same either way.
     """
     from anthias_server.lib import identity_backup
 
@@ -1335,7 +1355,7 @@ def _recover_natively(
         else:
             result.keys_state = KeysRestore.SKIPPED
 
-    restored_dbs: set[str] = set()
+    renamed_dbs: list[tuple[str, str, tuple[int, int]]] = []
     root = path.realpath(home)
 
     def on_database(name: str, staged: bytes, target: bytes) -> bool:
@@ -1354,13 +1374,30 @@ def _recover_natively(
                 ),
             )
             return True
-        # No live database there: the file is renamed into place as-is.
-        # ``target`` is where it lands after any back-compat symlink
-        # (``.screenly`` -> ``.anthias``), so clear the sidecars of both
-        # names. See _clear_db_sidecars.
-        restored_dbs.add(path.join(home, name))
-        restored_dbs.add(target_path)
+        # No live database there: the extension renames the staged file
+        # into place as-is once this returns. That rename can still fail
+        # (something appears at ``target`` first), and then the sidecars
+        # beside ``target`` are not ours to delete. Remember which file
+        # was staged; the cleanup below only touches a target that turned
+        # into it (a rename keeps the inode).
+        staged_id = _regular_file_beneath(root, staged_path)
+        if staged_id is None:
+            raise BackupRecoverError(
+                f'The destination of {name!r} changed while it was restored.'
+            )
+        renamed_dbs.append((name, target_path, staged_id))
         return False
+
+    def installed_dbs() -> set[str]:
+        # ``target`` is where the file lands after any back-compat
+        # symlink (``.screenly`` -> ``.anthias``), so clear the sidecars
+        # of both names. See _clear_db_sidecars.
+        installed: set[str] = set()
+        for name, target_path, staged_id in renamed_dbs:
+            if _regular_file_beneath(root, target_path) == staged_id:
+                installed.add(path.join(home, name))
+                installed.add(target_path)
+        return installed
 
     try:
         stats = native_restore.extract(
@@ -1374,7 +1411,7 @@ def _recover_natively(
     except native_restore.ArchiveError as exc:
         raise BackupRecoverError(str(exc)) from exc
     finally:
-        _clear_db_sidecars(restored_dbs)
+        _clear_db_sidecars(installed_dbs())
     logger.info(
         'Restored %d files (%d bytes) and %d directories; skipped %d',
         stats['files'],
@@ -1388,7 +1425,20 @@ def _recover_natively(
 def _recover_with_tarfile(
     file_path: str, home: str, keys_password: str | None
 ) -> _RestoreResult:
-    """Restore with ``tarfile``: the ``ANTHIAS_NATIVE_DISABLE`` fallback."""
+    """Restore with ``tarfile``: the ``ANTHIAS_NATIVE_DISABLE`` fallback.
+
+    This is the restore as it was before the native extension, kept for
+    when that has to be switched off. It is not equivalent to it: each
+    member is checked by resolved path (``_safe_tar_member``) and then
+    written by path, so a directory under ``HOME`` swapped for a link
+    between the check and the write is followed. Winning that race
+    needs write access to ``HOME``, which already allows writing the
+    files directly, but the native path closes it and this one does not.
+    """
+    logger.warning(
+        'Restoring with the tarfile fallback (ANTHIAS_NATIVE_DISABLE); '
+        'its writes are not pinned against a concurrent link swap.'
+    )
     try:
         return _extract_with_tarfile(file_path, home, keys_password)
     except (EOFError, zlib.error, gzip.BadGzipFile) as exc:
