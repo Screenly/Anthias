@@ -222,7 +222,7 @@ fn system_journal_is_readable() -> bool {
         .filter(|path| {
             !path
                 .file_name()
-                .and_then(|n| n.to_str())
+                .and_then(std::ffi::OsStr::to_str)
                 .is_some_and(|n| n.starts_with("user-"))
         })
         .collect();
