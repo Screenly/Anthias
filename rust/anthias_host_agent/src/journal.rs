@@ -1,0 +1,520 @@
+//! The bare-metal backend of `GET /api/v2/system/logs`.
+//!
+//! The contract is defined in `anthias_common.journal`, which the server
+//! keeps using: the caps, the filter allowlists, the `journalctl` argv and
+//! the reply key. This module mirrors it; `rust/scripts/check_host_agent.py`
+//! runs both agents and fails if their replies differ by a byte.
+
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use serde_json::{Map, Value};
+
+use crate::py::{self, Json};
+
+pub const JOURNAL_LOGS_COMMAND: &str = "journal_logs";
+const DEFAULT_COUNT: i64 = 500;
+const MAX_COUNT: i64 = 2000;
+const MAX_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
+pub const RESULT_TTL_SECONDS: u32 = 60;
+const SUBPROCESS_TIMEOUT: Duration = Duration::from_secs(20);
+const STDERR_KEEP_BYTES: usize = 500;
+
+const PERSISTENT_JOURNAL_DIR: &str = "/var/log/journal";
+const VOLATILE_JOURNAL_DIR: &str = "/run/log/journal";
+
+const PERMISSION_ERROR: &str = "The host agent cannot read the system journal (insufficient permissions). \
+     Update anthias-host-agent.service so it runs with SupplementaryGroups=systemd-journal, \
+     then restart it.";
+
+/// `result_key`.
+pub fn result_key(request_id: &str) -> String {
+    format!("host:journal:{request_id}")
+}
+
+/// `clamp_count(args.get('count'))`, including `int()`'s coercions.
+fn clamp_count(count: Option<&Value>) -> i64 {
+    let value = match count {
+        Some(Value::Bool(b)) => Some(i64::from(*b)),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .or_else(|| n.as_u64().map(|_| i64::MAX))
+            // `int(float)` truncates toward zero; the cast saturates, which
+            // the clamp below makes harmless.
+            .or_else(|| {
+                #[allow(clippy::cast_possible_truncation)]
+                n.as_f64().map(|f| f.trunc() as i64)
+            }),
+        Some(Value::String(s)) => py::int_from_str(s),
+        _ => None,
+    };
+    value.map_or(DEFAULT_COUNT, |v| v.clamp(1, MAX_COUNT))
+}
+
+#[derive(Clone, Copy)]
+enum Pattern {
+    Unit,
+    Container,
+    Timespec,
+}
+
+impl Pattern {
+    /// The allowlist regexes (`UNIT_RE`, `CONTAINER_RE`, `TIMESPEC_RE`),
+    /// matched against the whole value.
+    fn matches(self, value: &str) -> bool {
+        let chars: Vec<char> = value.chars().collect();
+        match self {
+            Self::Unit | Self::Container => {
+                let Some((first, rest)) = chars.split_first() else {
+                    return false;
+                };
+                let allowed = |c: char| match self {
+                    Self::Unit => c.is_ascii_alphanumeric() || "@:_.\\*?-".contains(c),
+                    _ => c.is_ascii_alphanumeric() || "_.-".contains(c),
+                };
+                first.is_ascii_alphanumeric()
+                    && rest.len() <= 127
+                    && rest.iter().all(|&c| allowed(c))
+            }
+            Self::Timespec => {
+                (1..=64).contains(&chars.len())
+                    && chars
+                        .iter()
+                        .all(|&c| c.is_ascii_alphanumeric() || " :@+-".contains(c))
+            }
+        }
+    }
+}
+
+/// One filter value as Python sees it: `str(value)`, and whether it is
+/// truthy (only truthy filters reach the argv).
+enum Filter {
+    Absent,
+    Present { text: String, truthy: bool },
+    Unsupported,
+}
+
+fn filter(value: Option<&Value>) -> Filter {
+    match value {
+        None | Some(Value::Null) => Filter::Absent,
+        Some(Value::String(s)) if s.is_empty() => Filter::Absent,
+        Some(Value::String(s)) => Filter::Present {
+            text: s.clone(),
+            truthy: true,
+        },
+        Some(Value::Bool(b)) => Filter::Present {
+            text: if *b { "True" } else { "False" }.to_owned(),
+            truthy: *b,
+        },
+        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => Filter::Present {
+            text: n.to_string(),
+            truthy: n.as_i64() != Some(0),
+        },
+        // Python would stringify these too (`'1.5'`, `"['a']"`). The server
+        // only ever sends strings, so refuse rather than reimplement repr().
+        Some(_) => Filter::Unsupported,
+    }
+}
+
+/// `build_journalctl_argv(**args)`, or the message `JournalRequestError`
+/// would carry.
+pub fn build_argv(request: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let fields = [
+        ("unit", Pattern::Unit),
+        ("container", Pattern::Container),
+        ("since", Pattern::Timespec),
+        ("until", Pattern::Timespec),
+    ];
+    let mut values: Vec<Option<String>> = Vec::with_capacity(fields.len());
+    for (name, pattern) in fields {
+        match filter(request.get(name)) {
+            Filter::Absent => values.push(None),
+            Filter::Unsupported => {
+                return Err(format!("Invalid {name} filter: unsupported value type"));
+            }
+            Filter::Present { text, truthy } => {
+                if !pattern.matches(&text) {
+                    return Err(format!("Invalid {name} filter: {}", py::repr(&text)));
+                }
+                values.push(truthy.then_some(text));
+            }
+        }
+    }
+
+    let mut argv: Vec<String> = ["journalctl", "--no-pager", "--output=json", "--all"]
+        .map(String::from)
+        .to_vec();
+    argv.push(format!("--lines={}", clamp_count(request.get("count"))));
+    let [unit, container, since, until] =
+        <[Option<String>; 4]>::try_from(values).map_err(|_| String::new())?;
+    if let Some(unit) = unit {
+        argv.push(format!("--unit={unit}"));
+    }
+    if let Some(since) = since {
+        argv.push(format!("--since={since}"));
+    }
+    if let Some(until) = until {
+        argv.push(format!("--until={until}"));
+    }
+    if let Some(container) = container {
+        // A match expression, not an option, so it goes last.
+        argv.push(format!("CONTAINER_NAME={container}"));
+    }
+    Ok(argv)
+}
+
+/// Journal files in `<dir>/*/*.journal*`, as Python's `glob` finds them
+/// (hidden names don't match `*`).
+fn journal_files(dir: &str) -> Vec<PathBuf> {
+    let visible = |name: &str| !name.starts_with('.');
+    let Ok(machines) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for machine in machines.flatten() {
+        let name = machine.file_name();
+        if !name.to_str().is_some_and(visible) || !machine.path().is_dir() {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(machine.path()) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name
+                .to_str()
+                .is_some_and(|n| visible(n) && n.contains(".journal"))
+            {
+                files.push(entry.path());
+            }
+        }
+    }
+    files
+}
+
+fn newest_mtime(dir: &str) -> Option<SystemTime> {
+    journal_files(dir)
+        .iter()
+        .filter_map(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
+        .max()
+}
+
+/// `journal_is_persistent`: is journald writing to `/var/log/journal`
+/// right now, judged by which location holds the freshest file.
+fn journal_is_persistent() -> bool {
+    let Some(persistent) = newest_mtime(PERSISTENT_JOURNAL_DIR) else {
+        return false;
+    };
+    newest_mtime(VOLATILE_JOURNAL_DIR).is_none_or(|volatile| persistent >= volatile)
+}
+
+/// `system_journal_is_readable`: `access(R_OK)` on the system journal files,
+/// which honours the ACL journald grants. `user-*.journal` is skipped
+/// because a user can always read their own.
+fn system_journal_is_readable() -> bool {
+    let candidates: Vec<PathBuf> = [PERSISTENT_JOURNAL_DIR, VOLATILE_JOURNAL_DIR]
+        .iter()
+        .flat_map(|dir| journal_files(dir))
+        .filter(|path| {
+            !path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("user-"))
+        })
+        .collect();
+    candidates.is_empty()
+        || candidates
+            .iter()
+            .any(|path| rustix::fs::access(path.as_path(), rustix::fs::Access::READ_OK).is_ok())
+}
+
+enum Chunk {
+    Stdout(Vec<u8>),
+    Stderr(Vec<u8>),
+    Closed,
+}
+
+fn pump(
+    mut source: impl Read + Send + 'static,
+    wrap: fn(Vec<u8>) -> Chunk,
+    tx: mpsc::Sender<Chunk>,
+) {
+    thread::spawn(move || {
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match source.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if tx.send(wrap(buffer[..n].to_vec())).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+        let _ = tx.send(Chunk::Closed);
+    });
+}
+
+struct Completed {
+    status: ExitStatus,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+enum RunError {
+    Spawn(io::Error),
+    Timeout,
+}
+
+fn kill(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// `_run_journalctl`: drain both pipes, keep only the newest
+/// `MAX_PAYLOAD_BYTES + 1` bytes of stdout and the first 500 of stderr, and
+/// give the whole thing one 20 s deadline.
+fn run_journalctl(argv: &[String]) -> Result<Completed, RunError> {
+    let deadline = Instant::now() + SUBPROCESS_TIMEOUT;
+    let mut child = Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(RunError::Spawn)?;
+
+    let (tx, rx) = mpsc::channel();
+    if let Some(stdout) = child.stdout.take() {
+        pump(stdout, Chunk::Stdout, tx.clone());
+    }
+    if let Some(stderr) = child.stderr.take() {
+        pump(stderr, Chunk::Stderr, tx);
+    }
+
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let mut open = 2;
+    while open > 0 {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(remaining) {
+            Ok(Chunk::Stdout(chunk)) => {
+                stdout.extend_from_slice(&chunk);
+                let overflow = stdout.len().saturating_sub(MAX_PAYLOAD_BYTES + 1);
+                if overflow > 0 {
+                    stdout.drain(..overflow);
+                }
+            }
+            Ok(Chunk::Stderr(chunk)) => {
+                let room = STDERR_KEEP_BYTES.saturating_sub(stderr.len());
+                stderr.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            }
+            Ok(Chunk::Closed) => open -= 1,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                kill(&mut child);
+                return Err(RunError::Timeout);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+
+    // The pipes can close before the process exits; the deadline still holds.
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return Ok(Completed {
+                    status,
+                    stdout,
+                    stderr,
+                });
+            }
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
+            Ok(None) | Err(_) => {
+                kill(&mut child);
+                return Err(RunError::Timeout);
+            }
+        }
+    }
+}
+
+fn error_reply(message: &str) -> String {
+    py::json_object(&[("ok", Json::Bool(false)), ("error", Json::Str(message))])
+}
+
+/// `collect_journal_logs` minus the Redis write: the JSON reply for one
+/// request. Every path produces exactly one reply.
+pub fn collect(request_id: &str, request: &Map<String, Value>) -> String {
+    let argv = match build_argv(request) {
+        Ok(argv) => argv,
+        Err(error) => {
+            crate::warn!("Rejecting journal request {request_id}: {error}");
+            return error_reply(&error);
+        }
+    };
+
+    if !system_journal_is_readable() {
+        crate::warn!(
+            "Refusing journal request {request_id}: the host agent cannot read the system journal. \
+             The unit needs SupplementaryGroups=systemd-journal."
+        );
+        return error_reply(PERMISSION_ERROR);
+    }
+
+    crate::info!("Collecting journal snapshot {request_id}: {argv:?}");
+    let completed = match run_journalctl(&argv) {
+        Ok(completed) => completed,
+        Err(RunError::Timeout) => {
+            crate::warn!(
+                "journalctl timed out after {}s for request {request_id}",
+                SUBPROCESS_TIMEOUT.as_secs()
+            );
+            return error_reply("Timed out reading the system journal.");
+        }
+        Err(RunError::Spawn(error)) => {
+            crate::warn!("Unable to execute journalctl: {error}");
+            return error_reply("journalctl is not available on this host.");
+        }
+    };
+
+    if !completed.status.success() {
+        let stderr = String::from_utf8_lossy(&completed.stderr);
+        let stderr: String = py::strip(&stderr).chars().take(STDERR_KEEP_BYTES).collect();
+        crate::warn!(
+            "journalctl exited {} for request {request_id}: {stderr}",
+            completed.status
+        );
+        return error_reply(if stderr.is_empty() {
+            "journalctl failed with no output."
+        } else {
+            &stderr
+        });
+    }
+
+    let (payload, truncated) = trim_payload(&completed.stdout);
+    py::json_object(&[
+        ("ok", Json::Bool(true)),
+        ("payload", Json::Str(&payload)),
+        ("truncated", Json::Bool(truncated)),
+        ("persistent", Json::Bool(journal_is_persistent())),
+    ])
+}
+
+/// Decode the kept stdout and cap it at `MAX_PAYLOAD_BYTES`, keeping the
+/// newest bytes. Decoded before measuring, as Python does, so replacement
+/// characters count towards the cap.
+fn trim_payload(stdout: &[u8]) -> (String, bool) {
+    let decoded = String::from_utf8_lossy(stdout).into_owned();
+    if decoded.len() <= MAX_PAYLOAD_BYTES {
+        return (decoded, false);
+    }
+    let tail = &decoded.as_bytes()[decoded.len() - MAX_PAYLOAD_BYTES..];
+    (String::from_utf8_lossy(tail).into_owned(), true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn args(value: &Value) -> Map<String, Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn argv_matches_python() {
+        assert_eq!(
+            build_argv(&args(&json!({}))).unwrap(),
+            [
+                "journalctl",
+                "--no-pager",
+                "--output=json",
+                "--all",
+                "--lines=500"
+            ]
+        );
+        assert_eq!(
+            build_argv(&args(&json!({
+                "count": 50, "unit": "docker.service", "container": "anthias-server",
+                "since": "-1h", "until": "2026-01-01 00:00:00"
+            })))
+            .unwrap(),
+            [
+                "journalctl",
+                "--no-pager",
+                "--output=json",
+                "--all",
+                "--lines=50",
+                "--unit=docker.service",
+                "--since=-1h",
+                "--until=2026-01-01 00:00:00",
+                "CONTAINER_NAME=anthias-server",
+            ]
+        );
+        assert_eq!(
+            build_argv(&args(&json!({"unit": 0, "since": false})))
+                .unwrap()
+                .len(),
+            5
+        );
+        assert_eq!(
+            build_argv(&args(&json!({"unit": true}))).unwrap()[5],
+            "--unit=True"
+        );
+    }
+
+    #[test]
+    fn rejects_like_python() {
+        assert_eq!(
+            build_argv(&args(&json!({"unit": "--follow"}))).unwrap_err(),
+            "Invalid unit filter: '--follow'"
+        );
+        assert_eq!(
+            build_argv(&args(&json!({"unit": "ok.service", "container": "a b"}))).unwrap_err(),
+            "Invalid container filter: 'a b'"
+        );
+        assert_eq!(
+            build_argv(&args(&json!({"since": "1h\n"}))).unwrap_err(),
+            "Invalid since filter: '1h\\n'"
+        );
+        assert!(build_argv(&args(&json!({"until": "x".repeat(65)}))).is_err());
+        assert!(build_argv(&args(&json!({"unit": format!("a{}", "b".repeat(127))}))).is_ok());
+        assert!(build_argv(&args(&json!({"unit": format!("a{}", "b".repeat(128))}))).is_err());
+        assert!(build_argv(&args(&json!({"unit": ["a"]}))).is_err());
+    }
+
+    #[test]
+    fn count_coercion() {
+        assert_eq!(clamp_count(None), 500);
+        assert_eq!(clamp_count(Some(&json!(null))), 500);
+        assert_eq!(clamp_count(Some(&json!(0))), 1);
+        assert_eq!(clamp_count(Some(&json!(99999))), 2000);
+        assert_eq!(clamp_count(Some(&json!(12.9))), 12);
+        assert_eq!(clamp_count(Some(&json!(" 7 "))), 7);
+        assert_eq!(clamp_count(Some(&json!("x"))), 500);
+        assert_eq!(clamp_count(Some(&json!(true))), 1);
+        assert_eq!(clamp_count(Some(&json!(u64::MAX))), 2000);
+        assert_eq!(clamp_count(Some(&json!([1]))), 500);
+    }
+
+    #[test]
+    fn payload_cap_keeps_the_newest_bytes() {
+        let (small, truncated) = trim_payload(b"abc");
+        assert_eq!((small.as_str(), truncated), ("abc", false));
+        let mut big = vec![b'a'; MAX_PAYLOAD_BYTES];
+        big.push(b'z');
+        let (payload, truncated) = trim_payload(&big);
+        assert!(truncated);
+        assert_eq!(payload.len(), MAX_PAYLOAD_BYTES);
+        assert!(payload.ends_with('z'));
+    }
+
+    #[test]
+    fn reply_shape() {
+        assert_eq!(error_reply("nope"), "{\"ok\": false, \"error\": \"nope\"}");
+        assert_eq!(result_key("abc"), "host:journal:abc");
+    }
+}

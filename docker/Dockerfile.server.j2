@@ -57,6 +57,14 @@ RUN mkdir -p /usr/src/app
 COPY . /usr/src/app/
 WORKDIR /usr/src/app
 
+{% if host_agent_rust_target %}
+# Not run in the container: bin/upgrade_containers.sh copies it onto the
+# host (the anthias-host-agent systemd unit) once the image's signature
+# has been verified. Balena has no host agent and ignores it.
+COPY --from=native-builder /host-agent/anthias-host-agent \
+    /usr/local/lib/anthias/anthias-host-agent
+{% endif %}
+
 {% if environment == 'production' %}
 COPY --from=bun-builder \
     /app/src/anthias_server/app/static/dist/ \

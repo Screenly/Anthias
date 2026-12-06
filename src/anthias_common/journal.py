@@ -14,6 +14,11 @@ that turns that into the wire shape — the caps, the argument
 allowlists, the normaliser, the redactor — lives here and is shared
 rather than duplicated per backend.
 
+The host agent is a Rust binary (``rust/anthias_host_agent``) that
+mirrors the host-side half of this module: the caps, the allowlists,
+the argv builder and the reply shapes. Change one, change the other;
+``rust/scripts/check_host_agent.py`` fails when they disagree.
+
 This module is deliberately dependency-free (stdlib only). The
 host agent runs on the host out of the installer venv with
 ``PYTHONPATH=<repo>/src`` and has no Django / DRF / redis-dependent
@@ -171,7 +176,9 @@ def validate_filters(
     for name, value, pattern in checks:
         if value in (None, ''):
             continue
-        if not pattern.match(str(value)):
+        # fullmatch, not match: ``$`` also matches before a trailing
+        # newline, which would let ``'docker.service\n'`` through.
+        if not pattern.fullmatch(str(value)):
             raise JournalRequestError(f'Invalid {name} filter: {value!r}')
 
 

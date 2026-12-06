@@ -295,6 +295,40 @@ restart them. Those modules then run their Python implementation.
    functions to `rust/scripts/check_wheel.py`.
 4. Add type stubs under `stubs/anthias_native/`.
 
+## The host agent (`anthias_host_agent`)
+
+On Raspberry Pi OS and Debian installs, `anthias-host-agent.service` runs a
+small static Rust binary from `rust/anthias_host_agent` on the host. It
+publishes host facts the containers can't read themselves (board model, memory,
+network addresses) into Redis, and runs a few commands (reboot, shutdown, a
+journal snapshot) that the containers publish on Redis. Balena installs have no
+host agent.
+
+The binary replaces the Python agent in `src/anthias_host_agent/`. That stays in
+the repository as the reference for what the binary must write to Redis, until
+the binary has shipped in a release. The contract is described in
+`rust/anthias_host_agent/README.md`, and a check runs both agents against a
+Redis and compares every key they write:
+
+```bash
+$ python3 rust/scripts/check_host_agent.py path/to/anthias-host-agent
+```
+
+It needs a Redis on `127.0.0.1:6379` that it can flush, so run it in a
+throwaway container. The `Rust` workflow runs it for x86_64, aarch64 and armv7,
+and keeps the binaries as build artifacts.
+
+The server image carries the binary for its board. `bin/upgrade_containers.sh`
+copies it onto the host (`bin/install_host_agent.sh`) after verifying the
+image's signature, so the host agent always comes from the same release as the
+containers.
+
+To compare its memory and CPU use on a device, before and after an upgrade:
+
+```bash
+$ sudo python3 rust/scripts/measure_host_agent.py --seconds 300
+```
+
 ## Managing releases
 ### Creating a new release
 
@@ -351,7 +385,7 @@ present in a Raspberry Pi with Anthias installed.
 
 ### `/etc/systemd/system/`
 
-* `anthias-host-agent.service`: runs the host agent (`python -m anthias_host_agent`, from `src/anthias_host_agent/`), which publishes host facts (such as memory and board model) into Redis for the containers, and listens on Redis for commands such as rebooting or shutting down the device.
+* `anthias-host-agent.service`: runs the host agent (`/usr/local/bin/anthias-host-agent`, built from `rust/anthias_host_agent/`), which publishes host facts (such as memory and board model) into Redis for the containers, and listens on Redis for commands such as rebooting or shutting down the device.
 
 ### `/etc/sudoers.d/anthias_overrides`
 

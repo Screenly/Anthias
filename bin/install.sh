@@ -47,14 +47,11 @@ apt_update_once() {
 UV_PIN_VERSION="0.9.17"
 
 # Ephemeral install-time venv for ansible-core. Created in
-# install_ansible(), torn down by the EXIT trap below. A separate
-# *persistent* venv at HOST_AGENT_VENV (see provision_host_agent_venv
-# below) is what the anthias-host-agent.service systemd unit
-# ExecStart actually executes — keeping the two venvs distinct lets
-# the installer-only Python state (~100 MB) come and go with each
-# install without taking the host-agent down.
+# install_ansible(), torn down by the EXIT trap below. Nothing Python
+# stays on the host after the install: the host agent is a static binary
+# (bin/install_host_agent.sh), and the Ansible role removes the venv it
+# used to run from (~/installer_venv) on upgrade.
 INSTALLER_VENV=""
-HOST_AGENT_VENV="/home/${USER}/installer_venv"
 
 cleanup_installer_venv() {
     if [ -n "${INSTALLER_VENV}" ] && [ -d "${INSTALLER_VENV}" ]; then
@@ -403,42 +400,6 @@ function install_ansible() {
             --no-default-groups \
             --group host \
             --no-install-project
-}
-
-function provision_host_agent_venv() {
-    display_section "Provision Host Agent Python Environment"
-
-    # Permanent venv consumed by anthias-host-agent.service. The unit
-    # template (ansible/roles/anthias/templates/anthias-host-agent.service)
-    # hardcodes this path so a Trixie/Python-3.13 cutover that retires
-    # the system interpreter the host-agent was launched with leaves a
-    # 203/EXEC loop until reinstall — recreating the venv unconditionally
-    # on every install + upgrade is what keeps the service self-healing.
-    if [ -d "${HOST_AGENT_VENV}" ]; then
-        # Same sudo-with-fallback pattern as cleanup_installer_venv:
-        # earlier runs may have left root-owned __pycache__ entries.
-        sudo -n rm -rf "${HOST_AGENT_VENV}" 2>/dev/null \
-            || rm -rf "${HOST_AGENT_VENV}" 2>/dev/null
-    fi
-    UV_PROJECT_ENVIRONMENT="${HOST_AGENT_VENV}" \
-        uv sync \
-            --project "${ANTHIAS_REPO_DIR}" \
-            --no-default-groups \
-            --group host \
-            --no-install-project
-
-    # On upgrade the unit is already loaded and running with the
-    # *previous* venv's interpreter (Python keeps its image even after
-    # the venv directory is unlinked), so the ansible task's
-    # `state: started` is a no-op and the new deps never get picked
-    # up. Restart explicitly when the unit is present. On a fresh
-    # install the unit doesn't exist yet, so the check is a no-op and
-    # ansible's `state: started` does the first start.
-    if systemctl list-unit-files anthias-host-agent.service \
-        >/dev/null 2>&1 \
-        && systemctl is-active --quiet anthias-host-agent.service; then
-        sudo systemctl restart anthias-host-agent.service
-    fi
 }
 
 function set_device_type() {
@@ -882,7 +843,6 @@ function main() {
     clone_repo
     post_clone_migrate_legacy_paths
     install_ansible
-    provision_host_agent_venv
     stop_docker_stack
     run_ansible_playbook
 

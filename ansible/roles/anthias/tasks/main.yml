@@ -169,6 +169,15 @@
     state: absent
   notify: Restart systemd-journald
 
+# The host agent used to run from a Python venv the installer kept at
+# ~/installer_venv. It is a static binary now (bin/install_host_agent.sh),
+# so the venv is dead weight on every upgraded device. A running Python
+# agent is unaffected until the unit restarts below, onto the binary.
+- name: Remove the retired host agent venv
+  ansible.builtin.file:
+    path: "/home/{{ anthias_user }}/installer_venv"
+    state: absent
+
 - name: Install Anthias systemd units
   ansible.builtin.template:
     src: "{{ item }}"

@@ -321,6 +321,26 @@ if [[ "$MODE" = "pull" ]]; then
     fi
 fi
 
+# The host agent is a static binary carried in the server image. Install
+# it from the image that was just pulled (and verified, above), before
+# anything starts, so host and containers come from the same release.
+# Without it the splash page never gets the device's addresses and the
+# reboot / shutdown buttons do nothing, so a failure stops the upgrade the
+# same way a failed signature check does.
+HOST_AGENT_SCRIPT="${SCRIPT_DIR}/install_host_agent.sh"
+if [[ -x "${HOST_AGENT_SCRIPT}" ]]; then
+    SERVER_IMAGE="$(
+        sudo -E docker compose "${COMPOSE_FILES[@]}" config --images \
+            | grep -m1 '/anthias-server:'
+    )"
+    if ! "${HOST_AGENT_SCRIPT}" "${SERVER_IMAGE}"; then
+        echo "Unable to install the host agent from ${SERVER_IMAGE}." \
+             "The containers stay on their current release." >&2
+        restore_stopped_services
+        exit 1
+    fi
+fi
+
 # anthias-caddy publishes host ports 443 (HTTPS) and 8443 (the
 # multi-screen machine-to-machine API) on every install, as well as 80.
 # Releases before built-in HTTPS published only 80, so an x86 host that

@@ -1,0 +1,65 @@
+#!/bin/bash
+
+# vim: tabstop=4 shiftwidth=4 softtabstop=4
+# -*- sh-basic-offset: 4 -*-
+
+# Install the host agent (anthias-host-agent.service) from an Anthias
+# server image.
+#
+# The agent is a static Rust binary (rust/anthias_host_agent) that the
+# server image carries at /usr/local/lib/anthias/anthias-host-agent but
+# never runs. upgrade_containers.sh calls this with the server image it has
+# just pulled and verified, so the host side always comes from the same
+# signed release as the containers, with no separate download to trust.
+#
+# Usage: install_host_agent.sh <server image>
+
+set -euo pipefail
+
+IMAGE="${1:?usage: $0 <server image>}"
+SOURCE=/usr/local/lib/anthias/anthias-host-agent
+TARGET=/usr/local/bin/anthias-host-agent
+UNIT=anthias-host-agent.service
+
+WORKDIR="$(mktemp -d)"
+CONTAINER=""
+function cleanup() {
+    if [[ -n "${CONTAINER}" ]]; then
+        sudo docker rm -f "${CONTAINER}" >/dev/null 2>&1 || true
+    fi
+    sudo rm -rf "${WORKDIR}"
+}
+trap cleanup EXIT
+
+# `docker create` never starts anything; it only gives `docker cp` a
+# filesystem to read from.
+CONTAINER="$(sudo docker create "${IMAGE}")"
+sudo docker cp "${CONTAINER}:${SOURCE}" "${WORKDIR}/anthias-host-agent"
+
+# Catches a missing file or a binary for the wrong architecture before it
+# replaces a working one.
+if ! VERSION="$(sudo "${WORKDIR}/anthias-host-agent" --version)"; then
+    echo "The host agent in ${IMAGE} does not run on this host." >&2
+    exit 1
+fi
+
+CHANGED=false
+if ! sudo cmp -s "${WORKDIR}/anthias-host-agent" "${TARGET}"; then
+    # Install next to the target and rename over it: atomic, and a running
+    # agent keeps executing the file it started from until it's restarted.
+    sudo install -m 0755 -o root -g root \
+        "${WORKDIR}/anthias-host-agent" "${TARGET}.new"
+    sudo mv -f "${TARGET}.new" "${TARGET}"
+    CHANGED=true
+    echo "Installed ${VERSION} to ${TARGET}."
+fi
+
+# Ansible installs and starts the unit before the containers are pulled.
+# On a fresh install, or the first upgrade from the Python agent, the
+# binary wasn't there yet and ConditionFileIsExecutable skipped the start,
+# so start it now. Restart it when the binary changed.
+if systemctl cat "${UNIT}" >/dev/null 2>&1; then
+    if [[ "${CHANGED}" = true ]] || ! systemctl is-active --quiet "${UNIT}"; then
+        sudo systemctl restart "${UNIT}"
+    fi
+fi

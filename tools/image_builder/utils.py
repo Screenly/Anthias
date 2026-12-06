@@ -170,6 +170,20 @@ NATIVE_RUST_TARGETS = {
 # The uv groups that depend on anthias-native (see pyproject.toml).
 NATIVE_UV_GROUPS = {'server', 'test'}
 
+# The static (musl) target the host agent binary (rust/anthias_host_agent)
+# is built for, per image platform. It runs on the host, not in the
+# image, so it is linked statically: the host's libc doesn't matter.
+HOST_AGENT_RUST_TARGETS = {
+    PLATFORM_AMD64: 'x86_64-unknown-linux-musl',
+    PLATFORM_ARM64: 'aarch64-unknown-linux-musl',
+    'linux/arm64': 'aarch64-unknown-linux-musl',
+    PLATFORM_ARMV7: 'armv7-unknown-linux-musleabihf',
+}
+
+# The server image carries the host agent binary; bin/upgrade_containers.sh
+# copies it onto the host from there after verifying the image signature.
+HOST_AGENT_UV_GROUPS = {'server'}
+
 
 def get_native_context(
     uv_group: str,
@@ -198,6 +212,11 @@ def get_native_context(
         )
     return {
         'native_rust_target': rust_target,
+        'host_agent_rust_target': (
+            HOST_AGENT_RUST_TARGETS[platform]
+            if uv_group in HOST_AGENT_UV_GROUPS
+            else None
+        ),
         # glibc 2.28 is the floor the wheel is linked against; every
         # image is Debian trixie (2.41), so this only keeps the wheel
         # usable on older hosts for local testing.
