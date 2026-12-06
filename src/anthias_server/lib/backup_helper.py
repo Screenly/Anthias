@@ -83,7 +83,11 @@ class _NativeRestore(Protocol):
     def ArchiveError(self) -> type[Exception]: ...
 
     def scan(
-        self, archive: str, wanted: dict[str, int], /
+        self,
+        archive: str,
+        wanted: dict[str, int],
+        present: list[str],
+        /,
     ) -> tuple[list[str], dict[str, bytes | None]]: ...
 
     def extract(
@@ -1181,6 +1185,7 @@ def _recover_natively(
                 BACKUP_MANIFEST_NAME: _MAX_MANIFEST_BYTES,
                 identity_backup.MEMBER: identity_backup.MAX_BUNDLE_BYTES,
             },
+            [*directories, *legacy_directories],
         )
     except native_restore.ArchiveError as exc:
         raise BackupRecoverError(str(exc)) from exc

@@ -92,13 +92,9 @@ def test_scan_lists_names_and_reads_wanted_members(tmp_path: Path) -> None:
             'anthias-device-keys.enc': 10,
             'absent': 10,
         },
+        ['anthias_assets', '.anthias', '.screenly'],
     )
-    assert names == [
-        'anthias-backup.json',
-        '.anthias',
-        'anthias_assets',
-        'anthias-device-keys.enc',
-    ]
+    assert names == ['.anthias', 'anthias_assets']
     assert found == {
         'anthias-backup.json': b'{"format": 1}',
         'anthias-device-keys.enc': None,
@@ -159,7 +155,9 @@ def test_a_header_cut_short_is_an_error(tmp_path: Path) -> None:
     raw = _tar(_dir('.anthias'), _file('anthias_assets/a.png', b'PNG'))
     second_header = _BLOCK
     with pytest.raises(native_backup.ArchiveError, match='truncated'):
-        native_backup.scan(_write(tmp_path, raw[: second_header + 100]), {})
+        native_backup.scan(
+            _write(tmp_path, raw[: second_header + 100]), {}, []
+        )
 
 
 def test_a_bad_checksum_after_the_first_member_is_an_error(
@@ -168,7 +166,7 @@ def test_a_bad_checksum_after_the_first_member_is_an_error(
     raw = bytearray(_tar(_dir('.anthias'), _file('anthias_assets/a', b'A')))
     raw[_BLOCK] ^= 0xFF
     with pytest.raises(native_backup.ArchiveError, match='checksum'):
-        native_backup.scan(_write(tmp_path, bytes(raw)), {})
+        native_backup.scan(_write(tmp_path, bytes(raw)), {}, [])
 
 
 def test_an_oversized_long_name_is_refused_unread(tmp_path: Path) -> None:
@@ -181,7 +179,7 @@ def test_an_oversized_long_name_is_refused_unread(tmp_path: Path) -> None:
     block = header.tobuf(format=tarfile.GNU_FORMAT)
     raw = block + b'\0' * header.size
     with pytest.raises(native_backup.ArchiveError, match='too large'):
-        native_backup.scan(_write(tmp_path, raw), {})
+        native_backup.scan(_write(tmp_path, raw), {}, [])
 
 
 def test_a_member_cut_short_leaves_nothing_behind(
@@ -216,11 +214,11 @@ def test_a_failing_database_callback_propagates(
 
 def test_a_missing_archive_is_an_os_error(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        native_backup.scan(str(tmp_path / 'missing.tar.gz'), {})
+        native_backup.scan(str(tmp_path / 'missing.tar.gz'), {}, [])
 
 
 def test_not_gzip_is_an_archive_error(tmp_path: Path) -> None:
     archive = tmp_path / 'plain.tar'
     archive.write_bytes(_tar(_dir('.anthias')))
     with pytest.raises(native_backup.ArchiveError):
-        native_backup.scan(str(archive), {})
+        native_backup.scan(str(archive), {}, [])

@@ -204,14 +204,25 @@ impl<R: Read> Reader<R> {
     }
 
     /// Read whatever is left of the stream after the end of the archive,
-    /// up to `limit` bytes, so a compressed stream is checked to its end
-    /// (gzip's length and CRC trailer). Bytes past `limit` are not read.
+    /// so a compressed stream is checked to its end (gzip's length and CRC
+    /// trailer). A stream that still has data after `limit` bytes is
+    /// refused rather than accepted unchecked: its trailer was never read.
     ///
     /// # Errors
     ///
-    /// `Error::Io` if the rest of the stream is corrupt.
+    /// `Error::Io` if the rest of the stream is corrupt, `Error::Malformed`
+    /// if more than `limit` bytes follow the archive.
     pub fn drain(&mut self, limit: u64) -> Result<(), Error> {
-        io::copy(&mut (&mut self.inner).take(limit), &mut io::sink()).map_err(Error::Io)?;
+        let copied = io::copy(
+            &mut (&mut self.inner).take(limit.saturating_add(1)),
+            &mut io::sink(),
+        )
+        .map_err(Error::Io)?;
+        if copied > limit {
+            return Err(Error::Malformed(
+                "too much data after the end of the archive",
+            ));
+        }
         Ok(())
     }
 
@@ -279,6 +290,11 @@ impl<R: Read> Reader<R> {
         // ignores the size field of directories, links, devices and FIFOs.
         let carries_data = matches!(type_flag, b'0' | 0 | b'7' | b'S') || !is_known_type(type_flag);
         let data = if carries_data { size } else { 0 };
+        // A PAX size can be any u64; one whose padded length does not fit
+        // would wrap when the rest of the member is skipped.
+        if data.checked_add(padding(data)).is_none() {
+            return Err(Error::Malformed("a member is too large"));
+        }
         self.remaining = data;
         self.padding = padding(data);
         Ok(Member {
@@ -345,7 +361,10 @@ impl<R: Read> Reader<R> {
     }
 
     fn skip_rest(&mut self) -> Result<(), Error> {
-        let rest = self.remaining + self.padding;
+        let rest = self
+            .remaining
+            .checked_add(self.padding)
+            .ok_or(Error::Malformed("a member is too large"))?;
         self.remaining = 0;
         self.padding = 0;
         self.skip(rest)
@@ -665,6 +684,30 @@ mod tests {
         entry(&mut archive, b"././@LongLink", b'L', b"name\0");
         finish(&mut archive);
         assert!(matches!(members(&archive), Err(Error::Malformed(_))));
+    }
+
+    #[test]
+    fn a_pax_size_near_u64_max_is_refused() {
+        let mut archive = Vec::new();
+        let record = format!("size={}\n", u64::MAX);
+        let pax = format!("{} {record}", record.len() + 3);
+        entry(&mut archive, b"PaxHeader", b'x', pax.as_bytes());
+        archive.extend_from_slice(&header(b"anthias_assets/f", b'0', 0));
+        finish(&mut archive);
+        assert!(matches!(members(&archive), Err(Error::Malformed(_))));
+    }
+
+    #[test]
+    fn drain_refuses_data_past_the_limit() {
+        let mut archive = Vec::new();
+        finish(&mut archive);
+        archive.extend_from_slice(&[1u8; 100]);
+        let mut reader = Reader::new(&archive[..]);
+        assert!(reader.next_member().unwrap().is_none());
+        assert!(matches!(reader.drain(99), Err(Error::Malformed(_))));
+        let mut reader = Reader::new(&archive[..]);
+        assert!(reader.next_member().unwrap().is_none());
+        reader.drain(BLOCK as u64 + 100).unwrap();
     }
 
     #[test]

@@ -3,8 +3,8 @@
 //! This is the untrusted-input half of `anthias_server.lib.backup_helper
 //! .recover()`. A restore reads the archive twice:
 //!
-//! 1. [`scan`] reads it end to end without writing anything: the member
-//!    names, the few small members Python needs before it commits to the
+//! 1. [`scan`] reads it end to end without writing anything: which of
+//!    the layout names it holds, the few small members Python needs before it commits to the
 //!    restore (the version manifest, the device keys), and a check that
 //!    the archive is whole. A truncated or corrupt archive fails here, so
 //!    it is refused before the first file is touched.
@@ -49,8 +49,10 @@ const COPY_BUFFER: usize = 1024 * 1024;
 /// What [`scan`] found.
 #[derive(Debug, Default)]
 pub struct Scan {
-    /// Every member name, in archive order.
-    pub names: Vec<Vec<u8>>,
+    /// The names from `present` that the archive holds, in the order they
+    /// first occur. Only these are kept, so the memory a scan needs does
+    /// not grow with the number of members.
+    pub present: Vec<Vec<u8>>,
     /// For each requested name that is present: its data, or `None` if
     /// the member is not a regular file or is larger than its limit. When
     /// a name occurs twice the last one counts, as with `tarfile`.
@@ -60,12 +62,16 @@ pub struct Scan {
 /// Read the whole archive without writing anything.
 ///
 /// `wanted` lists the members to return the data of, each with the most
-/// bytes it may hold.
+/// bytes it may hold. `present` lists names to report the presence of.
 ///
 /// # Errors
 ///
 /// An [`archive::Error`] if the archive is truncated, corrupt or not tar.
-pub fn scan<R: Read>(archive: R, wanted: &[(Vec<u8>, u64)]) -> Result<Scan, archive::Error> {
+pub fn scan<R: Read>(
+    archive: R,
+    wanted: &[(Vec<u8>, u64)],
+    present: &[Vec<u8>],
+) -> Result<Scan, archive::Error> {
     let mut reader = Reader::new(archive);
     let mut found = Scan::default();
     while let Some(member) = reader.next_member()? {
@@ -77,7 +83,9 @@ pub fn scan<R: Read>(archive: R, wanted: &[(Vec<u8>, u64)]) -> Result<Scan, arch
             };
             found.wanted.insert(member.name.clone(), data);
         }
-        found.names.push(member.name);
+        if present.contains(&member.name) && !found.present.contains(&member.name) {
+            found.present.push(member.name);
+        }
     }
     reader.drain(DRAIN_LIMIT)?;
     Ok(found)
@@ -282,6 +290,9 @@ pub fn extract<R: Read, H: Hooks>(
             hooks.skipped(&member.name, &why).map_err(Error::Hook)?;
         }
     }
+    // Check the compressed stream to its end here as well, so this pass
+    // refuses a damaged upload on its own rather than relying on `scan`.
+    reader.drain(DRAIN_LIMIT)?;
     Ok(stats)
 }
 
@@ -912,9 +923,10 @@ mod tests {
                 (b"anthias-backup.json".to_vec(), 1000),
                 (b"keys".to_vec(), 10),
             ],
+            &[b".anthias".to_vec(), b"anthias_assets".to_vec()],
         )
         .unwrap();
-        assert_eq!(found.names.len(), 3);
+        assert_eq!(found.present, [b".anthias".to_vec()]);
         assert_eq!(
             found.wanted[&b"anthias-backup.json".to_vec()].as_deref(),
             Some(&b"{\"format\": 1}"[..])

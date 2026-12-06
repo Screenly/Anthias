@@ -127,9 +127,10 @@ mod anthias_native {
 
         /// Read a gzipped backup archive end to end without writing.
         ///
-        /// Returns every member name, and for each name in ``wanted``
-        /// that the archive holds, its data (``None`` if that member is
-        /// not a regular file or is larger than its limit in bytes).
+        /// Returns the names from ``present`` that the archive holds, and
+        /// for each name in ``wanted`` that it holds, its data (``None``
+        /// if that member is not a regular file or is larger than its
+        /// limit in bytes).
         /// Raises ``ArchiveError`` if the archive is truncated, corrupt or
         /// not a tar.gz.
         #[pyfunction]
@@ -138,17 +139,19 @@ mod anthias_native {
             py: Python<'_>,
             archive: &Bound<'_, PyAny>,
             wanted: HashMap<OsString, u64>,
+            present: Vec<OsString>,
         ) -> PyResult<(Vec<OsString>, HashMap<OsString, Option<Py<PyBytes>>>)> {
             let wanted: Vec<(Vec<u8>, u64)> = wanted
                 .into_iter()
                 .map(|(name, limit)| (name.into_vec(), limit))
                 .collect();
+            let present: Vec<Vec<u8>> = present.into_iter().map(OsString::into_vec).collect();
             let archive: PathBuf = archive.extract()?;
             let found = py.detach(|| -> PyResult<restore::Scan> {
                 let reader = open(&archive)?;
-                restore::scan(reader, &wanted).map_err(|err| archive_error(&err))
+                restore::scan(reader, &wanted, &present).map_err(|err| archive_error(&err))
             })?;
-            let names = found.names.iter().map(|n| restore::os_name(n)).collect();
+            let names = found.present.iter().map(|n| restore::os_name(n)).collect();
             let data = found
                 .wanted
                 .into_iter()
