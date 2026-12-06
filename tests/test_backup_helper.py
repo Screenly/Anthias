@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from os import path
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -871,6 +872,44 @@ def test_recover_refuses_a_truncated_archive_before_writing(
     assert _listing(backup_home) == before
     with open(path.join(backup_home, '.anthias', 'anthias.conf'), 'rb') as f:
         assert f.read() == b'[device]\n'
+
+
+def test_tarfile_end_check_does_not_seek_back(
+    backup_home: str, member_checks: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ``tarfile`` pass checks the end of the archive with the block
+    ``tarfile`` already read. Seeking back to it is usually served from
+    the read buffer, but when that block straddled a buffer refill
+    ``gzip`` rewinds and inflates the whole archive, media and all, once
+    more. So the check must not seek at all."""
+    if member_checks == 'rust':
+        pytest.skip('the native restore does its own end check')
+    archive = _archive_with_big_asset(backup_home)
+    seeks_in_check: list[int] = []
+    in_check = False
+    real_seek = backup_helper._GzipBlockReader.seek
+    real_check = backup_helper._check_tar_end
+
+    def seek(self: Any, offset: int, whence: int = 0) -> int:
+        # ``tell()`` is ``seek(0, SEEK_CUR)``, which does not move.
+        if in_check and (offset, whence) != (0, os.SEEK_CUR):
+            seeks_in_check.append(offset)
+        return real_seek(self, offset, whence)
+
+    def check(tar: tarfile.TarFile) -> None:
+        nonlocal in_check
+        in_check = True
+        try:
+            real_check(tar)
+        finally:
+            in_check = False
+
+    monkeypatch.setattr(backup_helper._GzipBlockReader, 'seek', seek)
+    monkeypatch.setattr(backup_helper, '_check_tar_end', check)
+
+    recover(archive)
+
+    assert seeks_in_check == []
 
 
 def test_recover_refuses_an_upload_that_is_not_a_tar_gz(

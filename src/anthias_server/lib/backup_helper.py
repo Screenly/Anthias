@@ -1274,8 +1274,14 @@ def _check_tar_end(tar: tarfile.TarFile) -> None:
     stream = tar.fileobj
     if stream is None:
         return
-    stream.seek(tar.offset)
-    block = stream.read(tarfile.BLOCKSIZE)
+    # ``tarfile`` stopped after reading the block at ``tar.offset``, so
+    # the stream already sits past it. Seeking back on a ``GzipFile``
+    # rewinds to byte 0 and inflates the whole archive again; take the
+    # block from the reader instead when it still has it.
+    start, block = getattr(stream, 'last_read', (-1, b''))
+    if start != tar.offset:
+        stream.seek(tar.offset)
+        block = stream.read(tarfile.BLOCKSIZE)
     if block and (len(block) < tarfile.BLOCKSIZE or block.strip(b'\0')):
         raise BackupRecoverError(
             'The archive is truncated or damaged after its last readable '
@@ -1290,6 +1296,24 @@ def _check_tar_end(tar: tarfile.TarFile) -> None:
             )
 
 
+class _GzipBlockReader(gzip.GzipFile):
+    """``GzipFile`` that keeps the data of its last ``read`` and its offset.
+
+    ``_check_tar_end`` needs the header block ``tarfile`` stopped at,
+    which ``tarfile`` has already read; this lets it reuse that block
+    rather than seek backwards, which re-inflates the archive from the
+    start.
+    """
+
+    last_read: tuple[int, bytes] = (-1, b'')
+
+    def read(self, size: int | None = -1) -> bytes:
+        start = self.tell()
+        data = super().read(size)
+        self.last_read = (start, data)
+        return data
+
+
 # Same bound as ``DRAIN_LIMIT`` in ``rust/anthias_native/src/restore.rs``.
 _TRAILING_DATA_LIMIT = 1024 * 1024
 _TRAILING_READ_CHUNK = 64 * 1024
@@ -1301,7 +1325,10 @@ def _extract_with_tarfile(
     from anthias_server.lib import identity_backup
 
     result = _RestoreResult()
-    with tarfile.open(file_path, 'r:gz') as tar:
+    with (
+        _GzipBlockReader(file_path) as stream,
+        tarfile.open(fileobj=stream, mode='r:') as tar,
+    ):
         _check_layout(tar.getnames())
         _check_tar_end(tar)
 
