@@ -14,10 +14,10 @@
 //! restore applies: the name whitelist (`crate::backup`), regular files
 //! and directories only, and a destination that stays inside the
 //! extraction root after every symlink on disk is resolved. The writes
-//! themselves are relative to a directory handle that was opened without
-//! following links and then confirmed to be the directory the checks
-//! approved, so swapping a path component for a link between the check
-//! and the write cannot redirect it. Each file is written to a hidden
+//! themselves are relative to a directory handle opened by walking down
+//! from the root one component at a time without following a link at
+//! any step, so swapping any path component for a link between the
+//! check and the write cannot redirect it. Each file is written to a hidden
 //! sibling and renamed over its final name, so a reader of the old file
 //! never sees half of the new one and a failed restore leaves no partial
 //! file behind.
@@ -26,7 +26,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
@@ -249,7 +249,7 @@ pub fn extract<R: Read, H: Hooks>(
                     Err(Skip::Unsafe("a directory is in the way on disk"))
                 }
             }
-            Resolved::Target { parent, leaf } => match open_verified(&parent)? {
+            Resolved::Target { parent, leaf } => match open_verified(&root, &parent)? {
                 None => Err(Skip::Unsafe("the destination changed while it was checked")),
                 Some(dir) => {
                     let target = Target {
@@ -411,31 +411,38 @@ fn confined(root: &Path, path: &Path) -> io::Result<Option<PathBuf>> {
     }
 }
 
-/// Open the directory at `path` without following a link in its last
-/// component, then confirm the handle is that directory. `None` if it is
-/// not: something on the way was swapped after it was checked.
-fn open_verified(path: &Path) -> io::Result<Option<OwnedFd>> {
-    let fd = match rustix::fs::open(
-        path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    ) {
-        Ok(fd) => fd,
-        Err(rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR | rustix::io::Errno::NOENT) => {
-            return Ok(None);
-        }
-        Err(err) => return Err(err.into()),
+/// Open the directory at `path`, which `resolve` found inside `root`
+/// with every link resolved, by walking down from `root` one component
+/// at a time and refusing to follow a link at any step. `None` if the
+/// walk fails: something on the way was swapped for a link, a file, or
+/// removed after it was checked.
+///
+/// Only `root` itself is opened by path; it is the canonical extraction
+/// root, which the archive cannot change. Every later step is an
+/// `openat` with `O_NOFOLLOW` relative to the handle before it, so no
+/// component, intermediate or last, can be redirected outside `root`.
+fn open_verified(root: &Path, path: &Path) -> io::Result<Option<OwnedFd>> {
+    const FLAGS: OFlags = OFlags::RDONLY
+        .union(OFlags::DIRECTORY)
+        .union(OFlags::NOFOLLOW)
+        .union(OFlags::CLOEXEC);
+    let Ok(relative) = path.strip_prefix(root) else {
+        return Ok(None);
     };
-    match fs::read_link(format!("/proc/self/fd/{}", fd.as_raw_fd())) {
-        Ok(real) => Ok((real == path).then_some(fd)),
-        // No /proc: compare the handle with what the path names now.
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            let opened = rustix::fs::fstat(&fd)?;
-            let named = rustix::fs::lstat(path)?;
-            Ok((opened.st_dev == named.st_dev && opened.st_ino == named.st_ino).then_some(fd))
-        }
-        Err(err) => Err(err),
+    let mut dir = rustix::fs::open(root, FLAGS, Mode::empty())?;
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Ok(None);
+        };
+        dir = match rustix::fs::openat(&dir, name, FLAGS, Mode::empty()) {
+            Ok(fd) => fd,
+            Err(rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR | rustix::io::Errno::NOENT) => {
+                return Ok(None);
+            }
+            Err(err) => return Err(err.into()),
+        };
     }
+    Ok(Some(dir))
 }
 
 struct Target<'a> {
@@ -599,7 +606,7 @@ mod tests {
     use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
     use std::path::Path;
 
-    use super::{Hooks, Options, Plan, Skip, extract, plan, scan};
+    use super::{Hooks, Options, Plan, Skip, extract, open_verified, plan, scan};
     use crate::archive::Kind;
 
     const BLOCK: usize = 512;
@@ -932,6 +939,24 @@ mod tests {
             Some(&b"{\"format\": 1}"[..])
         );
         assert_eq!(found.wanted[&b"keys".to_vec()], None);
+    }
+
+    #[test]
+    fn a_parent_swapped_for_a_link_is_not_opened() {
+        let home = home();
+        let outside = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(home.path()).unwrap();
+        fs::create_dir_all(root.join("a/b")).unwrap();
+        fs::create_dir_all(outside.path().join("b")).unwrap();
+        assert!(open_verified(&root, &root.join("a/b")).unwrap().is_some());
+
+        // The intermediate component, not the last, becomes a link out.
+        fs::remove_dir_all(root.join("a")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), root.join("a")).unwrap();
+        assert!(open_verified(&root, &root.join("a/b")).unwrap().is_none());
+        assert!(open_verified(&root, &root.join("a")).unwrap().is_none());
+        assert!(open_verified(&root, outside.path()).unwrap().is_none());
+        assert!(open_verified(&root, &root).unwrap().is_some());
     }
 
     #[test]

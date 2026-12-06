@@ -797,7 +797,20 @@ def _truncate_gzip(archive: str) -> None:
         f.write(data[: len(data) // 2])
 
 
-@pytest.mark.parametrize('truncate', [_truncate_tar, _truncate_gzip])
+def _corrupt_gzip_trailer(archive: str) -> None:
+    """Flip the last byte of the gzip trailer (the ISIZE field), leaving
+    the tar payload whole. Only a reader that checks the stream to its
+    end notices."""
+    with open(archive, 'rb') as f:
+        data = bytearray(f.read())
+    data[-1] ^= 0xFF
+    with open(archive, 'wb') as f:
+        f.write(bytes(data))
+
+
+@pytest.mark.parametrize(
+    'truncate', [_truncate_tar, _truncate_gzip, _corrupt_gzip_trailer]
+)
 def test_recover_refuses_a_truncated_archive_before_writing(
     backup_home: str, truncate: Callable[[str], None]
 ) -> None:

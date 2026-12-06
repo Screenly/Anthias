@@ -1259,6 +1259,25 @@ def _recover_with_tarfile(
         raise BackupRecoverError(f'The archive is unreadable: {exc}') from exc
 
 
+def _drain_gzip(tar: tarfile.TarFile) -> None:
+    """Read the compressed stream behind ``tar`` to its end.
+
+    ``getnames()`` stops at the tar end blocks, so ``gzip`` never reaches
+    the trailer and a corrupt CRC or length goes unnoticed. Reading on to
+    EOF makes ``gzip`` check it, raising ``BadGzipFile`` (or ``EOFError``
+    for a cut-off stream) as the native restore would refuse it. Later
+    reads seek back within the stream as they already do.
+    """
+    stream = tar.fileobj
+    if stream is None:
+        return
+    while stream.read(_GZIP_DRAIN_CHUNK):
+        pass
+
+
+_GZIP_DRAIN_CHUNK = 1024 * 1024
+
+
 def _extract_with_tarfile(
     file_path: str, home: str, keys_password: str | None
 ) -> _RestoreResult:
@@ -1267,6 +1286,7 @@ def _extract_with_tarfile(
     result = _RestoreResult()
     with tarfile.open(file_path, 'r:gz') as tar:
         _check_layout(tar.getnames())
+        _drain_gzip(tar)
 
         # Version guard: refuse a backup from a newer release before we
         # write anything. Raises IncompatibleBackupError, which the
