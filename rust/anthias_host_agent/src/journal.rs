@@ -232,6 +232,10 @@ fn system_journal_is_readable() -> bool {
             .any(|path| rustix::fs::access(path.as_path(), rustix::fs::Access::READ_OK).is_ok())
 }
 
+/// How many 64 KiB reads may wait between the pipe readers and the trim
+/// loop: 1 MiB at most, independent of how much journalctl prints.
+const PIPE_QUEUE_CHUNKS: usize = 16;
+
 enum Chunk {
     Stdout(Vec<u8>),
     Stderr(Vec<u8>),
@@ -241,7 +245,7 @@ enum Chunk {
 fn pump(
     mut source: impl Read + Send + 'static,
     wrap: fn(Vec<u8>) -> Chunk,
-    tx: mpsc::Sender<Chunk>,
+    tx: mpsc::SyncSender<Chunk>,
 ) {
     thread::spawn(move || {
         let mut buffer = vec![0u8; 64 * 1024];
@@ -288,7 +292,9 @@ fn run_journalctl(argv: &[String]) -> Result<Completed, RunError> {
         .spawn()
         .map_err(RunError::Spawn)?;
 
-    let (tx, rx) = mpsc::channel();
+    // Bounded, so a reader thread blocks (and journalctl with it) instead of
+    // queueing output faster than the loop below trims it.
+    let (tx, rx) = mpsc::sync_channel(PIPE_QUEUE_CHUNKS);
     if let Some(stdout) = child.stdout.take() {
         pump(stdout, Chunk::Stdout, tx.clone());
     }
@@ -300,7 +306,13 @@ fn run_journalctl(argv: &[String]) -> Result<Completed, RunError> {
     let mut stderr = Vec::new();
     let mut open = 2;
     while open > 0 {
+        // Checked before every chunk: a steady stream of queued chunks must
+        // not keep `recv_timeout` succeeding past the deadline.
         let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            kill(&mut child);
+            return Err(RunError::Timeout);
+        }
         match rx.recv_timeout(remaining) {
             Ok(Chunk::Stdout(chunk)) => {
                 stdout.extend_from_slice(&chunk);

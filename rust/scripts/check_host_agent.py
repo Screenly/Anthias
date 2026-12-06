@@ -5,7 +5,11 @@ The containers read what the host agent writes (``host:*`` facts,
 server builds its journal requests with ``anthias_common.journal``. This
 runs each agent in turn against the same Redis, sends both the same
 ``hostcmd`` messages, and compares every key they leave behind: type,
-value and whether it carries a TTL. Any difference fails the check.
+value and whether it carries a TTL (which must be close to the 60 s the
+consumers rely on). Any difference fails the check. The Rust agent is then
+also checked to recover from losing Redis: its connections are dropped and
+the database flushed, as a restarted Redis container would, and it must
+republish its facts and handle commands again.
 
 Needs a Redis on 127.0.0.1:6379 that it may flush (both agents hardcode
 that address), the Python agent's dependencies (redis, requests,
@@ -35,6 +39,18 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parents[2]
 REDIS = ('127.0.0.1', 6379)
+
+# Journal replies expire after RESULT_TTL_SECONDS (60). A snapshot is taken
+# right after the reply lands, so its TTL may only have run down by the
+# time it takes to publish and handle the sentinel; the allowance covers a
+# loaded runner or QEMU.
+RESULT_TTL = 60
+TTL_ALLOWANCE = 15
+
+# How long one scenario may take. ``set_ip_addresses`` probes the Internet
+# up to ten times (5 s each plus a 1 s pause) when it is unreachable, which
+# alone is about a minute, so this leaves room for a slow runner on top.
+SCENARIO_TIMEOUT = 150
 
 # Why each stub unit exists is in its name; the stub is written to a
 # temporary directory that goes first on both agents' PATH.
@@ -182,8 +198,10 @@ def snapshot(redis: Redis) -> dict[bytes, tuple[str, Any, bool]]:
         else:
             value = kind
         ttl = redis('TTL', key)
-        if ttl != -1 and not 0 < ttl <= 60:
-            raise AssertionError(f'{key!r} has TTL {ttl}')
+        if ttl != -1 and not RESULT_TTL - TTL_ALLOWANCE <= ttl <= RESULT_TTL:
+            raise AssertionError(
+                f'{key!r} has TTL {ttl}, expected about {RESULT_TTL}'
+            )
         state[key] = (kind, value, ttl != -1)
     return state
 
@@ -197,8 +215,48 @@ def wait_for(predicate: Any, timeout: float, what: str) -> None:
     raise TimeoutError(f'timed out waiting for {what}')
 
 
+def wait_handled(redis: Redis, sentinel: str, what: str) -> bytes:
+    """Publish a request the agent rejects at once (bad unit) and wait
+    for its reply. The agent handles messages one at a time, in order, so
+    once it lands everything published before it has been fully handled,
+    reply or no reply."""
+    redis('PUBLISH', 'hostcmd', request(sentinel, unit='-'))
+    key = f'host:journal:{sentinel}'.encode()
+    wait_for(lambda: redis('EXISTS', key) == 1, SCENARIO_TIMEOUT, what)
+    return key
+
+
+def check_recovery(redis: Redis, startup: dict[bytes, Any]) -> None:
+    """Simulate the Redis container restarting under the agent: drop
+    every client connection and lose the data. The agent must notice,
+    reconnect, republish exactly its startup facts and keep handling
+    commands."""
+    redis('FLUSHDB')
+    redis('CLIENT', 'KILL', 'TYPE', 'pubsub')
+    redis('CLIENT', 'KILL', 'TYPE', 'normal', 'SKIPME', 'yes')
+    wait_for(
+        lambda: redis('GET', 'host_agent_ready') == b'true',
+        30,
+        'host_agent_ready after the Redis connection dropped',
+    )
+    # host_agent_ready is written last, so the facts are all back.
+    recovered = snapshot(redis)
+    if recovered != startup:
+        raise AssertionError(
+            'facts after reconnecting differ from startup: '
+            f'{describe(recovered)} != {describe(startup)}'
+        )
+    key = wait_handled(
+        redis, 'after-reconnect', 'a command after reconnecting'
+    )
+    redis('DEL', key)
+
+
 def run_agent(
-    command: list[str], scenarios: list[tuple[str, str]], env: dict[str, str]
+    command: list[str],
+    scenarios: list[tuple[str, str]],
+    env: dict[str, str],
+    recovery: bool = False,
 ) -> tuple[dict[bytes, Any], dict[str, Any]]:
     redis = Redis()
     redis('FLUSHDB')
@@ -213,17 +271,8 @@ def run_agent(
         per_scenario: dict[str, Any] = {}
         for number, (description, payload) in enumerate(scenarios):
             redis('PUBLISH', 'hostcmd', payload)
-            # The agent handles messages one at a time, in order, so once
-            # the reply to this sentinel (rejected at once: bad unit)
-            # lands, the message before it has been fully handled, reply
-            # or no reply.
-            sentinel = f'sentinel-{number}'
-            redis('PUBLISH', 'hostcmd', request(sentinel, unit='-'))
-            sentinel_key = f'host:journal:{sentinel}'.encode()
-            wait_for(
-                lambda key=sentinel_key: redis('EXISTS', key) == 1,
-                60,
-                description,
+            sentinel_key = wait_handled(
+                redis, f'sentinel-{number}', description
             )
             state = snapshot(redis)
             del state[sentinel_key]
@@ -232,6 +281,8 @@ def run_agent(
                 if key.startswith(b'host:journal:'):
                     redis('DEL', key)
             redis('DEL', sentinel_key)
+        if recovery:
+            check_recovery(redis, startup)
         return startup, per_scenario
     finally:
         agent.terminate()
@@ -270,7 +321,11 @@ def main() -> int:
         py_startup, py_results = run_agent(python_cmd, scenarios, env)
         py_seconds = time.monotonic() - started
         started = time.monotonic()
-        rs_startup, rs_results = run_agent(rust_cmd, scenarios, env)
+        # Only the Rust agent republishes its facts after a reconnect; the
+        # Python one relied on systemd restarting it.
+        rs_startup, rs_results = run_agent(
+            rust_cmd, scenarios, env, recovery=True
+        )
         rs_seconds = time.monotonic() - started
 
     failures = []
@@ -297,7 +352,8 @@ def main() -> int:
     )
     print(
         f'{len(scenarios)} scenarios, {replies} journal replies compared; '
-        f'python agent {py_seconds:.1f}s, rust agent {rs_seconds:.1f}s'
+        f'python agent {py_seconds:.1f}s, rust agent {rs_seconds:.1f}s '
+        '(including the reconnect check)'
     )
     if failures:
         print(f'FAILED: {len(failures)} mismatches')
