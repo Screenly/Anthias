@@ -108,7 +108,10 @@ def _run(
     env.setdefault(
         'DJANGO_SETTINGS_MODULE', 'anthias_server.django_project.settings'
     )
-    child = subprocess.run(
+    # The operator picks --src on their own machine to time that
+    # checkout; it's handed over as one argv item, with no shell, and
+    # main() has already checked it is an Anthias src/ tree.
+    child = subprocess.run(  # NOSONAR
         [sys.executable, '-c', _CHILD, str(src), target],
         env=env,
         capture_output=True,
@@ -129,6 +132,11 @@ def main() -> int:
     parser.add_argument('--tmp', type=Path, default=None)
     parser.add_argument('--only', choices=('python', 'rust'), default=None)
     args = parser.parse_args()
+    args.src = args.src.resolve()
+    if not (
+        args.src / 'anthias_server' / 'lib' / 'backup_helper.py'
+    ).is_file():
+        parser.error(f'--src {args.src} is not an Anthias src/ directory')
 
     with tempfile.TemporaryDirectory(dir=args.tmp) as tmp:
         scratch = Path(tmp)
