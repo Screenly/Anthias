@@ -2173,12 +2173,51 @@ _SERVICE_UNKNOWN_ERROR = (
 )
 
 
-def _inline_budget_kwargs() -> dict[str, Any]:
+def _inline_budget_kwargs(
+    startup_timeout: float = viewer.BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    # The default is the non-low-RAM budget: the fixture's Redis has no
+    # ``host:total_mem_kb``, so these boards read as "RAM unknown".
+    # Spelled out here rather than taken from ``_inline_startup_timeout()``
+    # so a call site that skips the helper still fails the assertion.
     return {
         'max_attempts': viewer.BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
         'backoff_cap': viewer.BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-        'startup_timeout': viewer._inline_startup_timeout(),
+        'startup_timeout': startup_timeout,
     }
+
+
+@pytest.mark.parametrize('entry', ['view_image', 'view_webpage', 'send'])
+def test_inline_respawn_uses_the_low_ram_budget(
+    viewer_fixtures: _ViewerFixtures,
+    entry: str,
+) -> None:
+    """Every mid-playback respawn site (dead browser in ``view_image``
+    and ``view_webpage``, mid-call death in ``_send_to_webview``) must
+    hand ``load_browser`` the longer low-RAM budget on a 1 GB board,
+    not the 10s default that killed late handshakes (ANTHIAS-6R)."""
+    m_load_browser = mock.Mock(name='load_browser')
+    send = mock.Mock(side_effect=[RuntimeError(_NOREPLY_ERROR), None])
+
+    with (
+        mock.patch('anthias_viewer.is_low_ram_device', return_value=True),
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', mock.Mock()),
+        mock.patch.object(viewer_fixtures.u, 'browser', None),
+        mock.patch.object(viewer_fixtures.u, 'current_browser_url', None),
+        mock.patch.object(viewer_fixtures.u, 'load_browser', m_load_browser),
+    ):
+        if entry == 'view_image':
+            viewer_fixtures.u.view_image('https://example.com/a.png')
+        elif entry == 'view_webpage':
+            viewer_fixtures.u.view_webpage('https://example.com', 0)
+        else:
+            viewer_fixtures.u._send_to_webview(send)
+
+    m_load_browser.assert_called_once_with(
+        **_inline_budget_kwargs(
+            viewer.BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+        )
+    )
 
 
 @pytest.mark.parametrize(
