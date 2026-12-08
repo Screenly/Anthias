@@ -100,7 +100,7 @@ def available() -> bool:
     """
     # Scoped to redis faults rather than a blanket ``except Exception``.
     # This GET is the *first* thing ``get_display_power`` does, under a
-    # 30s soft limit and a 60s hard one, and celery delivers the soft
+    # 30s soft limit and a later hard one, and celery delivers the soft
     # signal once — as a plain ``Exception`` subclass. A blanket arm
     # swallowed it here, so the task's own
     # ``except SoftTimeLimitExceeded`` never ran, the task carried on
