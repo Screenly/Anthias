@@ -14,9 +14,14 @@ import anthias_server.celery_tasks as celery_tasks_module
 from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_server.app.models import Asset
 from anthias_server.celery_tasks import (
+    ASSET_RECHECK_TIME_LIMIT_S,
     ASSET_REVALIDATION_LOCK_KEY,
+    DISPLAY_POWER_SCHEDULE_INTERVAL_S,
+    DISPLAY_POWER_SCHEDULE_LOCK_KEY,
     DISPLAY_POWER_STATE_KEY,
     DISPLAY_POWER_STATE_TTL_S,
+    PERIODIC_POKE_TIME_LIMIT_S,
+    RECHECK_COOLDOWN_S,
     YoutubeDownloadError,
     apply_display_power_schedule,
     asset_recheck_lock_key,
@@ -32,6 +37,16 @@ from anthias_server.celery_tasks import (
 )
 from anthias_server.celery_tasks import celery as celeryapp
 from anthias_server.settings import settings
+
+
+def _ttl(key: str) -> int:
+    """TTL the code last set on ``key``, read off the test's fake Redis.
+
+    Read through ``Any``: mypy does not resolve ``ttl`` on the module's
+    ``redis.Redis`` annotation, and the object is the conftest fake.
+    """
+    fake: Any = celery_tasks_module.r
+    return int(fake.ttl(key))
 
 
 def _set_mtime(file_path: str, age_seconds: int) -> None:
@@ -784,7 +799,7 @@ def test_recheck_acquires_lock_when_running(
         'anthias_server.celery_tasks.url_fails', return_value=False
     ):
         revalidate_asset_url.apply(args=('a1',))
-    assert celery_tasks_module.r.get(asset_recheck_lock_key('a1')) == '1'
+    assert celery_tasks_module.r.get(asset_recheck_lock_key('a1'))
 
 
 @pytest.mark.django_db
@@ -827,6 +842,143 @@ def test_recheck_skips_skip_asset_check_asset(
     m.assert_not_called()
     assert Asset.objects.get(asset_id='a1').last_reachability_check is None
     assert celery_tasks_module.r.get(asset_recheck_lock_key('a1')) is None
+
+
+class TestRecheckLease:
+    """The per-asset lock is a lease for as long as the probe can run,
+    then a cooldown once it has ended.
+
+    The task's hard limit (ASSET_RECHECK_TIME_LIMIT_S) is far longer
+    than RECHECK_COOLDOWN_S. A lock that only lived for the cooldown
+    would expire under a probe still wedged in C code, and the viewer's
+    next retry would start a second probe for the same asset next to
+    it — on a low-RAM board, both pool children.
+    """
+
+    def test_lease_outlives_the_hard_limit(self) -> None:
+        assert revalidate_asset_url.time_limit == ASSET_RECHECK_TIME_LIMIT_S
+        assert ASSET_RECHECK_TIME_LIMIT_S > RECHECK_COOLDOWN_S
+
+    @pytest.mark.django_db
+    def test_lock_is_held_for_the_hard_limit_while_probing(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset()
+        key = asset_recheck_lock_key('a1')
+        seen: list[int] = []
+
+        def probe(*args: object, **kwargs: object) -> bool:
+            seen.append(_ttl(key))
+            return False
+
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails', side_effect=probe
+        ):
+            revalidate_asset_url.apply(args=('a1',))
+        assert seen == [ASSET_RECHECK_TIME_LIMIT_S]
+
+    @pytest.mark.django_db
+    def test_a_second_probe_cannot_start_while_the_first_runs(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset()
+        calls: list[str] = []
+
+        def probe(*args: object, **kwargs: object) -> bool:
+            calls.append('probe')
+            if len(calls) == 1:
+                # A viewer retry lands while the first probe is still
+                # running (in production: past RECHECK_COOLDOWN_S).
+                revalidate_asset_url.apply(args=('a1',))
+            return False
+
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails', side_effect=probe
+        ):
+            revalidate_asset_url.apply(args=('a1',))
+        assert calls == ['probe']
+
+    @pytest.mark.django_db
+    def test_lock_falls_back_to_the_cooldown_after_a_clean_probe(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset()
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails', return_value=False
+        ):
+            revalidate_asset_url.apply(args=('a1',))
+        key = asset_recheck_lock_key('a1')
+        assert _ttl(key) == RECHECK_COOLDOWN_S
+
+    @pytest.mark.django_db
+    def test_lock_falls_back_to_the_cooldown_after_a_crashed_probe(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset(is_reachable=True)
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails',
+            side_effect=RuntimeError('boom'),
+        ):
+            result = revalidate_asset_url.apply(args=('a1',))
+        assert result.successful()
+        assert Asset.objects.get(asset_id='a1').is_reachable
+        key = asset_recheck_lock_key('a1')
+        assert _ttl(key) == RECHECK_COOLDOWN_S
+
+    @pytest.mark.django_db
+    def test_lock_falls_back_to_the_cooldown_after_a_soft_limit(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset(is_reachable=True)
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails',
+            side_effect=SoftTimeLimitExceeded(),
+        ):
+            revalidate_asset_url.apply(args=('a1',))
+        assert not Asset.objects.get(asset_id='a1').is_reachable
+        key = asset_recheck_lock_key('a1')
+        assert _ttl(key) == RECHECK_COOLDOWN_S
+
+    @pytest.mark.django_db
+    def test_lock_falls_back_to_the_cooldown_when_the_write_fails(
+        self, eager_celery_recheck: None
+    ) -> None:
+        """A soft signal landing in the UPDATE escapes the probe's own
+        handler; the lease must still be shortened on the way out."""
+        _make_recheck_asset()
+        with (
+            mock.patch(
+                'anthias_server.celery_tasks.url_fails', return_value=False
+            ),
+            mock.patch.object(
+                Asset.objects,
+                'filter',
+                side_effect=SoftTimeLimitExceeded(),
+            ),
+        ):
+            result = revalidate_asset_url.apply(args=('a1',))
+        assert result.successful()
+        key = asset_recheck_lock_key('a1')
+        assert _ttl(key) == RECHECK_COOLDOWN_S
+
+    @pytest.mark.django_db
+    def test_does_not_touch_a_lock_it_no_longer_holds(
+        self, eager_celery_recheck: None
+    ) -> None:
+        _make_recheck_asset()
+        key = asset_recheck_lock_key('a1')
+
+        def steal(*args: object, **kwargs: object) -> bool:
+            # Our lease ran out and another probe took the lock.
+            celery_tasks_module.r.set(key, 'someone-else', ex=999)
+            return False
+
+        with mock.patch(
+            'anthias_server.celery_tasks.url_fails', side_effect=steal
+        ):
+            revalidate_asset_url.apply(args=('a1',))
+        assert celery_tasks_module.r.get(key) == 'someone-else'
+        assert _ttl(key) == 999
 
 
 @pytest.mark.django_db
@@ -1187,6 +1339,36 @@ def test_download_youtube_asset_failure_propagates_for_on_failure(
         download_youtube_asset('yt-1', 'https://youtu.be/dead')
 
     assert YoutubeDownloadError in download_youtube_asset.throws
+
+
+@pytest.mark.django_db
+def test_download_youtube_asset_soft_limit_is_a_handled_failure(
+    fake_youtube_dl: mock.MagicMock,
+) -> None:
+    """A download that outlives the soft limit fails like a rejected
+    URL: re-raised as ``YoutubeDownloadError`` (in ``throws``, so not
+    reported as a crash, and not ``OSError``, so not retried), and the
+    row gets a Failed pill that says it timed out (ANTHIAS-7F)."""
+    _make_youtube_asset()
+    fake_youtube_dl.extract_info.side_effect = SoftTimeLimitExceeded()
+    with pytest.raises(YoutubeDownloadError, match='Timed out') as excinfo:
+        download_youtube_asset('yt-1', 'https://youtu.be/long')
+    assert not isinstance(excinfo.value, OSError)
+
+    with mock.patch('anthias_server.app.consumers.notify_asset_update'):
+        download_youtube_asset.on_failure(
+            excinfo.value,
+            task_id='t-1',
+            args=('yt-1',),
+            kwargs={},
+            einfo=None,
+        )
+    a = Asset.objects.get(asset_id='yt-1')
+    assert a.is_processing is False
+    assert (
+        f'did not finish within '
+        f'{celery_tasks_module.YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S}s'
+    ) in a.metadata['error_message']
 
 
 @pytest.mark.django_db
@@ -2062,6 +2244,11 @@ class TestProbeTimeLimits:
         assert hard is not None
         assert soft < hard
         assert soft >= 30
+        # Room for a starved board to run the soft-limit handler
+        # before the SIGKILL backstop (ANTHIAS-A).
+        assert (
+            hard - soft == celery_tasks_module.SHORT_TASK_HARD_LIMIT_HEADROOM_S
+        )
 
     def test_sweep_task_has_soft_limit_headroom(self) -> None:
         soft = revalidate_asset_urls.soft_time_limit
@@ -2148,7 +2335,11 @@ class TestPeriodicPokeTimeLimits:
     limit, which SIGKILLs the pool child."""
 
     def test_tasks_have_soft_limit_headroom(self) -> None:
-        for task in (get_display_power, send_telemetry_task):
+        for task in (
+            get_display_power,
+            send_telemetry_task,
+            apply_display_power_schedule,
+        ):
             soft = task.soft_time_limit
             hard = task.time_limit
             assert soft == celery_tasks_module.PERIODIC_POKE_SOFT_TIME_LIMIT_S
@@ -2156,6 +2347,18 @@ class TestPeriodicPokeTimeLimits:
             assert soft is not None
             assert hard is not None
             assert soft < hard
+
+    def test_hard_limit_leaves_a_starved_board_room_to_finish(self) -> None:
+        # On 2026.12 every ANTHIAS-A / 9 / B report was one of these
+        # ticks killed 30s after its soft limit had already fired, on
+        # a 1 GB board whose worker had stalled for a minute or more.
+        headroom = celery_tasks_module.SHORT_TASK_HARD_LIMIT_HEADROOM_S
+        assert headroom >= 120
+        assert (
+            celery_tasks_module.PERIODIC_POKE_TIME_LIMIT_S
+            - celery_tasks_module.PERIODIC_POKE_SOFT_TIME_LIMIT_S
+            == headroom
+        )
 
     def test_display_power_soft_limit_skips_tick(self) -> None:
         fake_redis = mock.MagicMock()
@@ -2296,6 +2499,15 @@ def _schedule_settings(
     return values
 
 
+def _state_writes(fake_redis: Any) -> list[Any]:
+    """The SETs of the applied-state key, leaving out the run's lease."""
+    return [
+        c
+        for c in fake_redis.set.call_args_list
+        if c.args and c.args[0] == DISPLAY_POWER_STATE_KEY
+    ]
+
+
 def _run_schedule(
     stored: Any, desired: Any, **setting_overrides: Any
 ) -> tuple[Any, Any]:
@@ -2327,7 +2539,7 @@ def test_schedule_does_nothing_when_disabled() -> None:
         stored=None, desired=True, enabled=False
     )
     apply_power.assert_not_called()
-    fake_redis.set.assert_not_called()
+    assert _state_writes(fake_redis) == []
 
 
 def test_disabling_the_schedule_restores_a_switched_off_display() -> None:
@@ -2354,9 +2566,9 @@ def test_schedule_applies_the_desired_state_on_first_tick() -> None:
     says it should be in rather than waiting for the next boundary."""
     fake_redis, apply_power = _run_schedule(stored=None, desired=False)
     apply_power.assert_called_once_with(False)
-    fake_redis.set.assert_called_once_with(
-        DISPLAY_POWER_STATE_KEY, 'off', ex=DISPLAY_POWER_STATE_TTL_S
-    )
+    assert _state_writes(fake_redis) == [
+        mock.call(DISPLAY_POWER_STATE_KEY, 'off', ex=DISPLAY_POWER_STATE_TTL_S)
+    ]
 
 
 def test_schedule_is_edge_triggered() -> None:
@@ -2364,15 +2576,15 @@ def test_schedule_is_edge_triggered() -> None:
     operator who deliberately switched the screen on out of hours."""
     fake_redis, apply_power = _run_schedule(stored=b'on', desired=True)
     apply_power.assert_not_called()
-    fake_redis.set.assert_not_called()
+    assert _state_writes(fake_redis) == []
 
 
 def test_schedule_acts_on_a_transition() -> None:
     fake_redis, apply_power = _run_schedule(stored=b'on', desired=False)
     apply_power.assert_called_once_with(False)
-    fake_redis.set.assert_called_once_with(
-        DISPLAY_POWER_STATE_KEY, 'off', ex=DISPLAY_POWER_STATE_TTL_S
-    )
+    assert _state_writes(fake_redis) == [
+        mock.call(DISPLAY_POWER_STATE_KEY, 'off', ex=DISPLAY_POWER_STATE_TTL_S)
+    ]
 
 
 def test_schedule_handles_a_decoded_redis_client() -> None:
@@ -2387,7 +2599,7 @@ def test_schedule_skips_an_unusable_schedule() -> None:
     display alone rather than guessing."""
     fake_redis, apply_power = _run_schedule(stored=None, desired=None)
     apply_power.assert_not_called()
-    fake_redis.set.assert_not_called()
+    assert _state_writes(fake_redis) == []
 
 
 def test_schedule_does_not_latch_state_when_applying_fails() -> None:
@@ -2415,7 +2627,7 @@ def test_schedule_does_not_latch_state_when_applying_fails() -> None:
         ),
     ):
         apply_display_power_schedule.apply(throw=True)
-    fake_redis.set.assert_not_called()
+    assert _state_writes(fake_redis) == []
 
 
 def test_schedule_survives_a_soft_time_limit() -> None:
@@ -2429,7 +2641,118 @@ def test_schedule_survives_a_soft_time_limit() -> None:
         ),
     ):
         apply_display_power_schedule.apply()
-    fake_redis.set.assert_not_called()
+    assert _state_writes(fake_redis) == []
+
+
+class TestScheduleSingleFlight:
+    """Beat queues the schedule every DISPLAY_POWER_SCHEDULE_INTERVAL_S,
+    but a run may live for its whole hard limit. A run that finds an
+    earlier one still holding the lease must skip, or a stalled CEC
+    command would gain a companion every minute until the first is
+    killed — on a low-RAM board, both pool children."""
+
+    @staticmethod
+    def _tick(apply_power: Any) -> Any:
+        with (
+            mock.patch.dict(settings, _schedule_settings(), clear=False),
+            mock.patch.object(settings, 'load'),
+            mock.patch(
+                'anthias_server.lib.display_power.should_be_on',
+                return_value=False,
+            ),
+            mock.patch(
+                'anthias_server.lib.display_power.apply_power',
+                side_effect=apply_power,
+            ) as m,
+        ):
+            apply_display_power_schedule.apply()
+        return m
+
+    def test_the_hard_limit_outlives_the_beat_interval(self) -> None:
+        # The premise: without the lease, runs would overlap.
+        hard = apply_display_power_schedule.time_limit
+        assert hard is not None
+        assert hard > DISPLAY_POWER_SCHEDULE_INTERVAL_S
+
+    def test_the_lease_lasts_for_the_hard_limit(self) -> None:
+        ttls: list[int] = []
+
+        def apply_power(_on: bool) -> str:
+            ttls.append(_ttl(DISPLAY_POWER_SCHEDULE_LOCK_KEY))
+            return 'CEC'
+
+        self._tick(apply_power)
+        assert ttls == [PERIODIC_POKE_TIME_LIMIT_S]
+        assert (
+            apply_display_power_schedule.time_limit
+            == PERIODIC_POKE_TIME_LIMIT_S
+        )
+
+    def test_a_tick_skips_while_a_previous_run_holds_the_lease(self) -> None:
+        celery_tasks_module.r.set(
+            DISPLAY_POWER_SCHEDULE_LOCK_KEY, 'earlier-run', ex=120
+        )
+        apply_power = self._tick(lambda _on: 'CEC')
+        apply_power.assert_not_called()
+        assert celery_tasks_module.r.get(DISPLAY_POWER_STATE_KEY) is None
+        # The earlier run's lease is left alone.
+        assert (
+            celery_tasks_module.r.get(DISPLAY_POWER_SCHEDULE_LOCK_KEY)
+            == 'earlier-run'
+        )
+
+    def test_a_tick_during_a_run_does_not_start_a_second_one(self) -> None:
+        calls: list[bool] = []
+
+        def apply_power(on: bool) -> str:
+            calls.append(on)
+            if len(calls) == 1:
+                # The next beat tick lands while this run is stalled.
+                apply_display_power_schedule.apply()
+            return 'CEC'
+
+        self._tick(apply_power)
+        assert calls == [False]
+
+    def test_the_lease_is_released_after_a_run(self) -> None:
+        self._tick(lambda _on: 'CEC')
+        assert celery_tasks_module.r.get(DISPLAY_POWER_STATE_KEY) == 'off'
+        assert (
+            celery_tasks_module.r.get(DISPLAY_POWER_SCHEDULE_LOCK_KEY) is None
+        )
+
+    def test_the_lease_is_released_after_a_failed_run(self) -> None:
+        def apply_power(_on: bool) -> str:
+            raise RuntimeError('CEC bus busy')
+
+        self._tick(apply_power)
+        assert celery_tasks_module.r.get(DISPLAY_POWER_STATE_KEY) is None
+        assert (
+            celery_tasks_module.r.get(DISPLAY_POWER_SCHEDULE_LOCK_KEY) is None
+        )
+
+    def test_the_lease_is_released_after_a_soft_limit(self) -> None:
+        def apply_power(_on: bool) -> str:
+            raise SoftTimeLimitExceeded()
+
+        self._tick(apply_power)
+        assert (
+            celery_tasks_module.r.get(DISPLAY_POWER_SCHEDULE_LOCK_KEY) is None
+        )
+
+    def test_does_not_release_a_lease_it_no_longer_holds(self) -> None:
+        def apply_power(_on: bool) -> str:
+            # Our lease ran out and a newer run took the lock.
+            celery_tasks_module.r.set(
+                DISPLAY_POWER_SCHEDULE_LOCK_KEY, 'newer-run', ex=180
+            )
+            return 'CEC'
+
+        self._tick(apply_power)
+        assert (
+            celery_tasks_module.r.get(DISPLAY_POWER_SCHEDULE_LOCK_KEY)
+            == 'newer-run'
+        )
 
 
 # ---------------------------------------------------------------------------

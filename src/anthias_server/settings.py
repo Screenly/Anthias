@@ -308,8 +308,8 @@ class ReplyCollector:
         (``REPLY_TIMEOUT_MS`` = 15s), and a 15s pop against a viewer
         that is alive but slow to answer was measured at **58.0s** —
         long enough to blow ``get_display_power``'s 30s soft limit and
-        reach its 60s hard limit, at which point billiard SIGKILLs the
-        pool child and celery forks a replacement (Sentry
+        reach what was then its 60s hard limit, at which point billiard
+        SIGKILLed the pool child and celery forked a replacement (Sentry
         ANTHIAS-A / 9 / B / 1Q). The caller's own timeout bounded
         nothing; the retry ladder was the real bound, at roughly four
         times the intended budget.

@@ -20,7 +20,7 @@ namespaces = false
 
 [dependency-groups]
 dev-host = [
-    "ansible-lint==26.11.0",
+    "ansible-lint==26.11.1",
     "celery-types==0.26.0",
     "django-stubs==6.1.2",
     "djangorestframework-stubs==3.18.2",
@@ -33,7 +33,7 @@ dev-host = [
     # directly so the psutil import in the server keeps its stubs.
     "types-psutil==7.2.2.20261122",
     "types-python-dateutil==2.9.0.20261122",
-    "types-pytz==2026.6.0.20261122",
+    "types-pytz==2026.6.0.20261202",
     "types-PyYAML==6.0.12.20260518",
 ]
 docker-image-builder = [
@@ -50,11 +50,11 @@ server = [
     "channels-redis==4.3.0",
     "Django==5.2.17",
     "djangorestframework==3.18.3",
-    "django-dbbackup==5.4.1",
+    "django-dbbackup==5.4.3",
     "django-stubs-ext==6.1.2",
     "drf-spectacular==0.30.0",
     "Jinja2==3.1.6",
-    "packaging==26.3",
+    "packaging==26.4",
     # Pillow + pillow-heif power the upload-time image normalisation
     # pipeline for the formats anthias_native has no Rust decoder for:
     # HEIC / HEIF, AVIF and JPEG 2000. Pillow is also the whole
@@ -78,17 +78,17 @@ server = [
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
     "PyYAML==6.0.3",
-    "redis==8.1.0",
+    "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.55.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
     "yt-dlp>=2026.7.4",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     # Our Rust extension (rust/anthias_native). Built from source by
     # `uv sync` on a developer machine (needs a Rust toolchain); the
     # Docker images skip it here and install the wheel cross-compiled
@@ -102,9 +102,9 @@ viewer = [
     "pydbus==0.6.0",
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
-    "redis==8.1.0",
+    "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
@@ -115,13 +115,13 @@ dev = [
     "pytest-django==4.14.0",
     "pytest-mock==3.17.0",
     "pytest-xdist==3.8.0",
-    "playwright==1.65.2",
+    "playwright==1.65.3",
     "pytest-playwright==0.10.0",
     "time-machine==3.6.0",
 ]
 host = [
-    "ansible-core==2.22.0",
-    "redis==8.1.0",
+    "ansible-core==2.22.1",
+    "redis==8.2.0",
     "requests==2.34.2",
     "tenacity==9.2.1",
 ]
@@ -149,9 +149,9 @@ mypy = [
     { include-group = "docker-image-builder" },
     "channels==4.3.2",
     "channels-redis==4.3.0",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "Django==5.2.17",
-    "django-dbbackup==5.4.1",
+    "django-dbbackup==5.4.3",
     "django-stubs-ext==6.1.2",
     "djangorestframework==3.18.3",
     "drf-spectacular==0.30.0",
@@ -163,7 +163,7 @@ mypy = [
     # ignored, mirroring the pydbus / sh pattern.
     "Pillow==13.0.0",
     "pytz==2026.6",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
 ]

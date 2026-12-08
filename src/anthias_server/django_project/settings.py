@@ -156,6 +156,31 @@ def _raised_outside_anthias_code(exc: BaseException) -> bool:
     return True
 
 
+def _is_adhoc_session(argv: list[str] | None = None) -> bool:
+    """Whether this process is someone typing code at the device.
+
+    ``python -c '...'``, a script piped to ``python``, the REPL and
+    ``manage.py shell`` all load these settings, and with them Sentry,
+    as soon as they touch Django. What goes wrong in them is a mistake
+    in the code being typed, which the person typing it is already
+    looking at: a stale import path (Sentry ANTHIAS-7G), a model
+    imported before ``django.setup()`` (ANTHIAS-7T), an ``assert`` in
+    a piped script (ANTHIAS-79). None of the services is started this
+    way; each runs a file or a module, which Python reports as a path
+    in ``argv[0]``. ``-c`` and ``-`` are what Python puts there for
+    code passed on the command line or on stdin, and ``''`` for the
+    REPL.
+    """
+    argv = sys.argv if argv is None else argv
+    if not argv or argv[0] in ('', '-', '-c'):
+        return True
+    return (
+        Path(argv[0]).name == 'manage.py'
+        and len(argv) > 1
+        and argv[1] == 'shell'
+    )
+
+
 def _is_late_soft_time_limit(exc: BaseException) -> bool:
     """A celery soft limit that landed after the task body returned.
 
@@ -583,11 +608,15 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         ships no celery. This one rule is applied to the head exception
         only rather than down the chain; see the comment at the check.
 
+      * Anything from an ad-hoc session (``python -c``, a script on
+        stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
+        Checked first, on log-only events too.
+
     Storage failures (EIO, ENOSPC and corrupt bytecode, see
     ``_storage_failure``) are never dropped but fingerprinted into one
     issue per kind, so a failing card stops opening an issue per file.
-    They are classified before any of the rules above run and bypass
-    them: a dying card that surfaces wrapped in, or while handling, one
+    They are classified before the other rules above run and bypass
+    them (only the ad-hoc session check comes first): a dying card that surfaces wrapped in, or while handling, one
     of the noise classes (a short static-file response, a cancelled
     request) is still a dying card.
 
@@ -603,6 +632,8 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
     # time, so the cost is a cached module lookup.
     from anthias_server.lib.auth import AuthSettingsError
 
+    if _is_adhoc_session():
+        return None
     exc_info = hint.get('exc_info')
     if not exc_info:
         return None if _throttled(event, hint) else event

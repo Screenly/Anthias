@@ -27,6 +27,25 @@ from sentry_sdk.types import Event
 from anthias_server.lib import cec_client
 
 
+@pytest.fixture(autouse=True)
+def _service_argv() -> Iterator[None]:
+    """Run every test as a service process would, not an ad-hoc one.
+
+    ``_sentry_before_send`` drops everything from an ad-hoc session,
+    which it recognises by ``sys.argv[0]``. That depends on how pytest
+    itself was launched: a pytest-xdist worker (``pytest -n auto``, as
+    CI runs it) is started through ``python -c``, so its argv looks
+    exactly like a typed one-liner. Pin argv to a service command
+    line so the filter rules are tested the same way under any
+    runner. Tests of the ad-hoc check patch argv themselves.
+    """
+    with mock.patch(
+        'sys.argv',
+        ['/usr/src/app/src/anthias_server/manage.py', 'runserver'],
+    ):
+        yield
+
+
 def _soft_limit_from_third_party_teardown() -> SoftTimeLimitExceeded:
     """A soft limit whose traceback holds no Anthias frame.
 
@@ -620,6 +639,56 @@ class TestThrottleKey:
         from anthias_server.django_project.settings import _throttle_key
 
         assert _throttle_key({'event_id': 'x'}, {}) is None
+
+
+class TestAdhocSessions:
+    """Code someone types at the device is not a report (Sentry
+    ANTHIAS-7G, ANTHIAS-7T, ANTHIAS-79); the services still are."""
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            ['-c'],
+            ['-'],
+            [''],
+            [],
+            ['manage.py', 'shell', '-c', 'import os'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'shell'],
+        ],
+    )
+    def test_adhoc(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert _is_adhoc_session(argv)
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            # bin/start_server.sh
+            ['/usr/src/app/src/anthias_server/manage.py', 'migrate'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'dbbackup'],
+            ['/venv/bin/uvicorn', 'anthias_server.django_project.asgi'],
+            ['/venv/bin/celery', '-A', 'anthias_server.celery_tasks'],
+            ['/usr/src/app/src/anthias_viewer/__main__.py'],
+        ],
+    )
+    def test_services(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert not _is_adhoc_session(argv)
+
+    def test_before_send_drops_adhoc_events(self) -> None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = {'exc_info': (ImportError, ImportError('stale path'), None)}
+        with mock.patch('sys.argv', ['-c']):
+            assert _sentry_before_send({'event_id': 'x'}, hint) is None
+        with mock.patch(
+            'sys.argv', ['/usr/src/app/src/anthias_server/manage.py', 'shell']
+        ):
+            assert _sentry_before_send({'event_id': 'y'}, {}) is None
 
 
 class TestBeforeSendTransientNoise:
