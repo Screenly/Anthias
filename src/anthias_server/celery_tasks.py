@@ -60,6 +60,7 @@ from anthias_server.lib import (
     db_readiness,
     diagnostics,
     display_power,
+    kombu_redis,
     soft_timeout_guard,
     storage_watcher,
     undervoltage_watcher,
@@ -93,6 +94,9 @@ celery = Celery(
     backend=CELERY_RESULT_BACKEND,
     broker=CELERY_BROKER_URL,
     result_expires=CELERY_TASK_RESULT_EXPIRES,
+    # kombu's redis transport, minus the crash-loop on a corrupt
+    # unacknowledged message. See lib/kombu_redis.py.
+    broker_transport=kombu_redis.TRANSPORT,
     # Controller-mode fan-out tasks live with the controller app.
     include=['anthias_server.controller.tasks'],
 )
