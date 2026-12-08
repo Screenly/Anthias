@@ -32,6 +32,11 @@ updates:
     ignore:
       - dependency-name: "Django"
         update-types: ["version-update:semver-major"]
+      # Sentry 3 removes send_default_pii and changes logging and data
+      # collection defaults. Keep 2.x updates until those behaviours
+      # have been explicitly migrated and tested.
+      - dependency-name: "sentry-sdk"
+        update-types: ["version-update:semver-major"]
       # pillow-heif >= 1.5.0 requires libheif >= 1.23.1 to build from
       # source; Debian trixie ships libheif 1.19.8. arm64/x86 use a
       # prebuilt wheel and are fine, but armhf (pi2/pi3) has no wheel and
