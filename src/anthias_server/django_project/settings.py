@@ -584,8 +584,12 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         only rather than down the chain; see the comment at the check.
 
     Storage failures (EIO, ENOSPC and corrupt bytecode, see
-    ``_storage_failure``) are not dropped but fingerprinted into one
+    ``_storage_failure``) are never dropped but fingerprinted into one
     issue per kind, so a failing card stops opening an issue per file.
+    They are classified before any of the rules above run and bypass
+    them: a dying card that surfaces wrapped in, or while handling, one
+    of the noise classes (a short static-file response, a cancelled
+    request) is still a dying card.
 
     Anything that survives all of the above is a real report, and is
     then passed through the repetition throttle (``_throttled``),
@@ -601,6 +605,19 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
 
     exc_info = hint.get('exc_info')
     if not exc_info:
+        return None if _throttled(event, hint) else event
+    # Classified before the drop rules, and exempt from them. Those
+    # rules match anywhere in the chain, so an EIO that a file read
+    # raised and the ASGI handler then reported as a short response, or
+    # one hit while handling a cancelled request, would otherwise be
+    # discarded as client noise. The fingerprint and the throttle keep
+    # what this lets through to one bounded issue per kind.
+    storage_failure = _storage_failure(exc_info[1])
+    if storage_failure is not None:
+        event['fingerprint'] = ['storage-failure', storage_failure]
+        tags = event.setdefault('tags', {})
+        if isinstance(tags, dict):
+            tags['storage_failure'] = storage_failure
         return None if _throttled(event, hint) else event
     transient_redis = (
         redis.exceptions.ConnectionError,
@@ -634,12 +651,6 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
             or exc_cls.__module__.startswith('yt_dlp.')
         ):
             return None
-    storage_failure = _storage_failure(exc_info[1])
-    if storage_failure is not None:
-        event['fingerprint'] = ['storage-failure', storage_failure]
-        tags = event.setdefault('tags', {})
-        if isinstance(tags, dict):
-            tags['storage_failure'] = storage_failure
     # The repetition throttle is the last gate deliberately: noise
     # dropped above is not a report at all and must not spend a key's
     # budget, or a loop of filtered redis blips would throttle the one

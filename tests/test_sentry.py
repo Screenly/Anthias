@@ -1034,6 +1034,54 @@ class TestStorageFailureGrouping:
         assert event is not None
         assert event['fingerprint'] == ['storage-failure', 'EIO']
 
+    def test_noise_wrapper_does_not_drop_a_storage_failure(self) -> None:
+        # The short-response rule matches the RuntimeError the ASGI
+        # handler raises; when a failed read of the file is what cut
+        # the response short, the card is what failed, not the client.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_storage_failure_while_handling_noise_is_reported(
+        self,
+    ) -> None:
+        # A write that fails while handling a cancelled request still
+        # has the cancellation in its chain, as implicit context.
+        import asyncio
+
+        try:
+            raise asyncio.CancelledError()
+        except asyncio.CancelledError:
+            try:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            except OSError as exc:
+                event = self._before_send(exc)
+
+        assert event is not None, 'a full card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'ENOSPC']
+
+    def test_noise_without_a_storage_failure_is_still_dropped(
+        self,
+    ) -> None:
+        try:
+            raise OSError(errno.EPIPE, 'Broken pipe')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                assert self._before_send(wrapper) is None
+
     @pytest.mark.parametrize(
         'exc',
         [
