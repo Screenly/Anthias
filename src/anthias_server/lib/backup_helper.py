@@ -829,13 +829,23 @@ def _restore_database_online(
             raise BackupRecoverError(
                 f'{member.name!r} in the backup is not a database.'
             )
-        # immutable=1: a read with no locking and no sidecars, so a
-        # staged copy in WAL mode does not grow a -wal / -shm of its own.
-        src = sqlite3.connect(
-            f'file:{urllib.parse.quote(staged_path)}?immutable=1', uri=True
-        )
+        dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
         try:
-            dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
+            # SQLite cannot back up into a WAL database whose page size
+            # differs from the source's; it refuses with "attempt to
+            # write a readonly database". Archives of databases created
+            # by older SQLite releases (1 KiB pages) hit that, so
+            # rewrite the staged copy at the live page size first.
+            live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
+            if _sqlite_page_size(staged_path) != live_page_size:
+                _rewrite_page_size(staged_path, live_page_size)
+            # immutable=1: a read with no locking and no sidecars, so a
+            # staged copy in WAL mode does not grow a -wal / -shm of its
+            # own.
+            src = sqlite3.connect(
+                f'file:{urllib.parse.quote(staged_path)}?immutable=1',
+                uri=True,
+            )
             try:
                 deadline = time.monotonic() + _RESTORE_TIMEOUT_S
 
@@ -850,20 +860,51 @@ def _restore_database_online(
 
                 src.backup(dst, progress=give_up_when_late)
             finally:
-                dst.close()
+                src.close()
         finally:
-            src.close()
+            dst.close()
     except _RestoreTimeout:
         raise BackupRecoverError(
             f'The database stayed locked for {_RESTORE_TIMEOUT_S:.0f}s; '
             'nothing was restored into it.'
         ) from None
     finally:
-        try:
-            remove(staged_path)
-        except FileNotFoundError:
-            pass
+        for suffix in ('', *_DB_SIDECAR_SUFFIXES):
+            try:
+                remove(staged_path + suffix)
+            except FileNotFoundError:
+                pass
     return True
+
+
+def _sqlite_page_size(file_path: str) -> int:
+    """The page size recorded in a SQLite file's header."""
+    with open(file_path, 'rb') as f:
+        f.seek(16)
+        raw = int.from_bytes(f.read(2), 'big')
+    # The header stores 65536 as 1, since it does not fit in two bytes.
+    return 65536 if raw == 1 else raw
+
+
+def _rewrite_page_size(file_path: str, page_size: int) -> None:
+    """Rebuild the private staged database at ``page_size``.
+
+    VACUUM cannot change the page size of a WAL database, so the staged
+    copy is moved to the rollback journal first. It is only ever read
+    once more, through an immutable connection, and is then deleted.
+    """
+    conn = sqlite3.connect(file_path, isolation_level=None)
+    try:
+        conn.execute('PRAGMA journal_mode=DELETE')
+        conn.execute(f'PRAGMA page_size={int(page_size)}')
+        conn.execute('VACUUM')
+    finally:
+        conn.close()
+    if _sqlite_page_size(file_path) != page_size:
+        raise BackupRecoverError(
+            'Could not convert the database in the backup to the page '
+            f'size of the live one ({page_size} bytes).'
+        )
 
 
 def _is_sqlite_database(file_path: str) -> bool:

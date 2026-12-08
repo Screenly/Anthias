@@ -1597,3 +1597,69 @@ def test_recover_gives_up_on_a_database_that_stays_locked(
 
     assert isinstance(result.get('error'), BackupRecoverError)
     assert _read_marker(db_path) == 'device'
+
+
+@pytest.mark.parametrize('archived_wal', [False, True])
+def test_recover_archive_with_a_different_page_size(
+    backup_home: str, tmp_path: Path, archived_wal: bool
+) -> None:
+    """A database created with 1 KiB pages (older SQLite releases) is
+    restored into a live WAL database with the default page size.
+
+    SQLite refuses to back up into a WAL database across page sizes and
+    reports it as "attempt to write a readonly database", which failed
+    the whole restore.
+    """
+    archived_db = str(tmp_path / 'archived-small-pages.db')
+    conn = sqlite3.connect(archived_db)
+    try:
+        conn.execute('PRAGMA page_size=1024')
+        if archived_wal:
+            conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('CREATE TABLE marker (value TEXT)')
+        conn.execute("INSERT INTO marker VALUES ('small-pages')")
+        conn.commit()
+    finally:
+        conn.close()
+    assert backup_helper._sqlite_page_size(archived_db) == 1024
+    archive = path.join(backup_home, 'db-small-pages.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        tar.add(archived_db, arcname='.anthias/anthias.db')
+
+    db_path = path.join(backup_home, '.anthias', 'anthias.db')
+    _write_wal_database(db_path, 'device')
+    live_page_size = backup_helper._sqlite_page_size(db_path)
+    assert live_page_size != 1024
+
+    reader = sqlite3.connect(db_path)
+    try:
+        reader.execute('SELECT * FROM marker').fetchall()
+        recover(archive)
+        rows = [r[0] for r in reader.execute('SELECT value FROM marker')]
+        assert rows == ['small-pages']
+        assert reader.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+        assert reader.execute('PRAGMA page_size').fetchone()[0] == (
+            live_page_size
+        )
+    finally:
+        reader.close()
+
+    leftovers = [
+        name
+        for name in os.listdir(path.join(backup_home, '.anthias'))
+        if name.startswith('.restore-')
+    ]
+    assert leftovers == []
+
+
+def test_sqlite_page_size_reads_65536_from_header(tmp_path: Path) -> None:
+    db = str(tmp_path / 'big.db')
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute('PRAGMA page_size=65536')
+        conn.execute('CREATE TABLE t (x)')
+        conn.commit()
+    finally:
+        conn.close()
+    assert backup_helper._sqlite_page_size(db) == 65536
