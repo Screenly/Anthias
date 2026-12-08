@@ -242,6 +242,44 @@ def get_balena_supervisor_version() -> str:
         return 'Error getting the Supervisor version'
 
 
+# Bounded wait for the supervisor lookups in get_node_ip() and
+# get_node_mac_address().
+_SUPERVISOR_DEVICE_TIMEOUT_S = 3.0
+
+
+def _balena_device_field(field: str) -> str:
+    """Read one field of the supervisor's /v1/device payload.
+
+    System Info and /api/v2/info render these inline, so a supervisor
+    that is restarting, refusing connections or returning a malformed
+    payload must not turn the whole page into a 500, nor pin a request
+    worker indefinitely. Any failure is logged and returns 'Unknown'.
+    """
+    try:
+        r = get_balena_device_info(timeout=_SUPERVISOR_DEVICE_TIMEOUT_S)
+        if not r.ok:
+            logger.warning(
+                'Balena supervisor returned HTTP %s reading %s',
+                r.status_code,
+                field,
+            )
+            return 'Unknown'
+        payload = r.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning(
+            'Could not read %s from the Balena supervisor: %s', field, exc
+        )
+        return 'Unknown'
+    if not isinstance(payload, dict) or field not in payload:
+        logger.warning(
+            'Balena supervisor device payload (%s) has no %s',
+            type(payload).__name__,
+            field,
+        )
+        return 'Unknown'
+    return str(payload[field])
+
+
 def get_node_ip() -> str:
     """
     Returns the node's IP address(es) as a whitespace-separated string,
@@ -260,10 +298,7 @@ def get_node_ip() -> str:
     """
 
     if is_balena_app():
-        response = get_balena_device_info()
-        if response.ok:
-            return str(response.json()['ip_address'])
-        return 'Unknown'
+        return _balena_device_field('ip_address')
     else:
         r = connect_to_redis()
         max_retries = 60
@@ -380,29 +415,12 @@ def detect_screen_resolution() -> str | None:
     return _drm_resolution() or _fb_resolution()
 
 
-# Bounded wait for the supervisor lookup in get_node_mac_address().
-_MAC_SUPERVISOR_TIMEOUT_S = 3.0
-
-
 def get_node_mac_address() -> str:
     """
     Returns the MAC address.
     """
     if is_balena_app():
-        # System Info and /api/v2/info render this inline, so a supervisor
-        # that is restarting or refusing connections must not turn the
-        # whole page into a 500, nor pin a request worker indefinitely.
-        try:
-            r = get_balena_device_info(timeout=_MAC_SUPERVISOR_TIMEOUT_S)
-            if r.ok:
-                return str(r.json()['mac_address'])
-        except (requests.RequestException, ValueError, KeyError) as exc:
-            logger.warning(
-                'Could not read the MAC address from the Balena '
-                'supervisor: %s',
-                exc,
-            )
-        return 'Unknown'
+        return _balena_device_field('mac_address')
 
     # MAC_ADDRESS is injected by bin/upgrade_containers.sh on production
     # installs (host MAC of the default-route iface, read from

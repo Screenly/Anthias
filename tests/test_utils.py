@@ -365,11 +365,56 @@ def test_get_node_mac_address_balena_bad_payload(monkeypatch: Any) -> None:
         assert utils.get_node_mac_address() == 'Unknown'
 
 
-def test_get_node_mac_address_balena_not_ok(monkeypatch: Any) -> None:
+@pytest.mark.parametrize('payload', [[], None, 'x', {'ip_address': '1'}])
+def test_get_node_mac_address_balena_payload_without_mac(
+    monkeypatch: Any, payload: Any
+) -> None:
+    # Valid JSON that isn't a mapping with mac_address must not 500.
     monkeypatch.setenv('BALENA', '1')
-    fake = MagicMock(ok=False)
+    fake = MagicMock(ok=True)
+    fake.json.return_value = payload
     with patch('anthias_common.utils.requests.get', return_value=fake):
         assert utils.get_node_mac_address() == 'Unknown'
+
+
+def test_get_node_mac_address_balena_not_ok(
+    monkeypatch: Any, caplog: Any
+) -> None:
+    monkeypatch.setenv('BALENA', '1')
+    fake = MagicMock(ok=False, status_code=503)
+    with (
+        caplog.at_level('WARNING', logger='anthias_common.utils'),
+        patch('anthias_common.utils.requests.get', return_value=fake),
+    ):
+        assert utils.get_node_mac_address() == 'Unknown'
+    assert 'HTTP 503' in caplog.text
+
+
+def test_get_node_ip_balena_returns_supervisor_ip(monkeypatch: Any) -> None:
+    monkeypatch.setenv('BALENA', '1')
+    fake = MagicMock(ok=True)
+    fake.json.return_value = {'ip_address': '10.0.0.5 192.168.1.5'}
+    with patch(
+        'anthias_common.utils.requests.get', return_value=fake
+    ) as mock_get:
+        assert utils.get_node_ip() == '10.0.0.5 192.168.1.5'
+    assert mock_get.call_args.kwargs['timeout'] is not None
+
+
+@pytest.mark.parametrize(
+    'side_effect',
+    [
+        requests.ConnectionError('Connection refused'),
+        requests.Timeout('timed out'),
+    ],
+)
+def test_get_node_ip_balena_supervisor_unreachable(
+    monkeypatch: Any, side_effect: Exception
+) -> None:
+    # /api/v2/info resolves the IP before the MAC; it must not 500 either.
+    monkeypatch.setenv('BALENA', '1')
+    with patch('anthias_common.utils.requests.get', side_effect=side_effect):
+        assert utils.get_node_ip() == 'Unknown'
 
 
 def test_reboot_via_balena_supervisor_uses_post(monkeypatch: Any) -> None:
