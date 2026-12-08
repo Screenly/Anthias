@@ -82,9 +82,14 @@ ENV GIT_BRANCH={{ git_branch }}
 # evidence -- it only stops one device-local problem from taking the
 # whole player down with it.
 
-# A damaged snapshot makes redis-server exit at startup, and `restart:
-# always` would loop it forever. The entrypoint moves it aside before
-# handing over to the CMD.
+# The entrypoint runs before the CMD. On the first start after an
+# upgrade from the image that persisted through the AOF, it loads that
+# AOF in a private redis-server and saves it to dump.rdb, so a write the
+# old image never snapshotted (the device_id, after a power cut or
+# within its first hour) is not lost when redis-server here ignores
+# appendonlydir/. It also moves a damaged snapshot aside: that makes
+# redis-server exit at startup, and `restart: always` would loop it
+# forever.
 COPY --chmod=0755 docker/redis/entrypoint.sh /usr/local/bin/redis-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/redis-entrypoint.sh"]
 
