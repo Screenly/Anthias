@@ -34,12 +34,32 @@ ENV GIT_BRANCH={{ git_branch }}
 # update, or `compose down`) therefore wiped the device_id, and GA
 # counted the same physical device as a brand-new one on every upgrade.
 #
-# --dir pins data onto the mounted volume; --appendonly yes persists the
-# (rare) device_id write within ~1s via the AOF (default fsync everysec),
-# which RDB save points alone wouldn't catch if the container is recreated
-# inside a save window; the RDB save points are kept as a belt-and-braces
-# snapshot. --protected-mode no preserves the existing cross-container
-# access (other services connect over the `redis` service network).
+# --dir pins data onto the mounted volume. Persistence is the RDB
+# snapshot alone: the save points below, plus the snapshot redis-server
+# writes when it is stopped, which is how a version deploy or
+# `compose down` recreates the container. The device_id is written once
+# per device, so a snapshot within the hour (or at the next clean stop)
+# is all it needs. --protected-mode no preserves the existing
+# cross-container access (other services connect over the `redis`
+# service network).
+#
+# --appendonly no: the append-only file used to persist this, and it is
+# what a full card breaks first. Every write the broker, the channel
+# layer or the viewer bus makes goes through the AOF within a second,
+# so it hits ENOSPC long before the next snapshot does, and once an AOF
+# write fails redis refuses *every* write command with "MISCONF Errors
+# writing to the AOF file" until one succeeds again. Unlike the
+# snapshot case below, no setting turns that off while the AOF is on.
+# On a full card that is a total outage: the celery worker gets MISCONF
+# back from the broker and exits as "Unrecoverable error" (Sentry
+# ANTHIAS-4T, fatal), and the viewer loses its command bus.
+#
+# The AOF was also the only file a power cut could leave damaged.
+# redis-server writes a snapshot to a temporary file, fsyncs it and
+# renames it into place, so dump.rdb is either the old snapshot or the
+# new one; the incremental AOF is appended to in place and could end
+# in a bad record (#3531). And it was a steady stream of fsyncs onto
+# the SD card for data that is a broker queue and a few caches.
 #
 # --stop-writes-on-bgsave-error no: redis defaults this to `yes`, which
 # means that once a background save fails, redis refuses *every*
@@ -54,27 +74,24 @@ ENV GIT_BRANCH={{ git_branch }}
 #     command bus, so the screen stops following the playlist
 #     (ANTHIAS-4X, 450 events from a single pi3 in one day).
 #
-# None of that is required to protect the data. The durability this
-# image actually cares about -- the telemetry device_id, per the note
-# above -- rides on the AOF, which has its own error handling and is
-# unaffected by this flag; the RDB save points below are the
-# belt-and-braces copy, and losing a snapshot while the card is full
-# costs nothing a restart would not cost anyway. Redis still logs every
-# failed bgsave, and a full card keeps announcing itself through the
-# writes that genuinely cannot proceed (ANTHIAS-6M, celerybeat's
-# on-disk schedule), so this hides no evidence -- it only stops one
-# device-local problem from taking the whole player down with it.
+# Losing a snapshot while the card is full costs little: the previous
+# snapshot stays in place, and the device_id in it was written long
+# before. Redis still logs every failed bgsave, and a full card keeps
+# announcing itself through the writes that genuinely cannot proceed
+# (ANTHIAS-6M, celerybeat's on-disk schedule), so this hides no
+# evidence -- it only stops one device-local problem from taking the
+# whole player down with it.
 
-# A damaged AOF makes redis-server exit at startup, and `restart:
-# always` would loop it forever. The entrypoint repairs the file (or
-# rebuilds it from the RDB snapshot) before handing over to the CMD.
+# A damaged snapshot makes redis-server exit at startup, and `restart:
+# always` would loop it forever. The entrypoint moves it aside before
+# handing over to the CMD.
 COPY --chmod=0755 docker/redis/entrypoint.sh /usr/local/bin/redis-entrypoint.sh
 ENTRYPOINT ["/usr/local/bin/redis-entrypoint.sh"]
 
 CMD ["redis-server", \
      "--protected-mode", "no", \
      "--dir", "/var/lib/redis", \
-     "--appendonly", "yes", \
+     "--appendonly", "no", \
      "--stop-writes-on-bgsave-error", "no", \
      "--save", "3600 1", \
      "--save", "300 100", \

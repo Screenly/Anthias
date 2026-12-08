@@ -1,17 +1,15 @@
-"""A damaged append-only file must not keep Redis down for good.
+"""A damaged snapshot must not keep Redis down for good.
 
-A power cut while Redis appends to its incremental AOF can leave a bad
-record mid-file. redis-server treats that as fatal at startup, and
+Redis persists only through dump.rdb. A failing card can hand back a
+damaged one, redis-server treats that as fatal at startup, and
 `restart: always` puts it straight back into the same failure, so the
 player loses its broker, its channel layer and the viewer command bus
-until someone repairs the file by hand. A sweep of fleet logs found
-players stuck in exactly that loop on 2026.11.2.
+until someone removes the file by hand.
 
-docker/redis/entrypoint.sh runs before redis-server and repairs the
-file. These tests drive it against real on-disk layouts with the real
-redis-check-aof / redis-check-rdb (from redis-tools, installed in the
-test image), and hand it `true` in place of redis-server, so no server
-is started.
+docker/redis/entrypoint.sh runs before redis-server and moves the file
+aside. These tests drive it against real on-disk layouts with the real
+redis-check-rdb (from redis-tools, installed in the test image), and
+hand it `true` in place of redis-server, so no server is started.
 """
 
 import os
@@ -27,19 +25,9 @@ ENTRYPOINT = REPO_ROOT / 'docker' / 'redis' / 'entrypoint.sh'
 DOCKERFILE = REPO_ROOT / 'docker' / 'Dockerfile.redis.j2'
 
 requires_redis_tools = pytest.mark.skipif(
-    shutil.which('redis-check-aof') is None
-    or shutil.which('redis-check-rdb') is None,
+    shutil.which('redis-check-rdb') is None,
     reason='redis-tools is not installed',
 )
-
-MANIFEST = 'appendonly.aof.manifest'
-
-
-def _resp(*parts: bytes) -> bytes:
-    out = b'*%d\r\n' % len(parts)
-    for part in parts:
-        out += b'$%d\r\n%s\r\n' % (len(part), part)
-    return out
 
 
 def _rdb(key: bytes, value: bytes) -> bytes:
@@ -62,16 +50,9 @@ def _rdb(key: bytes, value: bytes) -> bytes:
     )
 
 
-def _write_aof(data_dir: Path, base: bytes, incr: bytes) -> Path:
-    aof_dir = data_dir / 'appendonlydir'
-    aof_dir.mkdir(parents=True)
-    (aof_dir / 'appendonly.aof.1.base.aof').write_bytes(base)
-    (aof_dir / 'appendonly.aof.1.incr.aof').write_bytes(incr)
-    (aof_dir / MANIFEST).write_text(
-        'file appendonly.aof.1.base.aof seq 1 type b\n'
-        'file appendonly.aof.1.incr.aof seq 1 type i\n'
-    )
-    return aof_dir
+SNAPSHOT = _rdb(b'device_id', b'dev42')
+# A snapshot cut short, the way a failing card hands one back.
+DAMAGED = SNAPSHOT[:12]
 
 
 def _run(data_dir: Path) -> subprocess.CompletedProcess[str]:
@@ -84,127 +65,60 @@ def _run(data_dir: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _aof_is_valid(aof_dir: Path) -> bool:
-    result = subprocess.run(
-        ['redis-check-aof', str(aof_dir / MANIFEST)],
-        capture_output=True,
-        check=False,
-        timeout=60,
-    )
-    return result.returncode == 0
-
-
-DEVICE_ID = _resp(b'SET', b'device_id', b'dev42')
-LATER = _resp(b'SET', b'later', b'1')
-
-
 @requires_redis_tools
-def test_a_healthy_aof_is_left_alone(tmp_path: Path) -> None:
-    aof_dir = _write_aof(tmp_path, DEVICE_ID, LATER)
-    before = (aof_dir / 'appendonly.aof.1.incr.aof').read_bytes()
+def test_a_healthy_snapshot_is_left_alone(tmp_path: Path) -> None:
+    (tmp_path / 'dump.rdb').write_bytes(SNAPSHOT)
 
     result = _run(tmp_path)
 
     assert result.returncode == 0
     assert result.stdout == ''
-    assert (aof_dir / 'appendonly.aof.1.incr.aof').read_bytes() == before
+    assert (tmp_path / 'dump.rdb').read_bytes() == SNAPSHOT
+    assert not (tmp_path / 'dump.rdb.corrupt').exists()
 
 
 @requires_redis_tools
-def test_a_bad_record_mid_file_is_truncated_away(tmp_path: Path) -> None:
-    """The field failure: a bad record in the middle of the incr AOF.
-
-    Everything before the bad record has to survive the repair, which
-    is the point of repairing rather than discarding.
-    """
-    incr = LATER + b'\xff' * 32 + _resp(b'SET', b'lost', b'1')
-    aof_dir = _write_aof(tmp_path, b'', incr)
-    assert not _aof_is_valid(aof_dir)
-
-    result = _run(tmp_path)
-
-    assert result.returncode == 0
-    assert 'repaired the append-only file' in result.stdout
-    assert _aof_is_valid(aof_dir)
-    assert (aof_dir / 'appendonly.aof.1.incr.aof').read_bytes() == LATER
-    assert not (tmp_path / 'appendonlydir.corrupt').exists()
-
-
-@requires_redis_tools
-def test_an_unrepairable_aof_is_rebuilt_from_the_snapshot(
-    tmp_path: Path,
-) -> None:
-    """A damaged base file cannot be truncated into shape.
-
-    Redis 7+ with appendonly enabled ignores dump.rdb when the AOF
-    directory is missing, so moving the AOF aside alone would start an
-    empty dataset and lose the device_id that the snapshot still holds.
-    """
-    snapshot = _rdb(b'device_id', b'dev42')
-    (tmp_path / 'dump.rdb').write_bytes(snapshot)
-    _write_aof(tmp_path, b'REDIS0009\xff\xff\xff\xff', LATER)
-
-    result = _run(tmp_path)
-
-    assert result.returncode == 0
-    assert 'rebuilt the append-only file' in result.stdout
-    aof_dir = tmp_path / 'appendonlydir'
-    assert _aof_is_valid(aof_dir)
-    assert (aof_dir / 'appendonly.aof.1.base.rdb').read_bytes() == snapshot
-    assert (tmp_path / 'appendonlydir.corrupt' / MANIFEST).exists()
-
-
-@requires_redis_tools
-def test_without_a_snapshot_redis_still_gets_to_start(
-    tmp_path: Path,
-) -> None:
-    _write_aof(tmp_path, b'REDIS0009\xff\xff\xff\xff', LATER)
+def test_a_damaged_snapshot_is_moved_aside(tmp_path: Path) -> None:
+    (tmp_path / 'dump.rdb').write_bytes(DAMAGED)
 
     result = _run(tmp_path)
 
     assert result.returncode == 0
     assert 'starting with an empty dataset' in result.stdout
-    assert not (tmp_path / 'appendonlydir').exists()
-    assert (tmp_path / 'appendonlydir.corrupt').is_dir()
+    assert not (tmp_path / 'dump.rdb').exists()
+    assert (tmp_path / 'dump.rdb.corrupt').read_bytes() == DAMAGED
 
 
 @requires_redis_tools
 def test_only_the_latest_corrupt_copy_is_kept(tmp_path: Path) -> None:
     """Repeated failures must not pile copies up on a small card."""
-    (tmp_path / 'appendonlydir.corrupt').mkdir()
-    (tmp_path / 'appendonlydir.corrupt' / 'stale').write_text('old')
-    _write_aof(tmp_path, b'REDIS0009\xff\xff\xff\xff', LATER)
+    (tmp_path / 'dump.rdb.corrupt').write_bytes(b'old')
+    (tmp_path / 'dump.rdb').write_bytes(DAMAGED)
 
     _run(tmp_path)
 
-    assert not (tmp_path / 'appendonlydir.corrupt' / 'stale').exists()
-    assert (tmp_path / 'appendonlydir.corrupt' / MANIFEST).exists()
+    assert (tmp_path / 'dump.rdb.corrupt').read_bytes() == DAMAGED
 
 
 @requires_redis_tools
-@pytest.mark.parametrize('partial_seed', [False, True])
-def test_snapshot_recovery_resumes_after_a_power_cut(
-    tmp_path: Path, partial_seed: bool
-) -> None:
-    snapshot = _rdb(b'device_id', b'dev42')
-    (tmp_path / 'dump.rdb').write_bytes(snapshot)
-    aof_dir = _write_aof(tmp_path, b'REDIS0009\xff\xff\xff\xff', LATER)
-    aof_dir.rename(tmp_path / 'appendonlydir.corrupt')
-    if partial_seed:
-        aof_dir.mkdir()
-        (aof_dir / 'appendonly.aof.1.base.rdb').write_bytes(b'REDIS0009')
-        (aof_dir / f'{MANIFEST}.recovery').write_text('file appendonly')
+def test_a_leftover_append_only_file_is_left_alone(tmp_path: Path) -> None:
+    """The AOF an older image wrote is kept for a rollback to it.
+
+    Redis ignores it with appendonly off, and a rollback to the image
+    that wrote it would otherwise start from an empty dataset.
+    """
+    (tmp_path / 'dump.rdb').write_bytes(SNAPSHOT)
+    aof_dir = tmp_path / 'appendonlydir'
+    aof_dir.mkdir()
+    (aof_dir / 'appendonly.aof.manifest').write_text('garbage')
 
     result = _run(tmp_path)
 
     assert result.returncode == 0
-    assert _aof_is_valid(aof_dir)
-    assert (aof_dir / 'appendonly.aof.1.base.rdb').read_bytes() == snapshot
-    assert (tmp_path / 'appendonlydir.corrupt' / MANIFEST).exists()
-    assert not (aof_dir / f'{MANIFEST}.recovery').exists()
+    assert (aof_dir / 'appendonly.aof.manifest').read_text() == 'garbage'
 
 
-def test_a_first_start_with_no_aof_is_a_no_op(tmp_path: Path) -> None:
+def test_a_first_start_with_no_snapshot_is_a_no_op(tmp_path: Path) -> None:
     result = _run(tmp_path)
 
     assert result.returncode == 0

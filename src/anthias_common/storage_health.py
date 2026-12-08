@@ -875,8 +875,8 @@ def _save_latch(
     And a write that would change nothing is skipped, because Redis
     persists to the card: the watcher samples every
     ``SAMPLE_INTERVAL_S``, so an unconditional SET is ~1,400
-    appendonly-fsynced writes a day onto the storage of a device that
-    is behaving perfectly. Writing to a card that often in order to
+    writes a day bound for the storage of a device that is behaving
+    perfectly. Writing to a card that often in order to
     check whether the card is wearing out would be self-defeating.
     """
     if boot_id is None:

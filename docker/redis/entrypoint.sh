@@ -1,28 +1,25 @@
 #!/bin/sh
-# Repair a damaged append-only file before Redis reads it.
+# Move a damaged RDB snapshot aside before Redis reads it.
 #
-# A power cut or a failing card while Redis appends to the incremental
-# AOF can leave a bad record in the middle of the file. Redis treats
-# that as fatal ("Bad file format reading the append only file") and
-# exits. `restart: always` then puts it straight back into the same
-# failure, and nothing ever repairs the file, so the player stays down
-# for good: celery cannot reach its broker, the splash page returns 500
-# and the viewer stops following the playlist.
+# Redis persists only through dump.rdb (see Dockerfile.redis.j2), which
+# it writes to a temporary file and renames into place, so a power cut
+# leaves either the old snapshot or the new one. A failing card can
+# still hand back a damaged one, and Redis treats that as fatal at
+# startup ("Short read or OOM loading DB"). `restart: always` then puts
+# it straight back into the same failure, and the player stays down for
+# good: celery cannot reach its broker, the splash page returns 500 and
+# the viewer stops following the playlist.
 #
-# Every start is checked, which costs milliseconds on an AOF this
-# small. A damaged AOF is handled in two steps:
+# Every start is checked, which costs milliseconds on a snapshot this
+# small. A damaged snapshot is moved to dump.rdb.corrupt, replacing any
+# earlier one so repeated failures cannot fill a small card, and Redis
+# starts with an empty dataset. Everything a player keeps in Redis can
+# be rebuilt; a Redis that never starts takes the whole player down.
 #
-#   1. `redis-check-aof --fix` truncates the file at the first bad
-#      record. Everything written before it survives, including the
-#      telemetry device_id this image persists the AOF for.
-#   2. If that cannot produce a valid AOF (the base file itself is
-#      damaged), the AOF directory is moved aside and a new one is
-#      seeded from the last RDB snapshot, if that is intact. Redis 7+
-#      with appendonly enabled ignores dump.rdb when the AOF directory
-#      is missing, so without the seed it would start empty.
-#
-# Either way Redis starts. Everything a player keeps in Redis can be
-# rebuilt; a Redis that never starts takes the whole player down.
+# Devices that ran an older image also have an appendonlydir/ from when
+# Redis persisted through an append-only file. Redis ignores it with
+# appendonly off, and it is left in place so that rolling back to that
+# image still finds its data.
 set -u
 
 data_dir=/var/lib/redis
@@ -34,56 +31,18 @@ for argument in "$@"; do
     previous=$argument
 done
 
-aof_dir="$data_dir/appendonlydir"
-manifest="$aof_dir/appendonly.aof.manifest"
+snapshot="$data_dir/dump.rdb"
 
 log() {
     echo "redis-entrypoint: $*"
 }
 
-aof_is_valid() {
-    redis-check-aof "$manifest" >/dev/null 2>&1
-}
-
-seed_aof() {
-    snapshot="$data_dir/dump.rdb"
-    if [ -f "$snapshot" ] && redis-check-rdb "$snapshot" >/dev/null 2>&1; then
-        # Publish the manifest only after the base is complete. Until then,
-        # the quarantined directory lets the next boot resume this recovery.
-        if ! mkdir -p "$aof_dir" ||
-           ! cp "$snapshot" "$aof_dir/appendonly.aof.1.base.rdb" ||
-           ! printf 'file appendonly.aof.1.base.rdb seq 1 type b\n' > "$manifest.recovery" ||
-           ! mv "$manifest.recovery" "$manifest"; then
-            log 'could not rebuild the append-only file from the snapshot'
-            return 1
-        fi
-        log 'rebuilt the append-only file from the last RDB snapshot'
-    else
-        log 'no usable RDB snapshot; starting with an empty dataset'
+if [ -f "$snapshot" ] && ! redis-check-rdb "$snapshot" >/dev/null 2>&1; then
+    log 'the RDB snapshot is damaged; moving it aside and starting with an empty dataset'
+    if ! mv -f "$snapshot" "$snapshot.corrupt"; then
+        log 'could not move the damaged RDB snapshot aside'
+        exit 1
     fi
-}
-
-recover_aof() {
-    log 'the append-only file is damaged; truncating it at the first bad record'
-    echo y | redis-check-aof --fix "$manifest" >/dev/null 2>&1
-    if aof_is_valid; then
-        log 'repaired the append-only file'
-        return
-    fi
-
-    log 'could not repair the append-only file; moving it aside'
-    if ! rm -rf "$aof_dir.corrupt" || ! mv "$aof_dir" "$aof_dir.corrupt"; then
-        log 'could not move the damaged append-only file aside'
-        return 1
-    fi
-    seed_aof
-}
-
-if [ -f "$manifest" ] && ! aof_is_valid; then
-    recover_aof || exit 1
-elif [ ! -f "$manifest" ] && [ -d "$aof_dir.corrupt" ]; then
-    log 'resuming an interrupted append-only file recovery'
-    seed_aof || exit 1
 fi
 
 exec "$@"
