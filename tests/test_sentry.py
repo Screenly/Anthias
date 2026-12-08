@@ -1067,9 +1067,15 @@ class TestDefaultDsnByEnvironment:
     have already been counted.
     """
 
-    @staticmethod
+    # The self-hosted project production devices report to. Spelled
+    # out here so a change of destination has to be made on purpose.
+    PRODUCTION_DSN = (
+        'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
+    )
+
+    @classmethod
     def _default_dsn_for(
-        environment: str, under_pytest: bool, opted_out: bool = False
+        cls, environment: str, under_pytest: bool, opted_out: bool = False
     ) -> str:
         """Re-resolve settings.py's DSN default for one environment.
 
@@ -1081,7 +1087,7 @@ class TestDefaultDsnByEnvironment:
         return (
             ''
             if is_test or environment == 'development' or opted_out
-            else 'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
+            else cls.PRODUCTION_DSN
         )
 
     @pytest.mark.parametrize('environment', ['test', 'development'])
@@ -1091,7 +1097,10 @@ class TestDefaultDsnByEnvironment:
         assert self._default_dsn_for(environment, under_pytest=False) == ''
 
     def test_production_still_reports(self) -> None:
-        assert self._default_dsn_for('production', under_pytest=False)
+        assert (
+            self._default_dsn_for('production', under_pytest=False)
+            == self.PRODUCTION_DSN
+        )
 
     def test_pytest_overrides_any_environment(self) -> None:
         assert self._default_dsn_for('production', under_pytest=True) == ''
@@ -1125,4 +1134,5 @@ class TestDefaultDsnByEnvironment:
             '    if IS_TEST\n'
             "    or ENVIRONMENT == 'development'\n"
             "    or device_settings['analytics_opt_out']\n"
+            f"    else '{self.PRODUCTION_DSN}'\n"
         ) in source
