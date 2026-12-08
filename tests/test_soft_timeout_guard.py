@@ -8,6 +8,7 @@ finished (Sentry ANTHIAS-B / ANTHIAS-1Q / ANTHIAS-45).
 from __future__ import annotations
 
 import signal
+import sys
 from collections.abc import Iterator
 from time import monotonic
 from typing import Any, cast
@@ -39,6 +40,8 @@ class _FakeTask:
         self.request = mock.Mock(timelimit=request_limits)
         self.soft_time_limit = soft_time_limit
         self.app = mock.Mock(conf=mock.Mock(task_soft_time_limit=conf_default))
+        # The task body; ``None`` leaves it unresolvable.
+        self.run: Any = None
 
 
 @pytest.fixture(autouse=True)
@@ -362,3 +365,98 @@ def test_forked_child_installs_the_guarded_handler() -> None:
         installed[billiard.pool.SIG_SOFT_TIMEOUT]
         is soft_timeout_guard.guarded_soft_timeout_sighandler
     )
+
+
+def _start_overdue_task(body: Any) -> None:
+    """Prerun for a task running ``body`` that is past its soft limit.
+
+    Overdue, so the earlier-job check lets the signal through and only
+    the body check can decide it.
+    """
+    task = _FakeTask(soft_time_limit=90)
+    task.run = body
+    soft_timeout_guard._on_task_prerun(task=task)
+    soft_timeout_guard._task_deadline = monotonic() - 1
+
+
+def test_a_signal_inside_the_body_still_raises() -> None:
+    """The body (or anything it calls) is on the stack: honour it."""
+
+    def body() -> None:
+        soft_timeout_guard.guarded_soft_timeout_sighandler(
+            signal.SIGUSR1, sys._getframe()
+        )
+
+    _start_overdue_task(body)
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        body()
+
+
+def test_a_signal_after_the_body_returned_is_discarded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The flag is still up while celery stores the result.
+
+    Raising there failed a finished task and could desync the
+    result-backend connection (ANTHIAS-7P).
+    """
+
+    def body() -> None:
+        return None
+
+    _start_overdue_task(body)
+    body()
+
+    with caplog.at_level('WARNING', logger=soft_timeout_guard.__name__):
+        soft_timeout_guard.guarded_soft_timeout_sighandler(
+            signal.SIGUSR1, sys._getframe()
+        )
+
+    assert 'after the task body had returned' in caplog.text
+
+
+def test_an_unresolvable_body_falls_open() -> None:
+    """No code object to look for: behave as before and raise."""
+    _start_overdue_task(None)
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        soft_timeout_guard.guarded_soft_timeout_sighandler(
+            signal.SIGUSR1, sys._getframe()
+        )
+
+
+def test_storing_the_result_is_not_interrupted() -> None:
+    """End to end through celery's own tracer.
+
+    A soft limit delivered while the backend stores a successful
+    result must leave the task successful, not turn it into an
+    internal error.
+    """
+    from celery import Celery
+    from celery.app.trace import build_tracer
+
+    soft_timeout_guard.install()
+    app = Celery('soft-timeout-guard-test', set_as_current=False)
+
+    @app.task(soft_time_limit=30)
+    def tick() -> str:
+        return 'done'
+
+    def store_result(*_args: Any, **_kwargs: Any) -> None:
+        # Past the body's own deadline, so only the body check can
+        # stop the raise.
+        soft_timeout_guard._task_deadline = monotonic() - 1
+        soft_timeout_guard.guarded_soft_timeout_sighandler(
+            signal.SIGUSR1, sys._getframe()
+        )
+
+    with mock.patch.object(
+        tick.backend, 'mark_as_done', side_effect=store_result
+    ) as mark_as_done:
+        tracer = build_tracer(tick.name, tick, app=app)
+        result = tracer('task-id', [], {}, {})
+
+    mark_as_done.assert_called_once()
+    assert result.retval == 'done'
+    assert result.info is None

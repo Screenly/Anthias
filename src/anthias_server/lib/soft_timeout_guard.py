@@ -60,7 +60,7 @@ from __future__ import annotations
 
 import logging
 from time import monotonic
-from types import FrameType
+from types import CodeType, FrameType
 from typing import Any
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -128,6 +128,27 @@ _task_running = False
 _task_deadline: float | None = None
 _task_limit_resolved = False
 
+# The code object of the function the tracer calls as the task body,
+# or ``None`` when it could not be resolved.
+#
+# ``_task_running`` covers more than the body. The tracer stores the
+# result *before* it sends ``task_success`` (``mark_as_done`` sits
+# between the body returning and the signal), and on the failure path
+# it stores the error and runs ``on_failure`` before ``task_failure``.
+# A soft limit honoured in there has nothing left to cut short, and
+# it does real damage: the exception escapes the tracer's body
+# handlers into its internal-error path, so a task that succeeded is
+# recorded as failed, and the redis command it interrupted can leave
+# its reply unread on a pooled connection, so the next command on that
+# connection reads the wrong reply. That is Sentry ANTHIAS-7P: a soft
+# limit on a display-power tick, then ``Task handler raised error:
+# DecodeError('Expecting value: line 1 column 1')`` from the
+# result-backend GET that ran next.
+#
+# The handler is given the interrupted frame, so it can tell whether
+# the body is still on the stack by looking for this code object.
+_task_body_code: CodeType | None = None
+
 # Covers the skew between the parent arming the timer and this child
 # reaching ``task_prerun`` (pickling, inq transit, the tracer's
 # preamble). Only has to outlast that handover, so it is small next to
@@ -167,17 +188,52 @@ def _soft_limit_deadline(task: Any) -> tuple[float | None, bool]:
         return None, False
 
 
+def _body_code(task: Any) -> CodeType | None:
+    """The code object the tracer runs as ``task``'s body, if known.
+
+    ``task.run`` at prerun is the callable the tracer built itself
+    around, including any wrapper put there by ``autoretry_for`` or by
+    sentry-sdk's Celery integration. A wrapper's frame is on the stack
+    exactly as long as the body is, so matching it is as good as
+    matching the body itself.
+    """
+    run = getattr(task, 'run', None)
+    run = getattr(run, '__func__', run)
+    code = getattr(run, '__code__', None)
+    return code if isinstance(code, CodeType) else None
+
+
 def _on_task_prerun(task: Any = None, **_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
+    global _task_body_code
     _task_deadline, _task_limit_resolved = _soft_limit_deadline(task)
+    _task_body_code = _body_code(task)
     _task_running = True
 
 
 def _on_task_finished(**_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
+    global _task_body_code
     _task_running = False
     _task_deadline = None
     _task_limit_resolved = False
+    _task_body_code = None
+
+
+def _body_has_returned(frame: FrameType | None) -> bool:
+    """Whether the running task's body is no longer on the stack.
+
+    Falls open: with no frame or no resolved body code there is no way
+    to tell, and the signal is honoured as before.
+    """
+    if frame is None or _task_body_code is None:
+        return False
+    current: FrameType | None = frame
+    while current is not None:
+        if current.f_code is _task_body_code:
+            return False
+        current = current.f_back
+    return True
 
 
 def _is_for_an_earlier_job() -> bool:
@@ -200,7 +256,7 @@ def guarded_soft_timeout_sighandler(
     down to the parameter names: the assignment in :func:`install` is
     only type-compatible with billiard's own signature if they match.
     """
-    del signum, frame  # a signal handler's arguments, unused here
+    del signum  # a signal handler's argument, unused here
 
     if _task_running:
         if _is_for_an_earlier_job():
@@ -212,6 +268,16 @@ def guarded_soft_timeout_sighandler(
                 'task was running that the signal cannot belong to; it '
                 'was armed for an earlier job. This would otherwise have '
                 'interrupted the wrong task.'
+            )
+            return
+
+        if _body_has_returned(frame):
+            # The body is done and celery is recording the outcome.
+            # See ``_task_body_code`` for what raising here would do.
+            logger.warning(
+                'Discarded a soft time limit signal that arrived after '
+                'the task body had returned, while its result was being '
+                'stored. This would otherwise have failed a finished task.'
             )
             return
 
