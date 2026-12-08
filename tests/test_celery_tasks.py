@@ -2062,6 +2062,11 @@ class TestProbeTimeLimits:
         assert hard is not None
         assert soft < hard
         assert soft >= 30
+        # Room for a starved board to run the soft-limit handler
+        # before the SIGKILL backstop (ANTHIAS-A).
+        assert (
+            hard - soft == celery_tasks_module.SHORT_TASK_HARD_LIMIT_HEADROOM_S
+        )
 
     def test_sweep_task_has_soft_limit_headroom(self) -> None:
         soft = revalidate_asset_urls.soft_time_limit
@@ -2148,7 +2153,11 @@ class TestPeriodicPokeTimeLimits:
     limit, which SIGKILLs the pool child."""
 
     def test_tasks_have_soft_limit_headroom(self) -> None:
-        for task in (get_display_power, send_telemetry_task):
+        for task in (
+            get_display_power,
+            send_telemetry_task,
+            apply_display_power_schedule,
+        ):
             soft = task.soft_time_limit
             hard = task.time_limit
             assert soft == celery_tasks_module.PERIODIC_POKE_SOFT_TIME_LIMIT_S
@@ -2156,6 +2165,18 @@ class TestPeriodicPokeTimeLimits:
             assert soft is not None
             assert hard is not None
             assert soft < hard
+
+    def test_hard_limit_leaves_a_starved_board_room_to_finish(self) -> None:
+        # On 2026.12 every ANTHIAS-A / 9 / B report was one of these
+        # ticks killed 30s after its soft limit had already fired, on
+        # a 1 GB board whose worker had stalled for a minute or more.
+        headroom = celery_tasks_module.SHORT_TASK_HARD_LIMIT_HEADROOM_S
+        assert headroom >= 120
+        assert (
+            celery_tasks_module.PERIODIC_POKE_TIME_LIMIT_S
+            - celery_tasks_module.PERIODIC_POKE_SOFT_TIME_LIMIT_S
+            == headroom
+        )
 
     def test_display_power_soft_limit_skips_tick(self) -> None:
         fake_redis = mock.MagicMock()

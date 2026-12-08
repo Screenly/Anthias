@@ -109,11 +109,24 @@ LOW_RAM_WORKER_CONCURRENCY = 2
 # A child above this (kibibytes) is replaced after its current task,
 # so one large image or video probe cannot keep the memory it grew to.
 LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB = 200_000
+# How long the parent waits (seconds) for a freshly forked child to
+# report in before it SIGKILLs it. Celery's default is 4s, and the
+# parent's timer fires before it reads the child's pipe, so what is
+# measured is the parent's own stall as much as the child's start. A
+# 1 GB board under memory pressure stalls the whole worker for tens of
+# seconds at a time (the parent's 2s heartbeat has gone quiet for over
+# a minute in field reports), so a child that came up fine was killed
+# anyway ("Timed out waiting for UP message", Sentry ANTHIAS-1Q), the
+# kill was reported again as a SIGKILLed child (ANTHIAS-B), and the
+# replacement it forked paid the same startup cost on the same starved
+# board. A child that genuinely never starts is still caught, a minute
+# later.
+LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S = 60.0
 
 
 def low_ram_worker_settings(
     total_kb: int | None,
-) -> dict[str, int]:
+) -> dict[str, int | float]:
     """Celery worker settings for a host with ``total_kb`` of RAM.
 
     Empty when the host is not low on RAM, or when its size is
@@ -126,6 +139,7 @@ def low_ram_worker_settings(
         'worker_max_memory_per_child': (
             LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB
         ),
+        'worker_proc_alive_timeout': LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S,
     }
 
 
@@ -184,6 +198,29 @@ RECONCILE_STUCK_LOCK_KEY = 'celery:reconcile_stuck_processing:lock'
 # back-to-back ffprobe runs (each up to 15s wall-clock under url_fails).
 RECHECK_COOLDOWN_S = 60
 
+# Gap between the soft and the hard time limit of the short tasks: the
+# periodic pokes below and the on-demand asset probe.
+#
+# The soft limit only helps if the child gets to run its handler and
+# hand the result back before the hard one fires, and the hard timer
+# is armed when the soft one fires. On a 1 GB board under memory
+# pressure neither side gets the CPU for that: the parent's 2s
+# heartbeat goes quiet for a minute or more at a time, the child is
+# paging just as hard, and the parent's event loop fires due timers
+# before it reads the pipes, so a result already waiting there is not
+# seen. With 30s between the two, the 2026.12 reports of ANTHIAS-A /
+# ANTHIAS-9 / ANTHIAS-B were all this: a display-power or telemetry
+# tick (and, on older releases, the asset probe) SIGKILLed 30s after
+# its soft limit had already fired.
+#
+# Every one of these tasks bounds its own I/O well inside its soft
+# limit, so the hard limit only has to catch a call wedged in C code.
+# Waiting a little longer for that costs nothing on a healthy
+# board, while killing a child on a starved one costs the most: three
+# Sentry reports and a fresh fork on a board that is already out of
+# memory.
+SHORT_TASK_HARD_LIMIT_HEADROOM_S = 150
+
 # Time budget for a single on-demand probe. A legitimate worst case
 # under url_fails comfortably exceeds the previous 30s hard limit: a
 # hanging getaddrinfo against a broken resolver (no timeout knob
@@ -198,7 +235,9 @@ RECHECK_COOLDOWN_S = 60
 # backstop for a probe stuck in C code where the soft signal can't be
 # delivered.
 ASSET_RECHECK_SOFT_TIME_LIMIT_S = 60
-ASSET_RECHECK_TIME_LIMIT_S = 90
+ASSET_RECHECK_TIME_LIMIT_S = (
+    ASSET_RECHECK_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
 
 # Hard ceiling on how long a single sweep is allowed to run. Set above
 # the periodic interval so a sweep that's running long doesn't get
@@ -227,7 +266,9 @@ ASSET_REVALIDATION_SOFT_TIME_LIMIT_S = ASSET_REVALIDATION_TIME_LIMIT_S - 60
 # tick cleanly; the hard limit stays as the backstop for a call stuck
 # in C code where the soft signal can't be delivered.
 PERIODIC_POKE_SOFT_TIME_LIMIT_S = 30
-PERIODIC_POKE_TIME_LIMIT_S = 60
+PERIODIC_POKE_TIME_LIMIT_S = (
+    PERIODIC_POKE_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
 
 # Headroom between a media task's soft and hard time limit.
 #

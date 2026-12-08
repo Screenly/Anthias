@@ -64,7 +64,7 @@ def _get_asset_counts() -> dict[str, int]:
         # Same trap as ``cec_client.available``: the blanket arm below
         # would swallow celery's one soft-limit delivery, leaving
         # ``send_telemetry_task``'s handler unreachable and the task to
-        # run on into the 60s hard limit and a SIGKILLed pool child
+        # run on into the hard limit and a SIGKILLed pool child
         # (ANTHIAS-A / 9 / B). Degrading to zeros is the right answer for
         # a DB fault, not for "stop what you are doing".
         raise
