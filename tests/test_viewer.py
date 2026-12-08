@@ -4646,13 +4646,16 @@ def reset_wedge_state() -> Iterator[None]:
     snapshot and restore so watchdog tests don't bleed into each other."""
     prior_since = viewer._headless_wedge_since
     prior_gave_up = viewer._recovery_gave_up_logged
+    prior_persist_failed = viewer._recovery_persist_failed_logged
     try:
         viewer._headless_wedge_since = None
         viewer._recovery_gave_up_logged = False
+        viewer._recovery_persist_failed_logged = False
         yield
     finally:
         viewer._headless_wedge_since = prior_since
         viewer._recovery_gave_up_logged = prior_gave_up
+        viewer._recovery_persist_failed_logged = prior_persist_failed
 
 
 @contextlib.contextmanager
@@ -5036,6 +5039,36 @@ def test_record_recovery_restart_write_failure_returns_false() -> None:
         assert viewer._record_recovery_restart() is False
 
 
+def test_record_recovery_restart_write_failure_warns_once(
+    reset_wedge_state: None, caplog: Any
+) -> None:
+    """An unwritable counter is not an error report (Sentry ANTHIAS-70):
+    the viewer keeps running and only skips the self-heal restart. It is
+    logged at WARNING, once per episode rather than on every watchdog
+    tick, and the latch re-arms when the episode ends."""
+    with (
+        mock.patch.object(
+            viewer,
+            '_recovery_state_path',
+            return_value='/no/such/dir/.wayland_recovery',
+        ),
+        mock.patch.object(viewer, '_current_boot_id', return_value='boot-A'),
+        caplog.at_level(logging.DEBUG, logger=viewer.logger.name),
+    ):
+        logging.disable(logging.NOTSET)
+        try:
+            for _ in range(3):
+                assert viewer._record_recovery_restart() is False
+            viewer._reset_recovery_restarts()
+            assert viewer._record_recovery_restart() is False
+        finally:
+            logging.disable(logging.CRITICAL)
+    records = [
+        r for r in caplog.records if 'recovery counter' in r.getMessage()
+    ]
+    assert [r.levelno for r in records] == [logging.WARNING] * 2
+
+
 def test_current_boot_id_prefers_boot_id() -> None:
     with mock.patch('builtins.open', mock.mock_open(read_data='abc-123\n')):
         assert viewer._current_boot_id() == 'abc-123'
@@ -5212,6 +5245,162 @@ def test_display_device_vanished_excludes_non_linuxfb(platform: str) -> None:
         mock.patch.object(os.path, 'exists', return_value=False),
     ):
         assert viewer._display_device_vanished('no screens available') is False
+
+
+# ---------------------------------------------------------------------------
+# _eglfs_display_absent — Sentry ANTHIAS-6W
+# ---------------------------------------------------------------------------
+
+# What a Pi 4 with both HDMI ports dark printed before Qt aborted.
+_EGLFS_NO_DISPLAY_TEXT = (
+    'AnthiasViewer exited before emitting D-Bus handshake (killed by '
+    'SIGABRT (-6)); stdout: No modes available for output "HDMI1"\n'
+    'No modes available for output "HDMI2"\n'
+    'no screens available, assuming 24-bit color\n'
+    'Cannot create window: no screens available'
+)
+
+
+def test_eglfs_display_absent_detects_an_unplugged_screen() -> None:
+    with (
+        mock.patch.dict(os.environ, {'QT_QPA_PLATFORM': 'eglfs'}, clear=False),
+        mock.patch.object(viewer, '_is_wayland_board', return_value=False),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=False
+        ),
+    ):
+        assert viewer._eglfs_display_absent(_EGLFS_NO_DISPLAY_TEXT) is True
+
+
+def test_eglfs_display_absent_requires_the_kernel_to_agree() -> None:
+    """A Qt no-screen crash on a board whose connector has modes is a real
+    crash, not a missing display: it keeps its retry budget."""
+    with (
+        mock.patch.dict(os.environ, {'QT_QPA_PLATFORM': 'eglfs'}, clear=False),
+        mock.patch.object(viewer, '_is_wayland_board', return_value=False),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=True
+        ),
+    ):
+        assert viewer._eglfs_display_absent(_EGLFS_NO_DISPLAY_TEXT) is False
+
+
+def test_eglfs_display_absent_ignores_a_lone_modeless_port() -> None:
+    """A healthy single-display Pi 4 also logs 'No modes available' for
+    its unused HDMI port. Without Qt's no-screen line that is not this."""
+    with (
+        mock.patch.dict(os.environ, {'QT_QPA_PLATFORM': 'eglfs'}, clear=False),
+        mock.patch.object(viewer, '_is_wayland_board', return_value=False),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=False
+        ),
+    ):
+        assert (
+            viewer._eglfs_display_absent(
+                'Segmentation fault; stdout: No modes available for '
+                'output "HDMI2"'
+            )
+            is False
+        )
+
+
+@pytest.mark.parametrize('platform', ['linuxfb', 'wayland'])
+def test_eglfs_display_absent_is_eglfs_only(platform: str) -> None:
+    """linuxfb has _display_device_vanished and Wayland its watchdog."""
+    with (
+        mock.patch.dict(
+            os.environ, {'QT_QPA_PLATFORM': platform}, clear=False
+        ),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=False
+        ),
+    ):
+        assert viewer._eglfs_display_absent(_EGLFS_NO_DISPLAY_TEXT) is False
+
+
+def test_load_browser_stops_when_no_display_is_connected() -> None:
+    """The retry loop gives up on the first no-display failure with the
+    distinct exception, instead of 30 identical Qt aborts and a crash
+    report for a screen that is switched off."""
+    spawn = mock.Mock(
+        side_effect=viewer.WebviewLaunchError(_EGLFS_NO_DISPLAY_TEXT)
+    )
+    with (
+        mock.patch.dict(os.environ, {'QT_QPA_PLATFORM': 'eglfs'}, clear=False),
+        mock.patch.object(viewer, '_is_wayland_board', return_value=False),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=False
+        ),
+        mock.patch.object(viewer, '_spawn_webview_once', spawn),
+        mock.patch.object(viewer, 'sleep') as slept,
+        pytest.raises(viewer.WebviewNoDisplayError) as excinfo,
+    ):
+        viewer.load_browser(max_attempts=30, startup_timeout=30)
+    assert spawn.call_count == 1
+    slept.assert_not_called()
+    assert 'no display is connected' in str(excinfo.value)
+
+
+def test_load_browser_keeps_its_budget_with_a_display_present() -> None:
+    spawn = mock.Mock(
+        side_effect=viewer.WebviewLaunchError(_EGLFS_NO_DISPLAY_TEXT)
+    )
+    with (
+        mock.patch.dict(os.environ, {'QT_QPA_PLATFORM': 'eglfs'}, clear=False),
+        mock.patch.object(viewer, '_is_wayland_board', return_value=False),
+        mock.patch.object(
+            viewer, '_kernel_has_bindable_display', return_value=True
+        ),
+        mock.patch.object(viewer, '_spawn_webview_once', spawn),
+        mock.patch.object(viewer, 'sleep'),
+        pytest.raises(viewer.WebviewLaunchError) as excinfo,
+    ):
+        viewer.load_browser(max_attempts=3, startup_timeout=10)
+    assert spawn.call_count == 3
+    assert not isinstance(excinfo.value, viewer.WebviewNoDisplayError)
+
+
+def test_main_module_exits_quietly_without_a_display(caplog: Any) -> None:
+    """No display is not a crash: a WARNING (which Sentry does not turn
+    into an event) and a non-zero exit so the container restarts and
+    start_viewer.sh waits for a screen. No 'Viewer crashed.'"""
+    import runpy
+
+    with (
+        mock.patch.object(
+            viewer,
+            'main',
+            side_effect=viewer.WebviewNoDisplayError('no display'),
+        ),
+        caplog.at_level(logging.DEBUG),
+    ):
+        logging.disable(logging.NOTSET)
+        try:
+            with pytest.raises(SystemExit) as excinfo:
+                runpy.run_module('anthias_viewer', run_name='__main__')
+        finally:
+            logging.disable(logging.CRITICAL)
+    assert excinfo.value.code == 1
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert 'Viewer crashed' not in caplog.text
+
+
+def test_main_module_still_reports_real_crashes(caplog: Any) -> None:
+    import runpy
+
+    with (
+        mock.patch.object(
+            viewer, 'main', side_effect=viewer.WebviewLaunchError('boom')
+        ),
+        caplog.at_level(logging.DEBUG),
+    ):
+        logging.disable(logging.NOTSET)
+        try:
+            with pytest.raises(viewer.WebviewLaunchError):
+                runpy.run_module('anthias_viewer', run_name='__main__')
+        finally:
+            logging.disable(logging.CRITICAL)
+    assert 'Viewer crashed' in caplog.text
 
 
 # ---------------------------------------------------------------------------
