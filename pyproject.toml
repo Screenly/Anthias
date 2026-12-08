@@ -80,7 +80,7 @@ server = [
     "PyYAML==6.0.3",
     "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
@@ -104,7 +104,7 @@ viewer = [
     "pytz==2026.6",
     "redis==8.2.0",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
@@ -163,7 +163,7 @@ mypy = [
     # ignored, mirroring the pydbus / sh pattern.
     "Pillow==13.0.0",
     "pytz==2026.6",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.77.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
 ]
