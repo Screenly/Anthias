@@ -380,22 +380,28 @@ def detect_screen_resolution() -> str | None:
     return _drm_resolution() or _fb_resolution()
 
 
+# Bounded wait for the supervisor lookup in get_node_mac_address().
+_MAC_SUPERVISOR_TIMEOUT_S = 3.0
+
+
 def get_node_mac_address() -> str:
     """
     Returns the MAC address.
     """
     if is_balena_app():
-        balena_supervisor_address = os.getenv('BALENA_SUPERVISOR_ADDRESS')
-        balena_supervisor_api_key = os.getenv('BALENA_SUPERVISOR_API_KEY')
-        headers = {'Content-Type': 'application/json'}
-
-        r = requests.get(
-            f'{balena_supervisor_address}/v1/device?apikey={balena_supervisor_api_key}',
-            headers=headers,
-        )
-
-        if r.ok:
-            return str(r.json()['mac_address'])
+        # System Info and /api/v2/info render this inline, so a supervisor
+        # that is restarting or refusing connections must not turn the
+        # whole page into a 500, nor pin a request worker indefinitely.
+        try:
+            r = get_balena_device_info(timeout=_MAC_SUPERVISOR_TIMEOUT_S)
+            if r.ok:
+                return str(r.json()['mac_address'])
+        except (requests.RequestException, ValueError, KeyError) as exc:
+            logger.warning(
+                'Could not read the MAC address from the Balena '
+                'supervisor: %s',
+                exc,
+            )
         return 'Unknown'
 
     # MAC_ADDRESS is injected by bin/upgrade_containers.sh on production

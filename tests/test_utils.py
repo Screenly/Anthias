@@ -328,6 +328,50 @@ def test_get_balena_device_info_calls_v1_device(monkeypatch: Any) -> None:
     assert '/v1/device' in mock_get.call_args.args[0]
 
 
+def test_get_node_mac_address_balena_returns_supervisor_mac(
+    monkeypatch: Any,
+) -> None:
+    monkeypatch.setenv('BALENA', '1')
+    fake = MagicMock(ok=True)
+    fake.json.return_value = {'mac_address': 'aa:bb:cc:dd:ee:ff'}
+    with patch(
+        'anthias_common.utils.requests.get', return_value=fake
+    ) as mock_get:
+        assert utils.get_node_mac_address() == 'aa:bb:cc:dd:ee:ff'
+    assert mock_get.call_args.kwargs['timeout'] is not None
+
+
+@pytest.mark.parametrize(
+    'side_effect',
+    [
+        requests.ConnectionError('Connection refused'),
+        requests.Timeout('timed out'),
+    ],
+)
+def test_get_node_mac_address_balena_supervisor_unreachable(
+    monkeypatch: Any, side_effect: Exception
+) -> None:
+    # A supervisor that refuses connections must not 500 System Info.
+    monkeypatch.setenv('BALENA', '1')
+    with patch('anthias_common.utils.requests.get', side_effect=side_effect):
+        assert utils.get_node_mac_address() == 'Unknown'
+
+
+def test_get_node_mac_address_balena_bad_payload(monkeypatch: Any) -> None:
+    monkeypatch.setenv('BALENA', '1')
+    fake = MagicMock(ok=True)
+    fake.json.side_effect = ValueError('not json')
+    with patch('anthias_common.utils.requests.get', return_value=fake):
+        assert utils.get_node_mac_address() == 'Unknown'
+
+
+def test_get_node_mac_address_balena_not_ok(monkeypatch: Any) -> None:
+    monkeypatch.setenv('BALENA', '1')
+    fake = MagicMock(ok=False)
+    with patch('anthias_common.utils.requests.get', return_value=fake):
+        assert utils.get_node_mac_address() == 'Unknown'
+
+
 def test_reboot_via_balena_supervisor_uses_post(monkeypatch: Any) -> None:
     monkeypatch.setenv('BALENA_SUPERVISOR_ADDRESS', 'http://x')
     monkeypatch.setenv('BALENA_SUPERVISOR_API_KEY', 'k')
