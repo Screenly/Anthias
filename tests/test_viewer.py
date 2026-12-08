@@ -2313,6 +2313,55 @@ def test_view_image_reraises_unrelated_dbus_error(
     fake_browser.terminate.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    'message',
+    [
+        'g-io-error-quark: The connection is closed (18)',
+        'GDBus.Error:org.freedesktop.DBus.Error.Disconnected: closed',
+    ],
+)
+def test_send_to_webview_reports_closed_session_bus(
+    viewer_fixtures: _ViewerFixtures, message: str
+) -> None:
+    """A closed session bus is not the webview dying: no respawn (it
+    would have no bus to register on), and a SessionBusClosedError the
+    media player won't swallow (Sentry ANTHIAS-7K / ANTHIAS-7M)."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    send = mock.Mock(side_effect=RuntimeError(message))
+    m_load_browser = mock.Mock(name='load_browser')
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser', None),
+        mock.patch.object(viewer_fixtures.u, 'load_browser', m_load_browser),
+        pytest.raises(SessionBusClosedError, match='fresh bus'),
+    ):
+        viewer_fixtures.u._send_to_webview(send)
+
+    assert send.call_count == 1
+    m_load_browser.assert_not_called()
+
+
+def test_load_via_webview_skips_fallback_on_closed_session_bus(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """The 1-arg version-skew fallback can't help with a closed bus."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    with_skip = mock.Mock(side_effect=RuntimeError('The connection is closed'))
+    without_skip = mock.Mock()
+
+    with (
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_ssl_arg', True
+        ),
+        pytest.raises(SessionBusClosedError),
+    ):
+        viewer_fixtures.u._load_via_webview(with_skip, without_skip)
+
+    without_skip.assert_not_called()
+
+
 def test_send_to_webview_raises_when_retry_also_fails(
     viewer_fixtures: _ViewerFixtures,
 ) -> None:

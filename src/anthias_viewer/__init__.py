@@ -73,6 +73,10 @@ from anthias_viewer.constants import (
 from anthias_viewer.constants import (
     WIFI_SETUP_STATUS_URL as WIFI_SETUP_STATUS_URL,
 )
+from anthias_viewer.dbus_errors import (
+    SessionBusClosedError,
+    is_session_bus_closed_error,
+)
 from anthias_viewer.media_player import MediaPlayerProxy
 from anthias_viewer.playback import (
     navigate_to_asset,
@@ -1904,7 +1908,8 @@ def load_browser(
 # Deliberately NOT included: ``Disconnected`` (it means *our* session
 # bus connection dropped, e.g. dbus-daemon died — respawning the
 # webview can't fix that, so let it escape and have the container
-# restart bring up a whole fresh bus).
+# restart bring up a whole fresh bus). ``_send_to_webview`` turns it into
+# ``SessionBusClosedError`` (see ``anthias_viewer.dbus_errors``).
 _WEBVIEW_GONE_DBUS_ERRORS = (
     'org.freedesktop.DBus.Error.NoReply',
     'org.freedesktop.DBus.Error.ServiceUnknown',
@@ -1943,6 +1948,15 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
         send()
         return
     except Exception as exc:
+        if is_session_bus_closed_error(exc):
+            # Our own bus connection is gone, not the webview. Nothing
+            # in this process can reopen it, so say so in a form the
+            # media player won't swallow (Sentry ANTHIAS-7K/7M).
+            raise SessionBusClosedError(
+                'The viewer lost its D-Bus session bus connection; '
+                'exiting so the container restarts with a fresh bus: '
+                f'{exc}'
+            ) from exc
         if not _is_webview_gone_error(exc):
             raise
         logger.warning(
@@ -1996,7 +2010,9 @@ def _load_via_webview(
             _send_to_webview(load_with_skip)
             return
         except Exception as exc:
-            if _is_webview_gone_error(exc):
+            if isinstance(
+                exc, SessionBusClosedError
+            ) or _is_webview_gone_error(exc):
                 raise
             try:
                 _send_to_webview(load_without_skip)
