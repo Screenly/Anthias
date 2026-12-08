@@ -1073,6 +1073,8 @@ class TestStorageFailureGrouping:
                 OSError(errno.ENOSPC, 'No space left on device'),
                 'ENOSPC',
             ),
+            (OSError(errno.EDQUOT, 'Disk quota exceeded'), 'ENOSPC'),
+            (OSError(errno.EROFS, 'Read-only file system'), 'EROFS'),
             (EOFError('marshal data too short'), 'corrupt-bytecode'),
             (
                 ValueError('bad marshal data (unknown type code)'),
@@ -1137,6 +1139,23 @@ class TestStorageFailureGrouping:
 
         assert event is not None, 'a full card must still be reported'
         assert event['fingerprint'] == ['storage-failure', 'ENOSPC']
+
+    def test_a_bug_while_handling_an_io_error_keeps_its_own_issue(
+        self,
+    ) -> None:
+        # A different error raised in the except block (implicit
+        # context, not ``from``) is a bug of its own, not the card.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError:
+            try:
+                raise KeyError('fallback')
+            except KeyError as bug:
+                event = self._before_send(bug)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
 
     def test_noise_without_a_storage_failure_is_still_dropped(
         self,

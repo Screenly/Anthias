@@ -216,21 +216,44 @@ def _is_late_soft_time_limit(exc: BaseException) -> bool:
 # they collect in a few "storage failure" issues instead of spreading
 # over many that each look like a bug. They are thinned by the
 # repetition throttle under that same key.
+#
+# The errnos match ``anthias_common.storage_health._classify``: EROFS is
+# what every write returns once ext4 has remounted a failing card
+# read-only, and a quota running out (EDQUOT) is a full card as far as
+# anyone triaging it is concerned.
 _STORAGE_FAILURE_ERRNOS = {
     errno.EIO: 'EIO',
+    errno.EROFS: 'EROFS',
     errno.ENOSPC: 'ENOSPC',
+    errno.EDQUOT: 'ENOSPC',
 }
 # What ``marshal.loads`` raises for truncated and for garbled data.
 _CORRUPT_BYTECODE_MESSAGES = ('marshal data too short', 'bad marshal data')
 
 
+def _explicit_cause_chain(
+    exc: BaseException | None,
+) -> Iterator[BaseException]:
+    """Walk ``exc`` and its ``__cause__`` links only."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        yield exc
+        exc = exc.__cause__
+
+
 def _storage_failure(exc: BaseException | None) -> str | None:
     """Which storage failure ``exc`` reports, or None for any other error.
 
-    Walks the cause chain like the drop rules do: an I/O error is often
-    re-raised by whatever was reading the file.
+    Looks at ``exc`` and what it was explicitly raised from (``raise
+    ... from io_error``): an I/O error is often re-raised by whatever
+    was reading the file. Unlike the drop rules it does not follow the
+    implicit ``__context__``: a different error raised while *handling*
+    an I/O error (a bug in a fallback path, say) is its own problem and
+    must keep its own issue, not be filed under a hardware fault and
+    thinned with every other failing card.
     """
-    for link in _exception_chain(exc):
+    for link in _explicit_cause_chain(exc):
         if isinstance(link, OSError):
             label = _STORAGE_FAILURE_ERRNOS.get(link.errno or 0)
             if label is not None:
