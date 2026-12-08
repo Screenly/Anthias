@@ -1111,9 +1111,47 @@ def controller_web_url(controller: Any) -> str:
 
 def ui_locked() -> bool:
     """Whether this screen's web interface is shut (it is managed)."""
+    from django.db import DatabaseError
+
     if _settings()['controller_mode']:
         return False
-    return current_controller() is not None
+    try:
+        return current_controller() is not None
+    except DatabaseError:
+        # A database without the controllers table (a schema older
+        # than this code: a migration that did not run, or an older
+        # database put back by hand) has no controller to be managed
+        # by. Every web request asks this question, so raising here
+        # would take the whole interface down with it, Settings and
+        # backup recovery included (Sentry ANTHIAS-7E). Anything else
+        # wrong with the database still raises.
+        if _controllers_table_exists():
+            raise
+        _warn_missing_controllers_table()
+        return False
+
+
+_missing_table_warned = False
+
+
+def _controllers_table_exists() -> bool:
+    from django.db import connection
+
+    from anthias_server.app.models import ManagementController
+
+    table = ManagementController._meta.db_table
+    return table in connection.introspection.table_names()
+
+
+def _warn_missing_controllers_table() -> None:
+    global _missing_table_warned
+    if _missing_table_warned:
+        return
+    _missing_table_warned = True
+    logger.warning(
+        'The database has no management controllers table; its schema '
+        'is older than this code. Run migrate to bring it up to date.'
+    )
 
 
 def _lockdown_open_paths() -> frozenset[str]:

@@ -1316,6 +1316,45 @@ def test_only_the_web_interface_is_shut(
 
 
 @pytest.mark.django_db
+def test_a_database_without_the_controllers_table_is_not_locked(
+    auth_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older schema (a migration that did not run, an older
+    database put back) must not 500 every page (Sentry ANTHIAS-7E)."""
+    from django.db import connection
+    from django.http import HttpResponse
+    from django.test import RequestFactory
+
+    monkeypatch.setattr(management, '_missing_table_warned', False)
+    with connection.cursor() as cursor:
+        cursor.execute('DROP TABLE management_controllers')
+    middleware = management.ManagedUILockdownMiddleware(
+        lambda _request: HttpResponse('through')
+    )
+    request = RequestFactory().get('/_partials/asset-table/', headers=UI)
+
+    assert not management.ui_locked()
+    assert middleware(request).content == b'through'
+
+
+@pytest.mark.django_db
+def test_other_database_errors_still_raise(
+    auth_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a missing table means "not managed"; a database that
+    cannot answer must not open a managed screen's interface."""
+    from django.db import OperationalError
+
+    def locked() -> None:
+        raise OperationalError('database is locked')
+
+    monkeypatch.setattr(management, 'current_controller', locked)
+
+    with pytest.raises(OperationalError):
+        management.ui_locked()
+
+
+@pytest.mark.django_db
 def test_waiting_for_approval_keeps_the_web_interface(
     signed_in: Client, auth_on: None, controller_reply: dict[str, Any]
 ) -> None:
