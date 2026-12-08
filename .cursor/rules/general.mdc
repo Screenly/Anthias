@@ -9,14 +9,21 @@ alwaysApply: true
 
 # Project Structure
 
-- [anthias_app](mdc:anthias_app) and [anthias_django](mdc:anthias_django) is where the Django source code lives.
-- Django HTML templates live in the [templates](mdc:templates) directory.
-- The [static](mdc:static) directory contains static files like HTML, CSS, and JavaScript
-  files used for the web interface.
-  - The source code was written in CoffeeScript, which gets transpiled to JavaScript.
-- The [webpack.common.js](mdc:webpack.common.js), [webpack.dev.js](mdc:webpack.dev.js), and [webpack.prod.js](mdc:webpack.prod.js) are configuration files
-  necessary for transpiling CoffeeScript and SCSS source files to JavaScript and CSS files,
-  respectively.
+- All application code lives under [src](mdc:src). The old top-level `anthias_app/`,
+  `anthias_django/`, `api/`, `static/`, `viewer/` and `lib/` directories are gone.
+- [src/anthias_server](mdc:src/anthias_server) is the Django server: `app/` (templates,
+  views, models, migrations; Alpine.js/htmx with thin TypeScript bundles under
+  `app/static/src/`), `api/` (REST API), `django_project/` (settings, URLs, ASGI) and `lib/`.
+  - Import models as `from anthias_server.app.models import Asset`. `anthias_app` is only
+    the Django app label (used in `reverse('anthias_app:...')` and migrations), not a module.
+  - Outside `manage.py`, set `DJANGO_SETTINGS_MODULE=anthias_server.django_project.settings`
+    and call `django.setup()` before importing models or modules that import them, such
+    as `anthias_server.processing`.
+- [src/anthias_common](mdc:src/anthias_common) holds shared Python utilities.
+- [src/anthias_viewer](mdc:src/anthias_viewer) is the viewer service, which drives the screen.
+- [src/anthias_webview](mdc:src/anthias_webview) is the C++ (Qt) WebView that renders assets
+  on the display.
+- Python dependencies are managed with uv in [pyproject.toml](mdc:pyproject.toml).
 - This project uses Docker for containerization.
   - [docker-compose.yml.tmpl](mdc:docker-compose.yml.tmpl) is used for instances installed on Raspberry Pi and x86 devices
     that runs Raspberry Pi OS Lite or Debian.
@@ -25,12 +32,7 @@ alwaysApply: true
   - [docker-compose.balena.yml.tmpl](mdc:docker-compose.balena.yml.tmpl) is used for instances installed on devices that runs
     balenaOS.
   - The [docker](mdc:docker) directory contains all the necessary Dockerfiles needed by Anthias.
-- The [requirements](mdc:requirements) directory contains all the requirements files required by Anthias
-- [webview](mdc:webview) contains C++ (Qt) source code necessary for the WebView, which is
-  a custom-built web browser that makes display of assets (images, videos, or web pages) in
-  a connected display (like a TV) possible.
-- [viewer](mdc:viewer) contains the Python source files used by the viewer service, which is
-  responsible for driving a screen to display content.
+- [CLAUDE.md](mdc:CLAUDE.md) has the full architecture notes.
 
 # Code Generation
 
@@ -42,7 +44,7 @@ alwaysApply: true
 - In development, prefix commands with Docker:
 
   ```bash
-  docker compose -f docker-compose.dev.yml exec anthias-server npm install
+  docker compose -f docker-compose.dev.yml exec anthias-server bun install
   ```
 
 

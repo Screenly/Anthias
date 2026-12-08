@@ -621,6 +621,56 @@ class TestThrottleKey:
         assert _throttle_key({'event_id': 'x'}, {}) is None
 
 
+class TestAdhocSessions:
+    """Code someone types at the device is not a report (Sentry
+    ANTHIAS-7G, ANTHIAS-7T, ANTHIAS-79); the services still are."""
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            ['-c'],
+            ['-'],
+            [''],
+            [],
+            ['manage.py', 'shell', '-c', 'import os'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'shell'],
+        ],
+    )
+    def test_adhoc(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert _is_adhoc_session(argv)
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            # bin/start_server.sh
+            ['/usr/src/app/src/anthias_server/manage.py', 'migrate'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'dbbackup'],
+            ['/venv/bin/uvicorn', 'anthias_server.django_project.asgi'],
+            ['/venv/bin/celery', '-A', 'anthias_server.celery_tasks'],
+            ['/usr/src/app/src/anthias_viewer/__main__.py'],
+        ],
+    )
+    def test_services(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert not _is_adhoc_session(argv)
+
+    def test_before_send_drops_adhoc_events(self) -> None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = {'exc_info': (ImportError, ImportError('stale path'), None)}
+        with mock.patch('sys.argv', ['-c']):
+            assert _sentry_before_send({'event_id': 'x'}, hint) is None
+        with mock.patch(
+            'sys.argv', ['/usr/src/app/src/anthias_server/manage.py', 'shell']
+        ):
+            assert _sentry_before_send({'event_id': 'y'}, {}) is None
+
+
 class TestBeforeSendTransientNoise:
     """The before_send hook must drop expected transient states
     (redis restarting, an HTTP client hanging up) and nothing else.
