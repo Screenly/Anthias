@@ -6,7 +6,7 @@ members = ["anthias_host_agent", "anthias_native"]
 edition = "2024"
 license = "GPL-2.0-only"
 repository = "https://github.com/Screenly/Anthias"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
