@@ -894,6 +894,20 @@ def _sqlite_page_size(file_path: str) -> int:
     return 65536 if raw == 1 else raw
 
 
+# SQLite cannot bind a PRAGMA argument, so each valid page size maps to a
+# fixed statement rather than formatting one from the live database's value.
+_PAGE_SIZE_PRAGMAS = {
+    512: 'PRAGMA page_size=512',
+    1024: 'PRAGMA page_size=1024',
+    2048: 'PRAGMA page_size=2048',
+    4096: 'PRAGMA page_size=4096',
+    8192: 'PRAGMA page_size=8192',
+    16384: 'PRAGMA page_size=16384',
+    32768: 'PRAGMA page_size=32768',
+    65536: 'PRAGMA page_size=65536',
+}
+
+
 def _rewrite_page_size(file_path: str, page_size: int) -> None:
     """Rebuild the private staged database at ``page_size``.
 
@@ -901,10 +915,15 @@ def _rewrite_page_size(file_path: str, page_size: int) -> None:
     copy is moved to the rollback journal first. It is only ever read
     once more, through an immutable connection, and is then deleted.
     """
+    pragma = _PAGE_SIZE_PRAGMAS.get(page_size)
+    if pragma is None:
+        raise BackupRecoverError(
+            f'The live database reports an invalid page size ({page_size}).'
+        )
     conn = sqlite3.connect(file_path, isolation_level=None)
     try:
         conn.execute('PRAGMA journal_mode=DELETE')
-        conn.execute(f'PRAGMA page_size={int(page_size)}')
+        conn.execute(pragma)
         conn.execute('VACUUM')
     finally:
         conn.close()

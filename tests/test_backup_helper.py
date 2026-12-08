@@ -1663,3 +1663,15 @@ def test_sqlite_page_size_reads_65536_from_header(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert backup_helper._sqlite_page_size(db) == 65536
+
+
+def test_rewrite_page_size_rejects_an_invalid_size(tmp_path: Path) -> None:
+    db = str(tmp_path / 'staged.db')
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute('CREATE TABLE t (x)')
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(BackupRecoverError):
+        backup_helper._rewrite_page_size(db, 3000)
