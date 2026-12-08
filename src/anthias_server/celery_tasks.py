@@ -543,7 +543,7 @@ def get_display_power() -> None:
             # socket_timeout=5. But the default Retry(retries=10) means a
             # blackhole redis costs 11 x 5s plus backoff — measured at
             # 58.83s on the x86 testbed. That blows the 30s soft limit
-            # and clears the 60s hard limit by only ~1.2s, and because
+            # and cleared the hard limit (then 60s) by only ~1.2s, and because
             # the call was outside the try the soft limit escaped
             # uncaught, failing the task and filing a Sentry event: the
             # very noise this change set is removing.
