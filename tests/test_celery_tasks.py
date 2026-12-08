@@ -1190,6 +1190,33 @@ def test_download_youtube_asset_failure_propagates_for_on_failure(
 
 
 @pytest.mark.django_db
+def test_download_youtube_asset_soft_limit_is_a_handled_failure(
+    fake_youtube_dl: mock.MagicMock,
+) -> None:
+    """A download that outlives the soft limit fails like a rejected
+    URL: re-raised as ``YoutubeDownloadError`` (in ``throws``, so not
+    reported as a crash, and not ``OSError``, so not retried), and the
+    row gets a Failed pill that says it timed out (ANTHIAS-7F)."""
+    _make_youtube_asset()
+    fake_youtube_dl.extract_info.side_effect = SoftTimeLimitExceeded()
+    with pytest.raises(YoutubeDownloadError, match='Timed out') as excinfo:
+        download_youtube_asset('yt-1', 'https://youtu.be/long')
+    assert not isinstance(excinfo.value, OSError)
+
+    with mock.patch('anthias_server.app.consumers.notify_asset_update'):
+        download_youtube_asset.on_failure(
+            excinfo.value,
+            task_id='t-1',
+            args=('yt-1',),
+            kwargs={},
+            einfo=None,
+        )
+    a = Asset.objects.get(asset_id='yt-1')
+    assert a.is_processing is False
+    assert 'did not finish within' in a.metadata['error_message']
+
+
+@pytest.mark.django_db
 def test_download_youtube_asset_on_failure_writes_error_metadata() -> None:
     """When Celery declares the task failed, is_processing must
     flip back to False AND ``metadata.error_message`` must carry the
