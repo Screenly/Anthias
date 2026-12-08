@@ -1,9 +1,11 @@
 import asyncio
+import gzip
 import io
 import json
 import logging
 import os
 import sqlite3
+import stat
 import sys
 import tarfile
 import tempfile
@@ -11,8 +13,10 @@ import threading
 import time
 import urllib.parse
 import uuid
-from collections.abc import AsyncGenerator, Generator
+import zlib
+from collections.abc import AsyncGenerator, Callable, Collection, Generator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
 from os import getenv, listdir, makedirs, path, remove
@@ -53,7 +57,7 @@ _DB_FILES = backup_paths.DB_FILES
 # So the archive carries the main database alone, as a consistent
 # snapshot taken through SQLite itself (see ``_snapshot_databases``), and
 # a restore clears the sidecars of each database it restores.
-_DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
+_DB_SIDECAR_SUFFIXES = backup_paths.DB_SIDECAR_SUFFIXES
 
 _CONFIG_FILES = backup_paths.CONFIG_FILES
 _CONFIG_SUBTREES = backup_paths.CONFIG_SUBTREES
@@ -66,6 +70,39 @@ class _MemberChecks(Protocol):
 
     def is_safe_member_name(self, name: str, /) -> bool: ...
 
+    def is_db_file(self, name: str, /) -> bool: ...
+
+    def is_db_sidecar(self, name: str, /) -> bool: ...
+
+    def is_asset_member(self, name: str, /) -> bool: ...
+
+
+class _NativeRestore(Protocol):
+    """``anthias_native.backup``'s restore: see ``_recover_natively``."""
+
+    @property
+    def ArchiveError(self) -> type[Exception]: ...
+
+    def scan(
+        self,
+        archive: str,
+        wanted: dict[str, int],
+        present: list[str],
+        /,
+    ) -> tuple[list[str], dict[str, bytes | None]]: ...
+
+    def extract(
+        self,
+        archive: str,
+        home: str,
+        /,
+        *,
+        skip: list[str],
+        disk_reserve: int,
+        on_skip: Callable[[str, str, str], None],
+        on_database: Callable[[str, bytes, bytes], bool],
+    ) -> dict[str, int]: ...
+
 
 def _load_member_checks() -> _MemberChecks:
     """The Rust member checks, unless ``ANTHIAS_NATIVE_DISABLE`` says no."""
@@ -77,7 +114,18 @@ def _load_member_checks() -> _MemberChecks:
     return backup_paths
 
 
+def _load_native_restore() -> _NativeRestore | None:
+    """The Rust restore extraction, unless ``ANTHIAS_NATIVE_DISABLE`` says
+    no; ``None`` means ``recover()`` extracts with ``tarfile``."""
+    if native.enabled('backup'):
+        from anthias_native import backup as native_backup
+
+        return native_backup
+    return None
+
+
 _member_checks = _load_member_checks()
+_native_restore = _load_native_restore()
 
 
 # Busy-wait budget for the pre-backup snapshot. In WAL mode the snapshot
@@ -104,29 +152,15 @@ def _db_paths(home: str) -> list[str]:
 
 def _is_db_file(name: str) -> bool:
     """True for a tar member that is a database directly under a config dir."""
-    parts = name.replace('\\', '/').strip('/').split('/')
-    return (
-        len(parts) == 2 and parts[0] in _CONFIG_DIRS and parts[1] in _DB_FILES
-    )
+    return _member_checks.is_db_file(name)
 
 
 def _is_db_sidecar(name: str) -> bool:
     """True for a ``-wal`` / ``-shm`` / ``-journal`` tar member.
 
-    Only the sidecars of the database itself, i.e. directly under a
-    config dir. A media-store file that merely shares the name is user
-    content and must still be restored.
+    See ``backup_paths.is_db_sidecar``.
     """
-    parts = name.replace('\\', '/').strip('/').split('/')
-    return (
-        len(parts) == 2
-        and parts[0] in _CONFIG_DIRS
-        and any(
-            parts[1] == db_file + suffix
-            for db_file in _DB_FILES
-            for suffix in _DB_SIDECAR_SUFFIXES
-        )
-    )
+    return _member_checks.is_db_sidecar(name)
 
 
 class BackupSnapshotError(Exception):
@@ -326,11 +360,16 @@ def _safe_tar_member(member: tarfile.TarInfo, dest_root: str) -> bool:
         this whitelist is what keeps keys, logs and stray files out
       - links and special files (symlinks, hardlinks, devices, FIFOs)
       - members that resolve outside dest_root after normalisation
+      - a file where a directory is on disk, or the other way round
+        (writing it would fail the whole restore half way through)
 
     Returning False from here causes the extractor to skip the member
     rather than raise — partial recovery is preferable to bailing out
     on the first weird entry, but the calling code logs a warning so
     silent skips are visible.
+
+    This is the Python restore. ``anthias_native.backup.extract`` applies
+    the same rules for the Rust one.
     """
     name = member.name
     # Name-only checks: absolute paths, '..' or empty components, and
@@ -339,13 +378,58 @@ def _safe_tar_member(member: tarfile.TarInfo, dest_root: str) -> bool:
     # or dropping a stray file on the device.
     if not _member_checks.is_safe_member_name(name):
         return False
-    if not (member.isfile() or member.isdir()):
+    # The whitelist reads a backslash as a separator, so such a name
+    # passed it as if it were nested; on disk it is one file at the top
+    # of dest_root, outside the runtime directories.
+    if '\\' in name:
+        return False
+    if member.issparse() or not (member.isfile() or member.isdir()):
         return False
     # Final defence: resolve the destination path and confirm it stays
     # under dest_root. Catches any normalisation gap above.
     target = path.realpath(path.join(dest_root, name))
     root = path.realpath(dest_root)
-    return target == root or target.startswith(root + os.sep)
+    if not (target == root or target.startswith(root + os.sep)):
+        return False
+    return not _conflicts_on_disk(member, target)
+
+
+def _conflicts_on_disk(member: tarfile.TarInfo, target: str) -> bool:
+    """True if what is on disk at ``target`` (a resolved path) cannot
+    take ``member``: a file over a directory, a directory over a file, or
+    a file below something that is not a directory."""
+    if member.isdir():
+        return path.lexists(target) and not path.isdir(target)
+    if path.isdir(target):
+        return True
+    parent = path.dirname(target)
+    while not path.lexists(parent):
+        parent = path.dirname(parent)
+    return not path.isdir(parent)
+
+
+# Free space a restored media file leaves at its destination. One that
+# would eat into it is skipped: a backup holds the whole media library,
+# and a restore that fills the SD card takes the database and every
+# other writer on the device down with it. A file is staged beside the
+# one it replaces, so it needs its whole size free even when it
+# overwrites a copy of itself. The settings and the database are not
+# held to the reserve, only to fitting: they are small, and a restore
+# without them is no restore.
+_RESTORE_DISK_RESERVE_BYTES = 64 * 1024 * 1024
+
+
+def _fits_on_disk(member: tarfile.TarInfo, target: str) -> bool:
+    """True if ``member`` can be written at ``target`` (see
+    ``_RESTORE_DISK_RESERVE_BYTES``)."""
+    reserve = (
+        _RESTORE_DISK_RESERVE_BYTES if _is_asset_member(member.name) else 0
+    )
+    directory = path.dirname(target)
+    while not path.isdir(directory):
+        directory = path.dirname(directory)
+    stat = os.statvfs(directory)
+    return member.size + reserve <= stat.f_bavail * stat.f_frsize
 
 
 class BackupRecoverError(Exception):
@@ -374,6 +458,10 @@ class IncompatibleBackupError(BackupRecoverError):
 # disk on restore — it is read for the version check and then ignored by
 # the extraction whitelist.
 BACKUP_MANIFEST_NAME = 'anthias-backup.json'
+
+# The manifest is a few hundred bytes of JSON. A bigger one is not ours,
+# and is refused rather than read into memory.
+_MAX_MANIFEST_BYTES = 64 * 1024
 
 # Bump only if the archive layout itself changes shape in a way an older
 # reader could not parse. It is independent of the schema version below.
@@ -453,13 +541,21 @@ def _read_manifest(tar: tarfile.TarFile) -> dict[str, Any] | None:
         member = tar.getmember(BACKUP_MANIFEST_NAME)
     except KeyError:
         return None
-    if not member.isfile():
-        return None
-    fobj = tar.extractfile(member)
+    fobj = (
+        tar.extractfile(member)
+        if member.isfile() and member.size <= _MAX_MANIFEST_BYTES
+        else None
+    )
     if fobj is None:
-        return None
+        raise BackupRecoverError('The backup manifest is unreadable.')
+    return _parse_manifest(fobj.read())
+
+
+def _parse_manifest(payload: bytes) -> dict[str, Any] | None:
+    """The manifest's JSON object; None if it is not one, which is then
+    treated like a pre-versioning backup."""
     try:
-        data = json.loads(fobj.read().decode('utf-8'))
+        data = json.loads(payload.decode('utf-8'))
     except (ValueError, UnicodeDecodeError):
         return None
     return data if isinstance(data, dict) else None
@@ -764,8 +860,7 @@ def create_backup(name: str = default_archive_name) -> str:
 
 def _is_asset_member(name: str) -> bool:
     """True for a tar member that lives inside the media store."""
-    parts = name.replace('\\', '/').strip('/').split('/')
-    return len(parts) > 1 and parts[0] in _ASSET_DIRS
+    return _member_checks.is_asset_member(name)
 
 
 class _RestoreTimeout(Exception):
@@ -809,7 +904,7 @@ def _restore_database_online(
         raise BackupRecoverError(
             f'Refusing to restore {member.name!r} outside {home!r}.'
         )
-    if not path.isfile(target) or not _is_sqlite_database(target):
+    if _live_database(root, target) is None:
         return False
 
     # Stage the archived copy beside the live file, under a name no
@@ -825,18 +920,78 @@ def _restore_database_online(
         tar.extract(
             member.replace(name=staged_name, deep=False), **extract_kwargs
         )
-        if not _is_sqlite_database(staged_path):
-            raise BackupRecoverError(
-                f'{member.name!r} in the backup is not a database.'
-            )
-        # immutable=1: a read with no locking and no sidecars, so a
-        # staged copy in WAL mode does not grow a -wal / -shm of its own.
-        src = sqlite3.connect(
-            f'file:{urllib.parse.quote(staged_path)}?immutable=1', uri=True
+        _copy_into_live_database(
+            staged_path,
+            target,
+            member.name,
+            verify=_pin_restore_files(root, staged_path, target, member.name),
         )
-        try:
-            dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
+    finally:
+        for suffix in ('', *_DB_SIDECAR_SUFFIXES):
             try:
+                remove(staged_path + suffix)
+            except FileNotFoundError:
+                pass
+    return True
+
+
+def _copy_into_live_database(
+    staged_path: str,
+    target: str,
+    name: str,
+    verify: Callable[..., None] | None = None,
+) -> None:
+    """Copy the archived database at ``staged_path`` into the live one at
+    ``target`` through SQLite's online-backup API.
+
+    See ``_restore_database_online`` for why. Raises
+    ``BackupRecoverError``, with ``target`` untouched, if the staged file
+    is not a database or the live one stays locked.
+
+    ``verify`` runs once SQLite has opened the live database (before
+    the staged copy is rewritten to its page size), again once both are
+    open and before a page is copied; raising there leaves ``target``
+    untouched too. It runs a last time with ``copied=True`` after the
+    copy, where raising can only fail the restore. See
+    ``_pin_restore_files``.
+    """
+    if not _is_sqlite_database(staged_path):
+        raise BackupRecoverError(f'{name!r} in the backup is not a database.')
+    try:
+        _copy_staged_pages(staged_path, target, verify)
+    finally:
+        # Matching the page size opens the staged copy read-write, which
+        # can leave a -journal / -wal / -shm beside it. The staged file
+        # itself belongs to the caller (or the extension) to remove.
+        for suffix in _DB_SIDECAR_SUFFIXES:
+            try:
+                remove(staged_path + suffix)
+            except FileNotFoundError:
+                pass
+
+
+def _copy_staged_pages(
+    staged_path: str, target: str, verify: Callable[..., None] | None
+) -> None:
+    """The SQLite part of ``_copy_into_live_database``."""
+    try:
+        dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
+        try:
+            if verify is not None:
+                # Before the page-size rewrite opens the staged copy by
+                # name too.
+                verify()
+            _match_live_page_size(staged_path, dst)
+            # immutable=1: a read with no locking and no sidecars, so a
+            # staged copy in WAL mode does not grow a -wal / -shm of its
+            # own.
+            src = sqlite3.connect(
+                f'file:{urllib.parse.quote(staged_path)}?immutable=1',
+                uri=True,
+            )
+            try:
+                if verify is not None:
+                    verify()
                 deadline = time.monotonic() + _RESTORE_TIMEOUT_S
 
                 def give_up_when_late(
@@ -849,28 +1004,212 @@ def _restore_database_online(
                         raise _RestoreTimeout(target)
 
                 src.backup(dst, progress=give_up_when_late)
+                if verify is not None:
+                    # A swap that happened during the copy cannot be
+                    # undone, but the restore must not report success.
+                    verify(copied=True)
             finally:
-                dst.close()
+                src.close()
         finally:
-            src.close()
+            dst.close()
     except _RestoreTimeout:
         raise BackupRecoverError(
             f'The database stayed locked for {_RESTORE_TIMEOUT_S:.0f}s; '
             'nothing was restored into it.'
         ) from None
-    finally:
+
+
+_SQLITE_HEADER = b'SQLite format 3\x00'
+_BENEATH_DIR_FLAGS = (
+    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+)
+
+
+def _open_parent_beneath(root: str, file_path: str) -> int | None:
+    """A handle on the directory holding ``file_path``, reached from
+    ``root`` one component at a time without following a link (as
+    ``anthias_native.backup`` walks it). None if the path leaves
+    ``root`` or a component on the way is a link, not a directory, or
+    gone.
+    """
+    relative = path.relpath(path.dirname(file_path), root)
+    if relative == os.pardir or relative.startswith(os.pardir + os.sep):
+        return None
+    fd = os.open(root, _BENEATH_DIR_FLAGS)
+    if relative == os.curdir:
+        return fd
+    for part in relative.split(os.sep):
         try:
-            remove(staged_path)
-        except FileNotFoundError:
-            pass
-    return True
+            child = os.open(part, _BENEATH_DIR_FLAGS, dir_fd=fd)
+        except OSError:
+            # ELOOP (a link), ENOTDIR, ENOENT: not the directory that
+            # was checked.
+            return None
+        finally:
+            os.close(fd)
+        fd = child
+    return fd
+
+
+def _regular_file_beneath(
+    root: str, file_path: str, *, database: bool = False
+) -> tuple[int, int] | None:
+    """``(st_dev, st_ino)`` of the regular file at ``file_path``, found
+    without following a link anywhere below ``root``; None if there is
+    none (or, with ``database``, if it does not start with the SQLite 3
+    header).
+    """
+    parent = _open_parent_beneath(root, file_path)
+    if parent is None:
+        return None
+    try:
+        leaf = path.basename(file_path)
+        try:
+            fd = os.open(
+                leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent
+            )
+        except OSError:
+            return None
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            if database and os.read(fd, 16) != _SQLITE_HEADER:
+                return None
+            return st.st_dev, st.st_ino
+        finally:
+            os.close(fd)
+    finally:
+        os.close(parent)
+
+
+def _live_database(root: str, target: str) -> tuple[int, int] | None:
+    """The identity of the live database at ``target``, if there is one
+    there (see ``_regular_file_beneath``)."""
+    return _regular_file_beneath(root, target, database=True)
+
+
+def _pin_restore_files(
+    root: str, staged_path: str, target: str, name: str
+) -> Callable[..., None]:
+    """Record which files ``staged_path`` and ``target`` are now, and
+    return a check that they still are.
+
+    SQLite can only be given a path: it opens it by name, and resolves
+    links (``/proc/self/fd`` ones included) to a path of its own first,
+    so it cannot be handed the directory ``anthias_native.backup``
+    verified. The check is therefore made on both sides of the open:
+    the identities here, taken through a no-follow walk from ``root``,
+    and the same walk again once SQLite holds both files open
+    (``_copy_into_live_database`` runs it before the first page is
+    written, and again after the last one, before the restore counts as
+    done). A component swapped for a link, or a file swapped for
+    another, that is still in place at either check is refused.
+
+    This narrows the window rather than closing it. Nothing here can
+    see the descriptor SQLite opened, so a swap made before the open
+    and undone before the check still gets through, and SQLite opens
+    the ``-wal`` / ``-shm`` by name later still. Racing it takes write
+    access to ``HOME``, which already lets the files be written
+    directly.
+    """
+    pinned = (
+        _regular_file_beneath(root, staged_path),
+        _live_database(root, target),
+    )
+    if None in pinned:
+        raise BackupRecoverError(
+            f'The destination of {name!r} changed while it was restored.'
+        )
+
+    def verify(copied: bool = False) -> None:
+        now = (
+            _regular_file_beneath(root, staged_path),
+            _live_database(root, target),
+        )
+        if now != pinned:
+            outcome = (
+                'the restore cannot vouch for where it was copied'
+                if copied
+                else 'nothing was restored into it'
+            )
+            raise BackupRecoverError(
+                f'The destination of {name!r} changed while it was '
+                f'restored; {outcome}.'
+            )
+
+    return verify
+
+
+def _match_live_page_size(staged_path: str, dst: sqlite3.Connection) -> None:
+    """Rewrite the staged database at the page size of ``dst``.
+
+    SQLite cannot back up into a WAL database whose page size differs
+    from the source's; it refuses with "attempt to write a readonly
+    database". Archives of databases created by older SQLite releases
+    (1 KiB pages) hit that. Every path that copies a staged archive into
+    the live database must call this, with ``dst`` open, before opening
+    the immutable source connection.
+    """
+    live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
+    if _sqlite_page_size(staged_path) != live_page_size:
+        _rewrite_page_size(staged_path, live_page_size)
+
+
+def _sqlite_page_size(file_path: str) -> int:
+    """The page size recorded in a SQLite file's header."""
+    with open(file_path, 'rb') as f:
+        f.seek(16)
+        raw = int.from_bytes(f.read(2), 'big')
+    # The header stores 65536 as 1, since it does not fit in two bytes.
+    return 65536 if raw == 1 else raw
+
+
+# SQLite cannot bind a PRAGMA argument, so each valid page size maps to a
+# fixed statement rather than formatting one from the live database's value.
+_PAGE_SIZE_PRAGMAS = {
+    512: 'PRAGMA page_size=512',
+    1024: 'PRAGMA page_size=1024',
+    2048: 'PRAGMA page_size=2048',
+    4096: 'PRAGMA page_size=4096',
+    8192: 'PRAGMA page_size=8192',
+    16384: 'PRAGMA page_size=16384',
+    32768: 'PRAGMA page_size=32768',
+    65536: 'PRAGMA page_size=65536',
+}
+
+
+def _rewrite_page_size(file_path: str, page_size: int) -> None:
+    """Rebuild the private staged database at ``page_size``.
+
+    VACUUM cannot change the page size of a WAL database, so the staged
+    copy is moved to the rollback journal first. It is only ever read
+    once more, through an immutable connection, and is then deleted.
+    """
+    pragma = _PAGE_SIZE_PRAGMAS.get(page_size)
+    if pragma is None:
+        raise BackupRecoverError(
+            f'The live database reports an invalid page size ({page_size}).'
+        )
+    conn = sqlite3.connect(file_path, isolation_level=None)
+    try:
+        conn.execute('PRAGMA journal_mode=DELETE')
+        conn.execute(pragma)
+        conn.execute('VACUUM')
+    finally:
+        conn.close()
+    if _sqlite_page_size(file_path) != page_size:
+        raise BackupRecoverError(
+            'Could not convert the database in the backup to the page '
+            f'size of the live one ({page_size} bytes).'
+        )
 
 
 def _is_sqlite_database(file_path: str) -> bool:
     """True if ``file_path`` starts with the SQLite 3 header."""
     try:
         with open(file_path, 'rb') as f:
-            return f.read(16) == b'SQLite format 3\x00'
+            return f.read(16) == _SQLITE_HEADER
     except OSError:
         return False
 
@@ -962,16 +1301,74 @@ def _read_device_keys(
         return KeysRestore.SKIPPED, {}
     fobj = tar.extractfile(member) if member.isfile() else None
     if fobj is None or member.size > identity_backup.MAX_BUNDLE_BYTES:
+        return _open_device_keys(None, password)
+    return _open_device_keys(fobj.read(), password)
+
+
+def _open_device_keys(
+    bundle: bytes | None, password: str
+) -> tuple[KeysRestore, dict[str, bytes]]:
+    """Decrypt the device keys a backup carries; ``bundle`` is None when
+    the member is there but is not a readable file."""
+    from anthias_server.lib import identity_backup
+
+    if bundle is None:
         raise DeviceKeysError('The device keys in this backup are unreadable.')
     try:
-        files = identity_backup.unpack(fobj.read(), password)
+        files = identity_backup.unpack(bundle, password)
     except identity_backup.IdentityBackupError as exc:
         raise DeviceKeysError(str(exc)) from exc
     return KeysRestore.RESTORED, files
 
 
+def _check_layout(names: Collection[str]) -> None:
+    """Refuse an archive that is not an Anthias backup at all."""
+    new_present = all(d in names for d in directories)
+    legacy_present = all(d in names for d in legacy_directories)
+    if not new_present and not legacy_present:
+        raise BackupRecoverError('Archive is wrong.')
+
+
+def _log_skipped(name: str, reason: str, detail: str = '') -> None:
+    if reason == 'sidecar':
+        # Archives written before the sidecars were dropped still carry
+        # them. They are not unsafe in the path-traversal sense, just
+        # never writable — see _DB_SIDECAR_SUFFIXES.
+        logger.info(
+            'Skipping SQLite sidecar carried by an older archive: %r', name
+        )
+    elif reason == 'too-large':
+        logger.warning(
+            'Skipping tar member too large to restore: %r (%s)', name, detail
+        )
+    else:
+        logger.warning(
+            'Skipping unsafe tar member during recover: %r%s',
+            name,
+            f' ({detail})' if detail else '',
+        )
+
+
+@dataclass
+class _RestoreResult:
+    """What a restore pass leaves for the steps after it."""
+
+    keys_state: KeysRestore = KeysRestore.NONE
+    key_files: dict[str, bytes] = field(default_factory=dict)
+    restored_any_db: bool = False
+
+
 def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
-    """Restore a backup. ``keys_password`` opens its device keys."""
+    """Restore a backup. ``keys_password`` opens its device keys.
+
+    The archive is read and written by ``anthias_native.backup`` (Rust)
+    unless ``ANTHIAS_NATIVE_DISABLE`` switches it off, and by ``tarfile``
+    otherwise. Both refuse the same members, but only the native path
+    writes through directory handles it walked without following links;
+    the ``tarfile`` fallback is less hardened (see
+    ``_recover_with_tarfile``). The steps after it (database migration,
+    credential reset, device keys) are the same either way.
+    """
     from anthias_server.lib import identity_backup
 
     home = getenv('HOME')
@@ -981,18 +1378,246 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
         # or we can create a new class that extends Exception.
         sys.exit(1)
 
-    with tarfile.open(file_path, 'r:gz') as tar:
-        names = tar.getnames()
-        new_present = all(d in names for d in directories)
-        legacy_present = all(d in names for d in legacy_directories)
-        if not new_present and not legacy_present:
-            raise BackupRecoverError('Archive is wrong.')
+    if _native_restore is not None:
+        result = _recover_natively(
+            _native_restore, file_path, home, keys_password
+        )
+    else:
+        result = _recover_with_tarfile(file_path, home, keys_password)
+
+    # The archive may hold an older schema; migrate the restored
+    # database up to what this system expects.
+    _upgrade_restored_database()
+    if result.restored_any_db:
+        _forget_restored_credentials()
+
+    if result.key_files:
+        identity_backup.install(result.key_files)
+
+    remove(file_path)
+    return result.keys_state
+
+
+def _recover_natively(
+    native_restore: _NativeRestore,
+    file_path: str,
+    home: str,
+    keys_password: str | None,
+) -> _RestoreResult:
+    """Restore with ``anthias_native.backup``.
+
+    ``scan`` reads the whole archive first without writing: a truncated
+    or corrupt archive is refused here, before anything on the device
+    changes, and it hands back the manifest and device keys for the
+    checks below. ``extract`` then streams it again and writes. Every
+    database member comes back through ``on_database`` to be copied into
+    the live database through SQLite (see ``_restore_database_online``).
+    """
+    from anthias_server.lib import identity_backup
+
+    result = _RestoreResult()
+    try:
+        names, found = native_restore.scan(
+            file_path,
+            {
+                BACKUP_MANIFEST_NAME: _MAX_MANIFEST_BYTES,
+                identity_backup.MEMBER: identity_backup.MAX_BUNDLE_BYTES,
+            },
+            [*directories, *legacy_directories],
+        )
+    except native_restore.ArchiveError as exc:
+        raise BackupRecoverError(str(exc)) from exc
+    _check_layout(set(names))
+
+    manifest = None
+    if BACKUP_MANIFEST_NAME in found:
+        payload = found[BACKUP_MANIFEST_NAME]
+        if payload is None:
+            raise BackupRecoverError('The backup manifest is unreadable.')
+        manifest = _parse_manifest(payload)
+    # Version guard: refuse a backup from a newer release before we
+    # write anything.
+    _check_backup_compatibility(manifest)
+    if identity_backup.MEMBER in found:
+        if keys_password:
+            result.keys_state, result.key_files = _open_device_keys(
+                found[identity_backup.MEMBER], keys_password
+            )
+        else:
+            result.keys_state = KeysRestore.SKIPPED
+
+    renamed_dbs: list[tuple[str, str, tuple[int, int]]] = []
+    root = path.realpath(home)
+
+    def on_database(name: str, staged: bytes, target: bytes) -> bool:
+        result.restored_any_db = True
+        staged_path, target_path = os.fsdecode(staged), os.fsdecode(target)
+        # Both paths are handed back by name, so look at them the way
+        # the extension did: no link followed below ``root``. And check
+        # again once SQLite has them open (see _pin_restore_files).
+        if _live_database(root, target_path) is not None:
+            _copy_into_live_database(
+                staged_path,
+                target_path,
+                name,
+                verify=_pin_restore_files(
+                    root, staged_path, target_path, name
+                ),
+            )
+            return True
+        # No live database there: the extension renames the staged file
+        # into place as-is once this returns. That rename can still fail
+        # (something appears at ``target`` first), and then the sidecars
+        # beside ``target`` are not ours to delete. Remember which file
+        # was staged; the cleanup below only touches a target that turned
+        # into it (a rename keeps the inode).
+        staged_id = _regular_file_beneath(root, staged_path)
+        if staged_id is None:
+            raise BackupRecoverError(
+                f'The destination of {name!r} changed while it was restored.'
+            )
+        renamed_dbs.append((name, target_path, staged_id))
+        return False
+
+    def installed_dbs() -> set[str]:
+        # ``target`` is where the file lands after any back-compat
+        # symlink (``.screenly`` -> ``.anthias``), so clear the sidecars
+        # of both names. See _clear_db_sidecars.
+        installed: set[str] = set()
+        for name, target_path, staged_id in renamed_dbs:
+            if _regular_file_beneath(root, target_path) == staged_id:
+                installed.add(path.join(home, name))
+                installed.add(target_path)
+        return installed
+
+    try:
+        stats = native_restore.extract(
+            file_path,
+            home,
+            skip=[BACKUP_MANIFEST_NAME, identity_backup.MEMBER],
+            disk_reserve=_RESTORE_DISK_RESERVE_BYTES,
+            on_skip=_log_skipped,
+            on_database=on_database,
+        )
+    except native_restore.ArchiveError as exc:
+        raise BackupRecoverError(str(exc)) from exc
+    finally:
+        _clear_db_sidecars(installed_dbs())
+    logger.info(
+        'Restored %d files (%d bytes) and %d directories; skipped %d',
+        stats['files'],
+        stats['bytes'],
+        stats['directories'],
+        stats['skipped'],
+    )
+    return result
+
+
+def _recover_with_tarfile(
+    file_path: str, home: str, keys_password: str | None
+) -> _RestoreResult:
+    """Restore with ``tarfile``: the ``ANTHIAS_NATIVE_DISABLE`` fallback.
+
+    This is the restore as it was before the native extension, kept for
+    when that has to be switched off. It is not equivalent to it: each
+    member is checked by resolved path (``_safe_tar_member``) and then
+    written by path, so a directory under ``HOME`` swapped for a link
+    between the check and the write is followed. Winning that race
+    needs write access to ``HOME``, which already allows writing the
+    files directly, but the native path closes it and this one does not.
+    """
+    logger.warning(
+        'Restoring with the tarfile fallback (ANTHIAS_NATIVE_DISABLE); '
+        'its writes are not pinned against a concurrent link swap.'
+    )
+    try:
+        return _extract_with_tarfile(file_path, home, keys_password)
+    except (EOFError, zlib.error, gzip.BadGzipFile) as exc:
+        # A cut-off or corrupt gzip stream surfaces from ``gzip``, not as
+        # a ``tarfile.TarError``. It is an invalid upload all the same.
+        raise BackupRecoverError(f'The archive is unreadable: {exc}') from exc
+
+
+def _check_tar_end(tar: tarfile.TarFile) -> None:
+    """Hold the ``tarfile`` pass to the rules the native reader applies.
+
+    ``tarfile`` ends the member list at the first header it cannot read
+    (a short block, a bad checksum) as if it were the end of the
+    archive, so a truncated upload would restore its leading members.
+    The archive must instead end exactly between members or with a zero
+    block. After that, the compressed stream is read to EOF so ``gzip``
+    checks its trailer (``BadGzipFile``, or ``EOFError`` for a cut-off
+    stream), and at most ``_TRAILING_DATA_LIMIT`` bytes may follow: a
+    small upload must not make the restore inflate a gzip bomb.
+    """
+    stream = tar.fileobj
+    if stream is None:
+        return
+    # ``tarfile`` stopped after reading the block at ``tar.offset``, so
+    # the stream already sits past it. Seeking back on a ``GzipFile``
+    # rewinds to byte 0 and inflates the whole archive again; take the
+    # block from the reader instead when it still has it.
+    start, block = getattr(stream, 'last_read', (-1, b''))
+    if start != tar.offset:
+        stream.seek(tar.offset)
+        block = stream.read(tarfile.BLOCKSIZE)
+    if block and (len(block) < tarfile.BLOCKSIZE or block.strip(b'\0')):
+        raise BackupRecoverError(
+            'The archive is truncated or damaged after its last readable '
+            'member.'
+        )
+    trailing = 0
+    while chunk := stream.read(_TRAILING_READ_CHUNK):
+        trailing += len(chunk)
+        if trailing > _TRAILING_DATA_LIMIT:
+            raise BackupRecoverError(
+                'The archive has too much data after its end.'
+            )
+
+
+class _GzipBlockReader(gzip.GzipFile):
+    """``GzipFile`` that keeps the data of its last ``read`` and its offset.
+
+    ``_check_tar_end`` needs the header block ``tarfile`` stopped at,
+    which ``tarfile`` has already read; this lets it reuse that block
+    rather than seek backwards, which re-inflates the archive from the
+    start.
+    """
+
+    last_read: tuple[int, bytes] = (-1, b'')
+
+    def read(self, size: int | None = -1) -> bytes:
+        start = self.tell()
+        data = super().read(size)
+        self.last_read = (start, data)
+        return data
+
+
+# Same bound as ``DRAIN_LIMIT`` in ``rust/anthias_native/src/restore.rs``.
+_TRAILING_DATA_LIMIT = 1024 * 1024
+_TRAILING_READ_CHUNK = 64 * 1024
+
+
+def _extract_with_tarfile(
+    file_path: str, home: str, keys_password: str | None
+) -> _RestoreResult:
+    from anthias_server.lib import identity_backup
+
+    result = _RestoreResult()
+    with (
+        _GzipBlockReader(file_path) as stream,
+        tarfile.open(fileobj=stream, mode='r:') as tar,
+    ):
+        _check_layout(tar.getnames())
+        _check_tar_end(tar)
 
         # Version guard: refuse a backup from a newer release before we
         # write anything. Raises IncompatibleBackupError, which the
         # recover views surface with its "upgrade first" message.
         _check_backup_compatibility(_read_manifest(tar))
-        keys_state, key_files = _read_device_keys(tar, keys_password)
+        result.keys_state, result.key_files = _read_device_keys(
+            tar, keys_password
+        )
 
         # Manually iterate so each member is validated before any
         # filesystem write. Avoids tarfile.extractall's older
@@ -1005,7 +1630,6 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
         if hasattr(tarfile, 'data_filter'):
             extract_kwargs['filter'] = 'data'
         restored_dbs: set[str] = set()
-        restored_any_db = False
         try:
             for member in tar.getmembers():
                 # The manifest and the device keys were read above; they
@@ -1015,25 +1639,21 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
                     identity_backup.MEMBER,
                 ):
                     continue
-                # Archives written before the sidecars were dropped still
-                # carry them. They are not unsafe in the path-traversal
-                # sense this loop's warning is about, just never writable —
-                # see _DB_SIDECAR_SUFFIXES.
                 if _is_db_sidecar(member.name):
-                    logger.info(
-                        'Skipping SQLite sidecar carried by an older archive: %r',
-                        member.name,
-                    )
+                    _log_skipped(member.name, 'sidecar')
                     continue
                 if not _safe_tar_member(member, home):
-                    logger.warning(
-                        'Skipping unsafe tar member during recover: %r',
-                        member.name,
+                    _log_skipped(member.name, 'unsafe')
+                    continue
+                target = path.realpath(path.join(home, member.name))
+                if member.isfile() and not _fits_on_disk(member, target):
+                    _log_skipped(
+                        member.name, 'too-large', f'{member.size} bytes'
                     )
                     continue
                 if member.isfile() and _is_db_file(member.name):
                     db_path = path.join(home, member.name)
-                    restored_any_db = True
+                    result.restored_any_db = True
                     # A live database is restored into through SQLite,
                     # so the connections the server, Celery and the
                     # viewer hold on it stay valid. See
@@ -1070,15 +1690,4 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
             # open happens, also when a later member failed to extract
             # and the restore is about to fail half done.
             _clear_db_sidecars(restored_dbs)
-
-    # The archive may hold an older schema; migrate the restored
-    # database up to what this system expects.
-    _upgrade_restored_database()
-    if restored_any_db:
-        _forget_restored_credentials()
-
-    if key_files:
-        identity_backup.install(key_files)
-
-    remove(file_path)
-    return keys_state
+    return result

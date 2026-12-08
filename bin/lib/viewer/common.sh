@@ -76,8 +76,15 @@ viewer_prepare_data_dirs() {
 # read or write them and crash-loops on
 # `PermissionError: '/data/.anthias/anthias.conf'`. Recursively give the
 # viewer ownership of the config dir (root server/celery are unaffected —
-# root ignores ownership). -f stays quiet on a fresh install where the dir
-# doesn't exist yet (the viewer creates its own on first run).
+# root ignores ownership).
+#
+# Create it first. The viewer cannot create it itself (/data is root's),
+# and on balena the server container is started alongside this one, not
+# before it. When this chown ran first and found nothing, the server's
+# `mkdir -p` then made the dir root-owned 0755, and the viewer could not
+# create any file of its own in it — the Wayland recovery counter
+# (Sentry ANTHIAS-70), the playback-stats log — until a later restart.
+mkdir -p /data/.anthias
 chown -Rf viewer /data/.anthias
 
 # QtWebEngine state dirs. On upgraded devices the old AnthiasWebview
@@ -88,6 +95,8 @@ mkdir -p /data/.local/share/AnthiasViewer/QtWebEngine \
     /data/.cache/AnthiasViewer \
     /data/.cache/fontconfig \
     /data/.cache/gstreamer-1.0 \
+    /data/.cache/mesa_shader_cache \
+    /data/.cache/mesa_shader_cache_db \
     /data/.pki
 
 chown -Rf viewer /data/.local/share/AnthiasViewer
@@ -97,6 +106,14 @@ chown -Rf viewer /data/.cache/fontconfig
 # the viewer rescans every plugin on each launch (slow startup — enough to
 # blow the 30s D-Bus handshake budget on the memory-tight 1GB board).
 chown -Rf viewer /data/.cache/gstreamer-1.0
+# Mesa's on-disk shader cache ($XDG_CACHE_HOME, i.e. ~/.cache, then
+# mesa_shader_cache[_db]). /data/.cache itself is root's, so without
+# these the viewer logs "Failed to create /data/.cache/mesa_shader_cache
+# ... (Permission denied)---disabling" and recompiles every GL shader on
+# each launch, which is startup time the Qt 6 boards can't spare. Not
+# fatal on its own: Mesa just runs without the cache.
+chown -Rf viewer /data/.cache/mesa_shader_cache
+chown -Rf viewer /data/.cache/mesa_shader_cache_db
 chown -Rf viewer /data/.pki
 
 # Qt + dbus + various Linux apps look up XDG_RUNTIME_DIR; without it they
