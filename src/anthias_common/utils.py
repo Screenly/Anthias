@@ -266,8 +266,12 @@ def _balena_device_field(field: str) -> str:
             return 'Unknown'
         payload = r.json()
     except (requests.RequestException, ValueError) as exc:
+        # Only the exception class: a requests error's message includes
+        # the URL, and the URL carries the supervisor API key.
         logger.warning(
-            'Could not read %s from the Balena supervisor: %s', field, exc
+            'Could not read %s from the Balena supervisor: %s',
+            field,
+            type(exc).__name__,
         )
         return 'Unknown'
     if not isinstance(payload, dict) or field not in payload:

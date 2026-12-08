@@ -390,6 +390,25 @@ def test_get_node_mac_address_balena_not_ok(
     assert 'HTTP 503' in caplog.text
 
 
+def test_balena_lookup_failure_does_not_log_the_api_key(
+    monkeypatch: Any, caplog: Any
+) -> None:
+    # requests puts the URL, query string included, in its messages.
+    monkeypatch.setenv('BALENA', '1')
+    monkeypatch.setenv('BALENA_SUPERVISOR_ADDRESS', 'http://supervisor')
+    monkeypatch.setenv('BALENA_SUPERVISOR_API_KEY', 'secret-key-123')
+    url = 'http://supervisor/v1/device?apikey=secret-key-123'
+    side_effect = requests.ConnectionError(f'Max retries exceeded: {url}')
+    with (
+        caplog.at_level('WARNING', logger='anthias_common.utils'),
+        patch('anthias_common.utils.requests.get', side_effect=side_effect),
+    ):
+        assert utils.get_node_mac_address() == 'Unknown'
+        assert utils.get_node_ip() == 'Unknown'
+    assert 'ConnectionError' in caplog.text
+    assert 'secret-key-123' not in caplog.text
+
+
 def test_get_node_ip_balena_returns_supervisor_ip(monkeypatch: Any) -> None:
     monkeypatch.setenv('BALENA', '1')
     fake = MagicMock(ok=True)
