@@ -1338,20 +1338,53 @@ def test_a_database_without_the_controllers_table_is_not_locked(
 
 
 @pytest.mark.django_db
+def test_recovery_pages_survive_a_missing_controllers_table(
+    signed_in: Client, auth_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Settings (and its polled management section) is where an
+    operator restores a backup or sees what went wrong, and
+    ``/managed/`` is an open path that skips the middleware: all of
+    them read the controller directly, so an older schema must not
+    500 them either."""
+    from django.db import connection
+
+    monkeypatch.setattr(management, '_missing_table_warned', False)
+    with connection.cursor() as cursor:
+        cursor.execute('DROP TABLE management_controllers')
+
+    assert management.current_controller() is None
+    assert management.pending_controller() is None
+    assert management.check_code() == ''
+    for name in ('settings', 'settings_management_section'):
+        response = signed_in.get(reverse(f'anthias_app:{name}'), headers=UI)
+        assert response.status_code == 200, name
+    managed = signed_in.get(reverse('anthias_app:managed'), headers=UI)
+    assert managed.status_code == 302
+    assert managed['Location'] == reverse('anthias_app:home')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    'lookup', ['current_controller', 'pending_controller', 'ui_locked']
+)
 def test_other_database_errors_still_raise(
-    auth_on: None, monkeypatch: pytest.MonkeyPatch
+    lookup: str, auth_on: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Only a missing table means "not managed"; a database that
     cannot answer must not open a managed screen's interface."""
     from django.db import OperationalError
 
-    def locked() -> None:
-        raise OperationalError('database is locked')
+    class Locked:
+        def filter(self, *_args: Any, **_kwargs: Any) -> Self:
+            return self
 
-    monkeypatch.setattr(management, 'current_controller', locked)
+        def first(self) -> None:
+            raise OperationalError('database is locked')
+
+    monkeypatch.setattr(management, '_active_controllers', Locked)
 
     with pytest.raises(OperationalError):
-        management.ui_locked()
+        getattr(management, lookup)()
 
 
 @pytest.mark.django_db

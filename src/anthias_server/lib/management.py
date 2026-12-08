@@ -205,9 +205,35 @@ def _active_controllers() -> QuerySet[ManagementController]:
     )
 
 
+def _first_controller(
+    query: QuerySet[ManagementController],
+) -> ManagementController | None:
+    """``query.first()``, or None when the controllers table is missing.
+
+    A database whose schema is older than this code (a migration that
+    did not run, an older database put back by hand) has no
+    controllers table, and so no controller to be managed by or to be
+    waiting for. These lookups run on every web request (the lockdown
+    middleware) and on the pages used to recover from exactly that
+    state (Settings, backup recovery, ``/managed/``), so raising here
+    would take the whole interface down with it (Sentry ANTHIAS-7E).
+    Any other database error still raises: a database that cannot
+    answer must not open a managed screen's interface.
+    """
+    from django.db import DatabaseError
+
+    try:
+        return query.first()
+    except DatabaseError:
+        if _controllers_table_exists():
+            raise
+        _warn_missing_controllers_table()
+        return None
+
+
 def current_controller() -> ManagementController | None:
     """The controller this screen is joined to (approved, token active)."""
-    return _active_controllers().filter(approved=True).first()
+    return _first_controller(_active_controllers().filter(approved=True))
 
 
 def pending_controller() -> ManagementController | None:
@@ -219,10 +245,8 @@ def pending_controller() -> ManagementController | None:
     from django.utils import timezone
 
     cutoff = timezone.now() - PENDING_TTL
-    return (
-        _active_controllers()
-        .filter(approved=False, paired_at__gte=cutoff)
-        .first()
+    return _first_controller(
+        _active_controllers().filter(approved=False, paired_at__gte=cutoff)
     )
 
 
@@ -1111,24 +1135,9 @@ def controller_web_url(controller: Any) -> str:
 
 def ui_locked() -> bool:
     """Whether this screen's web interface is shut (it is managed)."""
-    from django.db import DatabaseError
-
     if _settings()['controller_mode']:
         return False
-    try:
-        return current_controller() is not None
-    except DatabaseError:
-        # A database without the controllers table (a schema older
-        # than this code: a migration that did not run, or an older
-        # database put back by hand) has no controller to be managed
-        # by. Every web request asks this question, so raising here
-        # would take the whole interface down with it, Settings and
-        # backup recovery included (Sentry ANTHIAS-7E). Anything else
-        # wrong with the database still raises.
-        if _controllers_table_exists():
-            raise
-        _warn_missing_controllers_table()
-        return False
+    return current_controller() is not None
 
 
 _missing_table_warned = False
