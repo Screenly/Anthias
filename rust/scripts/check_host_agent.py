@@ -128,6 +128,9 @@ SCENARIOS: list[tuple[str, str]] = [
     ('unit zero-width', request('bad-zw', unit='a\u200bb')),
     ('unit too long', request('bad-long', unit='a' * 129)),
     ('unit at the limit', request('unit-128', unit='a' * 128)),
+    # The longest rejected filter both agents quote in full (the Rust agent
+    # cuts the quote past 1 KiB).
+    ('unit at the quote cap', request('bad-1k', unit='a' * 1024)),
     ('container injection', request('bad-ct', container='../x')),
     ('since shell', request('bad-since', since='$(id)')),
     ('until too long', request('bad-until', until='1' * 65)),

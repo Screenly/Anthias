@@ -139,6 +139,15 @@ const INT_MAX_STR_DIGITS: usize = 4300;
 /// Accepts what Python accepts for base 10 with ASCII digits: surrounding
 /// whitespace, one sign, and single underscores between digits. `None` is
 /// Python's `ValueError`.
+///
+/// Deliberately ASCII-only. Python's `int()` also takes any Unicode decimal
+/// digit (`int('١')` is 1, `int('７')` is 7); here those are `None`. The only
+/// caller is the journal `count`, which the server always sends as a JSON
+/// integer it has already clamped, so a digit string only arrives from a
+/// hand-written `hostcmd` message, and the difference is then which line
+/// count in `[1, 2000]` it gets (the 500 default instead of the number).
+/// Matching would mean carrying a copy of the Unicode `Nd` table, tied to
+/// whichever Unicode version the reference Python happens to ship.
 pub fn int_from_str(s: &str) -> Option<i64> {
     let s = strip(s);
     let (negative, digits) = match s.as_bytes().first() {
@@ -261,6 +270,17 @@ mod tests {
         assert_eq!(int_from_str("-"), None);
         assert_eq!(int_from_str("99999999999999999999999"), Some(i64::MAX));
         assert_eq!(int_from_str(&"1".repeat(4301)), None);
+    }
+
+    /// Python's `int()` accepts these; this parser deliberately doesn't (see
+    /// `int_from_str`).
+    #[test]
+    fn int_rejects_non_ascii_digits() {
+        assert_eq!(int_from_str("\u{661}"), None); // ARABIC-INDIC DIGIT ONE
+        assert_eq!(int_from_str("\u{664}\u{662}"), None);
+        assert_eq!(int_from_str("\u{ff17}"), None); // FULLWIDTH DIGIT SEVEN
+        assert_eq!(int_from_str("1\u{966}"), None); // DEVANAGARI DIGIT ZERO
+        assert_eq!(int_from_str("-\u{1d7ce}"), None); // MATHEMATICAL BOLD DIGIT ZERO
     }
 
     #[test]

@@ -93,6 +93,13 @@ None of these change a reply the server can produce:
   `Invalid <filter> filter: unsupported value type` rather than stringified.
   The server only sends strings. A JSON `id` must be a string, an integer or
   `true`.
+- A `count` string is parsed with ASCII digits only. Python's `int()` also
+  accepts other Unicode decimal digits (`'١'` is 1); here they fall back to the
+  default of 500. The server sends `count` as an already-clamped integer.
+- A rejected filter longer than 1 KiB is quoted in the error as `repr()` of its
+  first 1 KiB, then `... (<n> bytes)`, instead of in full. The server can't
+  send one (it applies the same allowlists first), and quoting a 64 MiB value
+  in full would cost several times that in memory.
 - `repr()` and the firmware-string sanitiser treat *unassigned* Unicode code
   points as printable (Python doesn't); everything assigned matches.
 - A command that fails (Redis gone mid-command, say) is logged and the agent

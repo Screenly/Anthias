@@ -5,6 +5,7 @@
 //! the reply key. This module mirrors it; `rust/scripts/check_host_agent.py`
 //! runs both agents and fails if their replies differ by a byte.
 
+use std::borrow::Cow;
 use std::io::{self, Read};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -63,55 +64,87 @@ enum Pattern {
 }
 
 impl Pattern {
+    /// The longest value the allowlist can match, in bytes. Every character
+    /// the allowlists accept is ASCII, so this is also its length in
+    /// characters.
+    const fn max_len(self) -> usize {
+        match self {
+            Self::Unit | Self::Container => 128,
+            Self::Timespec => 64,
+        }
+    }
+
     /// The allowlist regexes (`UNIT_RE`, `CONTAINER_RE`, `TIMESPEC_RE`),
     /// matched against the whole value.
+    ///
+    /// `hostcmd` arrives over the unauthenticated local Redis, so a filter
+    /// can be as long as a bulk string (64 MiB). The length is checked
+    /// first, as the regex's `{0,127}` / `{1,64}` bound stops Python's
+    /// matcher early, and the scan is over bytes in place: nothing is
+    /// copied before a value is known to fit. Non-ASCII bytes are never in
+    /// an allowlist, so a byte scan accepts exactly what a char scan would.
     fn matches(self, value: &str) -> bool {
-        let chars: Vec<char> = value.chars().collect();
+        let bytes = value.as_bytes();
+        if bytes.is_empty() || bytes.len() > self.max_len() {
+            return false;
+        }
         match self {
             Self::Unit | Self::Container => {
-                let Some((first, rest)) = chars.split_first() else {
-                    return false;
+                let allowed = |b: u8| match self {
+                    Self::Unit => b.is_ascii_alphanumeric() || b"@:_.\\*?-".contains(&b),
+                    _ => b.is_ascii_alphanumeric() || b"_.-".contains(&b),
                 };
-                let allowed = |c: char| match self {
-                    Self::Unit => c.is_ascii_alphanumeric() || "@:_.\\*?-".contains(c),
-                    _ => c.is_ascii_alphanumeric() || "_.-".contains(c),
-                };
-                first.is_ascii_alphanumeric()
-                    && rest.len() <= 127
-                    && rest.iter().all(|&c| allowed(c))
+                bytes[0].is_ascii_alphanumeric() && bytes[1..].iter().all(|&b| allowed(b))
             }
-            Self::Timespec => {
-                (1..=64).contains(&chars.len())
-                    && chars
-                        .iter()
-                        .all(|&c| c.is_ascii_alphanumeric() || " :@+-".contains(c))
-            }
+            Self::Timespec => bytes
+                .iter()
+                .all(|&b| b.is_ascii_alphanumeric() || b" :@+-".contains(&b)),
         }
     }
 }
 
+/// How much of a rejected filter the error quotes. Anything the server can
+/// send is far shorter (it applies the same allowlists first), so replies
+/// stay byte-identical to the Python agent's for real requests; past this,
+/// `repr()` of the whole value would cost up to five times its size once
+/// JSON-escaped.
+const QUOTED_FILTER_MAX_BYTES: usize = 1024;
+
+/// `repr(value)` for the rejection message, cut to its first
+/// `QUOTED_FILTER_MAX_BYTES` bytes (at a character boundary) when longer.
+fn quote_rejected(value: &str) -> String {
+    if value.len() <= QUOTED_FILTER_MAX_BYTES {
+        return py::repr(value);
+    }
+    let mut cut = QUOTED_FILTER_MAX_BYTES;
+    while !value.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{}... ({} bytes)", py::repr(&value[..cut]), value.len())
+}
+
 /// One filter value as Python sees it: `str(value)`, and whether it is
 /// truthy (only truthy filters reach the argv).
-enum Filter {
+enum Filter<'a> {
     Absent,
-    Present { text: String, truthy: bool },
+    Present { text: Cow<'a, str>, truthy: bool },
     Unsupported,
 }
 
-fn filter(value: Option<&Value>) -> Filter {
+fn filter(value: Option<&Value>) -> Filter<'_> {
     match value {
         None | Some(Value::Null) => Filter::Absent,
         Some(Value::String(s)) if s.is_empty() => Filter::Absent,
         Some(Value::String(s)) => Filter::Present {
-            text: s.clone(),
+            text: Cow::Borrowed(s),
             truthy: true,
         },
         Some(Value::Bool(b)) => Filter::Present {
-            text: if *b { "True" } else { "False" }.to_owned(),
+            text: Cow::Borrowed(if *b { "True" } else { "False" }),
             truthy: *b,
         },
         Some(Value::Number(n)) if n.is_i64() || n.is_u64() => Filter::Present {
-            text: n.to_string(),
+            text: Cow::Owned(n.to_string()),
             truthy: n.as_i64() != Some(0),
         },
         // Python would stringify these too (`'1.5'`, `"['a']"`). The server
@@ -138,9 +171,9 @@ pub fn build_argv(request: &Map<String, Value>) -> Result<Vec<String>, String> {
             }
             Filter::Present { text, truthy } => {
                 if !pattern.matches(&text) {
-                    return Err(format!("Invalid {name} filter: {}", py::repr(&text)));
+                    return Err(format!("Invalid {name} filter: {}", quote_rejected(&text)));
                 }
-                values.push(truthy.then_some(text));
+                values.push(truthy.then(|| text.into_owned()));
             }
         }
     }
@@ -499,6 +532,45 @@ mod tests {
     }
 
     #[test]
+    fn oversized_filters_are_rejected_before_scanning() {
+        for pattern in [Pattern::Unit, Pattern::Container, Pattern::Timespec] {
+            let limit = pattern.max_len();
+            assert!(pattern.matches(&"a".repeat(limit)));
+            assert!(!pattern.matches(&"a".repeat(limit + 1)));
+            assert!(!pattern.matches(""));
+        }
+        // Multi-byte characters are never allowed, whatever the length.
+        assert!(!Pattern::Unit.matches("é"));
+        assert!(!Pattern::Timespec.matches(&"é".repeat(32)));
+
+        // A filter as long as the Redis client allows: rejected, and the
+        // error quotes a bounded prefix, cut at a character boundary.
+        // 16 MiB: 'a' then two-byte characters, so byte 1024 falls inside
+        // one and the cut has to step back to 1023.
+        let huge = format!("a{}", "\u{e9}".repeat(8 * 1024 * 1024));
+        let huge_len = huge.len();
+        let error = build_argv(&args(&json!({"unit": huge}))).unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "Invalid unit filter: 'a{}'... ({huge_len} bytes)",
+                "\u{e9}".repeat(511)
+            )
+        );
+    }
+
+    #[test]
+    fn rejections_up_to_the_quote_cap_match_python() {
+        // Past the allowlist's own limit but within the quote cap: the
+        // whole value is quoted, exactly as `{value!r}` would.
+        let value = "a".repeat(QUOTED_FILTER_MAX_BYTES);
+        assert_eq!(
+            build_argv(&args(&json!({"until": value}))).unwrap_err(),
+            format!("Invalid until filter: '{value}'")
+        );
+    }
+
+    #[test]
     fn count_coercion() {
         assert_eq!(clamp_count(None), 500);
         assert_eq!(clamp_count(Some(&json!(null))), 500);
@@ -510,6 +582,10 @@ mod tests {
         assert_eq!(clamp_count(Some(&json!(true))), 1);
         assert_eq!(clamp_count(Some(&json!(u64::MAX))), 2000);
         assert_eq!(clamp_count(Some(&json!([1]))), 500);
+        // Python's int() would read these as 1 and 7; non-ASCII digits are
+        // deliberately unparseable here and fall back to the default.
+        assert_eq!(clamp_count(Some(&json!("\u{661}"))), 500);
+        assert_eq!(clamp_count(Some(&json!("\u{ff17}"))), 500);
     }
 
     #[test]
