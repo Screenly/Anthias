@@ -225,8 +225,14 @@ Some modules have a Rust implementation in `rust/anthias_native`, a Python
 extension module built with [PyO3](https://pyo3.rs/) and
 [maturin](https://www.maturin.rs/). Django stays the application: the Python
 module is still the public interface and calls into Rust, and the Python
-implementation stays next to it as a fallback. Today that covers the backup
-member checks (`src/anthias_server/lib/backup_paths.py`).
+implementation stays next to it as a fallback. Today that covers:
+
+- `backup`: the backup member checks (`src/anthias_server/lib/backup_paths.py`).
+- `image`: the upload image pipeline in `src/anthias_server/processing.py`
+  (decode, pixel cap, low-RAM resize, EXIF orientation, WebP/JPEG/PNG encode)
+  for JPEG, PNG, TIFF, BMP, ICO and TGA. HEIC/HEIF, AVIF and JPEG 2000 have no
+  Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
+  dependency.
 
 ### Building it locally
 
@@ -257,7 +263,20 @@ $ cargo deny check    # needs cargo-deny
 `cargo test` runs without the `python` feature: that tests the plain Rust code
 without linking against libpython. The Python bindings are covered by the
 Python tests, which run against both implementations (see
-`tests/test_backup_helper.py` and `tests/test_native_backup_paths.py`).
+`tests/test_backup_helper.py`, `tests/test_native_backup_paths.py`,
+`tests/test_processing.py` and `tests/test_native_image.py`, which compares the
+Rust and Pillow output pixel by pixel).
+
+The image decoders also have a fuzz target. It needs a nightly toolchain and
+[cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), and runs from
+`rust/anthias_native`:
+
+```bash
+$ cargo +nightly fuzz run decode
+```
+
+Seeding `fuzz/corpus/decode/` with a few small images of each format first
+gets it to the interesting code much sooner.
 
 ### How it ships
 
@@ -277,13 +296,19 @@ $ /tmp/venv/bin/pip install anthias_native-*-manylinux_2_28_armv7l.whl
 $ /tmp/venv/bin/python rust/scripts/check_wheel.py
 ```
 
-It compares every Rust function with its Python version and times both.
+It compares every Rust function with its Python version and times both, and
+round-trips a generated image through the image module.
+
+To measure the image pipeline's peak memory and time on a device, run
+`rust/scripts/bench_image.py` in the `anthias-celery` container. It runs the
+Rust and Pillow versions on a 50 MP JPEG and a 35 MP PNG, each in a fresh
+process.
 
 ### Switching back to Python
 
 Set `ANTHIAS_NATIVE_DISABLE` on the `anthias-server` and `anthias-celery`
-containers to a comma-separated list of modules (`backup`), or to `all`, and
-restart them. Those modules then run their Python implementation.
+containers to a comma-separated list of modules (`backup`, `image`), or to
+`all`, and restart them. Those modules then run their Python implementation.
 
 ### Moving a module to Rust
 

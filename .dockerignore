@@ -79,3 +79,5 @@ tools/raspberry_pi_imager
 
 # Rust build output; the images build the extension in native-builder.
 rust/target
+# Fuzzing (cargo-fuzz) is a development tool and never ships.
+rust/anthias_native/fuzz
