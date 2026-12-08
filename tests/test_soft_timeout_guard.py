@@ -416,6 +416,59 @@ def test_a_signal_after_the_body_returned_is_discarded(
     assert 'after the task body had returned' in caplog.text
 
 
+def test_a_signal_before_the_body_starts_still_raises() -> None:
+    """Prerun fires before the tracer calls the body.
+
+    The rest of the prerun receivers, ``loader_task_init`` and the
+    ``track_started`` store all run in between, with the body no more
+    on the stack than after it returns. A soft limit there is the
+    task's own; dropping it would leave only the hard limit.
+    """
+
+    def body() -> None:
+        return None
+
+    _start_overdue_task(body)
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        soft_timeout_guard.guarded_soft_timeout_sighandler(
+            signal.SIGUSR1, sys._getframe()
+        )
+
+
+def test_only_the_running_body_marks_the_body_started() -> None:
+    """Other code running in the pre-body window must not count."""
+
+    def body() -> None:
+        return None
+
+    def unrelated() -> None:
+        return None
+
+    _start_overdue_task(body)
+    unrelated()
+
+    assert soft_timeout_guard._task_body_started is False
+    body()
+    assert soft_timeout_guard._task_body_started is True
+
+
+def test_without_monitoring_a_returned_body_falls_open() -> None:
+    """No record of the body starting: honour the signal as before."""
+
+    def body() -> None:
+        return None
+
+    with mock.patch.object(soft_timeout_guard, '_monitoring_tool_id', -1):
+        _start_overdue_task(body)
+        body()
+
+        with pytest.raises(SoftTimeLimitExceeded):
+            soft_timeout_guard.guarded_soft_timeout_sighandler(
+                signal.SIGUSR1, sys._getframe()
+            )
+
+
 def test_an_unresolvable_body_falls_open() -> None:
     """No code object to look for: behave as before and raise."""
     _start_overdue_task(None)
@@ -460,3 +513,42 @@ def test_storing_the_result_is_not_interrupted() -> None:
     mark_as_done.assert_called_once()
     assert result.retval == 'done'
     assert result.info is None
+
+
+def test_a_signal_during_a_later_prerun_receiver_is_honoured() -> None:
+    """End to end: the pre-body window inside celery's own tracer.
+
+    A prerun receiver connected after the guard's runs with the guard
+    already armed and the body not yet called. The soft limit has to
+    reach it.
+    """
+    from celery import Celery
+    from celery.app.trace import build_tracer
+
+    soft_timeout_guard.install()
+    app = Celery('soft-timeout-guard-test', set_as_current=False)
+
+    @app.task(soft_time_limit=30)
+    def tick() -> str:
+        return 'done'
+
+    raised: list[BaseException] = []
+
+    def slow_prerun_receiver(**_kwargs: Any) -> None:
+        soft_timeout_guard._task_deadline = monotonic() - 1
+        try:
+            soft_timeout_guard.guarded_soft_timeout_sighandler(
+                signal.SIGUSR1, sys._getframe()
+            )
+        except SoftTimeLimitExceeded as exc:
+            raised.append(exc)
+
+    task_prerun.connect(slow_prerun_receiver, weak=False)
+    try:
+        with mock.patch.object(tick.backend, 'mark_as_done'):
+            tracer = build_tracer(tick.name, tick, app=app)
+            tracer('task-id', [], {}, {})
+    finally:
+        task_prerun.disconnect(slow_prerun_receiver)
+
+    assert len(raised) == 1

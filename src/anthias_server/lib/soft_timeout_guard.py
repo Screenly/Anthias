@@ -59,6 +59,7 @@ thread, which is also the only thread CPython delivers signals on.
 from __future__ import annotations
 
 import logging
+import sys
 from time import monotonic
 from types import CodeType, FrameType
 from typing import Any
@@ -149,6 +150,29 @@ _task_limit_resolved = False
 # the body is still on the stack by looking for this code object.
 _task_body_code: CodeType | None = None
 
+# Whether the body recorded in ``_task_body_code`` has been entered
+# since prerun.
+#
+# "Body not on the stack" is true on both sides of the body, and only
+# the far side is safe to suppress. ``task_prerun`` fires *before* the
+# tracer calls the body: after this module's receiver come the rest of
+# the prerun receivers, ``loader_task_init`` (Django's loader closes
+# stale DB connections there), the ``track_started`` store and
+# ``before_start``. A soft limit landing there belongs to the task and
+# must be honoured as it always was; dropping it would leave only the
+# hard limit to stop a task that has overrun.
+#
+# The flag is set by a ``sys.monitoring`` ``PY_START`` callback armed
+# on that one code object, so it costs one callback per body call and
+# nothing for any other code. Left ``False`` when monitoring could not
+# be armed, which keeps the body check from ever suppressing a signal.
+_task_body_started = False
+
+# The ``sys.monitoring`` tool id the body-start callback is registered
+# under, or ``None`` before the first attempt; ``-1`` once acquiring
+# one has failed, so it is not retried on every task.
+_monitoring_tool_id: int | None = None
+
 # Covers the skew between the parent arming the timer and this child
 # reaching ``task_prerun`` (pickling, inq transit, the tracer's
 # preamble). Only has to outlast that handover, so it is small next to
@@ -203,30 +227,90 @@ def _body_code(task: Any) -> CodeType | None:
     return code if isinstance(code, CodeType) else None
 
 
+def _monitoring_tool() -> int | None:
+    """A ``sys.monitoring`` tool id with the body-start callback set.
+
+    Takes the first id no other tool (a debugger, coverage, a
+    profiler) holds. ``None`` if every id is taken, in which case the
+    body check stays disarmed and signals are honoured as before.
+    """
+    global _monitoring_tool_id
+    if _monitoring_tool_id is None:
+        _monitoring_tool_id = -1
+        for tool_id in range(6):
+            if sys.monitoring.get_tool(tool_id) is not None:
+                continue
+            try:
+                sys.monitoring.use_tool_id(tool_id, 'anthias-soft-timeout')
+            except ValueError:  # taken between the check and the claim
+                continue
+            sys.monitoring.register_callback(
+                tool_id, sys.monitoring.events.PY_START, _on_body_start
+            )
+            _monitoring_tool_id = tool_id
+            break
+        else:
+            logger.debug(
+                'No free sys.monitoring tool id; the soft timeout guard '
+                'will honour signals that arrive after the task body.'
+            )
+    return None if _monitoring_tool_id < 0 else _monitoring_tool_id
+
+
+def _on_body_start(code: CodeType, _offset: int) -> None:
+    global _task_body_started
+    if code is _task_body_code:
+        _task_body_started = True
+
+
+def _watch_body(code: CodeType | None, watch: bool) -> None:
+    """Arm or disarm the body-start callback on ``code``."""
+    if code is None:
+        return
+    tool_id = _monitoring_tool()
+    if tool_id is None:
+        return
+    events = sys.monitoring.events.PY_START if watch else 0
+    try:
+        sys.monitoring.set_local_events(tool_id, code, events)
+    except Exception:
+        logger.debug('Could not watch the task body', exc_info=True)
+
+
 def _on_task_prerun(task: Any = None, **_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
-    global _task_body_code
+    global _task_body_code, _task_body_started
+    _watch_body(_task_body_code, watch=False)
     _task_deadline, _task_limit_resolved = _soft_limit_deadline(task)
     _task_body_code = _body_code(task)
+    _task_body_started = False
+    _watch_body(_task_body_code, watch=True)
     _task_running = True
 
 
 def _on_task_finished(**_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
-    global _task_body_code
+    global _task_body_code, _task_body_started
+    _watch_body(_task_body_code, watch=False)
     _task_running = False
     _task_deadline = None
     _task_limit_resolved = False
     _task_body_code = None
+    _task_body_started = False
 
 
 def _body_has_returned(frame: FrameType | None) -> bool:
-    """Whether the running task's body is no longer on the stack.
+    """Whether the running task's body has run and left the stack.
 
-    Falls open: with no frame or no resolved body code there is no way
-    to tell, and the signal is honoured as before.
+    Absent from the stack is not enough on its own: before the body is
+    entered it is absent too, and a signal there is the task's own (see
+    ``_task_body_started``).
+
+    Falls open: with no frame, no resolved body code, or no record of
+    the body starting there is no way to tell, and the signal is
+    honoured as before.
     """
-    if frame is None or _task_body_code is None:
+    if frame is None or _task_body_code is None or not _task_body_started:
         return False
     current: FrameType | None = frame
     while current is not None:
