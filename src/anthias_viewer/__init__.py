@@ -259,6 +259,10 @@ WAYLAND_MAX_RECOVERY_RESTARTS = 3
 # whenever the wedge does — see _wayland_output_watchdog().
 _recovery_gave_up_logged: bool = False
 
+# Same one-shot latch for "could not persist the recovery counter", which
+# the watchdog would otherwise hit on every tick of a wedge.
+_recovery_persist_failed_logged: bool = False
+
 # One-shot latch so the empty-playlist notice is logged on the edge
 # rather than every poll. See the asset_loop() comment for why the
 # volume matters in production (GH #3268).
@@ -412,6 +416,38 @@ def _display_device_vanished(failure_text: str) -> bool:
     if not any(sig in failure_text for sig in _NO_SCREEN_SIGNATURES):
         return False
     return not os.path.exists(_linuxfb_device())
+
+
+def _eglfs_display_absent(failure_text: str) -> bool:
+    """True when an eglfs launch failed because no display is attached.
+
+    eglfs_kms aborts the webview (SIGABRT from Qt's "Cannot create
+    window: no screens available") when no DRM connector has a mode to
+    drive. ``start_viewer.sh`` waits for a display before the first
+    launch, but the retry loop here runs long after that: a screen that
+    is switched off or unplugged later makes every respawn abort the
+    same way, and the 30-attempt startup budget then ends in a crash
+    report for what is an unplugged cable (Sentry ANTHIAS-6W, Pi 4).
+
+    Same shape as ``_display_device_vanished``: Qt's own no-screen
+    message *and* the kernel agreeing that no connector is bindable. The
+    kernel check is the load-bearing half, so a transient Qt crash on a
+    board with a working display keeps its full retry budget. It uses
+    the same "present and has modes" rule as ``eglfs_has_display`` in
+    ``bin/lib/viewer/platform_eglfs.sh``; if the two disagreed, the
+    container restart that follows would not wait and would loop.
+
+    Qt also logs 'No modes available for output "HDMI2"' for an unused
+    second port on a healthy single-display board, which is why that
+    line is not a signature here.
+    """
+    if _is_wayland_board():
+        return False
+    if not os.environ.get('QT_QPA_PLATFORM', '').startswith('eglfs'):
+        return False
+    if 'no screens available' not in failure_text:
+        return False
+    return not _kernel_has_bindable_display()
 
 
 def _set_qpa_rotation(qpa: str, rotation: int) -> str:
@@ -1018,6 +1054,16 @@ class WebviewLaunchError(RuntimeError):
 
     Subclasses ``RuntimeError`` so existing callers (and tests) that
     catch ``RuntimeError`` keep working after the retry wrapper landed.
+    """
+
+
+class WebviewNoDisplayError(WebviewLaunchError):
+    """AnthiasViewer cannot start because no display is attached.
+
+    Not a fault in the viewer: the screen is unplugged or switched off.
+    ``__main__`` exits on it without reporting an error, and the
+    container restart hands over to ``start_viewer.sh``, which waits
+    quietly for a display (``wait_for_eglfs_display``).
     """
 
 
@@ -1850,6 +1896,16 @@ def load_browser(
                     'container, and Qt reports no usable screen). The '
                     'container needs to restart to re-enumerate /dev; '
                     f'retrying in-process cannot help. Last error: {exc}'
+                ) from exc
+            if _eglfs_display_absent(str(exc)):
+                # No display to start on, and none will appear by
+                # retrying. Stop here; __main__ exits without an error
+                # report and start_viewer.sh waits for a display.
+                raise WebviewNoDisplayError(
+                    'AnthiasViewer cannot start: no display is connected '
+                    '(no DRM connector has a mode, and Qt reports no '
+                    'usable screen). Exiting so the container restarts '
+                    'and waits for a display.'
                 ) from exc
             if attempt == 1:
                 logger.warning(
@@ -2922,7 +2978,19 @@ def _record_recovery_restart() -> bool:
             json.dump(state, state_file)
         return True
     except OSError as exc:
-        logger.error('could not persist wayland recovery counter: %s', exc)
+        # WARNING, once per episode. The viewer keeps running; it only
+        # loses this one self-heal, and the watchdog asks again on every
+        # tick, so an ERROR here filed a Sentry event every ~30s for a
+        # config dir the viewer user could not write (ANTHIAS-70). The
+        # ownership itself is fixed in start_viewer.sh.
+        global _recovery_persist_failed_logged
+        if not _recovery_persist_failed_logged:
+            logger.warning(
+                'could not persist wayland recovery counter, so not '
+                'restarting to recover the display: %s',
+                exc,
+            )
+            _recovery_persist_failed_logged = True
         return False
 
 
@@ -2930,8 +2998,9 @@ def _reset_recovery_restarts() -> None:
     """Clear the recovery budget once the wedge is gone (a display bound,
     or nothing connected). Only writes when there is something to clear,
     to avoid churning the file every healthy tick."""
-    global _recovery_gave_up_logged
+    global _recovery_gave_up_logged, _recovery_persist_failed_logged
     _recovery_gave_up_logged = False
+    _recovery_persist_failed_logged = False
     if _recovery_restarts_this_boot() == 0:
         return
     try:
