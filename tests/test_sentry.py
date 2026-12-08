@@ -26,6 +26,25 @@ from sentry_sdk.types import Event
 from anthias_server.lib import cec_client
 
 
+@pytest.fixture(autouse=True)
+def _service_argv() -> Iterator[None]:
+    """Run every test as a service process would, not an ad-hoc one.
+
+    ``_sentry_before_send`` drops everything from an ad-hoc session,
+    which it recognises by ``sys.argv[0]``. That depends on how pytest
+    itself was launched: a pytest-xdist worker (``pytest -n auto``, as
+    CI runs it) is started through ``python -c``, so its argv looks
+    exactly like a typed one-liner. Pin argv to a service command
+    line so the filter rules are tested the same way under any
+    runner. Tests of the ad-hoc check patch argv themselves.
+    """
+    with mock.patch(
+        'sys.argv',
+        ['/usr/src/app/src/anthias_server/manage.py', 'runserver'],
+    ):
+        yield
+
+
 def _soft_limit_from_third_party_teardown() -> SoftTimeLimitExceeded:
     """A soft limit whose traceback holds no Anthias frame.
 
