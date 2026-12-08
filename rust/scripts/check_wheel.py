@@ -1,7 +1,8 @@
 """Check an installed anthias_native wheel on the machine it runs on.
 
 Imports the extension, compares every Rust function with its Python
-counterpart over a generated set of inputs, and times both. CI runs it
+counterpart over a generated set of inputs, and times both, then restores
+a small archive with hostile members into a scratch directory. CI runs it
 against each cross-compiled wheel, natively or under QEMU; on a real
 board it is the quickest way to see that the wheel works there:
 
@@ -17,10 +18,13 @@ Exits 1 on any mismatch.
 """
 
 import importlib
+import io
 import itertools
+import os
 import platform
 import struct
 import sys
+import tarfile
 import tempfile
 import timeit
 import zlib
@@ -44,6 +48,7 @@ _SEGMENTS = (
     'ssl',
     'key.pem',
     'fête.png',
+    'anthias.db-wal',
     '\udcff',
 )
 
@@ -165,7 +170,13 @@ def main() -> int:
     checks = [
         (python, rust, f'{label}.{check}')
         for python, rust, label in pairs
-        for check in ('is_runtime_member', 'is_safe_member_name')
+        for check in (
+            'is_runtime_member',
+            'is_safe_member_name',
+            'is_db_file',
+            'is_db_sidecar',
+            'is_asset_member',
+        )
     ]
     for python, rust, check in checks:
         attribute = check.rsplit('.', 1)[1]
@@ -182,8 +193,61 @@ def main() -> int:
         for name in mismatches[:10]:
             print(f'  mismatch: {name!r}')
         failed = failed or bool(mismatches)
+    restore_ok = _check_restore(pairs[0][1])
+    print(f'backup.extract: {"ok" if restore_ok else "FAILED"}')
     failed = not _check_image() or failed
-    return 1 if failed else 0
+    return 1 if failed or not restore_ok else 0
+
+
+def _check_restore(native_backup: ModuleType) -> bool:
+    """Restore a small archive with a few hostile members, and check that
+    exactly the safe ones were written."""
+    members: list[tuple[str, bytes, bytes]] = [
+        ('.anthias', tarfile.DIRTYPE, b''),
+        ('.anthias/anthias.conf', tarfile.REGTYPE, b'[main]\n'),
+        ('anthias_assets/a.png', tarfile.REGTYPE, b'PNG'),
+        ('anthias_assets/link', tarfile.SYMTYPE, b''),
+        ('../escape', tarfile.REGTYPE, b'X'),
+        ('.anthias/key.pem', tarfile.REGTYPE, b'X'),
+    ]
+    with tempfile.TemporaryDirectory() as scratch:
+        archive = os.path.join(scratch, 'backup.tar.gz')
+        home = os.path.join(scratch, 'home')
+        os.makedirs(os.path.join(home, 'anthias_assets'))
+        with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+            for name, kind, data in members:
+                info = tarfile.TarInfo(name)
+                info.type = kind
+                info.size = len(data)
+                info.linkname = (
+                    '/etc/passwd' if kind == tarfile.SYMTYPE else ''
+                )
+                tar.addfile(info, io.BytesIO(data))
+        skipped: list[str] = []
+        stats = native_backup.extract(
+            archive,
+            home,
+            skip=[],
+            disk_reserve=0,
+            on_skip=lambda name, _reason, _detail: skipped.append(name),
+            on_database=lambda _name, _staged, _target: False,
+        )
+        written = sorted(
+            os.path.relpath(os.path.join(root, name), home)
+            for root, dirs, files in os.walk(home)
+            for name in dirs + files
+        )
+    expected = [
+        '.anthias',
+        '.anthias/anthias.conf',
+        'anthias_assets',
+        'anthias_assets/a.png',
+    ]
+    return (
+        written == expected
+        and skipped == ['anthias_assets/link', '../escape', '.anthias/key.pem']
+        and stats['files'] == 2
+    )
 
 
 if __name__ == '__main__':

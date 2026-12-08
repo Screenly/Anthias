@@ -8,7 +8,8 @@ runs against both, so they must stay identical.
 
 Only the checks that need nothing but the member name live here. The
 member type and the ``realpath`` confinement check need the ``TarInfo``
-and the filesystem, so they stay in ``backup_helper._safe_tar_member``.
+and the filesystem: ``backup_helper._safe_tar_member`` does them for the
+Python restore, and ``anthias_native.backup.extract`` for the Rust one.
 
 The runtime is exactly two things: a config directory and a media
 store. Backup and restore work off a *whitelist* of what belongs in
@@ -39,6 +40,10 @@ CONFIG_FILES = frozenset(
         *DB_FILES,
     }
 )
+# SQLite's per-database sidecars. Never shipped and never restored: see
+# ``backup_helper._DB_SIDECAR_SUFFIXES`` for why.
+DB_SIDECAR_SUFFIXES = ('-wal', '-shm', '-journal')
+
 # Sub-directories of the config dir that are part of the runtime — the
 # django-dbbackup dumps (and their metadata sidecars) live here.
 CONFIG_SUBTREES = ('backups',)
@@ -79,15 +84,51 @@ def is_safe_member_name(name: str) -> bool:
     """The name-only half of the restore-time safety check.
 
     Rejects:
-      - empty and absolute names
+      - empty and absolute names, and names with a NUL byte (no file
+        can have one, so writing it would fail half way through)
       - any empty or '..' path component (parent traversal; this also
         rejects a leading backslash and doubled separators)
       - anything that is not runtime state (see ``is_runtime_member``);
         this whitelist is what keeps keys, logs and stray files out
     """
-    if not name or name.startswith('/'):
+    if not name or name.startswith('/') or '\x00' in name:
         return False
     parts = name.replace('\\', '/').split('/')
     if any(p in ('', '..') for p in parts):
         return False
     return is_runtime_member(name)
+
+
+def _parts(name: str) -> list[str]:
+    return name.replace('\\', '/').strip('/').split('/')
+
+
+def is_db_file(name: str) -> bool:
+    """True for a member that is a database directly under a config dir."""
+    parts = _parts(name)
+    return len(parts) == 2 and parts[0] in CONFIG_DIRS and parts[1] in DB_FILES
+
+
+def is_db_sidecar(name: str) -> bool:
+    """True for a ``-wal`` / ``-shm`` / ``-journal`` member.
+
+    Only the sidecars of the database itself, i.e. directly under a
+    config dir. A media-store file that merely shares the name is user
+    content and must still be restored.
+    """
+    parts = _parts(name)
+    return (
+        len(parts) == 2
+        and parts[0] in CONFIG_DIRS
+        and any(
+            parts[1] == db_file + suffix
+            for db_file in DB_FILES
+            for suffix in DB_SIDECAR_SUFFIXES
+        )
+    )
+
+
+def is_asset_member(name: str) -> bool:
+    """True for a member that lives inside the media store."""
+    parts = _parts(name)
+    return len(parts) > 1 and parts[0] in ASSET_DIRS

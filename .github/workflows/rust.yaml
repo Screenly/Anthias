@@ -82,6 +82,33 @@ jobs:
           command: check
           arguments: --all-features
 
+  # A short run of each fuzz target (rust/fuzz), so a change that makes
+  # the restore's member validator or tar reader panic, or accept a path
+  # out of the runtime directories, fails here. Longer runs are local:
+  # see the "Fuzzing" section of the developer documentation.
+  fuzz:
+    name: fuzz (smoke)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install nightly and cargo-fuzz
+        run: |
+          rustup toolchain install nightly --profile minimal
+          cargo +nightly install cargo-fuzz --locked
+
+      - name: Fuzz the member validator
+        run: cargo +nightly fuzz run member_validator -- -max_total_time=60
+
+      - name: Fuzz the tar reader
+        run: >-
+          cargo +nightly fuzz run archive_reader --
+          -max_total_time=60 -malloc_limit_mb=16 -max_len=65536
+
   wheels:
     name: wheel (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
