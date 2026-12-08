@@ -831,14 +831,7 @@ def _restore_database_online(
             )
         dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
         try:
-            # SQLite cannot back up into a WAL database whose page size
-            # differs from the source's; it refuses with "attempt to
-            # write a readonly database". Archives of databases created
-            # by older SQLite releases (1 KiB pages) hit that, so
-            # rewrite the staged copy at the live page size first.
-            live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
-            if _sqlite_page_size(staged_path) != live_page_size:
-                _rewrite_page_size(staged_path, live_page_size)
+            _match_live_page_size(staged_path, dst)
             # immutable=1: a read with no locking and no sidecars, so a
             # staged copy in WAL mode does not grow a -wal / -shm of its
             # own.
@@ -875,6 +868,21 @@ def _restore_database_online(
             except FileNotFoundError:
                 pass
     return True
+
+
+def _match_live_page_size(staged_path: str, dst: sqlite3.Connection) -> None:
+    """Rewrite the staged database at the page size of ``dst``.
+
+    SQLite cannot back up into a WAL database whose page size differs
+    from the source's; it refuses with "attempt to write a readonly
+    database". Archives of databases created by older SQLite releases
+    (1 KiB pages) hit that. Every path that copies a staged archive into
+    the live database must call this, with ``dst`` open, before opening
+    the immutable source connection.
+    """
+    live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
+    if _sqlite_page_size(staged_path) != live_page_size:
+        _rewrite_page_size(staged_path, live_page_size)
 
 
 def _sqlite_page_size(file_path: str) -> int:
