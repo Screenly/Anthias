@@ -968,6 +968,15 @@ BROWSER_SPAWN_BACKOFF_CAP_SECONDS = 15
 BROWSER_SPAWN_INLINE_MAX_ATTEMPTS = 3
 BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS = 2
 BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS = 10
+# A cold Qt6 WebEngine start on a ~1 GB board (Pi 3 B+ on the 64-bit
+# image above all) regularly takes longer than 10s, especially while
+# the page cache is being refilled after the previous process died.
+# Sentry ANTHIAS-6R caught webviews printing the handshake *after* the
+# 10s inline deadline — the viewer killed a process that was about to
+# succeed and then failed the same way twice more. Those boards get
+# a longer per-attempt budget; the attempt count stays at three, so a
+# webview that really is wedged still raises in bounded time.
+BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS = 25
 
 # Poll cadence while waiting for a just-spawned process to handshake or
 # die. Sub-second so an init crash (which is what we're retrying past) is
@@ -1643,6 +1652,13 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             )
         sleep(BROWSER_POLL_INTERVAL_SECONDS)
 
+    # The loop can exit with the handshake already in the sink: it was
+    # written during the last sleep. Killing a webview that has just
+    # come up throws away the slowest part of the launch, so look once
+    # more before treating this as a timeout.
+    if BROWSER_HANDSHAKE_LINE in output.text():
+        return candidate
+
     # Timed out waiting for the handshake. Tear the half-started process
     # down AND confirm it is gone so a retry can't leave two AnthiasViewers
     # contending for the framebuffer / the ``anthias.viewer`` D-Bus name.
@@ -1653,9 +1669,17 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
     # Sentry, and "two viewers are fighting over the framebuffer" and
     # "the viewer will not start" are otherwise indistinguishable there.
     survived = not _terminate_webview(candidate)
+    drained = _drain_webview_output(output)
     raise WebviewLaunchError(
         f'AnthiasViewer did not emit "{BROWSER_HANDSHAKE_LINE}" within '
         f'{startup_timeout:g}s'
+        + (
+            # It did emit it, just too late: the budget is too tight for
+            # this board, which is a different fix from a hung Qt init.
+            ' (it arrived after the deadline, while being stopped)'
+            if BROWSER_HANDSHAKE_LINE in drained
+            else ''
+        )
         + (
             '; it also outlasted an attempted SIGKILL, so it may still '
             'hold the display'
@@ -1663,8 +1687,20 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             else ''
         )
         + '; '
-        + _webview_output_tail(_drain_webview_output(output))
+        + _webview_output_tail(drained)
     )
+
+
+def _inline_startup_timeout() -> float:
+    """Per-attempt handshake budget for a mid-playback respawn.
+
+    Low-RAM boards get ``BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS``
+    (see the rationale beside it); everything else keeps the short
+    budget so the asset_loop thread is not held up longer than needed.
+    """
+    if is_low_ram_device():
+        return BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+    return BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS
 
 
 def _webview_output_tail(text: str) -> str:
@@ -1922,7 +1958,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
     load_browser(
         max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
         backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-        startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+        startup_timeout=_inline_startup_timeout(),
     )
     send()
 
@@ -2370,7 +2406,7 @@ def view_webpage(
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Hand the per-asset headers to the webview BEFORE loadPage so the
     # C++ interceptor has them when the navigation fires. Always sent
@@ -2503,7 +2539,7 @@ def view_image(uri: str, skip_ssl_verify: bool = False) -> None:
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Images (and the blank behind a video) are never interactive.
     _set_webview_interactive(False)

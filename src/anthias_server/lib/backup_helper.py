@@ -927,10 +927,11 @@ def _restore_database_online(
             verify=_pin_restore_files(root, staged_path, target, member.name),
         )
     finally:
-        try:
-            remove(staged_path)
-        except FileNotFoundError:
-            pass
+        for suffix in ('', *_DB_SIDECAR_SUFFIXES):
+            try:
+                remove(staged_path + suffix)
+            except FileNotFoundError:
+                pass
     return True
 
 
@@ -947,21 +948,47 @@ def _copy_into_live_database(
     ``BackupRecoverError``, with ``target`` untouched, if the staged file
     is not a database or the live one stays locked.
 
-    ``verify`` runs once SQLite has opened both files and before a page
-    is copied; raising there leaves ``target`` untouched too. It runs
-    again with ``copied=True`` after the copy, where raising can only
-    fail the restore. See ``_pin_restore_files``.
+    ``verify`` runs once SQLite has opened the live database (before
+    the staged copy is rewritten to its page size), again once both are
+    open and before a page is copied; raising there leaves ``target``
+    untouched too. It runs a last time with ``copied=True`` after the
+    copy, where raising can only fail the restore. See
+    ``_pin_restore_files``.
     """
     if not _is_sqlite_database(staged_path):
         raise BackupRecoverError(f'{name!r} in the backup is not a database.')
     try:
-        # immutable=1: a read with no locking and no sidecars, so a
-        # staged copy in WAL mode does not grow a -wal / -shm of its own.
-        src = sqlite3.connect(
-            f'file:{urllib.parse.quote(staged_path)}?immutable=1', uri=True
-        )
+        _copy_staged_pages(staged_path, target, verify)
+    finally:
+        # Matching the page size opens the staged copy read-write, which
+        # can leave a -journal / -wal / -shm beside it. The staged file
+        # itself belongs to the caller (or the extension) to remove.
+        for suffix in _DB_SIDECAR_SUFFIXES:
+            try:
+                remove(staged_path + suffix)
+            except FileNotFoundError:
+                pass
+
+
+def _copy_staged_pages(
+    staged_path: str, target: str, verify: Callable[..., None] | None
+) -> None:
+    """The SQLite part of ``_copy_into_live_database``."""
+    try:
+        dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
         try:
-            dst = sqlite3.connect(target, timeout=_RESTORE_TIMEOUT_S)
+            if verify is not None:
+                # Before the page-size rewrite opens the staged copy by
+                # name too.
+                verify()
+            _match_live_page_size(staged_path, dst)
+            # immutable=1: a read with no locking and no sidecars, so a
+            # staged copy in WAL mode does not grow a -wal / -shm of its
+            # own.
+            src = sqlite3.connect(
+                f'file:{urllib.parse.quote(staged_path)}?immutable=1',
+                uri=True,
+            )
             try:
                 if verify is not None:
                     verify()
@@ -982,9 +1009,9 @@ def _copy_into_live_database(
                     # undone, but the restore must not report success.
                     verify(copied=True)
             finally:
-                dst.close()
+                src.close()
         finally:
-            src.close()
+            dst.close()
     except _RestoreTimeout:
         raise BackupRecoverError(
             f'The database stayed locked for {_RESTORE_TIMEOUT_S:.0f}s; '
@@ -1112,6 +1139,70 @@ def _pin_restore_files(
             )
 
     return verify
+
+
+def _match_live_page_size(staged_path: str, dst: sqlite3.Connection) -> None:
+    """Rewrite the staged database at the page size of ``dst``.
+
+    SQLite cannot back up into a WAL database whose page size differs
+    from the source's; it refuses with "attempt to write a readonly
+    database". Archives of databases created by older SQLite releases
+    (1 KiB pages) hit that. Every path that copies a staged archive into
+    the live database must call this, with ``dst`` open, before opening
+    the immutable source connection.
+    """
+    live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
+    if _sqlite_page_size(staged_path) != live_page_size:
+        _rewrite_page_size(staged_path, live_page_size)
+
+
+def _sqlite_page_size(file_path: str) -> int:
+    """The page size recorded in a SQLite file's header."""
+    with open(file_path, 'rb') as f:
+        f.seek(16)
+        raw = int.from_bytes(f.read(2), 'big')
+    # The header stores 65536 as 1, since it does not fit in two bytes.
+    return 65536 if raw == 1 else raw
+
+
+# SQLite cannot bind a PRAGMA argument, so each valid page size maps to a
+# fixed statement rather than formatting one from the live database's value.
+_PAGE_SIZE_PRAGMAS = {
+    512: 'PRAGMA page_size=512',
+    1024: 'PRAGMA page_size=1024',
+    2048: 'PRAGMA page_size=2048',
+    4096: 'PRAGMA page_size=4096',
+    8192: 'PRAGMA page_size=8192',
+    16384: 'PRAGMA page_size=16384',
+    32768: 'PRAGMA page_size=32768',
+    65536: 'PRAGMA page_size=65536',
+}
+
+
+def _rewrite_page_size(file_path: str, page_size: int) -> None:
+    """Rebuild the private staged database at ``page_size``.
+
+    VACUUM cannot change the page size of a WAL database, so the staged
+    copy is moved to the rollback journal first. It is only ever read
+    once more, through an immutable connection, and is then deleted.
+    """
+    pragma = _PAGE_SIZE_PRAGMAS.get(page_size)
+    if pragma is None:
+        raise BackupRecoverError(
+            f'The live database reports an invalid page size ({page_size}).'
+        )
+    conn = sqlite3.connect(file_path, isolation_level=None)
+    try:
+        conn.execute('PRAGMA journal_mode=DELETE')
+        conn.execute(pragma)
+        conn.execute('VACUUM')
+    finally:
+        conn.close()
+    if _sqlite_page_size(file_path) != page_size:
+        raise BackupRecoverError(
+            'Could not convert the database in the backup to the page '
+            f'size of the live one ({page_size} bytes).'
+        )
 
 
 def _is_sqlite_database(file_path: str) -> bool:

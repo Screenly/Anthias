@@ -710,6 +710,96 @@ def test_spawn_webview_once_terminates_on_timeout(
     browser_proc.terminate.assert_called_once()
 
 
+def test_spawn_webview_once_accepts_a_handshake_at_the_deadline(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """A handshake already in the sink when the deadline passes is a
+    successful launch, not a timeout to tear down (Sentry ANTHIAS-6R)."""
+    browser_proc = viewer_fixtures.m_cmd.return_value.return_value
+    browser_proc.is_alive.return_value = True
+    _capture_out_sink(
+        viewer_fixtures,
+        browser_proc,
+        seed=f'{viewer.BROWSER_HANDSHAKE_LINE}\n',
+    )
+    viewer_fixtures.p_cmd.start()
+    viewer_fixtures.p_sleep.start()
+    try:
+        result = viewer_fixtures.u._spawn_webview_once(0)
+    finally:
+        viewer_fixtures.p_sleep.stop()
+        viewer_fixtures.p_cmd.stop()
+    assert result is browser_proc
+    browser_proc.terminate.assert_not_called()
+
+
+def test_spawn_webview_once_says_when_the_handshake_came_too_late(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """A handshake that lands while the process is being stopped means
+    the budget is too short for the board, not that Qt hung, and the
+    error has to say which."""
+    browser_proc = viewer_fixtures.m_cmd.return_value.return_value
+    holder = _capture_out_sink(viewer_fixtures, browser_proc)
+
+    def late_handshake() -> None:
+        holder['sink'](f'{viewer.BROWSER_HANDSHAKE_LINE}\n')
+
+    browser_proc.terminate.side_effect = late_handshake
+    browser_proc.is_alive.side_effect = lambda: (
+        not browser_proc.terminate.called
+    )
+    viewer_fixtures.p_cmd.start()
+    viewer_fixtures.p_sleep.start()
+    try:
+        with (
+            mock.patch.object(viewer, 'BROWSER_TERMINATE_GRACE_SECONDS', 0),
+            pytest.raises(viewer_fixtures.u.WebviewLaunchError) as excinfo,
+        ):
+            viewer_fixtures.u._spawn_webview_once(0)
+    finally:
+        viewer_fixtures.p_sleep.stop()
+        viewer_fixtures.p_cmd.stop()
+    assert 'arrived after the deadline' in str(excinfo.value)
+
+
+def test_spawn_webview_once_timeout_without_handshake_does_not_claim_late(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    browser_proc = viewer_fixtures.m_cmd.return_value.return_value
+    browser_proc.is_alive.return_value = False
+    _capture_out_sink(
+        viewer_fixtures, browser_proc, seed='Unable to detect GPU vendor.\n'
+    )
+    viewer_fixtures.p_cmd.start()
+    viewer_fixtures.p_sleep.start()
+    try:
+        with pytest.raises(viewer_fixtures.u.WebviewLaunchError) as excinfo:
+            viewer_fixtures.u._spawn_webview_once(0)
+    finally:
+        viewer_fixtures.p_sleep.stop()
+        viewer_fixtures.p_cmd.stop()
+    assert 'arrived after the deadline' not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    ('low_ram', 'expected'),
+    [
+        (True, viewer.BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS),
+        (False, viewer.BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS),
+    ],
+)
+def test_inline_startup_timeout_is_longer_on_low_ram_boards(
+    low_ram: bool, expected: float
+) -> None:
+    with mock.patch('anthias_viewer.is_low_ram_device', return_value=low_ram):
+        assert viewer._inline_startup_timeout() == expected
+    assert (
+        viewer.BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+        > viewer.BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS
+    )
+
+
 def test_terminate_webview_sigkills_when_sigterm_raises(
     viewer_fixtures: _ViewerFixtures,
 ) -> None:
@@ -2082,11 +2172,52 @@ _SERVICE_UNKNOWN_ERROR = (
     'anthias.viewer was not provided by any .service files'
 )
 
-_INLINE_BUDGET_KWARGS = {
-    'max_attempts': viewer.BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
-    'backoff_cap': viewer.BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-    'startup_timeout': viewer.BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
-}
+
+def _inline_budget_kwargs(
+    startup_timeout: float = viewer.BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    # The default is the non-low-RAM budget: the fixture's Redis has no
+    # ``host:total_mem_kb``, so these boards read as "RAM unknown".
+    # Spelled out here rather than taken from ``_inline_startup_timeout()``
+    # so a call site that skips the helper still fails the assertion.
+    return {
+        'max_attempts': viewer.BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
+        'backoff_cap': viewer.BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
+        'startup_timeout': startup_timeout,
+    }
+
+
+@pytest.mark.parametrize('entry', ['view_image', 'view_webpage', 'send'])
+def test_inline_respawn_uses_the_low_ram_budget(
+    viewer_fixtures: _ViewerFixtures,
+    entry: str,
+) -> None:
+    """Every mid-playback respawn site (dead browser in ``view_image``
+    and ``view_webpage``, mid-call death in ``_send_to_webview``) must
+    hand ``load_browser`` the longer low-RAM budget on a 1 GB board,
+    not the 10s default that killed late handshakes (ANTHIAS-6R)."""
+    m_load_browser = mock.Mock(name='load_browser')
+    send = mock.Mock(side_effect=[RuntimeError(_NOREPLY_ERROR), None])
+
+    with (
+        mock.patch('anthias_viewer.is_low_ram_device', return_value=True),
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', mock.Mock()),
+        mock.patch.object(viewer_fixtures.u, 'browser', None),
+        mock.patch.object(viewer_fixtures.u, 'current_browser_url', None),
+        mock.patch.object(viewer_fixtures.u, 'load_browser', m_load_browser),
+    ):
+        if entry == 'view_image':
+            viewer_fixtures.u.view_image('https://example.com/a.png')
+        elif entry == 'view_webpage':
+            viewer_fixtures.u.view_webpage('https://example.com', 0)
+        else:
+            viewer_fixtures.u._send_to_webview(send)
+
+    m_load_browser.assert_called_once_with(
+        **_inline_budget_kwargs(
+            viewer.BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+        )
+    )
 
 
 @pytest.mark.parametrize(
@@ -2123,7 +2254,7 @@ def test_view_image_respawns_webview_on_mid_call_death(
 
     assert fake_bus.loadImage.call_count == 2
     fake_browser.terminate.assert_called_once()
-    m_load_browser.assert_called_once_with(**_INLINE_BUDGET_KWARGS)
+    m_load_browser.assert_called_once_with(**_inline_budget_kwargs())
 
 
 def test_view_webpage_respawns_webview_on_mid_call_death(
@@ -2148,7 +2279,7 @@ def test_view_webpage_respawns_webview_on_mid_call_death(
         assert viewer_fixtures.u.current_browser_url == uri
 
     assert fake_bus.loadPage.call_count == 2
-    m_load_browser.assert_called_once_with(**_INLINE_BUDGET_KWARGS)
+    m_load_browser.assert_called_once_with(**_inline_budget_kwargs())
     fake_bus.setReloadInterval.assert_called_once_with(30)
 
 
@@ -2199,7 +2330,7 @@ def test_send_to_webview_raises_when_retry_also_fails(
         viewer_fixtures.u._send_to_webview(send)
 
     assert send.call_count == 2
-    m_load_browser.assert_called_once_with(**_INLINE_BUDGET_KWARGS)
+    m_load_browser.assert_called_once_with(**_inline_budget_kwargs())
 
 
 def test_load_browser_resets_current_browser_url(

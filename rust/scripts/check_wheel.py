@@ -8,9 +8,13 @@ board it is the quickest way to see that the wheel works there:
 
     python3 rust/scripts/check_wheel.py
 
+The image module has no pure-Python twin to compare with here (its
+counterpart is Pillow, and ``tests/test_native_image.py`` does that
+comparison), so this only round-trips a generated PNG through it.
+
 It needs only the wheel and this checkout (for the Python versions under
-src/), not Django or the rest of the server's dependencies. Exits 1 on
-any mismatch.
+src/), not Django, Pillow or the rest of the server's dependencies.
+Exits 1 on any mismatch.
 """
 
 import importlib
@@ -18,10 +22,12 @@ import io
 import itertools
 import os
 import platform
+import struct
 import sys
 import tarfile
 import tempfile
 import timeit
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -71,6 +77,78 @@ def _python_module(name: str) -> ModuleType:
         sys.path.remove(str(_SRC))
 
 
+def _png(width: int, height: int) -> bytes:
+    """An RGB gradient PNG, written without Pillow."""
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return (
+            struct.pack('>I', len(payload))
+            + kind
+            + payload
+            + struct.pack('>I', crc)
+        )
+
+    rows = b''.join(
+        b'\x00'
+        + bytes(
+            v
+            for x in range(width)
+            for v in (x * 255 // width, y * 255 // height, 128)
+        )
+        for y in range(height)
+    )
+    ihdr = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    return (
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', ihdr)
+        + chunk(b'IDAT', zlib.compress(rows))
+        + chunk(b'IEND', b'')
+    )
+
+
+def _check_image() -> bool:
+    """Fit a 2400x1800 PNG to the low-RAM budget and convert it to WebP."""
+    image = importlib.import_module('anthias_native.image')
+    with tempfile.TemporaryDirectory() as tmp:
+        src = f'{tmp}/in.png'
+        with open(src, 'wb') as handle:
+            handle.write(_png(2400, 1800))
+        cases = [
+            # (target, fit_pixels, expected size): the low-RAM fit is
+            # the size Pillow's thumbnail picks.
+            ('source', 1920 * 1080, (1662, 1247)),
+            ('webp', None, (2400, 1800)),
+        ]
+        ok = True
+        for target, fit, expected in cases:
+            start = timeit.default_timer()
+            info = image.normalise(
+                src,
+                f'{tmp}/out',
+                target=target,
+                max_pixels=50_000_000,
+                fit_pixels=fit,
+            )
+            elapsed = timeit.default_timer() - start
+            good = info['size'] == expected and info['format'] == 'PNG'
+            print(
+                f'image.normalise({target}): '
+                f'{"ok" if good else "MISMATCH"} {info["size"]} '
+                f'in {elapsed * 1000:.0f} ms'
+            )
+            ok = ok and good
+        try:
+            image.normalise(
+                src, f'{tmp}/out', target='webp', max_pixels=1_000_000
+            )
+            print('image.normalise(cap): MISMATCH, not rejected')
+            ok = False
+        except image.ImageTooLargeError as exc:
+            print(f'image.normalise(cap): ok, rejected {exc.args}')
+    return ok
+
+
 def main() -> int:
     anthias_native = importlib.import_module('anthias_native')
     extension = importlib.import_module('anthias_native.anthias_native')
@@ -117,6 +195,7 @@ def main() -> int:
         failed = failed or bool(mismatches)
     restore_ok = _check_restore(pairs[0][1])
     print(f'backup.extract: {"ok" if restore_ok else "FAILED"}')
+    failed = not _check_image() or failed
     return 1 if failed or not restore_ok else 0
 
 

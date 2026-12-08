@@ -112,10 +112,7 @@ _default_sentry_dsn = (
     if IS_TEST
     or ENVIRONMENT == 'development'
     or device_settings['analytics_opt_out']
-    else (
-        'https://da18c7bdab65c9adc4afcd311f5b6f09'
-        '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
-    )
+    else 'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
 )
 
 

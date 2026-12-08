@@ -7,7 +7,7 @@ it, runs the same tests, and is what a device falls back to when the
 Rust version is switched off.
 
 ``ANTHIAS_NATIVE_DISABLE`` is a comma-separated list of module names
-(``backup``) to run in Python, or ``all``. It is read when a module is
+(``backup``, ``image``) to run in Python, or ``all``. It is read when a module is
 imported, so changing it needs a restart of the container.
 """
 
