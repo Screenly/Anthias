@@ -1068,11 +1068,26 @@ def download_youtube_asset(asset_id: str, uri: str) -> None:
     # ``throws`` can name it without importing yt-dlp at module scope —
     # the message (and therefore the operator's Failed pill) is
     # unchanged.
+    #
+    # Running out of time is the same kind of outcome. A long video on
+    # a slow link (or a live/HLS URL that never ends) is a property of
+    # what the operator pasted, so the soft limit is re-raised the same
+    # way: ``on_failure`` still marks the row Failed with a readable
+    # message, and the task is not reported as a crash (Sentry
+    # ANTHIAS-7F). It is not retried either: another attempt would just
+    # spend another fifteen minutes on the same download. yt-dlp kills
+    # its ffmpeg child on the way out, and ``cleanup()`` sweeps the
+    # partial file.
     try:
         with YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(uri, download=True)
     except DownloadError as exc:
         raise YoutubeDownloadError(str(exc)) from exc
+    except SoftTimeLimitExceeded as exc:
+        raise YoutubeDownloadError(
+            'Timed out: the download did not finish within '
+            f'{YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S}s.'
+        ) from exc
 
     if info is None:
         # Should not happen with a successful extract_info, but
