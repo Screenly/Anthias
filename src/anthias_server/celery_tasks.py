@@ -1086,7 +1086,7 @@ def download_youtube_asset(asset_id: str, uri: str) -> None:
     except SoftTimeLimitExceeded as exc:
         raise YoutubeDownloadError(
             'Timed out: the download did not finish within '
-            f'{YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S // 60} minutes.'
+            f'{YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S}s.'
         ) from exc
 
     if info is None:

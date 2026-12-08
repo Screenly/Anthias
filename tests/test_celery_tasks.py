@@ -1213,7 +1213,10 @@ def test_download_youtube_asset_soft_limit_is_a_handled_failure(
         )
     a = Asset.objects.get(asset_id='yt-1')
     assert a.is_processing is False
-    assert 'did not finish within' in a.metadata['error_message']
+    assert (
+        f'did not finish within '
+        f'{celery_tasks_module.YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S}s'
+    ) in a.metadata['error_message']
 
 
 @pytest.mark.django_db
