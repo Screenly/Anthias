@@ -1908,8 +1908,9 @@ def load_browser(
 # Deliberately NOT included: ``Disconnected`` (it means *our* session
 # bus connection dropped, e.g. dbus-daemon died — respawning the
 # webview can't fix that, so let it escape and have the container
-# restart bring up a whole fresh bus). ``_send_to_webview`` turns it into
-# ``SessionBusClosedError`` (see ``anthias_viewer.dbus_errors``).
+# restart bring up a whole fresh bus). ``_raise_if_session_bus_closed``
+# turns it into ``SessionBusClosedError`` (see
+# ``anthias_viewer.dbus_errors``).
 _WEBVIEW_GONE_DBUS_ERRORS = (
     'org.freedesktop.DBus.Error.NoReply',
     'org.freedesktop.DBus.Error.ServiceUnknown',
@@ -1920,6 +1921,28 @@ _WEBVIEW_GONE_DBUS_ERRORS = (
 def _is_webview_gone_error(exc: Exception) -> bool:
     message = str(exc)
     return any(code in message for code in _WEBVIEW_GONE_DBUS_ERRORS)
+
+
+def _raise_if_session_bus_closed(exc: Exception) -> None:
+    """Re-raise ``exc`` as ``SessionBusClosedError`` if it says our own
+    session bus connection is closed; return otherwise.
+
+    For every handler that treats a failed ``browser_bus`` call as
+    transient or as version skew. Our own bus connection being gone is
+    neither: nothing in this process can reopen it, so each later call
+    fails the same way while the screen sits on a stale asset or a
+    deferred navigation (Sentry ANTHIAS-7K/7M). Raising it in a form the
+    media player won't swallow ends the viewer, and the container
+    restart brings up a fresh bus and webview.
+    """
+    if isinstance(exc, SessionBusClosedError):
+        raise exc
+    if is_session_bus_closed_error(exc):
+        raise SessionBusClosedError(
+            'The viewer lost its D-Bus session bus connection; '
+            'exiting so the container restarts with a fresh bus: '
+            f'{exc}'
+        ) from exc
 
 
 def _send_to_webview(send: Callable[[], Any]) -> None:
@@ -1948,15 +1971,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
         send()
         return
     except Exception as exc:
-        if is_session_bus_closed_error(exc):
-            # Our own bus connection is gone, not the webview. Nothing
-            # in this process can reopen it, so say so in a form the
-            # media player won't swallow (Sentry ANTHIAS-7K/7M).
-            raise SessionBusClosedError(
-                'The viewer lost its D-Bus session bus connection; '
-                'exiting so the container restarts with a fresh bus: '
-                f'{exc}'
-            ) from exc
+        _raise_if_session_bus_closed(exc)
         if not _is_webview_gone_error(exc):
             raise
         logger.warning(
@@ -2095,6 +2110,9 @@ def _apply_request_headers(headers: dict[str, str]) -> bool:
         browser_bus.setRequestHeaders(payload)
         return True
     except Exception as exc:
+        # Before the transient branch: a closed bus would otherwise
+        # defer navigation on every tick, forever.
+        _raise_if_session_bus_closed(exc)
         method_missing = _dbus_method_missing(exc)
         if method_missing:
             _webview_supports_set_request_headers = False
@@ -2131,6 +2149,7 @@ def _interactive_call(name: str, *args: Any) -> tuple[bool, Any]:
     try:
         return True, getattr(browser_bus, name)(*args)
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_interactive = False
             logger.warning(
@@ -2230,6 +2249,7 @@ def _blocked_tap_count() -> int | None:
     try:
         result = browser_bus.blockedTapCount()
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_tap_count = False
             logger.warning(
@@ -2509,15 +2529,17 @@ def view_webpage(
     # but the webview process hasn't been restarted yet) would raise
     # here and abort the asset loop, taking the screen down.
     # Latch the capability flag *only* for "the method doesn't exist"
-    # — transient D-Bus failures (bus disconnect, timeout, race during
-    # a webview restart) are logged at debug and retried next rotation
-    # so they don't permanently disable auto-refresh on a webview
-    # that actually supports it.
+    # — transient D-Bus failures (timeout, race during a webview
+    # restart) are logged at debug and retried next rotation so they
+    # don't permanently disable auto-refresh on a webview that actually
+    # supports it. Our own session bus being closed is not transient and
+    # ends the viewer (see ``_raise_if_session_bus_closed``).
     global _webview_supports_set_reload_interval
     if _webview_supports_set_reload_interval:
         try:
             browser_bus.setReloadInterval(int(reload_interval_s))
         except Exception as exc:
+            _raise_if_session_bus_closed(exc)
             # pydbus surfaces missing-slot errors with the D-Bus error
             # code 'org.freedesktop.DBus.Error.UnknownMethod' in the
             # exception message. Match either the code or the human

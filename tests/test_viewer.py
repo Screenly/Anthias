@@ -2362,6 +2362,141 @@ def test_load_via_webview_skips_fallback_on_closed_session_bus(
     without_skip.assert_not_called()
 
 
+_CLOSED_BUS = 'g-io-error-quark: The connection is closed (18)'
+
+
+def test_apply_request_headers_raises_on_closed_session_bus(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """A closed bus is not a transient header failure: deferring would
+    hold navigation back on every tick, forever. It must end the viewer
+    without latching the capability off."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    fake_bus = mock.Mock()
+    fake_bus.setRequestHeaders.side_effect = RuntimeError(_CLOSED_BUS)
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', fake_bus),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_set_request_headers', True
+        ),
+        pytest.raises(SessionBusClosedError, match='fresh bus'),
+    ):
+        viewer_fixtures.u._apply_request_headers({'X': '1'})
+
+    assert viewer_fixtures.u._webview_supports_set_request_headers is True
+
+
+def test_interactive_call_raises_on_closed_session_bus(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """Interactive slots report a closed bus instead of ``ok=False``."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    fake_bus = mock.Mock()
+    fake_bus.setInteractive.side_effect = RuntimeError(_CLOSED_BUS)
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', fake_bus),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_interactive', True
+        ),
+        pytest.raises(SessionBusClosedError),
+    ):
+        viewer_fixtures.u._interactive_call('setInteractive', True)
+
+    assert viewer_fixtures.u._webview_supports_interactive is True
+
+
+def test_blocked_tap_count_raises_on_closed_session_bus(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """The touch-to-start poll would otherwise read a closed bus as "the
+    webview can't count taps" for the rest of the process."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    fake_bus = mock.Mock()
+    fake_bus.blockedTapCount.side_effect = RuntimeError(_CLOSED_BUS)
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', fake_bus),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_interactive', True
+        ),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_tap_count', True
+        ),
+        pytest.raises(SessionBusClosedError),
+    ):
+        viewer_fixtures.u._blocked_tap_count()
+
+    assert viewer_fixtures.u._webview_supports_tap_count is True
+
+
+def test_view_webpage_raises_when_reload_interval_hits_closed_bus(
+    viewer_fixtures: _ViewerFixtures,
+) -> None:
+    """``setReloadInterval`` runs after the page is staged; a closed bus
+    there must end the viewer, not be logged as a transient failure."""
+    from anthias_viewer.dbus_errors import SessionBusClosedError
+
+    fake_bus = mock.Mock()
+    fake_bus.setReloadInterval.side_effect = RuntimeError(_CLOSED_BUS)
+    fake_browser = mock.Mock()
+    fake_browser.is_alive.return_value = True
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', fake_bus),
+        mock.patch.object(viewer_fixtures.u, 'browser', fake_browser),
+        mock.patch.object(viewer_fixtures.u, 'current_browser_url', None),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_set_reload_interval', True
+        ),
+        pytest.raises(SessionBusClosedError),
+    ):
+        viewer_fixtures.u.view_webpage('https://example.com')
+
+    fake_bus.loadPage.assert_called_once()
+    assert viewer_fixtures.u._webview_supports_set_reload_interval is True
+
+
+@pytest.mark.parametrize(
+    'name',
+    ['_apply_request_headers', '_interactive_call', '_blocked_tap_count'],
+)
+def test_dbus_handlers_still_swallow_transient_errors(
+    viewer_fixtures: _ViewerFixtures, name: str
+) -> None:
+    """Only a closed bus escapes; other failures keep their soft path."""
+    fake_bus = mock.Mock()
+    for slot in ('setRequestHeaders', 'msSinceInput', 'blockedTapCount'):
+        getattr(fake_bus, slot).side_effect = RuntimeError(
+            'org.freedesktop.DBus.Error.NoReply: timeout'
+        )
+    args = {
+        '_apply_request_headers': ({},),
+        '_interactive_call': ('msSinceInput',),
+        '_blocked_tap_count': (),
+    }[name]
+
+    with (
+        mock.patch.object(viewer_fixtures.u, 'browser_bus', fake_bus),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_set_request_headers', True
+        ),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_interactive', True
+        ),
+        mock.patch.object(
+            viewer_fixtures.u, '_webview_supports_tap_count', True
+        ),
+    ):
+        result = getattr(viewer_fixtures.u, name)(*args)
+
+    assert result in (False, (False, None), None)
+
+
 def test_send_to_webview_raises_when_retry_also_fails(
     viewer_fixtures: _ViewerFixtures,
 ) -> None:
