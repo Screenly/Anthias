@@ -211,11 +211,12 @@ def get_test_context() -> dict[str, Any]:
     # builds, so leaving it to playwright avoids stale apt names that
     # Debian eventually retires). The test image otherwise inherits all
     # tooling from the base image (curl, ca-certificates, etc.).
-    # redis-tools brings redis-check-aof and redis-check-rdb, which
-    # tests/test_redis_entrypoint.py drives the Redis image's
-    # AOF-recovery entrypoint against.
+    # redis-tools brings redis-check-rdb, redis-check-aof and
+    # redis-cli, and redis-server writes and reads back the old AOF
+    # layout: tests/test_redis_entrypoint.py drives the Redis image's
+    # entrypoint against both.
     return {
-        'apt_dependencies': ['redis-tools'],
+        'apt_dependencies': ['redis-server', 'redis-tools'],
     }
 
 

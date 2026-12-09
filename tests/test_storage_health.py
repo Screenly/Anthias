@@ -1130,7 +1130,7 @@ class TestRecordCheck:
         self, sysfs: Any, tmp_path: Any, fake_redis: Any
     ) -> None:
         # Redis persists to the card. Sampling every 60s with an
-        # unconditional SET is ~1,400 fsynced writes a day onto the
+        # unconditional SET is ~1,400 writes a day bound for the
         # storage of a healthy device -- self-defeating in a feature
         # whose whole point is avoiding card wear.
         data_dir = sysfs(ext4={'errors_count': '0'})
