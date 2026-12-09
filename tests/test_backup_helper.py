@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import io
 import json
 import os
@@ -7,10 +8,11 @@ import sqlite3
 import tarfile
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from os import path
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -39,17 +41,24 @@ from anthias_server.lib.backup_helper import (
 @pytest.fixture(params=['rust', 'python'])
 def member_checks(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Run every test here against both member-check implementations.
+) -> str:
+    """Run every test here against both implementations.
 
-    The Rust version (``anthias_native.backup``) is the default; the
-    Python one (``backup_paths``) is the ``ANTHIAS_NATIVE_DISABLE``
+    The Rust version (``anthias_native.backup``: the member checks and
+    the restore extraction) is the default; the Python one
+    (``backup_paths`` and ``tarfile``) is the ``ANTHIAS_NATIVE_DISABLE``
     fallback. Both have to pass the whole suite.
     """
-    implementation = {'rust': native_backup, 'python': backup_paths}
+    rust = request.param == 'rust'
     monkeypatch.setattr(
-        backup_helper, '_member_checks', implementation[request.param]
+        backup_helper,
+        '_member_checks',
+        native_backup if rust else backup_paths,
     )
+    monkeypatch.setattr(
+        backup_helper, '_native_restore', native_backup if rust else None
+    )
+    return str(request.param)
 
 
 pytestmark = pytest.mark.usefixtures('member_checks')
@@ -613,6 +622,373 @@ def test_extract_asset_refuses_path_outside_home(backup_home: str) -> None:
             )
 
     assert not path.exists(path.join(path.dirname(backup_home), 'escape.jpg'))
+
+
+# Hostile archives. Each of these runs against both restore
+# implementations (see the ``member_checks`` fixture).
+
+
+def _listing(home: str) -> list[str]:
+    """Every path under ``home``, relative, for 'nothing else changed'."""
+    found = []
+    for root, dirs, files in os.walk(home):
+        for name in dirs + files:
+            found.append(path.relpath(path.join(root, name), home))
+    return sorted(found)
+
+
+@pytest.mark.parametrize(
+    ('member_type', 'linkname'),
+    [
+        (tarfile.SYMTYPE, '/etc/passwd'),
+        (tarfile.SYMTYPE, '../.ssh/authorized_keys'),
+        (tarfile.LNKTYPE, '.ssh/authorized_keys'),
+        (tarfile.LNKTYPE, '../.ssh/authorized_keys'),
+        (tarfile.CHRTYPE, ''),
+        (tarfile.BLKTYPE, ''),
+        (tarfile.FIFOTYPE, ''),
+    ],
+)
+def test_recover_skips_links_devices_and_fifos(
+    backup_home: str, member_type: bytes, linkname: str
+) -> None:
+    """Link and special-file members are never created, and a file
+    member of the same name written after one lands as a plain file, not
+    through it."""
+    keyfile = _seed_ssh_key(backup_home)
+    archive = path.join(backup_home, 'special.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        info = tarfile.TarInfo('anthias_assets/special')
+        info.type = member_type
+        info.linkname = linkname
+        info.devmajor, info.devminor = 1, 3
+        tar.addfile(info)
+        _add_file_member(tar, 'anthias_assets/special', _ATTACKER_KEY)
+
+    recover(archive)
+
+    target = path.join(backup_home, 'anthias_assets', 'special')
+    assert path.isfile(target) and not path.islink(target)
+    assert os.stat(target).st_nlink == 1
+    with open(keyfile, 'rb') as f:
+        assert f.read() == _OWNER_KEY
+
+
+def test_recover_does_not_follow_a_link_on_disk_out_of_home(
+    backup_home: str, tmp_path: Path
+) -> None:
+    """A symlink already on the device that leads out of $HOME is not a
+    way out: members below it are skipped, not written where it points."""
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    os.symlink(outside, path.join(backup_home, 'anthias_assets', 'out'))
+    os.symlink(
+        outside / 'missing', path.join(backup_home, 'anthias_assets', 'gone')
+    )
+    archive = path.join(backup_home, 'via-link.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        _add_file_member(tar, 'anthias_assets/out/planted', b'X')
+        _add_file_member(tar, 'anthias_assets/gone', b'X')
+        _add_file_member(tar, 'anthias_assets/kept.png', b'PNG')
+
+    recover(archive)
+
+    assert list(outside.iterdir()) == []
+    with open(path.join(backup_home, 'anthias_assets', 'kept.png'), 'rb') as f:
+        assert f.read() == b'PNG'
+
+
+def test_recover_keeps_the_last_of_duplicate_members(backup_home: str) -> None:
+    """A name that occurs twice ends up with the last copy, as with
+    ``tar``, and leaves no staging file behind."""
+    archive = path.join(backup_home, 'dupes.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        _add_file_member(tar, 'anthias_assets/pic.jpg', b'first')
+        _add_file_member(tar, 'anthias_assets/pic.jpg', b'second')
+        _add_file_member(tar, '.anthias/anthias.conf', b'[second]\n')
+
+    recover(archive)
+
+    asset_dir = path.join(backup_home, 'anthias_assets')
+    assert os.listdir(asset_dir) == ['pic.jpg']
+    with open(path.join(asset_dir, 'pic.jpg'), 'rb') as f:
+        assert f.read() == b'second'
+    with open(path.join(backup_home, '.anthias', 'anthias.conf'), 'rb') as f:
+        assert f.read() == b'[second]\n'
+
+
+def test_recover_skips_members_that_clash_with_the_disk(
+    backup_home: str,
+) -> None:
+    """A file where a directory is (or the other way round) is skipped
+    rather than failing the restore half way, and so is a duplicate that
+    changes a member's type."""
+    asset_dir = path.join(backup_home, 'anthias_assets')
+    os.makedirs(path.join(asset_dir, 'is-a-dir'))
+    with open(path.join(asset_dir, 'is-a-file'), 'wb') as f:
+        f.write(b'keep')
+    archive = path.join(backup_home, 'clash.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        _add_file_member(tar, 'anthias_assets/is-a-dir', b'X')
+        info = tarfile.TarInfo('anthias_assets/is-a-file')
+        info.type = tarfile.DIRTYPE
+        tar.addfile(info)
+        _add_file_member(tar, 'anthias_assets/is-a-file/below', b'X')
+        _add_file_member(tar, 'anthias_assets/flip', b'file first')
+        flip = tarfile.TarInfo('anthias_assets/flip')
+        flip.type = tarfile.DIRTYPE
+        tar.addfile(flip)
+        _add_file_member(tar, 'anthias_assets/after.png', b'PNG')
+
+    recover(archive)
+
+    assert path.isdir(path.join(asset_dir, 'is-a-dir'))
+    with open(path.join(asset_dir, 'is-a-file'), 'rb') as f:
+        assert f.read() == b'keep'
+    with open(path.join(asset_dir, 'flip'), 'rb') as f:
+        assert f.read() == b'file first'
+    with open(path.join(asset_dir, 'after.png'), 'rb') as f:
+        assert f.read() == b'PNG'
+
+
+def test_recover_skips_a_backslash_member(backup_home: str) -> None:
+    """The whitelist reads ``\\`` as a separator; on disk it is part of
+    one file name at the top of $HOME. Neither is written."""
+    archive = path.join(backup_home, 'backslash.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        _add_file_member(tar, 'anthias_assets\\evil.png', b'X')
+
+    recover(archive)
+
+    assert _listing(backup_home) == [
+        '.anthias',
+        '.anthias/anthias.conf',
+        'anthias_assets',
+    ]
+
+
+def _archive_with_big_asset(backup_home: str) -> str:
+    archive = path.join(backup_home, 'big.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        _add_file_member(tar, 'anthias_assets/clip.mp4', os.urandom(256_000))
+        _add_file_member(tar, 'anthias_assets/after.png', b'PNG')
+    return archive
+
+
+def _truncate_tar(archive: str) -> None:
+    """Cut the tar stream inside the big member and re-compress it, so
+    the gzip stream is whole but the archive inside it is not."""
+    with open(archive, 'rb') as f:
+        raw = gzip.decompress(f.read())
+    with open(archive, 'wb') as f:
+        f.write(gzip.compress(raw[: len(raw) // 2]))
+
+
+def _truncate_gzip(archive: str) -> None:
+    """Cut the compressed stream itself."""
+    with open(archive, 'rb') as f:
+        data = f.read()
+    with open(archive, 'wb') as f:
+        f.write(data[: len(data) // 2])
+
+
+def _corrupt_gzip_trailer(archive: str) -> None:
+    """Flip the last byte of the gzip trailer (the ISIZE field), leaving
+    the tar payload whole. Only a reader that checks the stream to its
+    end notices."""
+    with open(archive, 'rb') as f:
+        data = bytearray(f.read())
+    data[-1] ^= 0xFF
+    with open(archive, 'wb') as f:
+        f.write(bytes(data))
+
+
+def _last_header_offset(raw: bytes) -> int:
+    with tarfile.open(fileobj=io.BytesIO(raw)) as tar:  # NOSONAR
+        return tar.getmembers()[-1].offset
+
+
+def _rewrite_tar(archive: str, edit: Callable[[bytes], bytes]) -> None:
+    with open(archive, 'rb') as f:
+        raw = gzip.decompress(f.read())
+    with open(archive, 'wb') as f:
+        f.write(gzip.compress(edit(raw)))
+
+
+def _cut_inside_last_header(archive: str) -> None:
+    """End the tar stream part way through the last member's header,
+    with the members before it whole: ``tarfile`` alone reads that as
+    the end of the archive."""
+    _rewrite_tar(archive, lambda raw: raw[: _last_header_offset(raw) + 100])
+
+
+def _damage_last_header(archive: str) -> None:
+    """Break the last member's header checksum, members before it whole."""
+
+    def edit(raw: bytes) -> bytes:
+        at = _last_header_offset(raw)
+        return raw[:at] + b'\xff' + raw[at + 1 :]
+
+    _rewrite_tar(archive, edit)
+
+
+def _add_trailing_data(archive: str) -> None:
+    """Follow a whole archive with more data than a restore will read
+    past its end (a gzip bomb compresses this to a few KiB)."""
+    _rewrite_tar(archive, lambda raw: raw + bytes(3 * 1024 * 1024))
+
+
+@pytest.mark.parametrize(
+    'truncate',
+    [
+        _truncate_tar,
+        _truncate_gzip,
+        _corrupt_gzip_trailer,
+        _cut_inside_last_header,
+        _damage_last_header,
+        _add_trailing_data,
+    ],
+)
+def test_recover_refuses_a_truncated_archive_before_writing(
+    backup_home: str, truncate: Callable[[str], None]
+) -> None:
+    """An upload cut short fails as an invalid archive, and fails before
+    anything on the device has changed."""
+    with open(path.join(backup_home, '.anthias', 'anthias.conf'), 'wb') as f:
+        f.write(b'[device]\n')
+    archive = _archive_with_big_asset(backup_home)
+    truncate(archive)
+    before = _listing(backup_home)
+
+    with pytest.raises((BackupRecoverError, tarfile.TarError)):
+        recover(archive)
+
+    assert _listing(backup_home) == before
+    with open(path.join(backup_home, '.anthias', 'anthias.conf'), 'rb') as f:
+        assert f.read() == b'[device]\n'
+
+
+def test_tarfile_end_check_does_not_seek_back(
+    backup_home: str, member_checks: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The ``tarfile`` pass checks the end of the archive with the block
+    ``tarfile`` already read. Seeking back to it is usually served from
+    the read buffer, but when that block straddled a buffer refill
+    ``gzip`` rewinds and inflates the whole archive, media and all, once
+    more. So the check must not seek at all."""
+    if member_checks == 'rust':
+        pytest.skip('the native restore does its own end check')
+    archive = _archive_with_big_asset(backup_home)
+    seeks_in_check: list[int] = []
+    in_check = False
+    real_seek = backup_helper._GzipBlockReader.seek
+    real_check = backup_helper._check_tar_end
+
+    def seek(self: Any, offset: int, whence: int = 0) -> int:
+        # ``tell()`` is ``seek(0, SEEK_CUR)``, which does not move.
+        if in_check and (offset, whence) != (0, os.SEEK_CUR):
+            seeks_in_check.append(offset)
+        return real_seek(self, offset, whence)
+
+    def check(tar: tarfile.TarFile) -> None:
+        nonlocal in_check
+        in_check = True
+        try:
+            real_check(tar)
+        finally:
+            in_check = False
+
+    monkeypatch.setattr(backup_helper._GzipBlockReader, 'seek', seek)
+    monkeypatch.setattr(backup_helper, '_check_tar_end', check)
+
+    recover(archive)
+
+    assert seeks_in_check == []
+
+
+def test_recover_refuses_an_upload_that_is_not_a_tar_gz(
+    backup_home: str,
+) -> None:
+    archive = path.join(backup_home, 'junk.tar.gz')
+    with open(archive, 'wb') as f:
+        f.write(b'not a backup at all' * 100)
+
+    with pytest.raises((BackupRecoverError, tarfile.TarError)):
+        recover(archive)
+
+
+def test_recover_skips_a_member_too_large_for_the_disk(
+    backup_home: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A media file that would leave less than the reserve free is
+    skipped before a byte of it is written, so a restore cannot fill the
+    card. The settings are not held to the reserve."""
+    monkeypatch.setattr(backup_helper, '_RESTORE_DISK_RESERVE_BYTES', 2**62)
+    conf = path.join(backup_home, '.anthias', 'anthias.conf')
+    with open(conf, 'wb') as f:
+        f.write(b'[device]\n')
+    archive = _archive_with_big_asset(backup_home)
+
+    with caplog.at_level('WARNING', logger=backup_helper.__name__):
+        recover(archive)
+
+    assert os.listdir(path.join(backup_home, 'anthias_assets')) == []
+    assert "too large to restore: 'anthias_assets/clip.mp4'" in caplog.text
+    with open(conf, 'rb') as f:
+        assert f.read() == b'[main]\n'
+
+
+def test_recover_refuses_an_oversized_manifest(backup_home: str) -> None:
+    archive = path.join(backup_home, 'manifest.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _add_file_member(
+            tar,
+            BACKUP_MANIFEST_NAME,
+            b' ' * (backup_helper._MAX_MANIFEST_BYTES + 1),
+        )
+        _stage_legit_layout(tar)
+    before = _listing(backup_home)
+
+    with pytest.raises(BackupRecoverError, match='manifest'):
+        recover(archive)
+
+    assert _listing(backup_home) == before
+
+
+def test_recover_restores_long_member_names(backup_home: str) -> None:
+    """Names past the 100 bytes a plain tar header holds come in PAX or
+    GNU long-name records; both restore like any other name."""
+    pax_name = 'anthias_assets/' + 'p' * 200 + '.png'
+    gnu_name = 'anthias_assets/' + 'g' * 200 + '.png'
+    archive = path.join(backup_home, 'long.tar.gz')
+    with tarfile.open(archive, 'w:gz', format=tarfile.PAX_FORMAT) as tar:
+        _stage_legit_layout(tar)
+        _add_file_member(tar, pax_name, b'PAX')
+    with tarfile.open(archive, 'r:gz') as src:
+        members = [(m, src.extractfile(m)) for m in src.getmembers()]
+        payloads = {
+            m.name: (f.read() if f is not None else None) for m, f in members
+        }
+    gnu_archive = path.join(backup_home, 'long-gnu.tar.gz')
+    with tarfile.open(gnu_archive, 'w:gz', format=tarfile.GNU_FORMAT) as tar:
+        for member, _ in members:
+            data = payloads[member.name]
+            tar.addfile(member, io.BytesIO(data) if data is not None else None)
+        _add_file_member(tar, gnu_name, b'GNU')
+
+    recover(gnu_archive)
+
+    for name, body in ((pax_name, b'PAX'), (gnu_name, b'GNU')):
+        with open(path.join(backup_home, name), 'rb') as f:
+            assert f.read() == body
 
 
 def test_backup_ships_only_runtime_files(backup_home: str) -> None:
@@ -1284,7 +1660,7 @@ def test_recover_fails_when_a_stale_sidecar_cannot_be_removed(
 
 
 def test_recover_clears_the_stale_wal_when_a_later_member_fails(
-    backup_home: str, tmp_path: Path
+    backup_home: str, tmp_path: Path, member_checks: str
 ) -> None:
     """Extraction that fails after the database has been replaced still
     clears the replaced database's WAL before the error propagates;
@@ -1307,6 +1683,7 @@ def test_recover_clears_the_stale_wal_when_a_later_member_fails(
         _stage_legit_layout(tar)
         tar.add(archived_db, arcname='.anthias/anthias.db')
         _add_file_member(tar, 'anthias_assets/after-the-db.bin', b'x')
+        _add_file_member(tar, '.anthias/evil.sh', b'x')
 
     real_extract = tarfile.TarFile.extract
 
@@ -1320,8 +1697,18 @@ def test_recover_clears_the_stale_wal_when_a_later_member_fails(
             raise OSError('disk full')
         real_extract(self, member, **kwargs)  # type: ignore[arg-type]
 
+    def log_skipped(*_args: object) -> None:
+        raise OSError('disk full')
+
+    # The Rust restore never calls tarfile; fail it from the callback it
+    # makes for the member after the asset instead.
+    failure = (
+        mock.patch.object(backup_helper, '_log_skipped', log_skipped)
+        if member_checks == 'rust'
+        else mock.patch.object(tarfile.TarFile, 'extract', extract)
+    )
     with (
-        mock.patch.object(tarfile.TarFile, 'extract', extract),
+        failure,
         mock.patch(
             'anthias_server.lib.backup_helper._upgrade_restored_database'
         ) as upgrade,
@@ -1561,6 +1948,42 @@ def test_recover_refuses_a_database_member_that_is_not_one(
     ]
 
 
+def test_recover_refuses_a_parent_swapped_while_sqlite_opens(
+    backup_home: str,
+    tmp_path: Path,
+    member_checks: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SQLite opens the live database by name, after the restore checked
+    the path. A config dir swapped for a link to somewhere else in that
+    gap is caught before a page is copied, and neither database is
+    written."""
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    _write_wal_database(db_path, 'device')
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    _write_wal_database(str(elsewhere / 'anthias.db'), 'elsewhere')
+
+    connect = sqlite3.connect
+
+    def swap_then_connect(database: str, *args: Any, **kwargs: Any) -> Any:
+        if database == path.realpath(db_path) and not path.islink(config):
+            os.rename(config, config + '-moved')
+            os.symlink(elsewhere, config)
+        return connect(database, *args, **kwargs)
+
+    monkeypatch.setattr(sqlite3, 'connect', swap_then_connect)
+
+    with pytest.raises(BackupRecoverError, match='changed while'):
+        recover(archive)
+
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+    assert _read_marker(str(elsewhere / 'anthias.db')) == 'elsewhere'
+    assert _read_marker(path.join(config + '-moved', 'anthias.db')) == 'device'
+
+
 def test_recover_gives_up_on_a_database_that_stays_locked(
     backup_home: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1597,3 +2020,164 @@ def test_recover_gives_up_on_a_database_that_stays_locked(
 
     assert isinstance(result.get('error'), BackupRecoverError)
     assert _read_marker(db_path) == 'device'
+
+
+def test_recover_keeps_sidecars_when_the_database_rename_fails(
+    backup_home: str,
+    tmp_path: Path,
+    member_checks: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With no live database, the extension renames the staged file into
+    place after ``on_database`` returns. If that rename fails, nothing
+    was replaced, so the sidecars beside the target are left alone."""
+    if member_checks != 'rust':
+        pytest.skip('the staged rename is the native extractor')
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    # Not a database, so there is nothing to restore into through SQLite.
+    with open(db_path, 'wb') as f:
+        f.write(b'not a database')
+    with open(db_path + '-wal', 'wb') as f:
+        f.write(b'someone elses wal')
+
+    extract = native_backup.extract
+
+    def extract_with_a_racer(*args: Any, **kwargs: Any) -> Any:
+        on_database = kwargs['on_database']
+
+        def then_block_the_target(
+            name: str, staged: bytes, target: bytes
+        ) -> bool:
+            consumed = on_database(name, staged, target)
+            # Something takes the target before the rename lands.
+            os.remove(db_path)
+            os.makedirs(path.join(db_path, 'busy'))
+            return bool(consumed)
+
+        kwargs['on_database'] = then_block_the_target
+        return extract(*args, **kwargs)
+
+    fake = mock.Mock(wraps=native_backup)
+    fake.ArchiveError = native_backup.ArchiveError
+    fake.extract = extract_with_a_racer
+    monkeypatch.setattr(backup_helper, '_native_restore', fake)
+
+    with pytest.raises((BackupRecoverError, OSError)):
+        recover(archive)
+
+    with open(db_path + '-wal', 'rb') as wal:
+        assert wal.read() == b'someone elses wal'
+
+
+def test_recover_fails_on_a_swap_made_during_the_copy(
+    backup_home: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The identities are checked again once the pages are copied, so a
+    swap made while SQLite was writing fails the restore."""
+    config = path.join(backup_home, '.anthias')
+    db_path = path.join(config, 'anthias.db')
+    archive = _archive_with_database(backup_home, tmp_path, 'restored')
+    _write_wal_database(db_path, 'device')
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    _write_wal_database(str(elsewhere / 'anthias.db'), 'elsewhere')
+
+    backup = sqlite3.Connection.backup
+
+    class SwappingConnection(sqlite3.Connection):
+        def backup(self, *args: Any, **kwargs: Any) -> None:
+            backup(self, *args, **kwargs)
+            os.rename(config, config + '-moved')
+            os.symlink(elsewhere, config)
+
+    connect = sqlite3.connect
+
+    def connect_swapping(database: str, *args: Any, **kwargs: Any) -> Any:
+        return connect(database, *args, factory=SwappingConnection, **kwargs)
+
+    monkeypatch.setattr(sqlite3, 'connect', connect_swapping)
+
+    with pytest.raises(BackupRecoverError, match='cannot vouch'):
+        recover(archive)
+
+
+@pytest.mark.parametrize('archived_wal', [False, True])
+def test_recover_archive_with_a_different_page_size(
+    backup_home: str, tmp_path: Path, archived_wal: bool
+) -> None:
+    """A database created with 1 KiB pages (older SQLite releases) is
+    restored into a live WAL database with the default page size.
+
+    SQLite refuses to back up into a WAL database across page sizes and
+    reports it as "attempt to write a readonly database", which failed
+    the whole restore.
+    """
+    archived_db = str(tmp_path / 'archived-small-pages.db')
+    conn = sqlite3.connect(archived_db)
+    try:
+        conn.execute('PRAGMA page_size=1024')
+        if archived_wal:
+            conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('CREATE TABLE marker (value TEXT)')
+        conn.execute("INSERT INTO marker VALUES ('small-pages')")
+        conn.commit()
+    finally:
+        conn.close()
+    assert backup_helper._sqlite_page_size(archived_db) == 1024
+    archive = path.join(backup_home, 'db-small-pages.tar.gz')
+    with tarfile.open(archive, 'w:gz') as tar:  # NOSONAR
+        _stage_legit_layout(tar)
+        tar.add(archived_db, arcname='.anthias/anthias.db')
+
+    db_path = path.join(backup_home, '.anthias', 'anthias.db')
+    _write_wal_database(db_path, 'device')
+    live_page_size = backup_helper._sqlite_page_size(db_path)
+    assert live_page_size != 1024
+
+    reader = sqlite3.connect(db_path)
+    try:
+        reader.execute('SELECT * FROM marker').fetchall()
+        recover(archive)
+        rows = [r[0] for r in reader.execute('SELECT value FROM marker')]
+        assert rows == ['small-pages']
+        assert reader.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+        assert reader.execute('PRAGMA page_size').fetchone()[0] == (
+            live_page_size
+        )
+    finally:
+        reader.close()
+
+    leftovers = [
+        name
+        for name in os.listdir(path.join(backup_home, '.anthias'))
+        if name.startswith('.restore-')
+    ]
+    assert leftovers == []
+
+
+def test_sqlite_page_size_reads_65536_from_header(tmp_path: Path) -> None:
+    db = str(tmp_path / 'big.db')
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute('PRAGMA page_size=65536')
+        conn.execute('CREATE TABLE t (x)')
+        conn.commit()
+    finally:
+        conn.close()
+    assert backup_helper._sqlite_page_size(db) == 65536
+
+
+def test_rewrite_page_size_rejects_an_invalid_size(tmp_path: Path) -> None:
+    db = str(tmp_path / 'staged.db')
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute('CREATE TABLE t (x)')
+        conn.commit()
+    finally:
+        conn.close()
+    with pytest.raises(BackupRecoverError):
+        backup_helper._rewrite_page_size(db, 3000)

@@ -39,13 +39,28 @@ cp -f /usr/src/app/src/anthias_server/app/static/img/logo-full-splash.svg \
 
 echo "Running migration..."
 
-# The following block ensures that the migration is transactional and that the
-# database is not left in an inconsistent state if the migration fails.
+# Take a backup, migrate, and put the backup back if the migration fails,
+# so a failed migration never leaves the database half-migrated.
+#
+# dbrestore must only ever follow a backup taken here. Without
+# --input-filename it restores the newest file in the backups directory,
+# and when this start's dbbackup failed that file is the one taken on
+# the previous start: restoring it would throw away everything changed
+# since, and, across an upgrade, bring back an older schema than the
+# code expects ("no such table" on every page). Pi 3s on 2026.12.0 hit
+# this when dbbackup itself failed to import a module (Sentry
+# ANTHIAS-6V, ANTHIAS-6Z, ANTHIAS-7W). So a failed backup skips the
+# safety net and migrates anyway: Django applies each SQLite migration
+# in its own transaction, so a failure leaves the last good one in place.
 
 if [ -f /data/.anthias/anthias.db ]; then
-    python -m anthias_server.manage dbbackup --noinput --clean && \
+    if python -m anthias_server.manage dbbackup --noinput --clean; then
         python -m anthias_server.manage migrate --fake-initial --noinput || \
-        python -m anthias_server.manage dbrestore --noinput
+            python -m anthias_server.manage dbrestore --noinput
+    else
+        echo "Pre-migration backup failed; migrating without one."
+        python -m anthias_server.manage migrate --fake-initial --noinput
+    fi
 else
     python -m anthias_server.manage migrate && \
         python -m anthias_server.manage dbbackup --noinput --clean

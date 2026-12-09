@@ -32,6 +32,11 @@ updates:
     ignore:
       - dependency-name: "Django"
         update-types: ["version-update:semver-major"]
+      # Sentry 3 removes send_default_pii and changes logging and data
+      # collection defaults. Keep 2.x updates until those behaviours
+      # have been explicitly migrated and tested.
+      - dependency-name: "sentry-sdk"
+        update-types: ["version-update:semver-major"]
       # pillow-heif >= 1.5.0 requires libheif >= 1.23.1 to build from
       # source; Debian trixie ships libheif 1.19.8. arm64/x86 use a
       # prebuilt wheel and are fine, but armhf (pi2/pi3) has no wheel and
@@ -41,14 +46,6 @@ updates:
       # patch bumps are still allowed.
       - dependency-name: "pillow-heif"
         versions: [">=1.5.0"]
-      # sentry-sdk 3.x removes `send_default_pii` in favour of
-      # `data_collection`, whose defaults collect more (user identity,
-      # HTTP bodies, headers, cookies). Simply dropping the kwarg would
-      # widen what we send for devices that opted out of analytics, so
-      # the 3.x move needs a dedicated migration PR. Minor and patch
-      # updates on 2.x still come through.
-      - dependency-name: "sentry-sdk"
-        update-types: ["version-update:semver-major"]
   # The Rust workspace (rust/anthias_native). The toolchain itself is
   # pinned in rust/rust-toolchain.toml and docker/native-builder.j2, and
   # bumped by hand in both.

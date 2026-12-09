@@ -9,11 +9,13 @@ passphrase, the join payload and the portal's address.
 
 **Its presence is the liveness signal.** wifi-connect writes it once a
 run has committed to raising the access point and removes it when the
-run ends, on every exit. That distinction is the whole point: the
-``--qr-output`` files are written *before* the portal's own preflight
-decides whether a portal is needed, so a device that turned out to be
-online has them too, and their presence would put a setup screen on a
-healthy device.
+run ends, on every exit. The ``--qr-output`` files are not used for
+this: before 2026.12.0 they were written *before* the portal's own
+preflight decided whether a portal was needed, so a device that turned
+out to be online had them too. Newer releases publish them only once
+the portal is going up and clean up stale ones, but a QR left behind by
+an older image or a crash must still never put a setup screen on a
+healthy device, so the state file stays the signal.
 
 Two further signals, because a portal can stop without saying so.
 

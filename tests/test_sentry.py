@@ -9,6 +9,7 @@ behaviour: under pytest the client has no DSN, builds no transport,
 and capture calls are dropped.
 """
 
+import errno
 import json
 import logging
 import time
@@ -24,6 +25,25 @@ from celery.exceptions import SoftTimeLimitExceeded
 from sentry_sdk.types import Event
 
 from anthias_server.lib import cec_client
+
+
+@pytest.fixture(autouse=True)
+def _service_argv() -> Iterator[None]:
+    """Run every test as a service process would, not an ad-hoc one.
+
+    ``_sentry_before_send`` drops everything from an ad-hoc session,
+    which it recognises by ``sys.argv[0]``. That depends on how pytest
+    itself was launched: a pytest-xdist worker (``pytest -n auto``, as
+    CI runs it) is started through ``python -c``, so its argv looks
+    exactly like a typed one-liner. Pin argv to a service command
+    line so the filter rules are tested the same way under any
+    runner. Tests of the ad-hoc check patch argv themselves.
+    """
+    with mock.patch(
+        'sys.argv',
+        ['/usr/src/app/src/anthias_server/manage.py', 'runserver'],
+    ):
+        yield
 
 
 def _soft_limit_from_third_party_teardown() -> SoftTimeLimitExceeded:
@@ -621,6 +641,56 @@ class TestThrottleKey:
         assert _throttle_key({'event_id': 'x'}, {}) is None
 
 
+class TestAdhocSessions:
+    """Code someone types at the device is not a report (Sentry
+    ANTHIAS-7G, ANTHIAS-7T, ANTHIAS-79); the services still are."""
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            ['-c'],
+            ['-'],
+            [''],
+            [],
+            ['manage.py', 'shell', '-c', 'import os'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'shell'],
+        ],
+    )
+    def test_adhoc(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert _is_adhoc_session(argv)
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            # bin/start_server.sh
+            ['/usr/src/app/src/anthias_server/manage.py', 'migrate'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'dbbackup'],
+            ['/venv/bin/uvicorn', 'anthias_server.django_project.asgi'],
+            ['/venv/bin/celery', '-A', 'anthias_server.celery_tasks'],
+            ['/usr/src/app/src/anthias_viewer/__main__.py'],
+        ],
+    )
+    def test_services(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert not _is_adhoc_session(argv)
+
+    def test_before_send_drops_adhoc_events(self) -> None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = {'exc_info': (ImportError, ImportError('stale path'), None)}
+        with mock.patch('sys.argv', ['-c']):
+            assert _sentry_before_send({'event_id': 'x'}, hint) is None
+        with mock.patch(
+            'sys.argv', ['/usr/src/app/src/anthias_server/manage.py', 'shell']
+        ):
+            assert _sentry_before_send({'event_id': 'y'}, {}) is None
+
+
 class TestBeforeSendTransientNoise:
     """The before_send hook must drop expected transient states
     (redis restarting, an HTTP client hanging up) and nothing else.
@@ -962,6 +1032,181 @@ class TestBeforeSendTransientNoise:
         assert 'django.security.DisallowedHost' in _IGNORED_LOGGERS
 
 
+class TestStorageFailureGrouping:
+    """A failing or full card is one issue, not one per file it fails on.
+
+    EIO and ENOSPC land wherever the bad sectors or the next write
+    happen to be, so Sentry's per-call-site grouping opened a new issue
+    for each (ANTHIAS-6F / ANTHIAS-74 / ANTHIAS-77 / ANTHIAS-7X), and a
+    corrupt ``.pyc`` broke every start of one board (ANTHIAS-7V). They
+    are still reported, under one fingerprint per kind of failure.
+    """
+
+    @staticmethod
+    def _hint_for(exc: BaseException) -> dict[str, object]:
+        return {'exc_info': (type(exc), exc, None)}
+
+    @staticmethod
+    def _before_send(exc: BaseException) -> Event | None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        return _sentry_before_send(
+            {'event_id': 'x'},
+            TestStorageFailureGrouping._hint_for(exc),
+        )
+
+    @pytest.mark.parametrize(
+        ('exc', 'label'),
+        [
+            (
+                OSError(
+                    errno.EIO,
+                    'Input/output error',
+                    '/usr/share/zoneinfo/UTC',
+                ),
+                'EIO',
+            ),
+            (OSError(errno.EIO, 'Input/output error'), 'EIO'),
+            (
+                OSError(errno.ENOSPC, 'No space left on device'),
+                'ENOSPC',
+            ),
+            (OSError(errno.EDQUOT, 'Disk quota exceeded'), 'ENOSPC'),
+            (OSError(errno.EROFS, 'Read-only file system'), 'EROFS'),
+            (EOFError('marshal data too short'), 'corrupt-bytecode'),
+            (
+                ValueError('bad marshal data (unknown type code)'),
+                'corrupt-bytecode',
+            ),
+        ],
+    )
+    def test_reports_under_one_fingerprint_per_kind(
+        self, exc: BaseException, label: str
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', label]
+        assert event['tags']['storage_failure'] == label
+
+    def test_finds_the_io_error_behind_a_wrapper(self) -> None:
+        # Whatever was reading the file may re-raise the I/O error as
+        # its own type; the card is still what failed.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError('reading the asset failed') from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_noise_wrapper_does_not_drop_a_storage_failure(self) -> None:
+        # The short-response rule matches the RuntimeError the ASGI
+        # handler raises; when a failed read of the file is what cut
+        # the response short, the card is what failed, not the client.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_storage_failure_while_handling_noise_is_reported(
+        self,
+    ) -> None:
+        # A write that fails while handling a cancelled request still
+        # has the cancellation in its chain, as implicit context.
+        import asyncio
+
+        try:
+            raise asyncio.CancelledError()
+        except asyncio.CancelledError:
+            try:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            except OSError as exc:
+                event = self._before_send(exc)
+
+        assert event is not None, 'a full card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'ENOSPC']
+
+    def test_a_bug_while_handling_an_io_error_keeps_its_own_issue(
+        self,
+    ) -> None:
+        # A different error raised in the except block (implicit
+        # context, not ``from``) is a bug of its own, not the card.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError:
+            try:
+                raise KeyError('fallback')
+            except KeyError as bug:
+                event = self._before_send(bug)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_noise_without_a_storage_failure_is_still_dropped(
+        self,
+    ) -> None:
+        try:
+            raise OSError(errno.EPIPE, 'Broken pipe')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                assert self._before_send(wrapper) is None
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            OSError(errno.EACCES, 'Permission denied'),
+            FileNotFoundError(errno.ENOENT, 'No such file or directory'),
+            OSError('no errno at all'),
+            EOFError('Ran out of input'),
+            ValueError('a real bug'),
+        ],
+    )
+    def test_leaves_other_errors_to_normal_grouping(
+        self, exc: BaseException
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_failures_at_different_sites_share_one_throttle_key(
+        self,
+    ) -> None:
+        # Two files on the same card are one issue, so they spend one
+        # budget, while a full card stays separate from a failing one.
+        from anthias_server.django_project.settings import _throttle_key
+
+        def key(exc: BaseException) -> tuple[str, ...] | None:
+            return _throttle_key({'event_id': 'x'}, self._hint_for(exc))
+
+        metadata = OSError(errno.EIO, 'Input/output error', 'METADATA')
+        zoneinfo = OSError(errno.EIO, 'Input/output error', 'UTC')
+        full = OSError(errno.ENOSPC, 'No space left on device')
+
+        assert key(metadata) == key(zoneinfo) == ('storage-failure', 'EIO')
+        assert key(full) == ('storage-failure', 'ENOSPC')
+
+
 class TestGetBoardModel:
     """Board-model detection feeding the fleet-triage Sentry tags."""
 
@@ -1067,9 +1312,15 @@ class TestDefaultDsnByEnvironment:
     have already been counted.
     """
 
-    @staticmethod
+    # The self-hosted project production devices report to. Spelled
+    # out here so a change of destination has to be made on purpose.
+    PRODUCTION_DSN = (
+        'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
+    )
+
+    @classmethod
     def _default_dsn_for(
-        environment: str, under_pytest: bool, opted_out: bool = False
+        cls, environment: str, under_pytest: bool, opted_out: bool = False
     ) -> str:
         """Re-resolve settings.py's DSN default for one environment.
 
@@ -1081,10 +1332,7 @@ class TestDefaultDsnByEnvironment:
         return (
             ''
             if is_test or environment == 'development' or opted_out
-            else (
-                'https://da18c7bdab65c9adc4afcd311f5b6f09'
-                '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
-            )
+            else cls.PRODUCTION_DSN
         )
 
     @pytest.mark.parametrize('environment', ['test', 'development'])
@@ -1094,7 +1342,10 @@ class TestDefaultDsnByEnvironment:
         assert self._default_dsn_for(environment, under_pytest=False) == ''
 
     def test_production_still_reports(self) -> None:
-        assert self._default_dsn_for('production', under_pytest=False)
+        assert (
+            self._default_dsn_for('production', under_pytest=False)
+            == self.PRODUCTION_DSN
+        )
 
     def test_pytest_overrides_any_environment(self) -> None:
         assert self._default_dsn_for('production', under_pytest=True) == ''
@@ -1128,4 +1379,5 @@ class TestDefaultDsnByEnvironment:
             '    if IS_TEST\n'
             "    or ENVIRONMENT == 'development'\n"
             "    or device_settings['analytics_opt_out']\n"
+            f"    else '{self.PRODUCTION_DSN}'\n"
         ) in source

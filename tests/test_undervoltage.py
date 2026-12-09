@@ -493,8 +493,8 @@ class TestRedisWriteDiscipline:
     def test_unchanged_state_does_not_write(
         self, fake_redis: MagicMock
     ) -> None:
-        # Redis runs appendonly, so every SET is fsynced to the SD
-        # card. A device that is behaving should not be writing at
+        # Redis persists to the SD card, so every SET ends up
+        # there. A device that is behaving should not be writing at
         # all, in a feature whose whole point is avoiding card
         # corruption.
         undervoltage.record_observation(fake_redis, True, boot_id='boot-a')

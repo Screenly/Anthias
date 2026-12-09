@@ -10,6 +10,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import asyncio
 import configparser
+import errno
 import hashlib
 import logging
 import math
@@ -112,10 +113,7 @@ _default_sentry_dsn = (
     if IS_TEST
     or ENVIRONMENT == 'development'
     or device_settings['analytics_opt_out']
-    else (
-        'https://da18c7bdab65c9adc4afcd311f5b6f09'
-        '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
-    )
+    else 'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
 )
 
 
@@ -158,6 +156,31 @@ def _raised_outside_anthias_code(exc: BaseException) -> bool:
     return True
 
 
+def _is_adhoc_session(argv: list[str] | None = None) -> bool:
+    """Whether this process is someone typing code at the device.
+
+    ``python -c '...'``, a script piped to ``python``, the REPL and
+    ``manage.py shell`` all load these settings, and with them Sentry,
+    as soon as they touch Django. What goes wrong in them is a mistake
+    in the code being typed, which the person typing it is already
+    looking at: a stale import path (Sentry ANTHIAS-7G), a model
+    imported before ``django.setup()`` (ANTHIAS-7T), an ``assert`` in
+    a piped script (ANTHIAS-79). None of the services is started this
+    way; each runs a file or a module, which Python reports as a path
+    in ``argv[0]``. ``-c`` and ``-`` are what Python puts there for
+    code passed on the command line or on stdin, and ``''`` for the
+    REPL.
+    """
+    argv = sys.argv if argv is None else argv
+    if not argv or argv[0] in ('', '-', '-c'):
+        return True
+    return (
+        Path(argv[0]).name == 'manage.py'
+        and len(argv) > 1
+        and argv[1] == 'shell'
+    )
+
+
 def _is_late_soft_time_limit(exc: BaseException) -> bool:
     """A celery soft limit that landed after the task body returned.
 
@@ -170,6 +193,76 @@ def _is_late_soft_time_limit(exc: BaseException) -> bool:
         and cls.__module__.split('.')[0] in ('billiard', 'celery')
         and _raised_outside_anthias_code(exc)
     )
+
+
+# Errors that report the device's storage, not a bug in our code.
+#
+# A failing SD card answers reads with EIO wherever the bad sectors
+# happen to be, and a full one answers writes with ENOSPC wherever the
+# next write happens to be. Sentry groups by call site, so one sick
+# card opens a new issue for every file it fails on: a package's
+# METADATA, a zoneinfo file, an asset being streamed, the web
+# certificate state (ANTHIAS-6F / ANTHIAS-77 / ANTHIAS-74 /
+# ANTHIAS-7X), none of which has anything to fix at that site.
+#
+# Bytecode is the same failure seen through the import system. A
+# ``.pyc`` whose header still matches its source but whose body is
+# cut short or garbled is loaded without question and fails in
+# ``marshal``, every start, until the file is replaced (ANTHIAS-7V,
+# from a file the image ships and Python never rewrites).
+#
+# These are still reported, since a card that is dying is worth
+# knowing about, but under one fingerprint per kind of failure, so
+# they collect in a few "storage failure" issues instead of spreading
+# over many that each look like a bug. They are thinned by the
+# repetition throttle under that same key.
+#
+# The errnos match ``anthias_common.storage_health._classify``: EROFS is
+# what every write returns once ext4 has remounted a failing card
+# read-only, and a quota running out (EDQUOT) is a full card as far as
+# anyone triaging it is concerned.
+_STORAGE_FAILURE_ERRNOS = {
+    errno.EIO: 'EIO',
+    errno.EROFS: 'EROFS',
+    errno.ENOSPC: 'ENOSPC',
+    errno.EDQUOT: 'ENOSPC',
+}
+# What ``marshal.loads`` raises for truncated and for garbled data.
+_CORRUPT_BYTECODE_MESSAGES = ('marshal data too short', 'bad marshal data')
+
+
+def _explicit_cause_chain(
+    exc: BaseException | None,
+) -> Iterator[BaseException]:
+    """Walk ``exc`` and its ``__cause__`` links only."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        yield exc
+        exc = exc.__cause__
+
+
+def _storage_failure(exc: BaseException | None) -> str | None:
+    """Which storage failure ``exc`` reports, or None for any other error.
+
+    Looks at ``exc`` and what it was explicitly raised from (``raise
+    ... from io_error``): an I/O error is often re-raised by whatever
+    was reading the file. Unlike the drop rules it does not follow the
+    implicit ``__context__``: a different error raised while *handling*
+    an I/O error (a bug in a fallback path, say) is its own problem and
+    must keep its own issue, not be filed under a hardware fault and
+    thinned with every other failing card.
+    """
+    for link in _explicit_cause_chain(exc):
+        if isinstance(link, OSError):
+            label = _STORAGE_FAILURE_ERRNOS.get(link.errno or 0)
+            if label is not None:
+                return label
+        if isinstance(link, (EOFError, ValueError)) and str(link).startswith(
+            _CORRUPT_BYTECODE_MESSAGES
+        ):
+            return 'corrupt-bytecode'
+    return None
 
 
 # Per-issue event throttle.
@@ -248,6 +341,11 @@ def _throttle_key(event: Event, hint: Hint) -> tuple[str, ...] | None:
     """
     exc_info = hint.get('exc_info')
     if exc_info:
+        # Keyed like its fingerprint below, so a failing card is
+        # thinned as the one issue it is reported as.
+        storage_failure = _storage_failure(exc_info[1])
+        if storage_failure is not None:
+            return ('storage-failure', storage_failure)
         exc_type, _, tb = exc_info
         innermost = ''
         anthias_frame = ''
@@ -533,6 +631,18 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         ships no celery. This one rule is applied to the head exception
         only rather than down the chain; see the comment at the check.
 
+      * Anything from an ad-hoc session (``python -c``, a script on
+        stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
+        Checked first, on log-only events too.
+
+    Storage failures (EIO, ENOSPC and corrupt bytecode, see
+    ``_storage_failure``) are never dropped but fingerprinted into one
+    issue per kind, so a failing card stops opening an issue per file.
+    They are classified before the other rules above run and bypass
+    them (only the ad-hoc session check comes first): a dying card that surfaces wrapped in, or while handling, one
+    of the noise classes (a short static-file response, a cancelled
+    request) is still a dying card.
+
     Anything that survives all of the above is a real report, and is
     then passed through the repetition throttle (``_throttled``),
     which thins one device's retry loop down to the powers of two so
@@ -545,8 +655,23 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
     # time, so the cost is a cached module lookup.
     from anthias_server.lib.auth import AuthSettingsError
 
+    if _is_adhoc_session():
+        return None
     exc_info = hint.get('exc_info')
     if not exc_info:
+        return None if _throttled(event, hint) else event
+    # Classified before the drop rules, and exempt from them. Those
+    # rules match anywhere in the chain, so an EIO that a file read
+    # raised and the ASGI handler then reported as a short response, or
+    # one hit while handling a cancelled request, would otherwise be
+    # discarded as client noise. The fingerprint and the throttle keep
+    # what this lets through to one bounded issue per kind.
+    storage_failure = _storage_failure(exc_info[1])
+    if storage_failure is not None:
+        event['fingerprint'] = ['storage-failure', storage_failure]
+        tags = event.setdefault('tags', {})
+        if isinstance(tags, dict):
+            tags['storage_failure'] = storage_failure
         return None if _throttled(event, hint) else event
     transient_redis = (
         redis.exceptions.ConnectionError,

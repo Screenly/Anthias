@@ -73,6 +73,10 @@ from anthias_viewer.constants import (
 from anthias_viewer.constants import (
     WIFI_SETUP_STATUS_URL as WIFI_SETUP_STATUS_URL,
 )
+from anthias_viewer.dbus_errors import (
+    SessionBusClosedError,
+    is_session_bus_closed_error,
+)
 from anthias_viewer.media_player import MediaPlayerProxy
 from anthias_viewer.playback import (
     navigate_to_asset,
@@ -259,6 +263,10 @@ WAYLAND_MAX_RECOVERY_RESTARTS = 3
 # whenever the wedge does — see _wayland_output_watchdog().
 _recovery_gave_up_logged: bool = False
 
+# Same one-shot latch for "could not persist the recovery counter", which
+# the watchdog would otherwise hit on every tick of a wedge.
+_recovery_persist_failed_logged: bool = False
+
 # One-shot latch so the empty-playlist notice is logged on the edge
 # rather than every poll. See the asset_loop() comment for why the
 # volume matters in production (GH #3268).
@@ -412,6 +420,38 @@ def _display_device_vanished(failure_text: str) -> bool:
     if not any(sig in failure_text for sig in _NO_SCREEN_SIGNATURES):
         return False
     return not os.path.exists(_linuxfb_device())
+
+
+def _eglfs_display_absent(failure_text: str) -> bool:
+    """True when an eglfs launch failed because no display is attached.
+
+    eglfs_kms aborts the webview (SIGABRT from Qt's "Cannot create
+    window: no screens available") when no DRM connector has a mode to
+    drive. ``start_viewer.sh`` waits for a display before the first
+    launch, but the retry loop here runs long after that: a screen that
+    is switched off or unplugged later makes every respawn abort the
+    same way, and the 30-attempt startup budget then ends in a crash
+    report for what is an unplugged cable (Sentry ANTHIAS-6W, Pi 4).
+
+    Same shape as ``_display_device_vanished``: Qt's own no-screen
+    message *and* the kernel agreeing that no connector is bindable. The
+    kernel check is the load-bearing half, so a transient Qt crash on a
+    board with a working display keeps its full retry budget. It uses
+    the same "present and has modes" rule as ``eglfs_has_display`` in
+    ``bin/lib/viewer/platform_eglfs.sh``; if the two disagreed, the
+    container restart that follows would not wait and would loop.
+
+    Qt also logs 'No modes available for output "HDMI2"' for an unused
+    second port on a healthy single-display board, which is why that
+    line is not a signature here.
+    """
+    if _is_wayland_board():
+        return False
+    if not os.environ.get('QT_QPA_PLATFORM', '').startswith('eglfs'):
+        return False
+    if 'no screens available' not in failure_text:
+        return False
+    return not _kernel_has_bindable_display()
 
 
 def _set_qpa_rotation(qpa: str, rotation: int) -> str:
@@ -968,6 +1008,15 @@ BROWSER_SPAWN_BACKOFF_CAP_SECONDS = 15
 BROWSER_SPAWN_INLINE_MAX_ATTEMPTS = 3
 BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS = 2
 BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS = 10
+# A cold Qt6 WebEngine start on a ~1 GB board (Pi 3 B+ on the 64-bit
+# image above all) regularly takes longer than 10s, especially while
+# the page cache is being refilled after the previous process died.
+# Sentry ANTHIAS-6R caught webviews printing the handshake *after* the
+# 10s inline deadline — the viewer killed a process that was about to
+# succeed and then failed the same way twice more. Those boards get
+# a longer per-attempt budget; the attempt count stays at three, so a
+# webview that really is wedged still raises in bounded time.
+BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS = 25
 
 # Poll cadence while waiting for a just-spawned process to handshake or
 # die. Sub-second so an init crash (which is what we're retrying past) is
@@ -1009,6 +1058,16 @@ class WebviewLaunchError(RuntimeError):
 
     Subclasses ``RuntimeError`` so existing callers (and tests) that
     catch ``RuntimeError`` keep working after the retry wrapper landed.
+    """
+
+
+class WebviewNoDisplayError(WebviewLaunchError):
+    """AnthiasViewer cannot start because no display is attached.
+
+    Not a fault in the viewer: the screen is unplugged or switched off.
+    ``__main__`` exits on it without reporting an error, and the
+    container restart hands over to ``start_viewer.sh``, which waits
+    quietly for a display (``wait_for_eglfs_display``).
     """
 
 
@@ -1643,6 +1702,13 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             )
         sleep(BROWSER_POLL_INTERVAL_SECONDS)
 
+    # The loop can exit with the handshake already in the sink: it was
+    # written during the last sleep. Killing a webview that has just
+    # come up throws away the slowest part of the launch, so look once
+    # more before treating this as a timeout.
+    if BROWSER_HANDSHAKE_LINE in output.text():
+        return candidate
+
     # Timed out waiting for the handshake. Tear the half-started process
     # down AND confirm it is gone so a retry can't leave two AnthiasViewers
     # contending for the framebuffer / the ``anthias.viewer`` D-Bus name.
@@ -1653,9 +1719,17 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
     # Sentry, and "two viewers are fighting over the framebuffer" and
     # "the viewer will not start" are otherwise indistinguishable there.
     survived = not _terminate_webview(candidate)
+    drained = _drain_webview_output(output)
     raise WebviewLaunchError(
         f'AnthiasViewer did not emit "{BROWSER_HANDSHAKE_LINE}" within '
         f'{startup_timeout:g}s'
+        + (
+            # It did emit it, just too late: the budget is too tight for
+            # this board, which is a different fix from a hung Qt init.
+            ' (it arrived after the deadline, while being stopped)'
+            if BROWSER_HANDSHAKE_LINE in drained
+            else ''
+        )
         + (
             '; it also outlasted an attempted SIGKILL, so it may still '
             'hold the display'
@@ -1663,8 +1737,20 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             else ''
         )
         + '; '
-        + _webview_output_tail(_drain_webview_output(output))
+        + _webview_output_tail(drained)
     )
+
+
+def _inline_startup_timeout() -> float:
+    """Per-attempt handshake budget for a mid-playback respawn.
+
+    Low-RAM boards get ``BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS``
+    (see the rationale beside it); everything else keeps the short
+    budget so the asset_loop thread is not held up longer than needed.
+    """
+    if is_low_ram_device():
+        return BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+    return BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS
 
 
 def _webview_output_tail(text: str) -> str:
@@ -1815,6 +1901,16 @@ def load_browser(
                     'container needs to restart to re-enumerate /dev; '
                     f'retrying in-process cannot help. Last error: {exc}'
                 ) from exc
+            if _eglfs_display_absent(str(exc)):
+                # No display to start on, and none will appear by
+                # retrying. Stop here; __main__ exits without an error
+                # report and start_viewer.sh waits for a display.
+                raise WebviewNoDisplayError(
+                    'AnthiasViewer cannot start: no display is connected '
+                    '(no DRM connector has a mode, and Qt reports no '
+                    'usable screen). Exiting so the container restarts '
+                    'and waits for a display.'
+                ) from exc
             if attempt == 1:
                 logger.warning(
                     'AnthiasViewer failed to start (attempt %d/%d): %s',
@@ -1868,7 +1964,9 @@ def load_browser(
 # Deliberately NOT included: ``Disconnected`` (it means *our* session
 # bus connection dropped, e.g. dbus-daemon died — respawning the
 # webview can't fix that, so let it escape and have the container
-# restart bring up a whole fresh bus).
+# restart bring up a whole fresh bus). ``_raise_if_session_bus_closed``
+# turns it into ``SessionBusClosedError`` (see
+# ``anthias_viewer.dbus_errors``).
 _WEBVIEW_GONE_DBUS_ERRORS = (
     'org.freedesktop.DBus.Error.NoReply',
     'org.freedesktop.DBus.Error.ServiceUnknown',
@@ -1879,6 +1977,28 @@ _WEBVIEW_GONE_DBUS_ERRORS = (
 def _is_webview_gone_error(exc: Exception) -> bool:
     message = str(exc)
     return any(code in message for code in _WEBVIEW_GONE_DBUS_ERRORS)
+
+
+def _raise_if_session_bus_closed(exc: Exception) -> None:
+    """Re-raise ``exc`` as ``SessionBusClosedError`` if it says our own
+    session bus connection is closed; return otherwise.
+
+    For every handler that treats a failed ``browser_bus`` call as
+    transient or as version skew. Our own bus connection being gone is
+    neither: nothing in this process can reopen it, so each later call
+    fails the same way while the screen sits on a stale asset or a
+    deferred navigation (Sentry ANTHIAS-7K/7M). Raising it in a form the
+    media player won't swallow ends the viewer, and the container
+    restart brings up a fresh bus and webview.
+    """
+    if isinstance(exc, SessionBusClosedError):
+        raise exc
+    if is_session_bus_closed_error(exc):
+        raise SessionBusClosedError(
+            'The viewer lost its D-Bus session bus connection; '
+            'exiting so the container restarts with a fresh bus: '
+            f'{exc}'
+        ) from exc
 
 
 def _send_to_webview(send: Callable[[], Any]) -> None:
@@ -1907,6 +2027,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
         send()
         return
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if not _is_webview_gone_error(exc):
             raise
         logger.warning(
@@ -1922,7 +2043,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
     load_browser(
         max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
         backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-        startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+        startup_timeout=_inline_startup_timeout(),
     )
     send()
 
@@ -1960,7 +2081,9 @@ def _load_via_webview(
             _send_to_webview(load_with_skip)
             return
         except Exception as exc:
-            if _is_webview_gone_error(exc):
+            if isinstance(
+                exc, SessionBusClosedError
+            ) or _is_webview_gone_error(exc):
                 raise
             try:
                 _send_to_webview(load_without_skip)
@@ -2043,6 +2166,9 @@ def _apply_request_headers(headers: dict[str, str]) -> bool:
         browser_bus.setRequestHeaders(payload)
         return True
     except Exception as exc:
+        # Before the transient branch: a closed bus would otherwise
+        # defer navigation on every tick, forever.
+        _raise_if_session_bus_closed(exc)
         method_missing = _dbus_method_missing(exc)
         if method_missing:
             _webview_supports_set_request_headers = False
@@ -2079,6 +2205,7 @@ def _interactive_call(name: str, *args: Any) -> tuple[bool, Any]:
     try:
         return True, getattr(browser_bus, name)(*args)
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_interactive = False
             logger.warning(
@@ -2178,6 +2305,7 @@ def _blocked_tap_count() -> int | None:
     try:
         result = browser_bus.blockedTapCount()
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_tap_count = False
             logger.warning(
@@ -2370,7 +2498,7 @@ def view_webpage(
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Hand the per-asset headers to the webview BEFORE loadPage so the
     # C++ interceptor has them when the navigation fires. Always sent
@@ -2457,15 +2585,17 @@ def view_webpage(
     # but the webview process hasn't been restarted yet) would raise
     # here and abort the asset loop, taking the screen down.
     # Latch the capability flag *only* for "the method doesn't exist"
-    # — transient D-Bus failures (bus disconnect, timeout, race during
-    # a webview restart) are logged at debug and retried next rotation
-    # so they don't permanently disable auto-refresh on a webview
-    # that actually supports it.
+    # — transient D-Bus failures (timeout, race during a webview
+    # restart) are logged at debug and retried next rotation so they
+    # don't permanently disable auto-refresh on a webview that actually
+    # supports it. Our own session bus being closed is not transient and
+    # ends the viewer (see ``_raise_if_session_bus_closed``).
     global _webview_supports_set_reload_interval
     if _webview_supports_set_reload_interval:
         try:
             browser_bus.setReloadInterval(int(reload_interval_s))
         except Exception as exc:
+            _raise_if_session_bus_closed(exc)
             # pydbus surfaces missing-slot errors with the D-Bus error
             # code 'org.freedesktop.DBus.Error.UnknownMethod' in the
             # exception message. Match either the code or the human
@@ -2503,7 +2633,7 @@ def view_image(uri: str, skip_ssl_verify: bool = False) -> None:
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Images (and the blank behind a video) are never interactive.
     _set_webview_interactive(False)
@@ -2886,7 +3016,19 @@ def _record_recovery_restart() -> bool:
             json.dump(state, state_file)
         return True
     except OSError as exc:
-        logger.error('could not persist wayland recovery counter: %s', exc)
+        # WARNING, once per episode. The viewer keeps running; it only
+        # loses this one self-heal, and the watchdog asks again on every
+        # tick, so an ERROR here filed a Sentry event every ~30s for a
+        # config dir the viewer user could not write (ANTHIAS-70). The
+        # ownership itself is fixed in start_viewer.sh.
+        global _recovery_persist_failed_logged
+        if not _recovery_persist_failed_logged:
+            logger.warning(
+                'could not persist wayland recovery counter, so not '
+                'restarting to recover the display: %s',
+                exc,
+            )
+            _recovery_persist_failed_logged = True
         return False
 
 
@@ -2894,8 +3036,9 @@ def _reset_recovery_restarts() -> None:
     """Clear the recovery budget once the wedge is gone (a display bound,
     or nothing connected). Only writes when there is something to clear,
     to avoid churning the file every healthy tick."""
-    global _recovery_gave_up_logged
+    global _recovery_gave_up_logged, _recovery_persist_failed_logged
     _recovery_gave_up_logged = False
+    _recovery_persist_failed_logged = False
     if _recovery_restarts_this_boot() == 0:
         return
     try:

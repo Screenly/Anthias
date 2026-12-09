@@ -225,8 +225,23 @@ Some modules have a Rust implementation in `rust/anthias_native`, a Python
 extension module built with [PyO3](https://pyo3.rs/) and
 [maturin](https://www.maturin.rs/). Django stays the application: the Python
 module is still the public interface and calls into Rust, and the Python
-implementation stays next to it as a fallback. Today that covers the backup
-member checks (`src/anthias_server/lib/backup_paths.py`).
+implementation stays next to it as a fallback. Today that covers:
+
+- `backup`: the backup member checks (`src/anthias_server/lib/backup_paths.py`)
+  and the backup restore extraction (`recover()` in
+  `src/anthias_server/lib/backup_helper.py`).
+- `image`: the upload image pipeline in `src/anthias_server/processing.py`
+  (decode, pixel cap, low-RAM resize, EXIF orientation, WebP/JPEG/PNG encode)
+  for JPEG, PNG, TIFF, BMP, ICO and TGA. HEIC/HEIF, AVIF and JPEG 2000 have no
+  Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
+  dependency.
+
+The restore is where a device reads a file a user uploaded, so it is the part
+that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`
+reads the tar stream with a fixed memory ceiling, and `restore.rs` writes each
+member through a directory handle it has checked, to a hidden file that is then
+renamed into place. Python still does the steps around it: the version check,
+the database copy through SQLite, the credential reset and the device keys.
 
 ### Building it locally
 
@@ -257,7 +272,37 @@ $ cargo deny check    # needs cargo-deny
 `cargo test` runs without the `python` feature: that tests the plain Rust code
 without linking against libpython. The Python bindings are covered by the
 Python tests, which run against both implementations (see
-`tests/test_backup_helper.py` and `tests/test_native_backup_paths.py`).
+`tests/test_backup_helper.py`, `tests/test_native_backup_paths.py`,
+`tests/test_native_backup_restore.py`, `tests/test_processing.py` and
+`tests/test_native_image.py`, which compares the Rust and Pillow output pixel
+by pixel).
+
+### Fuzzing
+
+The fuzz targets use
+[cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) and need a
+nightly toolchain (`cargo install cargo-fuzz`).
+
+`rust/fuzz` holds the targets for the restore: `member_validator` checks that
+no member name it accepts lands outside the runtime directories, and
+`archive_reader` feeds the tar reader arbitrary bytes. From `rust/`:
+
+```bash
+$ cargo +nightly fuzz run member_validator -- -max_total_time=300
+$ cargo +nightly fuzz run archive_reader -- -max_total_time=300 -malloc_limit_mb=16
+```
+
+The `Rust` workflow runs each for a minute on every change.
+
+The image decoders have their own target, which runs from
+`rust/anthias_native`:
+
+```bash
+$ cargo +nightly fuzz run decode
+```
+
+Seeding `fuzz/corpus/decode/` with a few small images of each format first
+gets it to the interesting code much sooner.
 
 ### How it ships
 
@@ -277,13 +322,32 @@ $ /tmp/venv/bin/pip install anthias_native-*-manylinux_2_28_armv7l.whl
 $ /tmp/venv/bin/python rust/scripts/check_wheel.py
 ```
 
-It compares every Rust function with its Python version and times both.
+It compares every Rust function with its Python version and times both. It
+also restores a small archive with hostile members into a scratch directory and
+round-trips a generated image through the image module.
+
+To measure a restore on a device, run the benchmark where the server runs. It
+builds an archive and restores it with both implementations, each run in a
+fresh process, and prints the time and peak memory of each:
+
+```bash
+$ python3 rust/scripts/bench_restore.py --assets 8 --asset-kb 65536 --tmp ~/bench
+```
+
+`--tmp` should point at the SD card rather than `/tmp`, which is RAM on some
+boards. The scratch space needs room for the archive and two copies of the
+media.
+
+To measure the image pipeline's peak memory and time on a device, run
+`rust/scripts/bench_image.py` in the `anthias-celery` container. It runs the
+Rust and Pillow versions on a 50 MP JPEG and a 35 MP PNG, each in a fresh
+process.
 
 ### Switching back to Python
 
 Set `ANTHIAS_NATIVE_DISABLE` on the `anthias-server` and `anthias-celery`
-containers to a comma-separated list of modules (`backup`), or to `all`, and
-restart them. Those modules then run their Python implementation.
+containers to a comma-separated list of modules (`backup`, `image`), or to
+`all`, and restart them. Those modules then run their Python implementation.
 
 ### Moving a module to Rust
 
