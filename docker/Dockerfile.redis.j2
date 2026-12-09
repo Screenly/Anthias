@@ -23,9 +23,11 @@ ENV GIT_BRANCH={{ git_branch }}
 # base image's packaged defaults, and so we control exactly where data
 # lands.
 #
-# Persistence matters: the device's telemetry identity (the `device_id`
-# used as the GA4 client_id) and its 24h telemetry cooldown live only in
-# Redis. The redis-data volume is mounted at /var/lib/redis in both the
+# Persistence matters: the 24h telemetry cooldown lives only in Redis,
+# and so did the device's telemetry identity (the `device_id` used as
+# the GA4 client_id) until it moved to the database (`DeviceIdentity`).
+# A device upgraded from an image that kept it here still has it only
+# in Redis until its first telemetry run carries it over. The redis-data volume is mounted at /var/lib/redis in both the
 # non-balena (docker-compose.yml.tmpl) and balena
 # (docker-compose.balena.yml.tmpl) deployments, but the previous CMD
 # loaded no config, so `dir` defaulted to the process CWD (/) and the

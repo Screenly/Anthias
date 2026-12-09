@@ -136,6 +136,38 @@ def test_recover_revokes_restored_tokens_and_pairings(
     assert token.revoked_at is not None
 
 
+@pytest.mark.django_db
+def test_restore_keeps_this_devices_id() -> None:
+    """A restored database carries the backed-up device's telemetry id;
+    the restoring device keeps its own so the two aren't counted as one.
+    """
+    from anthias_server.app.models import DeviceIdentity
+
+    DeviceIdentity.objects.create(
+        pk=DeviceIdentity.SINGLETON_PK, device_id='this-device'
+    )
+    device_id = backup_helper._local_device_id()
+    DeviceIdentity.objects.all().delete()
+    DeviceIdentity.objects.create(
+        pk=DeviceIdentity.SINGLETON_PK, device_id='other-device'
+    )
+    backup_helper._keep_local_device_id(device_id)
+    assert DeviceIdentity.objects.get().device_id == 'this-device'
+
+
+@pytest.mark.django_db
+def test_restore_drops_the_backed_up_id_when_this_device_had_none() -> None:
+    from anthias_server.app.models import DeviceIdentity
+
+    device_id = backup_helper._local_device_id()
+    assert device_id is None
+    DeviceIdentity.objects.create(
+        pk=DeviceIdentity.SINGLETON_PK, device_id='other-device'
+    )
+    backup_helper._keep_local_device_id(device_id)
+    assert not DeviceIdentity.objects.exists()
+
+
 def test_recover_forgets_credentials_only_when_a_database_came_back(
     backup_home: str,
 ) -> None:
