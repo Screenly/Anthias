@@ -273,6 +273,7 @@ enum Chunk {
     Stdout(Vec<u8>),
     Stderr(Vec<u8>),
     Closed,
+    ReadError(io::Error),
 }
 
 fn pump(
@@ -284,7 +285,13 @@ fn pump(
         let mut buffer = vec![0u8; 64 * 1024];
         loop {
             match source.read(&mut buffer) {
-                Ok(0) | Err(_) => break,
+                Ok(0) => break,
+                // Interrupted reads are not EOF: keep draining the pipe.
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    let _ = tx.send(Chunk::ReadError(error));
+                    return;
+                }
                 Ok(n) => {
                     if tx.send(wrap(buffer[..n].to_vec())).is_err() {
                         break;
@@ -304,6 +311,7 @@ struct Completed {
 
 enum RunError {
     Spawn(io::Error),
+    Read(io::Error),
     Timeout,
 }
 
@@ -357,6 +365,10 @@ fn run_journalctl(argv: &[String]) -> Result<Completed, RunError> {
             Ok(Chunk::Stderr(chunk)) => {
                 let room = STDERR_KEEP_BYTES.saturating_sub(stderr.len());
                 stderr.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            }
+            Ok(Chunk::ReadError(error)) => {
+                kill(&mut child);
+                return Err(RunError::Read(error));
             }
             Ok(Chunk::Closed) => open -= 1,
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -419,6 +431,10 @@ pub fn collect(request_id: &str, request: &Map<String, Value>) -> String {
             );
             return error_reply("Timed out reading the system journal.");
         }
+        Err(RunError::Read(error)) => {
+            crate::warn!("Unable to read journalctl output for request {request_id}: {error}");
+            return error_reply("Unable to read the system journal output.");
+        }
         Err(RunError::Spawn(error)) => {
             crate::warn!("Unable to execute journalctl: {error}");
             return error_reply("journalctl is not available on this host.");
@@ -467,6 +483,63 @@ mod tests {
 
     fn args(value: &Value) -> Map<String, Value> {
         value.as_object().unwrap().clone()
+    }
+
+    struct InterruptedReader {
+        data: io::Cursor<Vec<u8>>,
+        interrupt: bool,
+    }
+
+    impl Read for InterruptedReader {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.interrupt = !self.interrupt;
+            if self.interrupt {
+                Err(io::ErrorKind::Interrupted.into())
+            } else {
+                self.data.read(buffer)
+            }
+        }
+    }
+
+    #[test]
+    fn pipe_reader_retries_interruptions_and_drains_past_the_cap() {
+        let data = vec![b'x'; MAX_PAYLOAD_BYTES + 128 * 1024];
+        let (tx, rx) = mpsc::sync_channel(PIPE_QUEUE_CHUNKS);
+        pump(
+            InterruptedReader {
+                data: io::Cursor::new(data.clone()),
+                interrupt: false,
+            },
+            Chunk::Stdout,
+            tx,
+        );
+        let mut received = Vec::new();
+        loop {
+            match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+                Chunk::Stdout(chunk) => received.extend(chunk),
+                Chunk::Closed => break,
+                _ => panic!("unexpected pipe event"),
+            }
+        }
+        assert_eq!(received, data);
+        assert!(rx.recv().is_err());
+    }
+
+    #[test]
+    fn pipe_reader_reports_failures_instead_of_eof() {
+        struct FailedReader;
+        impl Read for FailedReader {
+            fn read(&mut self, _buffer: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        let (tx, rx) = mpsc::sync_channel(PIPE_QUEUE_CHUNKS);
+        pump(FailedReader, Chunk::Stderr, tx);
+        match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+            Chunk::ReadError(error) => assert_eq!(error.kind(), io::ErrorKind::PermissionDenied),
+            _ => panic!("read failure was not reported"),
+        }
+        assert!(rx.recv().is_err());
     }
 
     #[test]
