@@ -1,5 +1,6 @@
 {# Builds the anthias_native Rust extension (rust/anthias_native) into a
-   wheel for the board's architecture.
+   wheel for the board's architecture, and, for the server image, the
+   static host agent binary (rust/anthias_host_agent).
 
    The stage runs on the *build* platform and cross-compiles for the
    target, so it never runs under QEMU: the 32-bit Pi images (pi2/pi3)
@@ -15,6 +16,7 @@
 {% set rust_image = 'mirror.gcr.io/library/rust:' ~ rust_version ~ '-slim-trixie' %}
 {% set maturin_version = '1.16.0' %}
 {% set ziglang_version = '0.17.1' %}
+{% set cargo_zigbuild_version = '0.24.1' %}
 FROM --platform=$BUILDPLATFORM ghcr.io/astral-sh/uv:{{ uv_version }} AS native-uv
 
 FROM --platform=$BUILDPLATFORM {{ rust_image }} AS native-builder
@@ -34,7 +36,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     rustup target add {{ native_rust_target }} && \
     uv tool install --python 3.13 \
         --with ziglang=={{ ziglang_version }} \
-        maturin=={{ maturin_version }}
+        maturin=={{ maturin_version }}{% if host_agent_rust_target %} && \
+    rustup target add {{ host_agent_rust_target }} && \
+    uv tool install --python 3.13 \
+        --with ziglang=={{ ziglang_version }} \
+        cargo-zigbuild=={{ cargo_zigbuild_version }}{% endif %}
 
 {# maturin runs zig as `python -m ziglang`, so the python that has
    ziglang (the maturin tool venv) has to come first on PATH. #}
@@ -54,4 +60,20 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         --target {{ native_rust_target }} \
         --compatibility {{ native_wheel_compatibility }} \
         --out /wheels
+{% if host_agent_rust_target %}
 
+{# The host agent: a plain binary, statically linked against musl, so it
+   runs on whatever libc the host has. cargo-zigbuild runs zig through its
+   own tool venv's python, hence the PATH. #}
+{% if disable_cache_mounts %}
+RUN \
+{% else %}
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/rust/target,id=anthias-host-agent-{{ host_agent_rust_target }} \
+{% endif %}
+    PATH=/opt/uv-tools/cargo-zigbuild/bin:$PATH \
+        cargo zigbuild --release --locked -p anthias_host_agent \
+            --target {{ host_agent_rust_target }} && \
+    mkdir -p /host-agent && \
+    cp target/{{ host_agent_rust_target }}/release/anthias-host-agent /host-agent/
+{% endif %}

@@ -119,11 +119,10 @@ dev = [
     "pytest-playwright==0.10.0",
     "time-machine==3.6.0",
 ]
+# The installer's throwaway venv (bin/install.sh). Only Ansible: the host
+# agent is a static binary now (rust/anthias_host_agent), not Python.
 host = [
     "ansible-core==2.22.1",
-    "redis==8.2.0",
-    "requests==2.34.2",
-    "tenacity==9.2.1",
 ]
 local = [
     "click==8.5.1",

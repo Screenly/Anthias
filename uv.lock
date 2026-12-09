@@ -128,9 +128,6 @@ docker-image-builder = [
 ]
 host = [
     { name = "ansible-core" },
-    { name = "redis" },
-    { name = "requests" },
-    { name = "tenacity" },
 ]
 local = [
     { name = "click" },
@@ -294,12 +291,7 @@ docker-image-builder = [
     { name = "python-on-whales", specifier = "==0.81.0" },
     { name = "requests", specifier = "==2.34.2" },
 ]
-host = [
-    { name = "ansible-core", specifier = "==2.22.1" },
-    { name = "redis", specifier = "==8.2.0" },
-    { name = "requests", specifier = "==2.34.2" },
-    { name = "tenacity", specifier = "==9.2.1" },
-]
+host = [{ name = "ansible-core", specifier = "==2.22.1" }]
 local = [
     { name = "click", specifier = "==8.5.1" },
     { name = "requests", specifier = "==2.34.2" },

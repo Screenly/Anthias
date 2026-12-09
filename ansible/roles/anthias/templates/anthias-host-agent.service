@@ -5,17 +5,24 @@ Requires=docker.service
 After=docker.service
 StartLimitIntervalSec=10
 StartLimitBurst=3
+# The static binary comes out of the server image (bin/install_host_agent.sh,
+# run by upgrade_containers.sh), which is pulled after this unit is installed.
+# On the first upgrade from the Python agent, the unit keeps running that
+# agent from its venv until the binary is in place, so a failed pull or
+# install never leaves the device without a host agent. The install script
+# restarts the unit onto the binary and only then removes the venv. On a
+# fresh install there is neither yet, so the start is skipped rather than
+# failed, and the install script starts the unit once the binary is there.
+ConditionFileIsExecutable=|/usr/local/bin/anthias-host-agent
+ConditionFileIsExecutable=|/home/{{ anthias_user }}/installer_venv/bin/python
 
 [Service]
 Type=simple
 User={{ anthias_user }}
-WorkingDirectory=/home/{{ anthias_user }}/anthias
-ExecStart=/home/{{ anthias_user }}/installer_venv/bin/python -m anthias_host_agent
-Environment=PYTHONPATH=/home/{{ anthias_user }}/anthias/src
-# HTTP proxy support (GH #3239): the host-agent's requests calls (including
-# the internet-connectivity probe) honour these via requests' default
-# trust_env. The leading '-' makes a missing file (no proxy configured)
-# non-fatal.
+ExecStart=/bin/sh -c 'if [ -x /usr/local/bin/anthias-host-agent ]; then exec /usr/local/bin/anthias-host-agent; fi; cd /home/{{ anthias_user }}/anthias && PYTHONPATH=/home/{{ anthias_user }}/anthias/src exec /home/{{ anthias_user }}/installer_venv/bin/python -m anthias_host_agent'
+# HTTP proxy support (GH #3239): the host agent's internet-connectivity probe
+# runs curl, which honours these. The leading '-' makes a missing file (no
+# proxy configured) non-fatal.
 EnvironmentFile=-/etc/anthias/proxy.env
 Restart=on-failure
 RestartSec=10s
@@ -37,7 +44,7 @@ SyslogIdentifier=anthias-host-agent
 # strictly read-only grant.
 SupplementaryGroups=systemd-journal
 
-# Sandboxing — anthias_host_agent shells out to `sudo systemctl reboot|poweroff`,
+# Sandboxing — the host agent shells out to `sudo systemctl reboot|poweroff`,
 # so this profile must NOT set NoNewPrivileges. On systemd <= 252 (Debian
 # 11/12), most Protect*/Restrict* directives implicitly enable NNP and
 # would block sudo's setuid escalation, so we keep only the directives

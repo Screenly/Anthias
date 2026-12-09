@@ -385,8 +385,12 @@ def detect_board_subtype() -> str | None:
 
     Two callers share this single source of truth:
 
-    * ``anthias_host_agent`` (docker-compose installs) detects on the
-      host and publishes the token to Redis at ``host:board_subtype``.
+    * the host agent (docker-compose installs) detects on the host and
+      publishes the token to Redis at ``host:board_subtype``. It is a
+      Rust binary now (``rust/anthias_host_agent/src/facts.rs``) that
+      mirrors this function, ``read_device_tree_model`` and
+      ``sanitize_firmware_string``; ``rust/scripts/check_host_agent.py``
+      checks they agree.
     * ``anthias_common.board.get_board_subtype`` falls back to calling
       this directly when Redis has no value. That fallback only works
       where the device tree is actually readable — the host and

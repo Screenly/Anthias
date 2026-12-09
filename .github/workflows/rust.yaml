@@ -6,6 +6,9 @@ name: Rust
 # this workflow builds the same wheels on their own, so a broken cross
 # build or a wheel that doesn't import shows up on the PR instead of in
 # the image build, and keeps them as artifacts for testing on hardware.
+# It also builds the static host agent binary (rust/anthias_host_agent)
+# for the same three architectures and checks it against the Python agent
+# it replaces (rust/scripts/check_host_agent.py).
 
 on:
   push:
@@ -14,6 +17,9 @@ on:
     paths:
       - 'rust/**'
       - 'src/anthias_server/lib/backup_paths.py'
+      - 'src/anthias_host_agent/**'
+      - 'src/anthias_common/journal.py'
+      - 'src/anthias_common/device_helper.py'
       - 'docker/native-builder.j2'
       - 'docker/uv-builder.j2'
       - 'tools/image_builder/utils.py'
@@ -25,6 +31,9 @@ on:
     paths:
       - 'rust/**'
       - 'src/anthias_server/lib/backup_paths.py'
+      - 'src/anthias_host_agent/**'
+      - 'src/anthias_common/journal.py'
+      - 'src/anthias_common/device_helper.py'
       - 'docker/native-builder.j2'
       - 'docker/uv-builder.j2'
       - 'tools/image_builder/utils.py'
@@ -39,6 +48,7 @@ env:
   CARGO_TERM_COLOR: always
   MATURIN_VERSION: '1.16.0'
   ZIGLANG_VERSION: '0.17.1'
+  CARGO_ZIGBUILD_VERSION: '0.24.1'
 
 jobs:
   checks:
@@ -196,5 +206,91 @@ jobs:
         with:
           name: anthias-native-${{ matrix.arch }}
           path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 30
+
+  host-agent:
+    name: host agent (${{ matrix.arch }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+            platform: linux/amd64
+          - arch: aarch64
+            target: aarch64-unknown-linux-musl
+            platform: linux/arm64
+          - arch: armv7
+            target: armv7-unknown-linux-musleabihf
+            platform: linux/arm/v7
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.9.17'
+
+      - name: Install the pinned toolchain and target
+        working-directory: rust
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.target }}
+
+      # Statically linked against musl, so the binary runs on whatever libc
+      # the host has. Cross-compiled with zig, like the wheels.
+      - name: Build the binary
+        working-directory: rust
+        run: |
+          time uvx --python 3.13 \
+            --from "cargo-zigbuild==${CARGO_ZIGBUILD_VERSION}" \
+            --with "ziglang==${ZIGLANG_VERSION}" \
+            cargo-zigbuild zigbuild --release --locked \
+              -p anthias_host_agent --target ${{ matrix.target }}
+          mkdir -p ../dist
+          cp target/${{ matrix.target }}/release/anthias-host-agent ../dist/
+
+      - name: Check it is static
+        run: |
+          file dist/anthias-host-agent
+          file dist/anthias-host-agent | grep -Eq 'statically linked|static-pie linked'
+
+      - name: Set up QEMU
+        if: matrix.arch != 'x86_64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      # Both agents, in turn, against a throwaway Redis in Debian trixie (the
+      # Python agent's dependencies come from apt, the way the check wants
+      # them: no pip). The empty journal file makes `persistent` true and the
+      # journal readable, so every reply path runs. Under QEMU, Redis on
+      # aarch64 sees the emulator's kernel version and refuses to start over
+      # the ARM64 copy-on-write bug, which only matters for background saves;
+      # persistence is off here, so the check is skipped.
+      - name: Check the binary against the Python agent
+        run: |
+          docker run --rm --platform ${{ matrix.platform }} \
+            -v "${PWD}:/src:ro" -w /src \
+            mirror.gcr.io/library/debian:trixie \
+            sh -euc '
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends \
+                python3 python3-redis python3-requests python3-tenacity \
+                redis-server curl ca-certificates >/dev/null
+              redis-server --daemonize yes --save "" --appendonly no \
+                --ignore-warnings ARM64-COW-BUG
+              mkdir -p /var/log/journal/ci
+              touch /var/log/journal/ci/system.journal
+              dist/anthias-host-agent --version
+              python3 rust/scripts/check_host_agent.py dist/anthias-host-agent
+            '
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: anthias-host-agent-${{ matrix.arch }}
+          path: dist/anthias-host-agent
           if-no-files-found: error
           retention-days: 30

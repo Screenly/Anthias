@@ -123,6 +123,8 @@ def test_journalctl_argv_omits_unset_filters() -> None:
         {'since': '$(id)'},
         {'until': '`id`'},
         {'since': 'x' * 100},
+        {'unit': 'docker.service\n'},
+        {'since': '-1h\n'},
     ],
 )
 def test_hostile_filters_are_rejected(kwargs: dict[str, str]) -> None:
