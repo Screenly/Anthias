@@ -256,7 +256,7 @@ jobs:
       - name: Check it is static
         run: |
           file dist/anthias-host-agent
-          file dist/anthias-host-agent | grep -q 'statically linked'
+          file dist/anthias-host-agent | grep -Eq 'statically linked|static-pie linked'
 
       - name: Set up QEMU
         if: matrix.arch != 'x86_64'

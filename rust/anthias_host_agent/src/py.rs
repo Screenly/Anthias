@@ -167,13 +167,13 @@ pub fn int_from_str(s: &str) -> Option<i64> {
             b'0'..=b'9' => {
                 previous_underscore = false;
                 count += 1;
+                if count > INT_MAX_STR_DIGITS {
+                    return None;
+                }
                 value = value.saturating_mul(10).saturating_add(i64::from(b - b'0'));
             }
             _ => return None,
         }
-    }
-    if count > INT_MAX_STR_DIGITS {
-        return None;
     }
     Some(if negative { -value } else { value })
 }
@@ -269,7 +269,21 @@ mod tests {
         assert_eq!(int_from_str(""), None);
         assert_eq!(int_from_str("-"), None);
         assert_eq!(int_from_str("99999999999999999999999"), Some(i64::MAX));
-        assert_eq!(int_from_str(&"1".repeat(4301)), None);
+        assert_eq!(
+            int_from_str(&"1".repeat(INT_MAX_STR_DIGITS)),
+            Some(i64::MAX)
+        );
+        assert_eq!(int_from_str(&"1".repeat(INT_MAX_STR_DIGITS + 1)), None);
+        assert_eq!(
+            int_from_str(
+                &"1_"
+                    .repeat(INT_MAX_STR_DIGITS - 1)
+                    .chars()
+                    .chain(['1'])
+                    .collect::<String>()
+            ),
+            Some(i64::MAX)
+        );
     }
 
     /// Python's `int()` accepts these; this parser deliberately doesn't (see

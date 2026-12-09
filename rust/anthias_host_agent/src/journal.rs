@@ -674,6 +674,16 @@ mod tests {
     }
 
     #[test]
+    fn payload_cap_can_cut_inside_a_utf8_character() {
+        let data = "é".repeat(MAX_PAYLOAD_BYTES / 2 + 1) + "z";
+        let (payload, truncated) = trim_payload(data.as_bytes());
+        assert!(truncated);
+        assert_eq!(payload, String::from_utf8_lossy(&data.as_bytes()[3..]));
+        assert!(payload.starts_with('\u{fffd}'));
+        assert!(payload.ends_with('z'));
+    }
+
+    #[test]
     fn reply_shape() {
         assert_eq!(error_reply("nope"), "{\"ok\": false, \"error\": \"nope\"}");
         assert_eq!(result_key("abc"), "host:journal:abc");
