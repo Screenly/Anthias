@@ -10,6 +10,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import asyncio
 import configparser
+import errno
 import hashlib
 import logging
 import math
@@ -194,6 +195,76 @@ def _is_late_soft_time_limit(exc: BaseException) -> bool:
     )
 
 
+# Errors that report the device's storage, not a bug in our code.
+#
+# A failing SD card answers reads with EIO wherever the bad sectors
+# happen to be, and a full one answers writes with ENOSPC wherever the
+# next write happens to be. Sentry groups by call site, so one sick
+# card opens a new issue for every file it fails on: a package's
+# METADATA, a zoneinfo file, an asset being streamed, the web
+# certificate state (ANTHIAS-6F / ANTHIAS-77 / ANTHIAS-74 /
+# ANTHIAS-7X), none of which has anything to fix at that site.
+#
+# Bytecode is the same failure seen through the import system. A
+# ``.pyc`` whose header still matches its source but whose body is
+# cut short or garbled is loaded without question and fails in
+# ``marshal``, every start, until the file is replaced (ANTHIAS-7V,
+# from a file the image ships and Python never rewrites).
+#
+# These are still reported, since a card that is dying is worth
+# knowing about, but under one fingerprint per kind of failure, so
+# they collect in a few "storage failure" issues instead of spreading
+# over many that each look like a bug. They are thinned by the
+# repetition throttle under that same key.
+#
+# The errnos match ``anthias_common.storage_health._classify``: EROFS is
+# what every write returns once ext4 has remounted a failing card
+# read-only, and a quota running out (EDQUOT) is a full card as far as
+# anyone triaging it is concerned.
+_STORAGE_FAILURE_ERRNOS = {
+    errno.EIO: 'EIO',
+    errno.EROFS: 'EROFS',
+    errno.ENOSPC: 'ENOSPC',
+    errno.EDQUOT: 'ENOSPC',
+}
+# What ``marshal.loads`` raises for truncated and for garbled data.
+_CORRUPT_BYTECODE_MESSAGES = ('marshal data too short', 'bad marshal data')
+
+
+def _explicit_cause_chain(
+    exc: BaseException | None,
+) -> Iterator[BaseException]:
+    """Walk ``exc`` and its ``__cause__`` links only."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        yield exc
+        exc = exc.__cause__
+
+
+def _storage_failure(exc: BaseException | None) -> str | None:
+    """Which storage failure ``exc`` reports, or None for any other error.
+
+    Looks at ``exc`` and what it was explicitly raised from (``raise
+    ... from io_error``): an I/O error is often re-raised by whatever
+    was reading the file. Unlike the drop rules it does not follow the
+    implicit ``__context__``: a different error raised while *handling*
+    an I/O error (a bug in a fallback path, say) is its own problem and
+    must keep its own issue, not be filed under a hardware fault and
+    thinned with every other failing card.
+    """
+    for link in _explicit_cause_chain(exc):
+        if isinstance(link, OSError):
+            label = _STORAGE_FAILURE_ERRNOS.get(link.errno or 0)
+            if label is not None:
+                return label
+        if isinstance(link, (EOFError, ValueError)) and str(link).startswith(
+            _CORRUPT_BYTECODE_MESSAGES
+        ):
+            return 'corrupt-bytecode'
+    return None
+
+
 # Per-issue event throttle.
 #
 # The project's Sentry quota is finite and is being spent faster than
@@ -270,6 +341,11 @@ def _throttle_key(event: Event, hint: Hint) -> tuple[str, ...] | None:
     """
     exc_info = hint.get('exc_info')
     if exc_info:
+        # Keyed like its fingerprint below, so a failing card is
+        # thinned as the one issue it is reported as.
+        storage_failure = _storage_failure(exc_info[1])
+        if storage_failure is not None:
+            return ('storage-failure', storage_failure)
         exc_type, _, tb = exc_info
         innermost = ''
         anthias_frame = ''
@@ -559,6 +635,14 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
         Checked first, on log-only events too.
 
+    Storage failures (EIO, ENOSPC and corrupt bytecode, see
+    ``_storage_failure``) are never dropped but fingerprinted into one
+    issue per kind, so a failing card stops opening an issue per file.
+    They are classified before the other rules above run and bypass
+    them (only the ad-hoc session check comes first): a dying card that surfaces wrapped in, or while handling, one
+    of the noise classes (a short static-file response, a cancelled
+    request) is still a dying card.
+
     Anything that survives all of the above is a real report, and is
     then passed through the repetition throttle (``_throttled``),
     which thins one device's retry loop down to the powers of two so
@@ -575,6 +659,19 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         return None
     exc_info = hint.get('exc_info')
     if not exc_info:
+        return None if _throttled(event, hint) else event
+    # Classified before the drop rules, and exempt from them. Those
+    # rules match anywhere in the chain, so an EIO that a file read
+    # raised and the ASGI handler then reported as a short response, or
+    # one hit while handling a cancelled request, would otherwise be
+    # discarded as client noise. The fingerprint and the throttle keep
+    # what this lets through to one bounded issue per kind.
+    storage_failure = _storage_failure(exc_info[1])
+    if storage_failure is not None:
+        event['fingerprint'] = ['storage-failure', storage_failure]
+        tags = event.setdefault('tags', {})
+        if isinstance(tags, dict):
+            tags['storage_failure'] = storage_failure
         return None if _throttled(event, hint) else event
     transient_redis = (
         redis.exceptions.ConnectionError,

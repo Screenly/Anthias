@@ -9,6 +9,7 @@ behaviour: under pytest the client has no DSN, builds no transport,
 and capture calls are dropped.
 """
 
+import errno
 import json
 import logging
 import time
@@ -1029,6 +1030,181 @@ class TestBeforeSendTransientNoise:
         import anthias_server.django_project.settings  # noqa: F401
 
         assert 'django.security.DisallowedHost' in _IGNORED_LOGGERS
+
+
+class TestStorageFailureGrouping:
+    """A failing or full card is one issue, not one per file it fails on.
+
+    EIO and ENOSPC land wherever the bad sectors or the next write
+    happen to be, so Sentry's per-call-site grouping opened a new issue
+    for each (ANTHIAS-6F / ANTHIAS-74 / ANTHIAS-77 / ANTHIAS-7X), and a
+    corrupt ``.pyc`` broke every start of one board (ANTHIAS-7V). They
+    are still reported, under one fingerprint per kind of failure.
+    """
+
+    @staticmethod
+    def _hint_for(exc: BaseException) -> dict[str, object]:
+        return {'exc_info': (type(exc), exc, None)}
+
+    @staticmethod
+    def _before_send(exc: BaseException) -> Event | None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        return _sentry_before_send(
+            {'event_id': 'x'},
+            TestStorageFailureGrouping._hint_for(exc),
+        )
+
+    @pytest.mark.parametrize(
+        ('exc', 'label'),
+        [
+            (
+                OSError(
+                    errno.EIO,
+                    'Input/output error',
+                    '/usr/share/zoneinfo/UTC',
+                ),
+                'EIO',
+            ),
+            (OSError(errno.EIO, 'Input/output error'), 'EIO'),
+            (
+                OSError(errno.ENOSPC, 'No space left on device'),
+                'ENOSPC',
+            ),
+            (OSError(errno.EDQUOT, 'Disk quota exceeded'), 'ENOSPC'),
+            (OSError(errno.EROFS, 'Read-only file system'), 'EROFS'),
+            (EOFError('marshal data too short'), 'corrupt-bytecode'),
+            (
+                ValueError('bad marshal data (unknown type code)'),
+                'corrupt-bytecode',
+            ),
+        ],
+    )
+    def test_reports_under_one_fingerprint_per_kind(
+        self, exc: BaseException, label: str
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', label]
+        assert event['tags']['storage_failure'] == label
+
+    def test_finds_the_io_error_behind_a_wrapper(self) -> None:
+        # Whatever was reading the file may re-raise the I/O error as
+        # its own type; the card is still what failed.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError('reading the asset failed') from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_noise_wrapper_does_not_drop_a_storage_failure(self) -> None:
+        # The short-response rule matches the RuntimeError the ASGI
+        # handler raises; when a failed read of the file is what cut
+        # the response short, the card is what failed, not the client.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_storage_failure_while_handling_noise_is_reported(
+        self,
+    ) -> None:
+        # A write that fails while handling a cancelled request still
+        # has the cancellation in its chain, as implicit context.
+        import asyncio
+
+        try:
+            raise asyncio.CancelledError()
+        except asyncio.CancelledError:
+            try:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            except OSError as exc:
+                event = self._before_send(exc)
+
+        assert event is not None, 'a full card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'ENOSPC']
+
+    def test_a_bug_while_handling_an_io_error_keeps_its_own_issue(
+        self,
+    ) -> None:
+        # A different error raised in the except block (implicit
+        # context, not ``from``) is a bug of its own, not the card.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError:
+            try:
+                raise KeyError('fallback')
+            except KeyError as bug:
+                event = self._before_send(bug)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_noise_without_a_storage_failure_is_still_dropped(
+        self,
+    ) -> None:
+        try:
+            raise OSError(errno.EPIPE, 'Broken pipe')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                assert self._before_send(wrapper) is None
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            OSError(errno.EACCES, 'Permission denied'),
+            FileNotFoundError(errno.ENOENT, 'No such file or directory'),
+            OSError('no errno at all'),
+            EOFError('Ran out of input'),
+            ValueError('a real bug'),
+        ],
+    )
+    def test_leaves_other_errors_to_normal_grouping(
+        self, exc: BaseException
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_failures_at_different_sites_share_one_throttle_key(
+        self,
+    ) -> None:
+        # Two files on the same card are one issue, so they spend one
+        # budget, while a full card stays separate from a failing one.
+        from anthias_server.django_project.settings import _throttle_key
+
+        def key(exc: BaseException) -> tuple[str, ...] | None:
+            return _throttle_key({'event_id': 'x'}, self._hint_for(exc))
+
+        metadata = OSError(errno.EIO, 'Input/output error', 'METADATA')
+        zoneinfo = OSError(errno.EIO, 'Input/output error', 'UTC')
+        full = OSError(errno.ENOSPC, 'No space left on device')
+
+        assert key(metadata) == key(zoneinfo) == ('storage-failure', 'EIO')
+        assert key(full) == ('storage-failure', 'ENOSPC')
 
 
 class TestGetBoardModel:
