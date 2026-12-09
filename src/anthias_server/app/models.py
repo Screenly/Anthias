@@ -615,7 +615,7 @@ class DeviceIdentity(models.Model):
     up before this row existed kept the id in Redis, and
     :func:`anthias_server.lib.telemetry.get_device_id` moves it here.
     The row stays with the device across a backup restore (see
-    ``backup_helper.recover``).
+    ``backup_helper._keep_live_device_identity``).
     """
 
     SINGLETON_PK = 1

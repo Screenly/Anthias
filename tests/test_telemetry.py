@@ -198,6 +198,8 @@ def test_reuses_the_device_id_in_the_database(
     telemetry.send_telemetry()
     payload = json.loads(mock_post.call_args.kwargs['data'])
     assert payload['client_id'] == 'persisted-id-123'
+    # The database wins, and the legacy key is brought in step.
+    assert redis_data[telemetry.LEGACY_DEVICE_ID_KEY] == 'persisted-id-123'
 
 
 @patch.object(telemetry, 'requests_post')
@@ -212,8 +214,8 @@ def test_generates_and_stores_a_new_device_id_in_the_database(
     assert len(row.device_id) == telemetry.DEVICE_ID_LENGTH
     payload = json.loads(mock_post.call_args.kwargs['data'])
     assert payload['client_id'] == row.device_id
-    # Nothing is written to Redis any more.
-    assert telemetry.LEGACY_DEVICE_ID_KEY not in redis_data
+    # Mirrored to the legacy key, so a rollback keeps reporting it.
+    assert redis_data[telemetry.LEGACY_DEVICE_ID_KEY] == row.device_id
     # And the next send reuses it.
     assert telemetry.get_device_id() == row.device_id
 
@@ -240,6 +242,7 @@ def test_generates_a_device_id_when_redis_is_unreachable(
     fake_redis: MagicMock,
 ) -> None:
     fake_redis.get.side_effect = RedisConnectionError
+    fake_redis.set.side_effect = RedisConnectionError
     device_id = telemetry.get_device_id()
     assert len(device_id) == telemetry.DEVICE_ID_LENGTH
     assert DeviceIdentity.objects.get().device_id == device_id

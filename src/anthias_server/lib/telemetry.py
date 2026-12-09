@@ -35,9 +35,9 @@ ANALYTICS_TIMEOUT = 5
 # emit at most one telemetry event per 24h.
 TELEMETRY_COOLDOWN_TTL = 60 * 60 * 24
 TELEMETRY_COOLDOWN_KEY = 'telemetry-cooldown'
-# Where devices set up before ``DeviceIdentity`` kept their id. Only
-# read, to carry it over; the key is left in place so a rollback to an
-# older image still reports the same id.
+# Where devices set up before ``DeviceIdentity`` kept their id. Read to
+# carry it over, and kept in step with the database so a rollback to an
+# image that reads it from here still reports the same id.
 LEGACY_DEVICE_ID_KEY = 'device_id'
 DEVICE_ID_LENGTH = 15
 
@@ -59,20 +59,36 @@ def get_device_id() -> str:
     it as a new device.
     """
     row = DeviceIdentity.objects.filter(pk=DeviceIdentity.SINGLETON_PK).first()
-    if row is not None:
-        return row.device_id
+    legacy = _legacy_device_id()
+    if row is None:
+        row, _ = DeviceIdentity.objects.get_or_create(
+            pk=DeviceIdentity.SINGLETON_PK,
+            defaults={'device_id': legacy or _new_device_id()},
+        )
+    if legacy != row.device_id:
+        _mirror_legacy_device_id(row.device_id)
+    return row.device_id
+
+
+def _legacy_device_id() -> str | None:
     try:
-        legacy = r.get(LEGACY_DEVICE_ID_KEY)
+        return r.get(LEGACY_DEVICE_ID_KEY)
     except SoftTimeLimitExceeded:
         raise
     except Exception as exc:
         logger.debug('legacy device id lookup failed: %s', exc)
-        legacy = None
-    row, _ = DeviceIdentity.objects.get_or_create(
-        pk=DeviceIdentity.SINGLETON_PK,
-        defaults={'device_id': legacy or _new_device_id()},
-    )
-    return row.device_id
+        return None
+
+
+def _mirror_legacy_device_id(device_id: str) -> None:
+    """Best effort: a Redis fault only costs the rollback case, so it
+    must not stop the id being sent."""
+    try:
+        r.set(LEGACY_DEVICE_ID_KEY, device_id)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('legacy device id mirror failed: %s', exc)
 
 
 # Asset mimetypes counted individually in the payload. Anything outside

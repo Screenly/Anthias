@@ -656,47 +656,6 @@ def _forget_restored_credentials() -> None:
         logger.exception('Revoking restored API tokens failed')
 
 
-def _local_device_id() -> str | None:
-    """This device's telemetry id, read before a restore replaces the
-    database. ``None`` when it has none yet or it can't be read."""
-    try:
-        from anthias_server.app.models import DeviceIdentity
-
-        row = DeviceIdentity.objects.filter(
-            pk=DeviceIdentity.SINGLETON_PK
-        ).first()
-    except Exception:
-        logger.exception('Reading the device id before restore failed')
-        return None
-    return row.device_id if row is not None else None
-
-
-def _keep_local_device_id(device_id: str | None) -> None:
-    """Put back the telemetry id this device had before the restore.
-
-    The id identifies the device, not its content. A restored database
-    carries the id of the device the backup came from, so restoring A's
-    backup onto B would make both report as A. Keep B's id, or drop A's
-    when B had none yet so a fresh one is created.
-    """
-    try:
-        from django.db import connections
-
-        from anthias_server.app.models import DeviceIdentity
-
-        connections.close_all()
-        if device_id is None:
-            DeviceIdentity.objects.all().delete()
-            return
-        DeviceIdentity.objects.exclude(pk=DeviceIdentity.SINGLETON_PK).delete()
-        DeviceIdentity.objects.update_or_create(
-            pk=DeviceIdentity.SINGLETON_PK,
-            defaults={'device_id': device_id},
-        )
-    except Exception:
-        logger.exception('Keeping the device id across restore failed')
-
-
 # gzip level for backup archives. The bulk of a backup is video/image
 # assets that are already compressed, so the default level 9 burns
 # minutes of single-core CPU on an SBC for ~no size win — measured
@@ -1023,6 +982,7 @@ def _copy_staged_pages(
                 # name too.
                 verify()
             _match_live_page_size(staged_path, dst)
+            _keep_live_device_identity(staged_path, dst)
             # immutable=1: a read with no locking and no sidecars, so a
             # staged copy in WAL mode does not grow a -wal / -shm of its
             # own.
@@ -1195,6 +1155,66 @@ def _match_live_page_size(staged_path: str, dst: sqlite3.Connection) -> None:
     live_page_size = int(dst.execute('PRAGMA page_size').fetchone()[0])
     if _sqlite_page_size(staged_path) != live_page_size:
         _rewrite_page_size(staged_path, live_page_size)
+
+
+_DEVICE_IDENTITY_TABLE = 'device_identity'
+
+
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (name,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _keep_live_device_identity(
+    staged_path: str, dst: sqlite3.Connection
+) -> None:
+    """Give the staged database this device's telemetry id.
+
+    The id identifies the device, not its content, so restoring screen
+    A's backup onto screen B must leave B reporting as B. The staged
+    copy is rewritten before a page is copied, so the live database
+    never holds A's id, not even for a moment: Celery's telemetry task
+    reads it from another process and could send it.
+
+    When the live database has no id, the staged copy's is dropped too,
+    and the device carries its legacy Redis id over or makes a new one
+    (``telemetry.get_device_id``). When the live id can't be read, the
+    staged copy is left as it is: most restores are a device's own
+    backup, and guessing "none" would mint a new id for it.
+    """
+    try:
+        live_rows = (
+            dst.execute(
+                'SELECT id, device_id, created_at FROM device_identity'
+            ).fetchall()
+            if _has_table(dst, _DEVICE_IDENTITY_TABLE)
+            else []
+        )
+    except sqlite3.Error:
+        logger.exception('Could not read the device id before restoring')
+        return
+    conn = sqlite3.connect(staged_path, isolation_level=None)
+    try:
+        if not _has_table(conn, _DEVICE_IDENTITY_TABLE):
+            return
+        # The staged copy is read back through an immutable connection,
+        # which ignores a -wal, so the write must land in the file.
+        conn.execute('PRAGMA journal_mode=DELETE')
+        conn.execute('BEGIN IMMEDIATE')
+        conn.execute('DELETE FROM device_identity')
+        conn.executemany(
+            'INSERT INTO device_identity (id, device_id, created_at) '
+            'VALUES (?, ?, ?)',
+            live_rows,
+        )
+        conn.execute('COMMIT')
+    finally:
+        conn.close()
 
 
 def _sqlite_page_size(file_path: str) -> int:
@@ -1419,7 +1439,6 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
         # or we can create a new class that extends Exception.
         sys.exit(1)
 
-    device_id = _local_device_id()
     if _native_restore is not None:
         result = _recover_natively(
             _native_restore, file_path, home, keys_password
@@ -1432,7 +1451,6 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
     _upgrade_restored_database()
     if result.restored_any_db:
         _forget_restored_credentials()
-        _keep_local_device_id(device_id)
 
     if result.key_files:
         identity_backup.install(result.key_files)

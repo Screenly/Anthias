@@ -136,38 +136,6 @@ def test_recover_revokes_restored_tokens_and_pairings(
     assert token.revoked_at is not None
 
 
-@pytest.mark.django_db
-def test_restore_keeps_this_devices_id() -> None:
-    """A restored database carries the backed-up device's telemetry id;
-    the restoring device keeps its own so the two aren't counted as one.
-    """
-    from anthias_server.app.models import DeviceIdentity
-
-    DeviceIdentity.objects.create(
-        pk=DeviceIdentity.SINGLETON_PK, device_id='this-device'
-    )
-    device_id = backup_helper._local_device_id()
-    DeviceIdentity.objects.all().delete()
-    DeviceIdentity.objects.create(
-        pk=DeviceIdentity.SINGLETON_PK, device_id='other-device'
-    )
-    backup_helper._keep_local_device_id(device_id)
-    assert DeviceIdentity.objects.get().device_id == 'this-device'
-
-
-@pytest.mark.django_db
-def test_restore_drops_the_backed_up_id_when_this_device_had_none() -> None:
-    from anthias_server.app.models import DeviceIdentity
-
-    device_id = backup_helper._local_device_id()
-    assert device_id is None
-    DeviceIdentity.objects.create(
-        pk=DeviceIdentity.SINGLETON_PK, device_id='other-device'
-    )
-    backup_helper._keep_local_device_id(device_id)
-    assert not DeviceIdentity.objects.exists()
-
-
 def test_recover_forgets_credentials_only_when_a_database_came_back(
     backup_home: str,
 ) -> None:
@@ -2213,3 +2181,84 @@ def test_rewrite_page_size_rejects_an_invalid_size(tmp_path: Path) -> None:
         conn.close()
     with pytest.raises(BackupRecoverError):
         backup_helper._rewrite_page_size(db, 3000)
+
+
+def _identity_db(file_path: str, rows: list[str] | None) -> None:
+    """A SQLite file in WAL mode, like the live database; ``rows`` None
+    means a schema from before ``device_identity`` existed."""
+    conn = sqlite3.connect(file_path, isolation_level=None)
+    try:
+        conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('CREATE TABLE assets (id INTEGER PRIMARY KEY)')
+        if rows is not None:
+            conn.execute(
+                'CREATE TABLE device_identity (id INTEGER PRIMARY KEY, '
+                'device_id TEXT NOT NULL, created_at TEXT NOT NULL)'
+            )
+            conn.executemany(
+                'INSERT INTO device_identity VALUES (1, ?, ?)',
+                [(row, '2026-01-01') for row in rows],
+            )
+    finally:
+        conn.close()
+
+
+def _identity_rows(file_path: str) -> list[str]:
+    conn = sqlite3.connect(file_path)
+    try:
+        return [
+            row[0]
+            for row in conn.execute('SELECT device_id FROM device_identity')
+        ]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ('live', 'staged', 'expected'),
+    [
+        # Another device's backup: this device keeps its own id.
+        (['this-device'], ['other-device'], ['this-device']),
+        # This device had no id yet: drop the backup's, make a new one.
+        ([], ['other-device'], []),
+        # Live database from before the table: same as no id.
+        (None, ['other-device'], []),
+        # Backup from before the table: migrate creates it empty.
+        (['this-device'], None, None),
+    ],
+)
+def test_restore_copies_in_this_devices_id(
+    tmp_path: Any,
+    live: list[str] | None,
+    staged: list[str] | None,
+    expected: list[str] | None,
+) -> None:
+    """The id is swapped in the staged copy, so the live database never
+    holds the backup's id (Celery's telemetry task reads it from another
+    process while the restore runs)."""
+    live_path = str(tmp_path / 'live.db')
+    staged_path = str(tmp_path / 'staged.db')
+    _identity_db(live_path, live)
+    _identity_db(staged_path, staged)
+    backup_helper._copy_into_live_database(staged_path, live_path, 'db')
+    if expected is None:
+        conn = sqlite3.connect(live_path)
+        try:
+            assert not backup_helper._has_table(conn, 'device_identity')
+        finally:
+            conn.close()
+    else:
+        assert _identity_rows(live_path) == expected
+
+
+def test_restore_keeps_the_backups_id_when_the_live_one_is_unreadable(
+    tmp_path: Any,
+) -> None:
+    """A failed read is not "no id": dropping the backup's id then would
+    mint a new one for a device restoring its own backup."""
+    staged_path = str(tmp_path / 'staged.db')
+    _identity_db(staged_path, ['own-id'])
+    dst = mock.MagicMock()
+    dst.execute.side_effect = sqlite3.OperationalError('database is locked')
+    backup_helper._keep_live_device_identity(staged_path, dst)
+    assert _identity_rows(staged_path) == ['own-id']
