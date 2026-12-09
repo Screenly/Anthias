@@ -2262,3 +2262,46 @@ def test_restore_keeps_the_backups_id_when_the_live_one_is_unreadable(
     dst.execute.side_effect = sqlite3.OperationalError('database is locked')
     backup_helper._keep_live_device_identity(staged_path, dst)
     assert _identity_rows(staged_path) == ['own-id']
+
+
+@pytest.mark.django_db
+def test_restore_of_an_older_backup_puts_this_devices_id_back(
+    backup_home: str,
+) -> None:
+    """A backup from before ``device_identity`` drops this device's row
+    and the migration recreates the table empty; the id must come back
+    without relying on Redis."""
+    from anthias_server.app.models import DeviceIdentity
+
+    DeviceIdentity.objects.create(
+        pk=DeviceIdentity.SINGLETON_PK, device_id='this-device'
+    )
+    device_id = backup_helper._live_device_id()
+    assert device_id == 'this-device'
+    DeviceIdentity.objects.all().delete()
+    backup_helper._put_back_device_id(device_id)
+    assert DeviceIdentity.objects.get().device_id == 'this-device'
+
+
+@pytest.mark.django_db
+def test_restore_puts_nothing_back_when_this_device_had_no_id() -> None:
+    from anthias_server.app.models import DeviceIdentity
+
+    backup_helper._put_back_device_id(backup_helper._live_device_id())
+    assert not DeviceIdentity.objects.exists()
+
+
+def test_recover_puts_the_device_id_back_only_when_a_database_came_back(
+    backup_home: str,
+) -> None:
+    archive_name = create_backup()
+    file_path = path.join(backup_home, static_dir, archive_name)
+    with (
+        mock.patch.object(
+            backup_helper, '_live_device_id', return_value='this-device'
+        ),
+        mock.patch.object(backup_helper, '_put_back_device_id') as put_back,
+    ):
+        recover(file_path)
+    # The fixture home has no database, so nothing was restored.
+    put_back.assert_not_called()

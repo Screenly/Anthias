@@ -656,6 +656,47 @@ def _forget_restored_credentials() -> None:
         logger.exception('Revoking restored API tokens failed')
 
 
+def _live_device_id() -> str | None:
+    """This device's telemetry id before a restore, or ``None`` when it
+    has none or it can't be read (then nothing is put back)."""
+    try:
+        from anthias_server.app.models import DeviceIdentity
+
+        row = DeviceIdentity.objects.filter(
+            pk=DeviceIdentity.SINGLETON_PK
+        ).first()
+    except Exception:
+        logger.exception('Reading the device id before restore failed')
+        return None
+    return row.device_id if row is not None else None
+
+
+def _put_back_device_id(device_id: str | None) -> None:
+    """Make sure the restored, migrated database holds this device's id.
+
+    ``_keep_live_device_identity`` already did that in the staged copy,
+    except for a backup from before the ``device_identity`` table: that
+    one has no table to write to, the restore drops this device's row
+    with the rest of the schema, and the migration recreates the table
+    empty. Telemetry can't send the backup's id in between (it has
+    none), only fail on the missing table.
+    """
+    if device_id is None:
+        return
+    try:
+        from django.db import connections
+
+        from anthias_server.app.models import DeviceIdentity
+
+        connections.close_all()
+        DeviceIdentity.objects.update_or_create(
+            pk=DeviceIdentity.SINGLETON_PK,
+            defaults={'device_id': device_id},
+        )
+    except Exception:
+        logger.exception('Putting the device id back after restore failed')
+
+
 # gzip level for backup archives. The bulk of a backup is video/image
 # assets that are already compressed, so the default level 9 burns
 # minutes of single-core CPU on an SBC for ~no size win — measured
@@ -1201,6 +1242,8 @@ def _keep_live_device_identity(
     conn = sqlite3.connect(staged_path, isolation_level=None)
     try:
         if not _has_table(conn, _DEVICE_IDENTITY_TABLE):
+            # An older backup: ``_put_back_device_id`` handles it once
+            # the restored database has been migrated.
             return
         # The staged copy is read back through an immutable connection,
         # which ignores a -wal, so the write must land in the file.
@@ -1439,6 +1482,7 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
         # or we can create a new class that extends Exception.
         sys.exit(1)
 
+    device_id = _live_device_id()
     if _native_restore is not None:
         result = _recover_natively(
             _native_restore, file_path, home, keys_password
@@ -1451,6 +1495,7 @@ def recover(file_path: str, keys_password: str | None = None) -> KeysRestore:
     _upgrade_restored_database()
     if result.restored_any_db:
         _forget_restored_credentials()
+        _put_back_device_id(device_id)
 
     if result.key_files:
         identity_backup.install(result.key_files)
