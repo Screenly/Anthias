@@ -6,7 +6,7 @@
       "name": "anthias",
       "dependencies": {
         "@alpinejs/focus": "^3.17.6",
-        "@fontsource/plus-jakarta-sans": "^5.3.0",
+        "@fontsource/plus-jakarta-sans": "^5.3.1",
         "@tabler/icons-webfont": "^3.55.0",
         "alpinejs": "^3.17.6",
         "flatpickr": "^4.6.13",
@@ -30,7 +30,7 @@
   "packages": {
     "@alpinejs/focus": ["@alpinejs/focus@3.17.6", "", { "dependencies": { "focus-trap": "^8.0.0", "tabbable": "^6.4.0" } }, "sha512-EAC/B/Da6VIs42vQzCQu382NREO59AdXoPzrj9gXpX9jXKVhQZw5zT87VXoMuubfNOkjSjQR1H8KtOJkDZs9YQ=="],
 
-    "@fontsource/plus-jakarta-sans": ["@fontsource/plus-jakarta-sans@5.3.0", "", {}, "sha512-9WRw3G74Ve4cyPApAZSXLPY5DiLOZXDn7Q7dIBjFBpA0Pj56ljDItEdy2UUajjJxRuTg2HkMLO5C3K2nAQORWg=="],
+    "@fontsource/plus-jakarta-sans": ["@fontsource/plus-jakarta-sans@5.3.1", "", {}, "sha512-69CJHuzGRXTqjLASkPMomwWcv/DBC34jMnQulLyag+2hjfFtcCg8MwRcCgquIVRPx99AZq3rqvKBDOu8a/WCaQ=="],
 
     "@happy-dom/global-registrator": ["@happy-dom/global-registrator@21.0.4", "", { "dependencies": { "@types/node": ">=20.0.0", "happy-dom": "^21.0.4" } }, "sha512-Bbr0hW9hhDhBf3Jp0EyDlkCbFgbr0z2jd3BMKYOYW+fOkPM4Nx195GMXyCtRCGEgoNn6i09FabXrSkNFm2ONzg=="],
 

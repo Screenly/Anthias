@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@alpinejs/focus": "^3.17.6",
-    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@tabler/icons-webfont": "^3.55.0",
     "alpinejs": "^3.17.6",
     "flatpickr": "^4.6.13",
