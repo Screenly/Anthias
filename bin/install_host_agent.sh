@@ -66,10 +66,26 @@ if systemctl cat "${UNIT}" >/dev/null 2>&1; then
     # The Python agent's venv stays until the binary is running, so the
     # unit can fall back to it (see the unit's ExecStart). Once the unit
     # is up on the binary, the venv is dead weight: remove it.
+    #
+    # A unit installed before the binary existed runs the Python agent
+    # from the venv and nothing else. Ansible replaces it, but someone
+    # who runs upgrade_containers.sh straight after a `git pull` skips
+    # ansible and keeps the old unit, which is still active here because
+    # it is running Python. Removing the venv then would kill the host
+    # agent on its next start, so leave it until the unit can run the
+    # binary. Ask systemd for the effective ExecStart rather than reading
+    # the unit file: a drop-in can override it.
     AGENT_USER="$(systemctl show -p User --value "${UNIT}")"
     AGENT_HOME="$(getent passwd "${AGENT_USER:-root}" | cut -d: -f6)"
     LEGACY_VENV="${AGENT_HOME}/installer_venv"
     if [[ -n "${AGENT_HOME}" && -d "${LEGACY_VENV}" ]]; then
+        EXEC_START="$(systemctl show -p ExecStart --value "${UNIT}")"
+        if [[ "${EXEC_START}" != *"${TARGET}"* ]]; then
+            echo "${UNIT} still runs the Python host agent, so" \
+                 "${LEGACY_VENV} stays. Re-run the Anthias installer to" \
+                 "switch it to ${TARGET}." >&2
+            exit 0
+        fi
         sleep 2
         if systemctl is-active --quiet "${UNIT}"; then
             sudo rm -rf "${LEGACY_VENV}"
