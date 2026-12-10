@@ -5,12 +5,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
+from redis.exceptions import ConnectionError as RedisConnectionError
 from requests.exceptions import ConnectionError as RequestsConnectionError
 from requests.exceptions import HTTPError, Timeout
 
 from anthias_common import touch_stats
-from anthias_server.app.models import Asset
+from anthias_server.app.models import Asset, DeviceIdentity
 from anthias_server.lib import telemetry
+
+pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
@@ -183,29 +186,66 @@ def test_sets_cooldown_after_success(
 
 
 @patch.object(telemetry, 'requests_post')
-def test_reuses_persisted_device_id(
+def test_reuses_the_device_id_in_the_database(
     mock_post: Any,
     telemetry_env: None,
     redis_data: dict[str, str],
 ) -> None:
-    redis_data[telemetry.DEVICE_ID_KEY] = 'persisted-id-123'
+    DeviceIdentity.objects.create(
+        pk=DeviceIdentity.SINGLETON_PK, device_id='persisted-id-123'
+    )
+    redis_data[telemetry.LEGACY_DEVICE_ID_KEY] = 'stale-redis-id'
     telemetry.send_telemetry()
     payload = json.loads(mock_post.call_args.kwargs['data'])
     assert payload['client_id'] == 'persisted-id-123'
+    # The database wins, and the legacy key is brought in step.
+    assert redis_data[telemetry.LEGACY_DEVICE_ID_KEY] == 'persisted-id-123'
 
 
 @patch.object(telemetry, 'requests_post')
-def test_generates_and_persists_new_device_id(
-    _mock_post: Any,
+def test_generates_and_stores_a_new_device_id_in_the_database(
+    mock_post: Any,
     telemetry_env: None,
     redis_data: dict[str, str],
 ) -> None:
-    assert telemetry.DEVICE_ID_KEY not in redis_data
     telemetry.send_telemetry()
-    assert telemetry.DEVICE_ID_KEY in redis_data
-    assert (
-        len(redis_data[telemetry.DEVICE_ID_KEY]) == telemetry.DEVICE_ID_LENGTH
-    )
+    row = DeviceIdentity.objects.get()
+    assert row.pk == DeviceIdentity.SINGLETON_PK
+    assert len(row.device_id) == telemetry.DEVICE_ID_LENGTH
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    assert payload['client_id'] == row.device_id
+    # Mirrored to the legacy key, so a rollback keeps reporting it.
+    assert redis_data[telemetry.LEGACY_DEVICE_ID_KEY] == row.device_id
+    # And the next send reuses it.
+    assert telemetry.get_device_id() == row.device_id
+
+
+@patch.object(telemetry, 'requests_post')
+def test_carries_the_redis_device_id_over_to_the_database(
+    mock_post: Any,
+    telemetry_env: None,
+    redis_data: dict[str, str],
+) -> None:
+    """A device upgraded from an image that kept the id in Redis keeps
+    it, so GA4 doesn't count it as a new device. The Redis key stays
+    for a rollback to that image."""
+    redis_data[telemetry.LEGACY_DEVICE_ID_KEY] = 'legacy-id-12345'
+    telemetry.send_telemetry()
+    assert DeviceIdentity.objects.get().device_id == 'legacy-id-12345'
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    assert payload['client_id'] == 'legacy-id-12345'
+    assert redis_data[telemetry.LEGACY_DEVICE_ID_KEY] == 'legacy-id-12345'
+
+
+def test_generates_a_device_id_when_redis_is_unreachable(
+    telemetry_env: None,
+    fake_redis: MagicMock,
+) -> None:
+    fake_redis.get.side_effect = RedisConnectionError
+    fake_redis.set.side_effect = RedisConnectionError
+    device_id = telemetry.get_device_id()
+    assert len(device_id) == telemetry.DEVICE_ID_LENGTH
+    assert DeviceIdentity.objects.get().device_id == device_id
 
 
 @patch.object(telemetry, 'requests_post')

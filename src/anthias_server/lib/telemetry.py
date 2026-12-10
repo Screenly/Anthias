@@ -13,7 +13,11 @@ from anthias_common import touch_stats
 from anthias_common.device_helper import parse_cpu_info
 from anthias_common.utils import connect_to_redis, is_balena_app, is_ci
 from anthias_common.version import get_anthias_release
-from anthias_server.app.models import Asset, is_interactive
+from anthias_server.app.models import (
+    Asset,
+    DeviceIdentity,
+    is_interactive,
+)
 from anthias_server.lib.diagnostics import get_git_branch, get_git_short_hash
 from anthias_server.settings import settings
 
@@ -31,22 +35,60 @@ ANALYTICS_TIMEOUT = 5
 # emit at most one telemetry event per 24h.
 TELEMETRY_COOLDOWN_TTL = 60 * 60 * 24
 TELEMETRY_COOLDOWN_KEY = 'telemetry-cooldown'
-DEVICE_ID_KEY = 'device_id'
+# Where devices set up before ``DeviceIdentity`` kept their id. Read to
+# carry it over, and kept in step with the database so a rollback to an
+# image that reads it from here still reports the same id.
+LEGACY_DEVICE_ID_KEY = 'device_id'
 DEVICE_ID_LENGTH = 15
 
 r = connect_to_redis()
 
 
-def _get_device_id() -> str:
-    cached = r.get(DEVICE_ID_KEY)
-    if cached:
-        return cached
-    device_id = ''.join(
+def _new_device_id() -> str:
+    return ''.join(
         secrets.choice(string.ascii_lowercase + string.digits)
         for _ in range(DEVICE_ID_LENGTH)
     )
-    r.set(DEVICE_ID_KEY, device_id)
-    return device_id
+
+
+def get_device_id() -> str:
+    """This device's telemetry id, created on first use.
+
+    Stored in the database (``DeviceIdentity``). A device that already
+    has an id in Redis keeps it, so the upgrade doesn't make GA4 count
+    it as a new device.
+    """
+    row = DeviceIdentity.objects.filter(pk=DeviceIdentity.SINGLETON_PK).first()
+    legacy = _legacy_device_id()
+    if row is None:
+        row, _ = DeviceIdentity.objects.get_or_create(
+            pk=DeviceIdentity.SINGLETON_PK,
+            defaults={'device_id': legacy or _new_device_id()},
+        )
+    if legacy != row.device_id:
+        _mirror_legacy_device_id(row.device_id)
+    return row.device_id
+
+
+def _legacy_device_id() -> str | None:
+    try:
+        return r.get(LEGACY_DEVICE_ID_KEY)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('legacy device id lookup failed: %s', exc)
+        return None
+
+
+def _mirror_legacy_device_id(device_id: str) -> None:
+    """Best effort: a Redis fault only costs the rollback case, so it
+    must not stop the id being sent."""
+    try:
+        r.set(LEGACY_DEVICE_ID_KEY, device_id)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('legacy device id mirror failed: %s', exc)
 
 
 # Asset mimetypes counted individually in the payload. Anything outside
@@ -230,7 +272,7 @@ def _build_payload(
     if touch_event is not None:
         events.append(touch_event)
     return {
-        'client_id': _get_device_id(),
+        'client_id': get_device_id(),
         'events': events,
     }
 
