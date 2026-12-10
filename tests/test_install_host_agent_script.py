@@ -24,22 +24,12 @@ REPO_ROOT = os.path.abspath(
 SCRIPT = os.path.join(REPO_ROOT, 'bin', 'install_host_agent.sh')
 TARGET = '/usr/local/bin/anthias-host-agent'
 
-PYTHON_ONLY_UNIT = """\
-[Service]
-User=pi
-ExecStart=/home/pi/installer_venv/bin/python -m anthias_host_agent
-"""
+PYTHON_ONLY = '/home/pi/installer_venv/bin/python -m anthias_host_agent'
 
-BINARY_UNIT = f"""\
-[Unit]
-ConditionFileIsExecutable=|{TARGET}
-ConditionFileIsExecutable=|/home/pi/installer_venv/bin/python
-
-[Service]
-User=pi
-ExecStart=/bin/sh -c 'if [ -x {TARGET} ]; then exec {TARGET}; fi; \
-exec /home/pi/installer_venv/bin/python -m anthias_host_agent'
-"""
+BINARY_WITH_FALLBACK = (
+    f'/bin/sh -c if [ -x {TARGET} ]; then exec {TARGET}; fi; '
+    'exec /home/pi/installer_venv/bin/python -m anthias_host_agent'
+)
 
 
 class Harness:
@@ -48,7 +38,7 @@ class Harness:
         self.bin_dir = os.path.join(workdir, 'bin')
         self.home = os.path.join(workdir, 'home')
         self.venv = os.path.join(self.home, 'installer_venv')
-        self.unit_path = os.path.join(workdir, 'unit')
+        self.exec_start_path = os.path.join(workdir, 'exec_start')
         self.log = os.path.join(workdir, 'calls.log')
         os.makedirs(self.bin_dir)
         os.makedirs(os.path.join(self.venv, 'bin'))
@@ -82,8 +72,11 @@ class Harness:
             '#!/bin/sh\n'
             f'echo "systemctl $*" >> {log}\n'
             'case "$1" in\n'
-            f'  cat) cat {self.unit_path} ;;\n'
-            '  show) echo pi ;;\n'
+            '  show)\n'
+            '    case "$3" in\n'
+            f'      ExecStart) cat {self.exec_start_path} ;;\n'
+            '      *) echo pi ;;\n'
+            '    esac ;;\n'
             'esac\n',
         )
 
@@ -93,9 +86,11 @@ class Harness:
             f.write(body)
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
 
-    def run(self, unit: str) -> 'subprocess.CompletedProcess[str]':
-        with open(self.unit_path, 'w') as f:
-            f.write(unit)
+    def run(self, exec_start: str) -> 'subprocess.CompletedProcess[str]':
+        # What `systemctl show -p ExecStart --value` prints: the
+        # effective command, after any drop-ins.
+        with open(self.exec_start_path, 'w') as f:
+            f.write(f'{{ path=/bin/sh ; argv[]={exec_start} ; }}\n')
         env = os.environ.copy()
         env['PATH'] = f'{self.bin_dir}:{env.get("PATH", "/usr/bin:/bin")}'
         return subprocess.run(
@@ -124,7 +119,7 @@ def harness() -> Iterator[Harness]:
 def test_venv_is_removed_once_the_unit_runs_the_binary(
     harness: Harness,
 ) -> None:
-    result = harness.run(BINARY_UNIT)
+    result = harness.run(BINARY_WITH_FALLBACK)
 
     assert 'systemctl restart anthias-host-agent.service' in harness.calls
     assert not os.path.exists(harness.venv)
@@ -134,7 +129,7 @@ def test_venv_is_removed_once_the_unit_runs_the_binary(
 def test_venv_stays_while_the_unit_can_only_run_python(
     harness: Harness,
 ) -> None:
-    result = harness.run(PYTHON_ONLY_UNIT)
+    result = harness.run(PYTHON_ONLY)
 
     # The binary is still installed, ready for the installer's new unit.
     assert any(call.startswith('mv ') for call in harness.calls)

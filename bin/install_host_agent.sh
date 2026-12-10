@@ -73,12 +73,14 @@ if systemctl cat "${UNIT}" >/dev/null 2>&1; then
     # ansible and keeps the old unit, which is still active here because
     # it is running Python. Removing the venv then would kill the host
     # agent on its next start, so leave it until the unit can run the
-    # binary.
+    # binary. Ask systemd for the effective ExecStart rather than reading
+    # the unit file: a drop-in can override it.
     AGENT_USER="$(systemctl show -p User --value "${UNIT}")"
     AGENT_HOME="$(getent passwd "${AGENT_USER:-root}" | cut -d: -f6)"
     LEGACY_VENV="${AGENT_HOME}/installer_venv"
     if [[ -n "${AGENT_HOME}" && -d "${LEGACY_VENV}" ]]; then
-        if ! systemctl cat "${UNIT}" 2>/dev/null | grep -qF "${TARGET}"; then
+        EXEC_START="$(systemctl show -p ExecStart --value "${UNIT}")"
+        if [[ "${EXEC_START}" != *"${TARGET}"* ]]; then
             echo "${UNIT} still runs the Python host agent, so" \
                  "${LEGACY_VENV} stays. Re-run the Anthias installer to" \
                  "switch it to ${TARGET}." >&2
