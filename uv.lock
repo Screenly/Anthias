@@ -273,15 +273,15 @@ dev = [
 dev-host = [
     { name = "ansible-lint", specifier = "==26.11.1" },
     { name = "celery-types", specifier = "==0.26.0" },
-    { name = "django-stubs", specifier = "==6.1.2" },
+    { name = "django-stubs", specifier = "==6.1.3" },
     { name = "djangorestframework-stubs", specifier = "==3.18.2" },
     { name = "mypy", specifier = "==2.4.1" },
     { name = "ruff", specifier = "==0.17.6" },
     { name = "tenacity", specifier = "==9.2.1" },
-    { name = "types-gunicorn", specifier = "==27.0.1.20261122" },
-    { name = "types-psutil", specifier = "==7.2.2.20261122" },
+    { name = "types-gunicorn", specifier = "==27.0.1.20261206" },
+    { name = "types-psutil", specifier = "==7.2.2.20261206" },
     { name = "types-python-dateutil", specifier = "==2.9.0.20261122" },
-    { name = "types-pytz", specifier = "==2026.6.0.20261202" },
+    { name = "types-pytz", specifier = "==2026.6.0.20261206" },
     { name = "types-pyyaml", specifier = "==6.0.12.20260518" },
 ]
 docker-image-builder = [
@@ -306,8 +306,8 @@ mypy = [
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "django", specifier = "==5.2.17" },
     { name = "django-dbbackup", specifier = "==5.4.3" },
-    { name = "django-stubs", specifier = "==6.1.2" },
-    { name = "django-stubs-ext", specifier = "==6.1.2" },
+    { name = "django-stubs", specifier = "==6.1.3" },
+    { name = "django-stubs-ext", specifier = "==6.1.3" },
     { name = "djangorestframework", specifier = "==3.18.3" },
     { name = "djangorestframework-stubs", specifier = "==3.18.2" },
     { name = "drf-spectacular", specifier = "==0.30.0" },
@@ -321,10 +321,10 @@ mypy = [
     { name = "ruff", specifier = "==0.17.6" },
     { name = "sentry-sdk", specifier = "==2.77.0" },
     { name = "tenacity", specifier = "==9.2.1" },
-    { name = "types-gunicorn", specifier = "==27.0.1.20261122" },
-    { name = "types-psutil", specifier = "==7.2.2.20261122" },
+    { name = "types-gunicorn", specifier = "==27.0.1.20261206" },
+    { name = "types-psutil", specifier = "==7.2.2.20261206" },
     { name = "types-python-dateutil", specifier = "==2.9.0.20261122" },
-    { name = "types-pytz", specifier = "==2026.6.0.20261202" },
+    { name = "types-pytz", specifier = "==2026.6.0.20261206" },
     { name = "types-pyyaml", specifier = "==6.0.12.20260518" },
     { name = "websockets", specifier = "==17.4" },
     { name = "whitenoise", specifier = "==6.12.0" },
@@ -338,7 +338,7 @@ server = [
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "django", specifier = "==5.2.17" },
     { name = "django-dbbackup", specifier = "==5.4.3" },
-    { name = "django-stubs-ext", specifier = "==6.1.2" },
+    { name = "django-stubs-ext", specifier = "==6.1.3" },
     { name = "djangorestframework", specifier = "==3.18.3" },
     { name = "drf-spectacular", specifier = "==0.30.0" },
     { name = "jinja2", specifier = "==3.1.6" },
@@ -370,7 +370,7 @@ test = [
     { name = "cryptography", specifier = "==51.0.1" },
     { name = "django", specifier = "==5.2.17" },
     { name = "django-dbbackup", specifier = "==5.4.3" },
-    { name = "django-stubs-ext", specifier = "==6.1.2" },
+    { name = "django-stubs-ext", specifier = "==6.1.3" },
     { name = "djangorestframework", specifier = "==3.18.3" },
     { name = "drf-spectacular", specifier = "==0.30.0" },
     { name = "jinja2", specifier = "==3.1.6" },
@@ -1028,7 +1028,7 @@ wheels = [
 
 [[package]]
 name = "django-stubs"
-version = "6.1.2"
+version = "6.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
@@ -1036,22 +1036,22 @@ dependencies = [
     { name = "types-pyyaml" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/d0/00a9af43bf65ee54706e29b1c41b3a00d7a97157fbf97ed3038dcc73d584/django_stubs-6.1.2.tar.gz", hash = "sha256:d62b15fa5cbae79b1922d015e1454d299959d230221dadb23f65c749480b97ec", size = 295860, upload-time = "2026-10-05T06:47:17.595Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/8b/7526386c0ee5be4a8bb12796347eb9b260941d03be63f53a6fb2b5a6dfd2/django_stubs-6.1.3.tar.gz", hash = "sha256:ee74a2ac567dcfb99a135cc5d9f092ce9a56266b8b58431e608be1211a42f7a3", size = 348653, upload-time = "2026-12-05T18:38:21.022Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/36/206be00ba6aaf21c72cf61fd38cee492c7dcf51eac72fd61a9f7ddd0f916/django_stubs-6.1.2-py3-none-any.whl", hash = "sha256:ffb6e74f54b8c1f9b2f3bc4852c5abbaa2324b2a7cb1c51854c5f95abe67165c", size = 559846, upload-time = "2026-10-05T06:47:15.889Z" },
+    { url = "https://files.pythonhosted.org/packages/04/47/9da25128418f78b87bffc5559340391d4377a9e9de6b4177794306828d1a/django_stubs-6.1.3-py3-none-any.whl", hash = "sha256:e23bc1b9e700817d1f369bfea62016c55c1d9ad7bc9ba73d3a21fc2008797816", size = 572723, upload-time = "2026-12-05T18:38:19.722Z" },
 ]
 
 [[package]]
 name = "django-stubs-ext"
-version = "6.1.2"
+version = "6.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d9/62/de532d58736d671b9ac0c0467909a9429758ae579d636e868ce74519566b/django_stubs_ext-6.1.2.tar.gz", hash = "sha256:2142da7fffbbe897ccecf9b4c97e09ea1a2e9291760b0a824b4c402b375ce6f9", size = 7221, upload-time = "2026-10-05T06:46:43.717Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/e7/d76c6260f4e6cd44c63779c297db9c54367995e70cc72d2ff9e3a21f09b2/django_stubs_ext-6.1.3.tar.gz", hash = "sha256:b6eda763b19f469a7baefc434b0a2bfea5cf5760be7c1cadc5d63a6f10f13091", size = 8245, upload-time = "2026-12-05T18:37:58.509Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/21/bb/393c3c1e24aaf37d62918ea50f3ea22e30d5f3162fc62f4c3bf3275e5ed3/django_stubs_ext-6.1.2-py3-none-any.whl", hash = "sha256:7334e687ab6dc78a6c3da90ab1ccb0e412efd827ea11de8d3f85adbad948abb1", size = 10850, upload-time = "2026-10-05T06:46:42.647Z" },
+    { url = "https://files.pythonhosted.org/packages/60/9f/991968d23b80413fc75b602a60afb90c068c0a9f4a701d913d59ad3ccb15/django_stubs_ext-6.1.3-py3-none-any.whl", hash = "sha256:ff528a9b42d8b44e84b6bc4c6256995d852ca66defc41ca76d91af0af37596dc", size = 11140, upload-time = "2026-12-05T18:37:57.476Z" },
 ]
 
 [[package]]
@@ -2346,20 +2346,20 @@ wheels = [
 
 [[package]]
 name = "types-gunicorn"
-version = "27.0.1.20261122"
+version = "27.0.1.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4f/f6/2b240bdc720c2eabdbda7461f7bada021838d59aae75fc61c57f1ef808f1/types_gunicorn-27.0.1.20261122.tar.gz", hash = "sha256:afc938016ad51dc278c05e3d8ddbb5b37599bd98f4831eed1f2f233132b34fde", size = 37503, upload-time = "2026-11-22T08:59:30.651Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/43/61d91c813e61d9efed44f8aaa7326c0152e079c49a2f64e401f10476919c/types_gunicorn-27.0.1.20261206.tar.gz", hash = "sha256:d49a16e6251866789124e349b8eeafbf89f3a01b5c57c6a4570ec5467536a08d", size = 37524, upload-time = "2026-12-06T09:35:48.044Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/b2/d52802cd4325a3026e3a926167f9b9c140fe8e0446b26b00e85871da4661/types_gunicorn-27.0.1.20261122-py3-none-any.whl", hash = "sha256:b449862ad37015d74c32075d6ea55d034583868562e45f77cd5cbf1442cc410d", size = 56398, upload-time = "2026-11-22T08:59:29.846Z" },
+    { url = "https://files.pythonhosted.org/packages/de/4d/95dd8b98d3a427faea94ed7ef8e6894b4e458d8c1e5a32e5e6f26e4737f1/types_gunicorn-27.0.1.20261206-py3-none-any.whl", hash = "sha256:b08ce6692dc3d13f678934151f637b799757227c58c03a876986bed1f9dfb641", size = 56353, upload-time = "2026-12-06T09:35:47.104Z" },
 ]
 
 [[package]]
 name = "types-psutil"
-version = "7.2.2.20261122"
+version = "7.2.2.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/af/c3/f2b13b3a78628887c407bee49eed3e8bfb5e23e2e8407c31146269226215/types_psutil-7.2.2.20261122.tar.gz", hash = "sha256:30879c88d871c99f4a632cb17826ce8ec55de2c4884ed84e4f8f293b91c6439e", size = 27671, upload-time = "2026-11-22T09:00:03.397Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/8f/0c4152199af64069de1d2ff8d45f7b5833190216535a20136ce31265e72d/types_psutil-7.2.2.20261206.tar.gz", hash = "sha256:a65f97235ac33751c85cee0c5679f6aa4e70fb874b2913f6ded27e44a8b0c6b7", size = 27694, upload-time = "2026-12-06T09:35:58.279Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/da/cc4e00f377450ebc69075f10eea90dce14a534e789426367347e1a1a64b2/types_psutil-7.2.2.20261122-py3-none-any.whl", hash = "sha256:ee60d47cddb6ecace68aeb5326bce47fef706a00f728df7ec27dae31d4ed8472", size = 33505, upload-time = "2026-11-22T09:00:02.507Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/cd/e16fe171243bc3b1a6dbbeb9feb1ad841ce56a8ed07cf6fb28d0a0e57ca2/types_psutil-7.2.2.20261206-py3-none-any.whl", hash = "sha256:fbcc8aae1e196d4c46d6f71d65af7a43b457be92fe51fb5360d72794c648c4e5", size = 33478, upload-time = "2026-12-06T09:35:57.358Z" },
 ]
 
 [[package]]
@@ -2373,11 +2373,11 @@ wheels = [
 
 [[package]]
 name = "types-pytz"
-version = "2026.6.0.20261202"
+version = "2026.6.0.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/8f/51/b7fbb9cca67033dc2fe14a2904fa19ba6eeb7f6a623717ee20e0fcf4bb1e/types_pytz-2026.6.0.20261202.tar.gz", hash = "sha256:618f17f560cb85ddecde6a3e28c36ae9c860a8cc7f6e2b2b1007f659e3cfa8cf", size = 11176, upload-time = "2026-12-02T23:28:44.092Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d0/1b/e920e7ff487c85c1cfb05037fed5b72d75787d1a97abba91d28792b87554/types_pytz-2026.6.0.20261206.tar.gz", hash = "sha256:0f431501c84bfdd83814246e0e499c62545b2032b95e58fdbc60c25c8e06eb59", size = 11195, upload-time = "2026-12-06T09:35:37.723Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/32/bc5fb94d551e14c1c59a649375547aa43b9781c50d24f2fc9e4b95aa6595/types_pytz-2026.6.0.20261202-py3-none-any.whl", hash = "sha256:49d7444d98ea031e769b7dbe27475c137e60800c8f8536d869fe9c8ee1249db8", size = 10174, upload-time = "2026-12-02T23:28:43.348Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/5b/d792f96a30529a547dfaf2d35c325e31c7f04ebd822579011cf1053fda81/types_pytz-2026.6.0.20261206-py3-none-any.whl", hash = "sha256:e099103b2a0599e44ac5fcde1810d1505c71942b2edd687f6067fcbabdd78b08", size = 10161, upload-time = "2026-12-06T09:35:36.875Z" },
 ]
 
 [[package]]
@@ -2718,9 +2718,9 @@ wheels = [
 
 [[package]]
 name = "yt-dlp"
-version = "2026.11.23"
+version = "2026.12.6"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c4/5a/1b6b13c8bf553841e7deaf204105dc63d4765aca9143def73a130da228c1/yt_dlp-2026.11.23.tar.gz", hash = "sha256:1db83772a8de7855a2dab551a94d7f617c88629dfdf506531c06b369b47f88a4", size = 3051332, upload-time = "2026-11-23T23:50:02.694Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/14/5d/f6f733e90d147668e330c5570315b1bea85182ee8dd879aa6e93588459d5/yt_dlp-2026.12.6.tar.gz", hash = "sha256:3001cfa50c0f272c708a4c4b309fbfd0548334ae85b09d5488e338d878c62a75", size = 3061476, upload-time = "2026-12-06T01:09:19.517Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/30/1e/f4bf64ca733135e609696c6df77a6c22c6d4909b6e293e4563ae51ea335c/yt_dlp-2026.11.23-py3-none-any.whl", hash = "sha256:e9188e0c559905f7ee05acc1ba0b6fb3f310e7565bf6dea5f62b5300e0775e35", size = 3186416, upload-time = "2026-11-23T23:50:00.052Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/76/fe095c284a3f5e2e58d13e3df86a9b0469685e1807472d23a3e8891b7ded/yt_dlp-2026.12.6-py3-none-any.whl", hash = "sha256:68889fa4cd4a5fc89487cd0c53bb7e33ec1ec8213df249604a6a6bb7adde1992", size = 3194206, upload-time = "2026-12-06T01:09:17.258Z" },
 ]
