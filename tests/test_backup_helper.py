@@ -2305,3 +2305,40 @@ def test_recover_puts_the_device_id_back_only_when_a_database_came_back(
         recover(file_path)
     # The fixture home has no database, so nothing was restored.
     put_back.assert_not_called()
+
+
+def test_a_database_placed_as_is_drops_the_backups_id(
+    tmp_path: Any,
+) -> None:
+    """With no database of its own, the device has no id to keep, so
+    the backup's is dropped rather than reported as this device's. The
+    file keeps its journal mode and the write lands in it, not in a
+    -wal that the restore then clears."""
+    db = str(tmp_path / 'placed.db')
+    _identity_db(db, ['other-device'])
+    backup_helper._drop_device_identity(db)
+    assert not path.exists(db + '-wal') or path.getsize(db + '-wal') == 0
+    assert _identity_rows(db) == []
+    conn = sqlite3.connect(db)
+    try:
+        assert conn.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+    finally:
+        conn.close()
+
+
+def test_recover_with_no_live_database_drops_the_backups_id(
+    backup_home: str,
+) -> None:
+    """End to end through ``recover()``: a backup whose database lands
+    where there was none carries no device id."""
+    db_dir = path.join(backup_home, '.anthias')
+    os.makedirs(db_dir, exist_ok=True)
+    db = path.join(db_dir, 'anthias.db')
+    _identity_db(db, ['other-device'])
+    archive_name = create_backup()
+    file_path = path.join(backup_home, static_dir, archive_name)
+    for suffix in ('', '-wal', '-shm'):
+        if path.exists(db + suffix):
+            os.remove(db + suffix)
+    recover(file_path)
+    assert _identity_rows(db) == []

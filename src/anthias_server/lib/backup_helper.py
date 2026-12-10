@@ -1239,23 +1239,42 @@ def _keep_live_device_identity(
     except sqlite3.Error:
         logger.exception('Could not read the device id before restoring')
         return
-    conn = sqlite3.connect(staged_path, isolation_level=None)
+    _set_device_identity(staged_path, live_rows)
+
+
+def _drop_device_identity(db_path: str) -> None:
+    """Drop the backup's telemetry id from a database restored where
+    there was none. With no database of its own this device has no id
+    to keep, and keeping the backup's would report it as the device the
+    backup came from (see ``_keep_live_device_identity``). Best effort:
+    it must not fail a restore that placed the file."""
+    try:
+        _set_device_identity(db_path, [])
+    except sqlite3.Error:
+        logger.exception('Could not drop the restored device id')
+
+
+def _set_device_identity(db_path: str, rows: list[tuple[object, ...]]) -> None:
+    """Replace the ``device_identity`` rows in the database file at
+    ``db_path``, one no connection is open on. Older backups have no
+    such table and are left alone: ``_put_back_device_id`` handles them
+    once the restored database has been migrated."""
+    conn = sqlite3.connect(db_path, isolation_level=None)
     try:
         if not _has_table(conn, _DEVICE_IDENTITY_TABLE):
-            # An older backup: ``_put_back_device_id`` handles it once
-            # the restored database has been migrated.
             return
-        # The staged copy is read back through an immutable connection,
-        # which ignores a -wal, so the write must land in the file.
-        conn.execute('PRAGMA journal_mode=DELETE')
         conn.execute('BEGIN IMMEDIATE')
         conn.execute('DELETE FROM device_identity')
         conn.executemany(
             'INSERT INTO device_identity (id, device_id, created_at) '
             'VALUES (?, ?, ?)',
-            live_rows,
+            rows,
         )
         conn.execute('COMMIT')
+        # Fold a WAL write back into the file, keeping its journal mode:
+        # the staged copy is read through an immutable connection, which
+        # ignores a -wal, and a placed file has its sidecars cleared.
+        conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
     finally:
         conn.close()
 
@@ -1577,6 +1596,7 @@ def _recover_natively(
         # beside ``target`` are not ours to delete. Remember which file
         # was staged; the cleanup below only touches a target that turned
         # into it (a rename keeps the inode).
+        _drop_device_identity(staged_path)
         staged_id = _regular_file_beneath(root, staged_path)
         if staged_id is None:
             raise BackupRecoverError(
@@ -1769,6 +1789,7 @@ def _extract_with_tarfile(
                     ):
                         continue
                     tar.extract(member, **extract_kwargs)
+                    _drop_device_identity(path.realpath(db_path))
                     # No live database was there, so the file was written
                     # as-is. On an upgraded device ``.screenly`` and
                     # ``screenly.db`` are back-compat symlinks to
