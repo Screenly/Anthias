@@ -68,7 +68,8 @@ stored on the device. There is a command-line equivalent with a `--dry-run`
 option if you would rather preview first.
 
 Two things will not come across, and it is better to know now: audio and
-documents such as PDF and PowerPoint, which Anthias does not play, and
+documents such as PDF and PowerPoint (upload a PDF yourself and it plays as a
+slideshow), and
 Yodeck's apps and widgets. Those render inside Yodeck, so their internal URLs
 would only produce broken assets here. The wizard lists anything it skips
 along with the reason rather than importing it half-way. Full detail is in the

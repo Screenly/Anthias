@@ -795,10 +795,20 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
                 file_type = f'image/{ext.lstrip(".")}'
             elif ext in video_exts:
                 file_type = f'video/{ext.lstrip(".")}'
-    if file_type.split('/')[0] not in ('image', 'video'):
+    # A PDF is stored as an image row: the pipeline turns it into an
+    # animated WebP slideshow (processing._run_document_normalisation).
+    is_document_upload = 'application/pdf' in (file_type, client_type) or (
+        path.splitext(upload_name)[1].lower() == '.pdf'
+    )
+    if is_document_upload:
+        file_type = 'application/pdf'
+    elif file_type.split('/')[0] not in ('image', 'video'):
         return _asset_table_response(
             request,
-            toast=('error', 'Invalid file type. Expected image or video.'),
+            toast=(
+                'error',
+                'Invalid file type. Expected image, video or PDF.',
+            ),
         )
 
     # Operator-friendly display name: 'My_day-2.mp4' → 'My Day 2'.
@@ -808,7 +818,7 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
     # has a breadcrumb back to what they picked.
     display_name = _prettify_upload_name(upload_name)
 
-    mimetype = file_type.split('/')[0]
+    mimetype = 'image' if is_document_upload else file_type.split('/')[0]
 
     # Preserve the source extension on disk so the normalisation
     # pipeline can identify the format from the filename without
@@ -939,7 +949,9 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
     )
     is_processing = is_video or needs_image_pipeline
 
-    duration = settings['default_duration']
+    # A PDF's duration is the whole document; 0 lets the conversion
+    # give every page the default duration once it knows the count.
+    duration = 0 if is_document_upload else settings['default_duration']
 
     now = timezone.now()
     # Count is_enabled rows (the same partition the home page uses to
@@ -994,7 +1006,9 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'info',
-                f'Uploaded {upload_name} — converting image…',
+                f'Uploaded {upload_name} — converting '
+                + ('PDF' if is_document_upload else 'image')
+                + '…',
             ),
             offer_review_cta=True,
         )
@@ -1020,6 +1034,7 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
     # update would let the row desync from the actual content (an image
     # row marked as 'webpage', etc.). The edit modal renders mimetype
     # read-only for the same reason.
+    new_duration: int | None = None
     if asset.mimetype == 'video':
         # Video duration is owned by the probe_video_duration Celery
         # task, not the edit form. Leave the persisted value alone so
@@ -1032,8 +1047,10 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
     else:
         # Clamp (rather than reject) like the refresh-interval handler
         # below — an out-of-range duration would crash-loop the
-        # viewer's Event.wait (Sentry ANTHIAS-3E).
-        asset.duration = clamp_duration(
+        # viewer's Event.wait (Sentry ANTHIAS-3E). Applied just before
+        # the save: for a converted PDF it rewrites the file, which
+        # must not happen when a later check rejects the form.
+        new_duration = clamp_duration(
             request.POST.get('duration') or asset.duration or 0
         )
     start = request.POST.get('start_date')
@@ -1211,6 +1228,10 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
         asset.metadata = metadata
         asset.uri = app_uri
 
+    if new_duration is not None:
+        from anthias_server.processing import set_asset_duration
+
+        set_asset_duration(asset, new_duration)
     asset.save()
     # Touch to start (SIRI-2498): through the helper, which clears any
     # other home asset first (the DB allows only one). An asset that is no
@@ -1563,7 +1584,12 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         base_qs.update(**shared)
     nonvideo_count = 0
     if apply_duration:
-        nonvideo_qs = base_qs.exclude(mimetype='video')
+        # A converted PDF's duration is spread over its pages, so one
+        # shared value would squeeze a long document; it is edited one
+        # row at a time instead.
+        nonvideo_qs = base_qs.exclude(mimetype='video').exclude(
+            metadata__has_key='document'
+        )
         nonvideo_count = nonvideo_qs.count()
         if nonvideo_count:
             nonvideo_qs.update(duration=new_duration)

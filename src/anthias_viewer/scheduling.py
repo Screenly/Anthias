@@ -56,6 +56,9 @@ def generate_asset_list() -> tuple[list[dict[str, Any]], datetime | None]:
     candidates = list(
         Asset.objects.filter(
             is_enabled=True,
+            # A row still in the pipeline has no playable file yet (a
+            # PDF mid-conversion would load as a blank image).
+            is_processing=False,
             start_date__isnull=False,
             end_date__isnull=False,
         ).order_by('play_order')

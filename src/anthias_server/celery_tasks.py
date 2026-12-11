@@ -305,6 +305,13 @@ NORMALIZE_VIDEO_TIME_LIMIT_S = 120
 NORMALIZE_VIDEO_SOFT_TIME_LIMIT_S = (
     NORMALIZE_VIDEO_TIME_LIMIT_S - MEDIA_TASK_TIMEOUT_HEADROOM_S
 )
+# A PDF renders up to MAX_DOCUMENT_PAGES pages at up to 60s each in
+# the worst case; the ceiling keeps a pathological file from holding a
+# worker for longer than a quarter of an hour.
+NORMALIZE_DOCUMENT_TIME_LIMIT_S = 900
+NORMALIZE_DOCUMENT_SOFT_TIME_LIMIT_S = (
+    NORMALIZE_DOCUMENT_TIME_LIMIT_S - MEDIA_TASK_TIMEOUT_HEADROOM_S
+)
 
 # How often controller mode polls its screens' status (see
 # anthias_server.controller.tasks.refresh_nodes). Five minutes: status
@@ -2209,3 +2216,30 @@ def normalize_video_asset(asset_id: str) -> None:
     if asset is None:
         return
     processing._run_unless_deleted(processing._run_video_normalisation, asset)
+
+
+@celery.task(
+    base=processing._NormalizeAssetTask,
+    time_limit=NORMALIZE_DOCUMENT_TIME_LIMIT_S,
+    soft_time_limit=NORMALIZE_DOCUMENT_SOFT_TIME_LIMIT_S,
+    autoretry_for=(OSError,),
+    dont_autoretry_for=(FileNotFoundError,),
+    # ``DocumentError`` is the operator-facing rejection (password,
+    # page limit, unreadable file) and ``FileNotFoundError`` a row
+    # deleted before pickup: outcomes, not faults, so neither reaches
+    # Sentry. on_failure still writes the Failed pill.
+    throws=(processing.DocumentError, FileNotFoundError),
+    retry_backoff=15,
+    retry_backoff_max=300,
+    retry_jitter=True,
+    max_retries=1,
+)
+def normalize_document_asset(asset_id: str) -> None:
+    """Turn an uploaded PDF into a looping animated WebP, one frame per
+    page. See ``processing._run_document_normalisation``."""
+    asset = processing._row_or_none(asset_id)
+    if asset is None:
+        return
+    processing._run_unless_deleted(
+        processing._run_document_normalisation, asset
+    )

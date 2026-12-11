@@ -26,7 +26,8 @@
       </div>
       {% endif %}
       <span class="asset-cell-name__icon">
-        {% if asset.mimetype == 'image' %}<i class="ti ti-photo"></i>
+        {% if asset.metadata.document %}<i class="ti ti-file-type-pdf"></i>
+        {% elif asset.mimetype == 'image' %}<i class="ti ti-photo"></i>
         {% elif asset.mimetype == 'video' %}<i class="ti ti-video"></i>
         {% else %}<i class="ti ti-world"></i>
         {% endif %}
