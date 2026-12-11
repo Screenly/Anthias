@@ -345,14 +345,21 @@ impl CurlTransport {
             .stdout(Stdio::null())
             .spawn()
             .map_err(|error| format!("unable to run curl: {error}"))?;
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin
+        // Dropping stdin at the end of this block closes the pipe, so curl
+        // sees EOF. A failed write (curl exited early, e.g. on a refused
+        // connection) is only reported after the wait below: returning
+        // first would drop `Child` unreaped and leave a zombie curl under
+        // the long-lived agent.
+        let written = match child.stdin.take() {
+            Some(mut stdin) => stdin
                 .write_all(body)
-                .map_err(|error| format!("unable to write to curl: {error}"))?;
-        }
+                .map_err(|error| format!("unable to write to curl: {error}")),
+            None => Ok(()),
+        };
         let status = child
             .wait()
             .map_err(|error| format!("curl did not finish: {error}"))?;
+        written?;
         if status.success() {
             Ok(())
         } else {
