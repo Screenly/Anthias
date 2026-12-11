@@ -459,4 +459,78 @@ mod tests {
         assert_eq!(issue_key(&message("x")), issue_key(&message("x")));
         assert_ne!(issue_key(&message("x")), issue_key(&message("y")));
     }
+
+    /// Reads one RESP array of bulk strings, as `Connection::send` writes it.
+    fn read_command(reader: &mut impl std::io::BufRead) -> Vec<Vec<u8>> {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        let count: usize = line.trim_end().strip_prefix('*').unwrap().parse().unwrap();
+        (0..count)
+            .map(|_| {
+                line.clear();
+                reader.read_line(&mut line).unwrap();
+                let len: usize = line.trim_end().strip_prefix('$').unwrap().parse().unwrap();
+                let mut arg = vec![0; len + 2];
+                std::io::Read::read_exact(reader, &mut arg).unwrap();
+                arg.truncate(len);
+                arg
+            })
+            .collect()
+    }
+
+    #[test]
+    fn shared_count_bumps_and_expires_in_one_command() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut writer = stream.try_clone().unwrap();
+            let mut reader = std::io::BufReader::new(stream);
+            let command = read_command(&mut reader);
+            writer.write_all(b":3\r\n").unwrap();
+            // Nothing else may follow: a second command would reopen the
+            // window in which the counter can expire and lose its TTL.
+            let mut rest = Vec::new();
+            std::io::Read::read_to_end(&mut reader, &mut rest).unwrap();
+            (command, rest)
+        });
+        assert_eq!(shared_count(0xabc, address), Some(3));
+        let (command, rest) = server.join().unwrap();
+        assert_eq!(rest, b"");
+        let expected: [&[u8]; 5] = [
+            b"EVAL",
+            THROTTLE_INCR_LUA.as_bytes(),
+            b"1",
+            b"sentry-throttle:host-agent:0000000000000abc",
+            b"86400",
+        ];
+        assert_eq!(command, expected);
+    }
+
+    /// Against a real Redis: `ANTHIAS_TEST_REDIS=127.0.0.1:6379 cargo test`.
+    #[test]
+    fn shared_count_gives_a_counter_without_a_ttl_one() {
+        let Some(address) = std::env::var("ANTHIAS_TEST_REDIS")
+            .ok()
+            .and_then(|a| a.parse::<SocketAddr>().ok())
+        else {
+            return;
+        };
+        let key = 0x7e57_0000_0000_0001;
+        let name = format!("{THROTTLE_REDIS_PREFIX}{key:016x}");
+        let mut rdb = Connection::connect(address).unwrap();
+        rdb.command(&[b"DEL", name.as_bytes()]).unwrap();
+        assert_eq!(shared_count(key, address), Some(1));
+        assert_eq!(shared_count(key, address), Some(2));
+        // What INCR alone leaves behind when the counter expired between
+        // the old SET NX EX and INCR: a counter with no TTL.
+        rdb.command(&[b"PERSIST", name.as_bytes()]).unwrap();
+        assert_eq!(shared_count(key, address), Some(3));
+        let ttl = rdb.command(&[b"TTL", name.as_bytes()]).unwrap();
+        assert!(
+            matches!(ttl, RedisValue::Int(t) if t > 0 && t <= 86_400),
+            "{ttl:?}"
+        );
+        rdb.command(&[b"DEL", name.as_bytes()]).unwrap();
+    }
 }
