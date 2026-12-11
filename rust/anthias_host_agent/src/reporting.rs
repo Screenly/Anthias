@@ -67,6 +67,8 @@ const THROTTLE_REDIS_TIMEOUT: Duration = Duration::from_millis(500);
 /// Bounds the in-process fallback on a long-lived process.
 const THROTTLE_MAX_KEYS: usize = 512;
 
+const PANIC_LOCATION_TAG: &str = "panic.location";
+
 const CURL_CONNECT_TIMEOUT_SECONDS: &str = "5";
 const CURL_MAX_TIME_SECONDS: &str = "10";
 
@@ -78,7 +80,7 @@ static LOCAL_COUNTS: Mutex<Option<HashMap<u64, (Instant, u64)>>> = Mutex::new(No
 pub fn init(redis: SocketAddr) -> Option<ClientInitGuard> {
     let dsn = resolve_dsn(
         std::env::var("SENTRY_DSN").ok().as_deref(),
-        opted_out(&conf_path()?),
+        conf_path().is_none_or(|path| opted_out(&path)),
         cfg!(debug_assertions),
     )?;
     let dsn: sentry::types::Dsn = match dsn.parse() {
@@ -97,6 +99,7 @@ pub fn init(redis: SocketAddr) -> Option<ClientInitGuard> {
             .transport(CurlTransportFactory)
             .before_send(move |event| throttle(event, redis)),
     ));
+    tag_panic_location();
     sentry::configure_scope(|scope| {
         scope.set_tag("component", "host-agent");
         scope.set_tag("balena", "false");
@@ -125,9 +128,29 @@ pub fn breadcrumb(message: &str) {
     });
 }
 
+/// Tag each panic event with where it panicked.
+///
+/// Without the `backtrace` feature a panic event carries only its message,
+/// and `unwrap`/`expect` give the same message at every call site. The
+/// location tells those apart, both in Sentry and in [`issue_key`], so a
+/// loop at one site can't use up the throttle budget of another. The tag
+/// lives in a scope pushed for the panic alone, so it can't leak onto a
+/// later event.
+fn tag_panic_location() {
+    let next = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| match info.location() {
+        Some(location) => sentry::with_scope(
+            |scope| scope.set_tag(PANIC_LOCATION_TAG, location),
+            || next(info),
+        ),
+        None => next(info),
+    }));
+}
+
 fn conf_path() -> Option<PathBuf> {
     // systemd sets HOME for the unit's User=. Without it there is no
-    // anthias.conf to honour, so report nothing rather than guess.
+    // anthias.conf to honour, so `init` treats that as opted out rather
+    // than guess; an explicit SENTRY_DSN still wins, as documented above.
     std::env::var_os("HOME").map(|home| Path::new(&home).join(".anthias/anthias.conf"))
 }
 
@@ -180,12 +203,13 @@ fn parse_opt_out(text: &str) -> bool {
 }
 
 /// A stand-in for the Sentry issue `event` will group into: what it says
-/// failed, which is all an event from this agent carries.
+/// failed and, for a panic, where.
 fn issue_key(event: &Event<'_>) -> u64 {
     let mut hasher = DefaultHasher::new();
     if let Some(exception) = event.exception.values.first() {
         exception.ty.hash(&mut hasher);
         exception.value.hash(&mut hasher);
+        event.tags.get(PANIC_LOCATION_TAG).hash(&mut hasher);
     } else {
         event.message.hash(&mut hasher);
         event
@@ -400,6 +424,22 @@ mod tests {
         };
         assert_eq!(issue_key(&panic("a")), issue_key(&panic("a")));
         assert_ne!(issue_key(&panic("a")), issue_key(&panic("b")));
+        let at = |value: &str, location: &str| {
+            let mut event = panic(value);
+            event
+                .tags
+                .insert(PANIC_LOCATION_TAG.to_owned(), location.to_owned());
+            event
+        };
+        // The same message from two call sites is two issues.
+        assert_eq!(
+            issue_key(&at("a", "x.rs:1:1")),
+            issue_key(&at("a", "x.rs:1:1"))
+        );
+        assert_ne!(
+            issue_key(&at("a", "x.rs:1:1")),
+            issue_key(&at("a", "x.rs:2:1"))
+        );
         assert_eq!(issue_key(&message("x")), issue_key(&message("x")));
         assert_ne!(issue_key(&message("x")), issue_key(&message("y")));
     }
