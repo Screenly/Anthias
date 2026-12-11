@@ -240,16 +240,32 @@ fn throttle(mut event: Event<'static>, redis: SocketAddr) -> Option<Event<'stati
     Some(event)
 }
 
+/// Increment a throttle counter and make sure it expires, in one atomic
+/// step. Separate `SET NX EX` and `INCR` calls race: a counter that
+/// expires between them is recreated by `INCR` with no TTL, and that issue
+/// then stays throttled for good. The TTL check also heals a counter that
+/// was ever left without one.
+const THROTTLE_INCR_LUA: &str = "local c = redis.call('INCR', KEYS[1]) \
+     if c == 1 or redis.call('TTL', KEYS[1]) < 0 then \
+     redis.call('EXPIRE', KEYS[1], ARGV[1]) end \
+     return c";
+
 /// `key`'s running count in the device-wide window, or `None` when Redis
-/// can't answer. `SET NX EX` first, so the counter never exists without a
-/// TTL: a counter left without one would silence that issue for good.
+/// can't answer.
 fn shared_count(key: u64, redis: SocketAddr) -> Option<u64> {
     let mut rdb = Connection::connect_with_timeout(redis, THROTTLE_REDIS_TIMEOUT).ok()?;
     let name = format!("{THROTTLE_REDIS_PREFIX}{key:016x}");
     let ttl = THROTTLE_WINDOW.as_secs().to_string();
-    rdb.command(&[b"SET", name.as_bytes(), b"0", b"NX", b"EX", ttl.as_bytes()])
+    let reply = rdb
+        .command(&[
+            b"EVAL",
+            THROTTLE_INCR_LUA.as_bytes(),
+            b"1",
+            name.as_bytes(),
+            ttl.as_bytes(),
+        ])
         .ok()?;
-    match rdb.command(&[b"INCR", name.as_bytes()]).ok()? {
+    match reply {
         RedisValue::Int(count) => u64::try_from(count).ok(),
         _ => None,
     }
