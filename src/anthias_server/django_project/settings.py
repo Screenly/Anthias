@@ -203,8 +203,8 @@ def _is_hard_time_limit(exc: BaseException) -> bool:
     the task. This exception is what billiard then hands the request's
     failure handler, which logs it again as ``Task handler raised error:
     TimeLimitExceeded(N)``: a second issue for the same event, with no
-    task name and only billiard frames (Sentry ANTHIAS-H beside
-    ANTHIAS-K). Matched by name+module, like the soft limit above.
+    task name and only billiard frames (Sentry ANTHIAS-9 beside
+    ANTHIAS-A). Matched by name+module, like the soft limit above.
     """
     cls = type(exc)
     return (
@@ -652,8 +652,8 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
       * billiard ``TimeLimitExceeded`` as the head exception — the
         second report of a task killed at its hard limit. The kill
         itself still reports once, through celery's "Hard time limit
-        exceeded" log line, which names the task (Sentry ANTHIAS-H /
-        ANTHIAS-K). See ``_is_hard_time_limit``.
+        exceeded" log line, which names the task (Sentry ANTHIAS-9 /
+        ANTHIAS-A). See ``_is_hard_time_limit``.
 
       * Anything from an ad-hoc session (``python -c``, a script on
         stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.

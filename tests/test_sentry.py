@@ -1000,7 +1000,7 @@ class TestBeforeSendTransientNoise:
     def test_drops_the_duplicate_hard_time_limit_report(self) -> None:
         # celery already logs "Hard time limit (Ns) exceeded for
         # <task>"; billiard's TimeLimitExceeded is the same kill, logged
-        # a second time without the task name (Sentry ANTHIAS-H / -K).
+        # a second time without the task name (Sentry ANTHIAS-9 / -A).
         from billiard.exceptions import TimeLimitExceeded
 
         from anthias_server.django_project.settings import (
@@ -1009,6 +1009,34 @@ class TestBeforeSendTransientNoise:
 
         hint = self._hint_for(TimeLimitExceeded(210))
         assert _sentry_before_send({'event_id': 'x'}, hint) is None
+
+    def test_keeps_the_hard_time_limit_log_line(self) -> None:
+        # Dropping billiard's TimeLimitExceeded is only safe while
+        # celery's own "Hard time limit exceeded" ERROR line, which
+        # carries no exception, still reaches Sentry (ANTHIAS-A).
+        from sentry_sdk.integrations.logging import _IGNORED_LOGGERS
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        assert 'celery.worker.request' not in _IGNORED_LOGGERS
+        assert 'celery.worker' not in _IGNORED_LOGGERS
+        record = logging.LogRecord(
+            name='celery.worker.request',
+            level=logging.ERROR,
+            pathname='request.py',
+            lineno=1,
+            msg='Hard time limit (%ss) exceeded for %s[%s]',
+            args=(
+                210,
+                'anthias_server.celery_tasks.revalidate_asset_url',
+                'x',
+            ),
+            exc_info=None,
+        )
+        event: Event = {'event_id': 'x', 'logger': 'celery.worker.request'}
+        assert _sentry_before_send(event, {'log_record': record}) == event
 
     def test_keeps_an_anthias_error_raised_from_a_hard_time_limit(
         self,
