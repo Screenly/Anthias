@@ -1389,17 +1389,19 @@ def _wayland_socket_ready(socket_path: str) -> bool:
     return True
 
 
-def _wait_for_wayland_socket(deadline: float) -> None:
+def _wait_for_wayland_socket(deadline: float) -> str | None:
     """Block until cage's Wayland socket accepts a connection, until
     ``deadline`` (a ``monotonic()`` timestamp).
+
+    Returns ``None`` when the spawn can go ahead, or the socket path
+    when it still refused connections at the deadline.
 
     No-op on non-cage boards (the env names no socket) and when the
     socket is already up — the common case, returns at once.
     ``deadline`` is the *shared* spawn-attempt budget, so this wait
     and the D-Bus handshake wait that follows together can't exceed
-    ``startup_timeout``; a compositor that never returns falls through
-    and the spawn fails the normal way rather than hanging the
-    asset_loop thread.
+    ``startup_timeout``; a compositor that never returns makes the
+    attempt fail rather than hanging the asset_loop thread.
 
     Readiness is a ``connect()``, not an ``os.path.exists`` — see
     ``_wayland_socket_ready`` for why a stale socket left by a dying
@@ -1407,7 +1409,7 @@ def _wait_for_wayland_socket(deadline: float) -> None:
     """
     socket_path = _wayland_socket_path()
     if socket_path is None or _wayland_socket_ready(socket_path):
-        return
+        return None
     logger.warning(
         'Wayland socket %s not accepting connections yet; waiting '
         '(within the spawn budget) before launching the webview',
@@ -1415,13 +1417,12 @@ def _wait_for_wayland_socket(deadline: float) -> None:
     )
     while monotonic() < deadline:
         if _wayland_socket_ready(socket_path):
-            return
+            return None
         sleep(BROWSER_POLL_INTERVAL_SECONDS)
-    logger.warning(
-        'Wayland socket %s still not accepting connections; launching '
-        'anyway (the launch will fail and retry if cage is truly down)',
-        socket_path,
-    )
+    # One last look: the socket may have come up during the final sleep.
+    if _wayland_socket_ready(socket_path):
+        return None
+    return socket_path
 
 
 # Upper bound on the AnthiasViewer output we retain in memory. sh
@@ -1631,7 +1632,20 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
     # it exists dies instantly with "Failed to create wl_display" and
     # wastes a retry attempt (Sentry ANTHIAS-19). No-op elsewhere and
     # when the socket is already up (the common case).
-    _wait_for_wayland_socket(deadline)
+    #
+    # If cage is still not listening when the budget runs out, fail the
+    # attempt here. The wait used up the whole budget, so a webview
+    # spawned now would be killed before its first handshake poll and
+    # reported as a webview that "printed no output" within the budget
+    # (Sentry ANTHIAS-M / ANTHIAS-S), hiding that the compositor is the
+    # part that is down.
+    dead_socket = _wait_for_wayland_socket(deadline)
+    if dead_socket is not None:
+        raise WebviewLaunchError(
+            f'cage is not accepting connections on its Wayland socket '
+            f'{dead_socket} after {startup_timeout:g}s, so AnthiasViewer '
+            'was not launched; the compositor has exited or is restarting'
+        )
     # Same shape of guard for the other precondition a spawn silently
     # needs: an unowned ``anthias.viewer``. Normally free (one bus
     # call), and when it isn't, clearing it here is the difference
