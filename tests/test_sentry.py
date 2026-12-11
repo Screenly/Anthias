@@ -997,6 +997,68 @@ class TestBeforeSendTransientNoise:
         hint = self._hint_for(SoftTimeLimitExceeded())
         assert _sentry_before_send(event, hint) == event
 
+    def test_drops_the_duplicate_hard_time_limit_report(self) -> None:
+        # celery already logs "Hard time limit (Ns) exceeded for
+        # <task>"; billiard's TimeLimitExceeded is the same kill, logged
+        # a second time without the task name (ANTHIAS-9 / -A on
+        # sentry.io, ANTHIAS-H / -K self-hosted).
+        from billiard.exceptions import TimeLimitExceeded
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = self._hint_for(TimeLimitExceeded(210))
+        assert _sentry_before_send({'event_id': 'x'}, hint) is None
+
+    def test_keeps_the_hard_time_limit_log_line(self) -> None:
+        # Dropping billiard's TimeLimitExceeded is only safe while
+        # celery's own "Hard time limit exceeded" ERROR line, which
+        # carries no exception, still reaches Sentry (ANTHIAS-A on
+        # sentry.io, ANTHIAS-K self-hosted).
+        from sentry_sdk.integrations.logging import _IGNORED_LOGGERS
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        assert 'celery.worker.request' not in _IGNORED_LOGGERS
+        assert 'celery.worker' not in _IGNORED_LOGGERS
+        record = logging.LogRecord(
+            name='celery.worker.request',
+            level=logging.ERROR,
+            pathname='request.py',
+            lineno=1,
+            msg='Hard time limit (%ss) exceeded for %s[%s]',
+            args=(
+                210,
+                'anthias_server.celery_tasks.revalidate_asset_url',
+                'x',
+            ),
+            exc_info=None,
+        )
+        event: Event = {'event_id': 'x', 'logger': 'celery.worker.request'}
+        assert _sentry_before_send(event, {'log_record': record}) == event
+
+    def test_keeps_an_anthias_error_raised_from_a_hard_time_limit(
+        self,
+    ) -> None:
+        from billiard.exceptions import TimeLimitExceeded
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        try:
+            try:
+                raise TimeLimitExceeded(210)
+            except TimeLimitExceeded as cause:
+                raise RuntimeError('cleanup failed') from cause
+        except RuntimeError as exc:
+            wrapped = exc
+        event: Event = {'event_id': 'x'}
+        assert _sentry_before_send(event, self._hint_for(wrapped)) == event
+
     def test_celery_reconnect_logger_is_ignored(self) -> None:
         # celery's consumer retries broker connections on its own but
         # logs each attempt at ERROR; the logger is silenced at init.

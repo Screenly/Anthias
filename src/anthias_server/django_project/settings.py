@@ -195,6 +195,28 @@ def _is_late_soft_time_limit(exc: BaseException) -> bool:
     )
 
 
+def _is_hard_time_limit(exc: BaseException) -> bool:
+    """billiard's ``TimeLimitExceeded``: a task killed at its hard limit.
+
+    The same kill is already reported once, by celery's own ERROR log
+    line ``Hard time limit (Ns) exceeded for <task>[<id>]``, which names
+    the task. This exception is what billiard then hands the request's
+    failure handler, which logs it again as ``Task handler raised error:
+    TimeLimitExceeded(N)``: a second issue for the same event, with no
+    task name and only billiard frames. In Sentry that is ANTHIAS-9
+    beside ANTHIAS-A in the old sentry.io project, and ANTHIAS-H beside
+    ANTHIAS-K in the self-hosted one the fleet reports to since
+    2026.12.1. (Short IDs restarted with the move, so the same ID can
+    name different issues; IDs cited before 2026.12.1 are from the
+    old project.) Matched by name+module, like the soft limit above.
+    """
+    cls = type(exc)
+    return (
+        cls.__name__ == 'TimeLimitExceeded'
+        and cls.__module__.split('.')[0] == 'billiard'
+    )
+
+
 # Errors that report the device's storage, not a bug in our code.
 #
 # A failing SD card answers reads with EIO wherever the bad sectors
@@ -631,6 +653,13 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         ships no celery. This one rule is applied to the head exception
         only rather than down the chain; see the comment at the check.
 
+      * billiard ``TimeLimitExceeded`` as the head exception — the
+        second report of a task killed at its hard limit. The kill
+        itself still reports once, through celery's "Hard time limit
+        exceeded" log line, which names the task (Sentry ANTHIAS-9 /
+        ANTHIAS-A on sentry.io, ANTHIAS-H / ANTHIAS-K self-hosted). See
+        ``_is_hard_time_limit``.
+
       * Anything from an ad-hoc session (``python -c``, a script on
         stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
         Checked first, on log-only events too.
@@ -685,6 +714,11 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
     # on the strength of its cause, which is the one failure mode a
     # before_send filter must never have.
     if _is_late_soft_time_limit(exc_info[1]):
+        return None
+    # Head only as well: the hard-limit kill is reported by celery's
+    # own log line (see ``_is_hard_time_limit``), and an Anthias error
+    # raised from one would be a different report.
+    if _is_hard_time_limit(exc_info[1]):
         return None
     for exc in _exception_chain(exc_info[1]):
         if isinstance(exc, asyncio.CancelledError):
