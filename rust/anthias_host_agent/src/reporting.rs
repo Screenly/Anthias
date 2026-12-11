@@ -1,0 +1,406 @@
+//! Error reporting to Sentry.
+//!
+//! The containers have reported to Sentry for a long time. The host agent
+//! runs outside them, so until now a panic or a failed reboot here left no
+//! trace except the journal of a device nobody is looking at.
+//!
+//! What is sent is deliberately narrow:
+//!
+//! * panics, through the SDK's panic integration;
+//! * [`crate::error!`] lines, as events;
+//! * [`crate::warn!`] lines, as breadcrumbs attached to the next event.
+//!
+//! `INFO` lines are never sent.
+//!
+//! The switches are the same as the server's
+//! (`src/anthias_server/django_project/settings.py`):
+//!
+//! * `analytics_opt_out` in `anthias.conf` turns reporting off. It is the
+//!   one switch for everything that reports home, and this reads it the
+//!   way `bin/analytics_opt_out.sh` does.
+//! * `SENTRY_DSN` in the environment wins over both: empty turns reporting
+//!   off, anything else reports there.
+//! * A debug build never uses the project's own DSN. Release images are
+//!   built with `--release`; a debug build is a developer's or CI's, and
+//!   its deliberately broken setups would read like a broken fleet.
+//!
+//! Events go out through `curl`, like the Internet probe, rather than an
+//! HTTP client built in. `curl` is on every bare-metal install, honours the
+//! proxy settings in `/etc/anthias/proxy.env`, and means the agent still
+//! carries no TLS stack of its own.
+//!
+//! A device stuck in a loop must not spend the project's quota, so events
+//! go through the same throttle as the server's: per issue, over a day,
+//! only the 1st, 2nd, 4th, 8th, … occurrence is sent, tagged with its
+//! running count. The count lives in Redis under the server's
+//! `sentry-throttle:` prefix so it outlasts a restart, with an in-process
+//! count as the fallback.
+
+use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::io::Write;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use sentry::protocol::{Event, Level};
+use sentry::{ClientInitGuard, ClientOptions, Envelope, Transport, TransportFactory};
+
+use crate::redis::{Connection, Value as RedisValue};
+
+/// The server's default DSN: the same project, so host agent events sit
+/// next to the container events from the same device.
+pub const DEFAULT_SENTRY_DSN: &str = "https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2";
+
+/// `CalVer+short hash`, the server's release string for the same build.
+/// Set by `docker/native-builder.j2`; absent in a local `cargo build`.
+const RELEASE: Option<&str> = option_env!("ANTHIAS_RELEASE");
+
+const THROTTLE_WINDOW: Duration = Duration::from_secs(86_400);
+const THROTTLE_REDIS_PREFIX: &str = "sentry-throttle:host-agent:";
+/// A throttle lookup runs inline before an event is sent, panics
+/// included, so a slow Redis must not hold that up for long.
+const THROTTLE_REDIS_TIMEOUT: Duration = Duration::from_millis(500);
+/// Bounds the in-process fallback on a long-lived process.
+const THROTTLE_MAX_KEYS: usize = 512;
+
+const CURL_CONNECT_TIMEOUT_SECONDS: &str = "5";
+const CURL_MAX_TIME_SECONDS: &str = "10";
+
+static LOCAL_COUNTS: Mutex<Option<HashMap<u64, (Instant, u64)>>> = Mutex::new(None);
+
+/// Bind the Sentry client for this process, unless reporting is off.
+///
+/// Keep the returned guard alive for the whole of `main`.
+pub fn init(redis: SocketAddr) -> Option<ClientInitGuard> {
+    let dsn = resolve_dsn(
+        std::env::var("SENTRY_DSN").ok().as_deref(),
+        opted_out(&conf_path()?),
+        cfg!(debug_assertions),
+    )?;
+    let dsn: sentry::types::Dsn = match dsn.parse() {
+        Ok(dsn) => dsn,
+        Err(error) => {
+            crate::warn!("Not reporting errors: SENTRY_DSN does not parse: {error}");
+            return None;
+        }
+    };
+    let guard = sentry::init((
+        dsn,
+        ClientOptions::new()
+            .maybe_release(RELEASE)
+            .environment("production")
+            .send_default_pii(false)
+            .transport(CurlTransportFactory)
+            .before_send(move |event| throttle(event, redis)),
+    ));
+    sentry::configure_scope(|scope| {
+        scope.set_tag("component", "host-agent");
+        scope.set_tag("balena", "false");
+        let uname = rustix::system::uname();
+        scope.set_tag("kernel_release", uname.release().to_string_lossy());
+        scope.set_tag("kernel_machine", uname.machine().to_string_lossy());
+        let model = crate::facts::device_tree_model();
+        if !model.is_empty() {
+            scope.set_tag("board_model", model);
+        }
+    });
+    Some(guard)
+}
+
+/// Report `message` as an error event. A no-op while reporting is off.
+pub fn capture_error(message: &str) {
+    sentry::capture_message(message, Level::Error);
+}
+
+/// Record `message` as a warning breadcrumb for the next event.
+pub fn breadcrumb(message: &str) {
+    sentry::add_breadcrumb(sentry::Breadcrumb {
+        level: Level::Warning,
+        message: Some(message.to_owned()),
+        ..sentry::Breadcrumb::default()
+    });
+}
+
+fn conf_path() -> Option<PathBuf> {
+    // systemd sets HOME for the unit's User=. Without it there is no
+    // anthias.conf to honour, so report nothing rather than guess.
+    std::env::var_os("HOME").map(|home| Path::new(&home).join(".anthias/anthias.conf"))
+}
+
+/// The DSN to report to, or `None` for "don't report".
+fn resolve_dsn(env_dsn: Option<&str>, opted_out: bool, debug_build: bool) -> Option<String> {
+    if let Some(dsn) = env_dsn {
+        return (!dsn.is_empty()).then(|| dsn.to_owned());
+    }
+    if opted_out || debug_build {
+        return None;
+    }
+    Some(DEFAULT_SENTRY_DSN.to_owned())
+}
+
+/// Whether `anthias.conf` at `path` opts out of analytics and error
+/// reporting. A missing or unreadable file does not.
+fn opted_out(path: &Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| parse_opt_out(&text))
+}
+
+/// `bin/analytics_opt_out.sh`, line for line: the last
+/// `analytics_opt_out` in `[main]` wins, the key is case-insensitive, `=`
+/// or `:` separates it from the value, and 1/yes/true/on mean "opted out".
+fn parse_opt_out(text: &str) -> bool {
+    let mut section = "";
+    let mut value = String::new();
+    for raw in text.lines() {
+        let line = raw.trim_end_matches('\r').trim_start_matches([' ', '\t']);
+        if line.starts_with(['#', ';']) {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('[') {
+            section = rest.split(']').next().unwrap_or_default();
+            continue;
+        }
+        if section != "main" {
+            continue;
+        }
+        let Some(split_at) = line.find(['=', ':']) else {
+            continue;
+        };
+        let key = line[..split_at].trim_end_matches([' ', '\t']);
+        if key.eq_ignore_ascii_case("analytics_opt_out") {
+            value = line[split_at + 1..]
+                .trim_matches([' ', '\t'])
+                .to_ascii_lowercase();
+        }
+    }
+    matches!(value.as_str(), "1" | "yes" | "true" | "on")
+}
+
+/// A stand-in for the Sentry issue `event` will group into: what it says
+/// failed, which is all an event from this agent carries.
+fn issue_key(event: &Event<'_>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    if let Some(exception) = event.exception.values.first() {
+        exception.ty.hash(&mut hasher);
+        exception.value.hash(&mut hasher);
+    } else {
+        event.message.hash(&mut hasher);
+        event
+            .logentry
+            .as_ref()
+            .map(|e| &e.message)
+            .hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Keep occurrences 1, 2, 4, 8, … of an issue within the window.
+fn keep(count: u64) -> bool {
+    count.is_power_of_two()
+}
+
+fn throttle(mut event: Event<'static>, redis: SocketAddr) -> Option<Event<'static>> {
+    let key = issue_key(&event);
+    let count = shared_count(key, redis).unwrap_or_else(|| local_count(key, Instant::now()));
+    if !keep(count) {
+        return None;
+    }
+    if count > 1 {
+        event
+            .tags
+            .insert("throttle.occurrence".to_owned(), count.to_string());
+    }
+    Some(event)
+}
+
+/// `key`'s running count in the device-wide window, or `None` when Redis
+/// can't answer. `SET NX EX` first, so the counter never exists without a
+/// TTL: a counter left without one would silence that issue for good.
+fn shared_count(key: u64, redis: SocketAddr) -> Option<u64> {
+    let mut rdb = Connection::connect_with_timeout(redis, THROTTLE_REDIS_TIMEOUT).ok()?;
+    let name = format!("{THROTTLE_REDIS_PREFIX}{key:016x}");
+    let ttl = THROTTLE_WINDOW.as_secs().to_string();
+    rdb.command(&[b"SET", name.as_bytes(), b"0", b"NX", b"EX", ttl.as_bytes()])
+        .ok()?;
+    match rdb.command(&[b"INCR", name.as_bytes()]).ok()? {
+        RedisValue::Int(count) => u64::try_from(count).ok(),
+        _ => None,
+    }
+}
+
+fn local_count(key: u64, now: Instant) -> u64 {
+    let mut guard = LOCAL_COUNTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let counts = guard.get_or_insert_with(HashMap::new);
+    counts.retain(|_, (start, _)| now.duration_since(*start) < THROTTLE_WINDOW);
+    if counts.len() >= THROTTLE_MAX_KEYS && !counts.contains_key(&key) {
+        // Forgetting windows can only let more events through, never fewer.
+        counts.clear();
+    }
+    let entry = counts.entry(key).or_insert((now, 0));
+    entry.1 += 1;
+    entry.1
+}
+
+struct CurlTransportFactory;
+
+impl TransportFactory for CurlTransportFactory {
+    fn create_transport_with_options(
+        &self,
+        options: sentry::TransportOptions,
+    ) -> Arc<dyn Transport> {
+        Arc::new(CurlTransport {
+            url: options.dsn.envelope_api_url().to_string(),
+            auth: options.dsn.to_auth(Some(&options.user_agent)).to_string(),
+        })
+    }
+}
+
+/// Sends each envelope synchronously with one `curl` call. Events from the
+/// agent are rare, and sending inline means a panic's event is out before
+/// the process exits, with no queue to flush.
+struct CurlTransport {
+    url: String,
+    auth: String,
+}
+
+impl Transport for CurlTransport {
+    fn send_envelope(&self, envelope: Envelope) {
+        let mut body = Vec::new();
+        if envelope.to_writer(&mut body).is_err() {
+            return;
+        }
+        if let Err(error) = self.post(&body) {
+            // Not warn!: that would add a breadcrumb about the transport
+            // to the next event, which is noise for whoever reads it.
+            eprintln!("WARNING: Unable to send an error report to Sentry: {error}");
+        }
+    }
+}
+
+impl CurlTransport {
+    fn post(&self, body: &[u8]) -> Result<(), String> {
+        let mut child = Command::new("curl")
+            .args([
+                "--silent",
+                "--show-error",
+                "--fail",
+                "--output",
+                "/dev/null",
+            ])
+            .args(["--connect-timeout", CURL_CONNECT_TIMEOUT_SECONDS])
+            .args(["--max-time", CURL_MAX_TIME_SECONDS])
+            .args(["--header", "Content-Type: application/x-sentry-envelope"])
+            .arg("--header")
+            .arg(format!("X-Sentry-Auth: {}", self.auth))
+            .args(["--data-binary", "@-", &self.url])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("unable to run curl: {error}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(body)
+                .map_err(|error| format!("unable to write to curl: {error}"))?;
+        }
+        let status = child
+            .wait()
+            .map_err(|error| format!("curl did not finish: {error}"))?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("curl {status}"))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sentry::protocol::Exception;
+
+    use super::*;
+
+    #[test]
+    fn opt_out_matches_the_shell_reader() {
+        assert!(parse_opt_out("[main]\nanalytics_opt_out = true\n"));
+        assert!(parse_opt_out("[main]\r\n  Analytics_Opt_Out: YES\r\n"));
+        assert!(parse_opt_out("[main]\nanalytics_opt_out=1\n"));
+        assert!(parse_opt_out("[main]\nanalytics_opt_out = on\n"));
+        // The last value wins.
+        assert!(!parse_opt_out(
+            "[main]\nanalytics_opt_out = true\nanalytics_opt_out = false\n"
+        ));
+        // Only [main] counts, and comments don't.
+        assert!(!parse_opt_out("[viewer]\nanalytics_opt_out = true\n"));
+        assert!(!parse_opt_out("[main]\n# analytics_opt_out = true\n"));
+        assert!(!parse_opt_out("[main]\n; analytics_opt_out = true\n"));
+        assert!(!parse_opt_out("[main]\nanalytics_opt_out = maybe\n"));
+        assert!(!parse_opt_out(""));
+    }
+
+    #[test]
+    fn a_missing_conf_does_not_opt_out() {
+        assert!(!opted_out(Path::new("/nonexistent/anthias.conf")));
+    }
+
+    #[test]
+    fn dsn_resolution_follows_the_server() {
+        let custom = "https://key@example.com/1";
+        // An explicit DSN wins, in any build and despite the opt-out.
+        assert_eq!(
+            resolve_dsn(Some(custom), true, true).as_deref(),
+            Some(custom)
+        );
+        assert_eq!(resolve_dsn(Some(""), false, false), None);
+        // Otherwise the project DSN, unless opted out or a debug build.
+        assert_eq!(
+            resolve_dsn(None, false, false).as_deref(),
+            Some(DEFAULT_SENTRY_DSN)
+        );
+        assert_eq!(resolve_dsn(None, true, false), None);
+        assert_eq!(resolve_dsn(None, false, true), None);
+    }
+
+    #[test]
+    fn the_default_dsn_parses() {
+        assert!(DEFAULT_SENTRY_DSN.parse::<sentry::types::Dsn>().is_ok());
+    }
+
+    #[test]
+    fn throttle_keeps_powers_of_two() {
+        let kept: Vec<u64> = (1..=20).filter(|&n| keep(n)).collect();
+        assert_eq!(kept, [1, 2, 4, 8, 16]);
+    }
+
+    #[test]
+    fn local_count_restarts_after_the_window() {
+        let start = Instant::now();
+        let key = 0xfeed;
+        assert_eq!(local_count(key, start), 1);
+        assert_eq!(local_count(key, start), 2);
+        assert_eq!(local_count(key, start + THROTTLE_WINDOW), 1);
+    }
+
+    #[test]
+    fn issues_are_told_apart_by_what_failed() {
+        let panic = |value: &str| Event {
+            exception: vec![Exception {
+                ty: "panic".into(),
+                value: Some(value.into()),
+                ..Default::default()
+            }]
+            .into(),
+            ..Default::default()
+        };
+        let message = |text: &str| Event {
+            message: Some(text.into()),
+            ..Default::default()
+        };
+        assert_eq!(issue_key(&panic("a")), issue_key(&panic("a")));
+        assert_ne!(issue_key(&panic("a")), issue_key(&panic("b")));
+        assert_eq!(issue_key(&message("x")), issue_key(&message("x")));
+        assert_ne!(issue_key(&message("x")), issue_key(&message("y")));
+    }
+}
