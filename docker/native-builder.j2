@@ -64,7 +64,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 {# The host agent: a plain binary, statically linked against musl, so it
    runs on whatever libc the host has. cargo-zigbuild runs zig through its
-   own tool venv's python, hence the PATH. #}
+   own tool venv's python, hence the PATH. ANTHIAS_RELEASE is the Sentry
+   release the binary reports under, the containers' string for the same
+   build (rust/anthias_host_agent/src/reporting.rs). #}
 {% if disable_cache_mounts %}
 RUN \
 {% else %}
@@ -72,6 +74,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/rust/target,id=anthias-host-agent-{{ host_agent_rust_target }} \
 {% endif %}
     PATH=/opt/uv-tools/cargo-zigbuild/bin:$PATH \
+    ANTHIAS_RELEASE={{ anthias_release }}+{{ git_short_hash }} \
         cargo zigbuild --release --locked -p anthias_host_agent \
             --target {{ host_agent_rust_target }} && \
     mkdir -p /host-agent && \

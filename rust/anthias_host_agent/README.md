@@ -8,8 +8,25 @@ reference for the contract below until the binary has shipped in a release.
 
 It talks to nothing but the local Redis (`127.0.0.1:6379`), `/proc`, the
 kernel over rtnetlink, and three external commands: `journalctl`,
-`sudo systemctl reboot|poweroff` and `curl` (for the Internet probe). Its only
-dependencies are `serde_json` and `rustix`.
+`sudo systemctl reboot|poweroff` and `curl` (for the Internet probe and for
+error reports). Its dependencies are `serde_json`, `rustix` and `sentry`
+(the SDK core and its panic hook only, with no HTTP or TLS stack).
+
+## Error reporting
+
+Panics and failures someone has to act on (a refused reboot or shutdown,
+rtnetlink failing) go to the same Sentry project as the containers, tagged
+`component=host-agent`, with the build's release (`CalVer+short hash`,
+`ANTHIAS_RELEASE` at build time). Warnings ride along as breadcrumbs; info
+lines are never sent. `src/reporting.rs` has the details.
+
+- `analytics_opt_out` in `~/.anthias/anthias.conf` turns it off, read the
+  way `bin/analytics_opt_out.sh` reads it.
+- `SENTRY_DSN` in the unit's environment wins: empty turns reporting off,
+  anything else reports there.
+- Debug builds never report to the project's DSN.
+- Repeats are thinned per issue over a day (1st, 2nd, 4th, 8th, …), with the
+  count in Redis under `sentry-throttle:host-agent:`, as the server does.
 
 ## The Redis contract
 

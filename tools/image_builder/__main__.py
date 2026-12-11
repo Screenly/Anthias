@@ -13,6 +13,7 @@ from tools.image_builder.constants import (
 )
 from tools.image_builder.utils import (
     generate_dockerfile,
+    get_anthias_release,
     get_build_parameters,
     get_docker_tag,
     get_test_context,
@@ -154,6 +155,7 @@ def build_image(
             'board': board,
             'device_type': board,
             'debian_version': 'trixie',
+            'anthias_release': get_anthias_release(),
             'disable_cache_mounts': disable_cache_mounts,
             'environment': environment,
             'git_branch': git_branch,
