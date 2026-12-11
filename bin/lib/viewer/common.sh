@@ -388,15 +388,30 @@ launch_direct_sudo() {
         dbus-run-session /venv/bin/python -m anthias_viewer &
 }
 
+# Print the viewer's PID(s) once the viewer is running. Returns 1
+# without printing if cage ($1, empty on boards without it) exits first:
+# cage only starts the viewer once it is up, so a cage that dies during
+# startup would otherwise leave this waiting forever, with no viewer to
+# exit and so no container restart.
+viewer_wait_for_pid() {
+  local cage_pid="${1:-}" pids
+  while true; do
+    if pids=$(pidof python); then
+      echo "$pids"
+      return 0
+    fi
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited before the viewer" \
+        "started; stopping so the container restarts" >&2
+      return 1
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-0.5}"
+  done
+}
+
 viewer_wait_and_supervise() {
 # Wait for the viewer
-while true; do
-  PID=$(pidof python)
-  if [ "$?" == '0' ]; then
-    break
-  fi
-  sleep 0.5
-done
+PID=$(viewer_wait_for_pid "${CAGE_PID:-}") || return 0
 # pidof may return several space-separated PIDs (the linuxfb video path
 # spawns a gst_fbdev_player.py helper alongside the viewer). Keep a
 # single numeric PID so `kill -0 "$PID"` and monitor_hdmi_resolution

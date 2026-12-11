@@ -63,3 +63,50 @@ def test_without_cage_only_the_viewer_counts() -> None:
     )
     assert elapsed < 10
     assert output == ''
+
+
+def test_startup_wait_returns_when_cage_exits_before_the_viewer() -> None:
+    # No viewer ever appears (pidof finds nothing) and cage dies during
+    # startup: the wait has to give up instead of polling forever.
+    env = dict(os.environ, VIEWER_SUPERVISE_INTERVAL_S='0.05')
+    result = subprocess.run(
+        [
+            'bash',
+            '-c',
+            (
+                f'source "{LIB}"\n'
+                'pidof() { return 1; }\n'
+                'sleep 0.3 & c=$!\n'
+                'viewer_wait_for_pid "$c"; echo "rc=$?"'
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=True,
+    )
+    assert result.stdout.strip() == 'rc=1'
+    assert 'exited before the viewer started' in result.stderr
+
+
+def test_startup_wait_prints_the_viewer_pid() -> None:
+    env = dict(os.environ, VIEWER_SUPERVISE_INTERVAL_S='0.05')
+    result = subprocess.run(
+        [
+            'bash',
+            '-c',
+            (
+                f'source "{LIB}"\n'
+                'pidof() { echo 4242; }\n'
+                'sleep 30 & c=$!\n'
+                'viewer_wait_for_pid "$c"; echo "rc=$?"; kill "$c"'
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=True,
+    )
+    assert result.stdout.split() == ['4242', 'rc=0']
