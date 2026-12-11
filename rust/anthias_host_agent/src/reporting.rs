@@ -115,8 +115,13 @@ pub fn init(redis: SocketAddr) -> Option<ClientInitGuard> {
 }
 
 /// Report `message` as an error event. A no-op while reporting is off.
+///
+/// The warnings recorded so far ride along with this event and are then
+/// cleared, whether the throttle sent the event or dropped it: they
+/// belong to this failure, not to an unrelated one hours later.
 pub fn capture_error(message: &str) {
     sentry::capture_message(message, Level::Error);
+    sentry::configure_scope(sentry::Scope::clear_breadcrumbs);
 }
 
 /// Record `message` as a warning breadcrumb for the next event.
@@ -476,6 +481,26 @@ mod tests {
                 arg
             })
             .collect()
+    }
+
+    #[test]
+    fn breadcrumbs_go_with_the_next_event_only() {
+        let events = sentry::test::with_captured_events(|| {
+            breadcrumb("redis blip");
+            capture_error("first failure");
+            capture_error("second failure");
+        });
+        assert_eq!(events.len(), 2);
+        let crumbs = |i: usize| -> Vec<String> {
+            events[i]
+                .breadcrumbs
+                .values
+                .iter()
+                .filter_map(|b| b.message.clone())
+                .collect()
+        };
+        assert_eq!(crumbs(0), ["redis blip"]);
+        assert_eq!(crumbs(1), Vec::<String>::new());
     }
 
     #[test]

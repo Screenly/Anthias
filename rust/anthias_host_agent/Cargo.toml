@@ -22,3 +22,7 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# with_captured_events, for the breadcrumb test.
+sentry = { version = "0.49.6", default-features = false, features = ["test"] }
