@@ -607,6 +607,32 @@ def _apply_until_reachable(
 
 _retry_lock = threading.Lock()
 _retry_thread: threading.Thread | None = None
+_retry_requested = False
+
+
+def _retry_worker(attempts: int, delay: float) -> None:
+    """Run retry rounds until no request is left that a round missed.
+
+    A request that lands while a round is running (even after its last
+    attempt failed, while the thread is about to exit) sets
+    ``_retry_requested``; the flag is checked and the slot cleared under
+    the same lock, so either this worker runs another round or the
+    caller finds the slot empty and starts a new worker. No request is
+    ever handed a thread that has already given up.
+    """
+    global _retry_thread, _retry_requested
+    try:
+        while True:
+            with _retry_lock:
+                _retry_requested = False
+            _apply_until_reachable(attempts, delay, time.sleep)
+            with _retry_lock:
+                if not _retry_requested:
+                    return
+    finally:
+        with _retry_lock:
+            if _retry_thread is threading.current_thread():
+                _retry_thread = None
 
 
 def retry_in_background(
@@ -622,17 +648,19 @@ def retry_in_background(
     it on the server's next start. Each attempt renders the config from
     the current state, so the retry also carries any change made in the
     meantime, and one retry thread is enough: a second call while one
-    runs returns that one.
+    runs returns that one, and that one runs another round if the
+    current round ends without applying the config the call asked for.
     """
-    global _retry_thread
+    global _retry_thread, _retry_requested
     if not RUN_DIR.is_dir():
         return None
     with _retry_lock:
-        if _retry_thread is not None and _retry_thread.is_alive():
+        _retry_requested = True
+        if _retry_thread is not None:
             return _retry_thread
         _retry_thread = threading.Thread(
-            target=_apply_until_reachable,
-            args=(attempts, delay, time.sleep),
+            target=_retry_worker,
+            args=(attempts, delay),
             name='caddy-retry',
             daemon=True,
         )
