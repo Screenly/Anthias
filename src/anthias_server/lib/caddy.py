@@ -579,6 +579,14 @@ def apply_on_startup(
         web_certificate.migrate_legacy_layout()
     except Exception:
         logger.exception('Migrating the old HTTPS setup failed')
+    return _apply_until_reachable(attempts, delay, sleep)
+
+
+def _apply_until_reachable(
+    attempts: int,
+    delay: float,
+    sleep: Callable[[float], None],
+) -> bool:
     for attempt in range(1, attempts + 1):
         try:
             apply()
@@ -595,6 +603,74 @@ def apply_on_startup(
             logger.exception('Preparing the Caddy config failed')
             return False
     return False
+
+
+_retry_lock = threading.Lock()
+_retry_thread: threading.Thread | None = None
+_retry_requested = False
+
+
+def _retry_worker(attempts: int, delay: float) -> None:
+    """Run retry rounds until no request is left that a round missed.
+
+    A request that lands while a round is running (even after its last
+    attempt failed, while the thread is about to exit) sets
+    ``_retry_requested``. The worker checks the flag and clears its slot
+    in one critical section, so either it runs another round or the
+    caller finds the slot empty and starts a new worker. No request is
+    ever handed a thread that has already given up.
+    """
+    global _retry_thread, _retry_requested
+    try:
+        while True:
+            with _retry_lock:
+                _retry_requested = False
+            _apply_until_reachable(attempts, delay, time.sleep)
+            with _retry_lock:
+                if not _retry_requested:
+                    if _retry_thread is threading.current_thread():
+                        _retry_thread = None
+                    return
+    except BaseException:
+        # An unexpected error must not leave the slot pointing at a
+        # dead thread, or every later request would be handed it.
+        with _retry_lock:
+            if _retry_thread is threading.current_thread():
+                _retry_thread = None
+        raise
+
+
+def retry_in_background(
+    attempts: int = 60,
+    delay: float = 2.0,
+) -> threading.Thread | None:
+    """Keep trying to apply the config while Caddy is unreachable.
+
+    For a settings change that lands while Caddy is down or restarting
+    (Sentry ANTHIAS-2: the admin socket was not there yet). Caddy
+    resumes its last config when it comes back, which is the one from
+    before the change, so without a retry the change would only reach
+    it on the server's next start. Each attempt renders the config from
+    the current state, so the retry also carries any change made in the
+    meantime, and one retry thread is enough: a second call while one
+    runs returns that one, and that one runs another round if the
+    current round ends without applying the config the call asked for.
+    """
+    global _retry_thread, _retry_requested
+    if not RUN_DIR.is_dir():
+        return None
+    with _retry_lock:
+        _retry_requested = True
+        if _retry_thread is not None:
+            return _retry_thread
+        _retry_thread = threading.Thread(
+            target=_retry_worker,
+            args=(attempts, delay),
+            name='caddy-retry',
+            daemon=True,
+        )
+        _retry_thread.start()
+        return _retry_thread
 
 
 def start_background_apply() -> threading.Thread | None:

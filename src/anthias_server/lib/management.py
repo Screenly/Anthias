@@ -275,13 +275,24 @@ def _set_management_enabled(enabled: bool) -> None:
 def apply_caddy() -> bool:
     """Push the Caddy config. Never raises.
 
-    A Caddy that is down picks the site up when the server re-applies
-    its config on the next start.
+    A Caddy that is down or restarting is not an error: the config is
+    applied in the background as soon as it answers. A config Caddy
+    rejects is, and is reported.
     """
     from anthias_server.lib import caddy
 
     try:
         caddy.apply()
+    except caddy.CaddyConfigError:
+        logger.exception('Could not apply the Caddy config')
+        return False
+    except caddy.CaddyError as exc:
+        logger.warning(
+            'Caddy is not reachable (%s); applying the config once it answers',
+            exc,
+        )
+        caddy.retry_in_background()
+        return False
     except Exception:
         logger.exception('Could not apply the Caddy config')
         return False
