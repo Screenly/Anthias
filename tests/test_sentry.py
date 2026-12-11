@@ -1000,7 +1000,8 @@ class TestBeforeSendTransientNoise:
     def test_drops_the_duplicate_hard_time_limit_report(self) -> None:
         # celery already logs "Hard time limit (Ns) exceeded for
         # <task>"; billiard's TimeLimitExceeded is the same kill, logged
-        # a second time without the task name (Sentry ANTHIAS-9 / -A).
+        # a second time without the task name (ANTHIAS-9 / -A on
+        # sentry.io, ANTHIAS-H / -K self-hosted).
         from billiard.exceptions import TimeLimitExceeded
 
         from anthias_server.django_project.settings import (
@@ -1013,7 +1014,8 @@ class TestBeforeSendTransientNoise:
     def test_keeps_the_hard_time_limit_log_line(self) -> None:
         # Dropping billiard's TimeLimitExceeded is only safe while
         # celery's own "Hard time limit exceeded" ERROR line, which
-        # carries no exception, still reaches Sentry (ANTHIAS-A).
+        # carries no exception, still reaches Sentry (ANTHIAS-A on
+        # sentry.io, ANTHIAS-K self-hosted).
         from sentry_sdk.integrations.logging import _IGNORED_LOGGERS
 
         from anthias_server.django_project.settings import (
