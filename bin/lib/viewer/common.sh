@@ -457,10 +457,31 @@ for proc in /proc/[0-9]*; do
   echo 1000 2>/dev/null > "$proc/oom_score_adj" || true
 done
 
-# Exit when the viewer stops
-while kill -0 "$PID"; do
-  sleep 1
-done
+viewer_supervise_until_exit "$PID" "${CAGE_PID:-}"
+}
+
+# Return when the viewer ($1) stops, or when the compositor ($2, cage on
+# x86/arm64/pi5; empty elsewhere) does. Either way start_viewer.sh then
+# returns and `restart: always` brings the container back clean.
+#
+# Watching cage matters because it is the viewer's parent, not its
+# child: when cage dies, the viewer is reparented and keeps running with
+# no compositor. Its webview dies with cage, and every respawn then waits
+# out the Wayland socket and fails, so the viewer only exits after its
+# whole retry budget, as a WebviewLaunchError crash report (Sentry
+# ANTHIAS-S, ANTHIAS-M on Pi 5). Restarting the container as soon as
+# cage is gone recovers in about a second and reports nothing, which is
+# what the eglfs/linuxfb boards already get when Qt's display goes away.
+viewer_supervise_until_exit() {
+  local viewer_pid="$1" cage_pid="${2:-}"
+  while kill -0 "$viewer_pid" 2>/dev/null; do
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited while the viewer" \
+        "was running; stopping so the container restarts"
+      return 0
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-1}"
+  done
 }
 
 viewer_setup_touch_input() {
