@@ -615,8 +615,8 @@ def _retry_worker(attempts: int, delay: float) -> None:
 
     A request that lands while a round is running (even after its last
     attempt failed, while the thread is about to exit) sets
-    ``_retry_requested``; the flag is checked and the slot cleared under
-    the same lock, so either this worker runs another round or the
+    ``_retry_requested``. The worker checks the flag and clears its slot
+    in one critical section, so either it runs another round or the
     caller finds the slot empty and starts a new worker. No request is
     ever handed a thread that has already given up.
     """
@@ -628,11 +628,16 @@ def _retry_worker(attempts: int, delay: float) -> None:
             _apply_until_reachable(attempts, delay, time.sleep)
             with _retry_lock:
                 if not _retry_requested:
+                    if _retry_thread is threading.current_thread():
+                        _retry_thread = None
                     return
-    finally:
+    except BaseException:
+        # An unexpected error must not leave the slot pointing at a
+        # dead thread, or every later request would be handed it.
         with _retry_lock:
             if _retry_thread is threading.current_thread():
                 _retry_thread = None
+        raise
 
 
 def retry_in_background(
