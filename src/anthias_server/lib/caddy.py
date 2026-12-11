@@ -579,6 +579,14 @@ def apply_on_startup(
         web_certificate.migrate_legacy_layout()
     except Exception:
         logger.exception('Migrating the old HTTPS setup failed')
+    return _apply_until_reachable(attempts, delay, sleep)
+
+
+def _apply_until_reachable(
+    attempts: int,
+    delay: float,
+    sleep: Callable[[float], None],
+) -> bool:
     for attempt in range(1, attempts + 1):
         try:
             apply()
@@ -595,6 +603,41 @@ def apply_on_startup(
             logger.exception('Preparing the Caddy config failed')
             return False
     return False
+
+
+_retry_lock = threading.Lock()
+_retry_thread: threading.Thread | None = None
+
+
+def retry_in_background(
+    attempts: int = 60,
+    delay: float = 2.0,
+) -> threading.Thread | None:
+    """Keep trying to apply the config while Caddy is unreachable.
+
+    For a settings change that lands while Caddy is down or restarting
+    (Sentry ANTHIAS-2: the admin socket was not there yet). Caddy
+    resumes its last config when it comes back, which is the one from
+    before the change, so without a retry the change would only reach
+    it on the server's next start. Each attempt renders the config from
+    the current state, so the retry also carries any change made in the
+    meantime, and one retry thread is enough: a second call while one
+    runs returns that one.
+    """
+    global _retry_thread
+    if not RUN_DIR.is_dir():
+        return None
+    with _retry_lock:
+        if _retry_thread is not None and _retry_thread.is_alive():
+            return _retry_thread
+        _retry_thread = threading.Thread(
+            target=_apply_until_reachable,
+            args=(attempts, delay, time.sleep),
+            name='caddy-retry',
+            daemon=True,
+        )
+        _retry_thread.start()
+        return _retry_thread
 
 
 def start_background_apply() -> threading.Thread | None:
