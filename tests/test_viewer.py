@@ -4609,9 +4609,44 @@ class TestWaitForWaylandSocket:
         monkeypatch.setenv('XDG_RUNTIME_DIR', str(sock_dir))
         monkeypatch.setenv('WAYLAND_DISPLAY', 'wayland-1')
         monkeypatch.setattr(viewer, 'sleep', lambda _s: None)
-        # Deadline already in the past → returns at once, no hang.
-        viewer._wait_for_wayland_socket(monotonic() - 1)
+        # Deadline already in the past → returns at once, no hang, and
+        # names the socket that is still down.
+        assert viewer._wait_for_wayland_socket(monotonic() - 1) == str(
+            sock_dir / 'wayland-1'
+        )
         assert not (sock_dir / 'wayland-1').exists()
+
+    def test_reports_ready_socket_as_none(
+        self, monkeypatch: pytest.MonkeyPatch, sock_dir: Path
+    ) -> None:
+        monkeypatch.setenv('XDG_RUNTIME_DIR', str(sock_dir))
+        monkeypatch.setenv('WAYLAND_DISPLAY', 'wayland-1')
+        with _listening_unix_socket(sock_dir / 'wayland-1'):
+            assert viewer._wait_for_wayland_socket(monotonic() + 5) is None
+
+    def test_spawn_fails_without_launching_when_cage_is_down(
+        self, viewer_fixtures: _ViewerFixtures
+    ) -> None:
+        """Sentry ANTHIAS-M / ANTHIAS-S (Pi 5): cage stopped listening,
+        the wait used the whole budget, and the webview spawned after it
+        was killed at once and reported as one that 'printed no output'
+        within the budget. The attempt must fail without spawning, and
+        say that the compositor is the part that is down."""
+        with (
+            mock.patch.object(
+                viewer_fixtures.u,
+                '_wait_for_wayland_socket',
+                return_value='/run/user/1000/wayland-0',
+            ),
+            mock.patch.object(viewer_fixtures.u.sh, 'Command') as command,
+            pytest.raises(
+                viewer_fixtures.u.WebviewLaunchError,
+                match=r'cage is not accepting connections on its Wayland '
+                r'socket /run/user/1000/wayland-0 after 10s',
+            ),
+        ):
+            viewer_fixtures.u._spawn_webview_once(10)
+        command.assert_not_called()
 
     def test_skips_when_runtime_dir_missing(
         self, monkeypatch: pytest.MonkeyPatch
