@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
 from asgiref.sync import async_to_sync
@@ -1127,3 +1128,38 @@ def test_fast_retries_end_after_the_window() -> None:
     assert screen_push.next_delay(200, fast_until=100, now=150) == (
         screen_push.RETRY_MAX_S
     )
+
+
+def test_run_forever_stops_quietly_when_the_interpreter_exits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # At interpreter exit the thread pools refuse new work; the daemon
+    # push thread must stop instead of reporting an error to Sentry.
+    async def refused(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError('cannot schedule new futures after shutdown')
+
+    log = mock.Mock()
+    monkeypatch.setattr(screen_push, 'logger', log)
+    monkeypatch.setattr('asyncio.to_thread', refused)
+    asyncio.run(screen_push.run_forever())
+
+    log.exception.assert_not_called()
+
+
+def test_run_forever_still_reports_other_runtime_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def broken(*_args: Any, **_kwargs: Any) -> None:
+        raise RuntimeError('something else')
+
+    async def stop(_seconds: float) -> None:
+        raise asyncio.CancelledError
+
+    log = mock.Mock()
+    monkeypatch.setattr(screen_push, 'logger', log)
+    monkeypatch.setattr('asyncio.to_thread', broken)
+    monkeypatch.setattr('asyncio.sleep', stop)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(screen_push.run_forever())
+
+    log.exception.assert_called_once_with('Cannot work out the push target')
