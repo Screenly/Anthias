@@ -24,7 +24,7 @@ from unittest import mock
 
 import pytest
 
-from anthias_common.board import get_board_subtype
+from anthias_common.board import get_board_subtype, is_low_ram_device
 from anthias_common.device_helper import (
     detect_board_subtype,
     read_device_tree_compatibles,
@@ -427,3 +427,31 @@ def test_compatible_entry_control_characters_are_stripped() -> None:
         create=True,
     ):
         assert read_device_tree_compatibles() == ('rockchip,rk3566[2J',)
+
+
+@pytest.mark.parametrize(
+    ('published', 'meminfo', 'expected'),
+    [
+        # The host agent's value wins over the container's own read.
+        (990044, 8_000_000, True),
+        (8_000_000, 990044, False),
+        # balena runs no host agent: fall back to /proc/meminfo so a
+        # 1 GB Pi 3 is still treated as low-RAM.
+        (None, 990044, True),
+        (None, 8_000_000, False),
+        # Nothing measured anywhere: don't restrict.
+        (None, None, False),
+    ],
+)
+def test_is_low_ram_device_falls_back_to_proc_meminfo(
+    published: int | None, meminfo: int | None, expected: bool
+) -> None:
+    with (
+        mock.patch(
+            'anthias_common.board.get_total_mem_kb', return_value=published
+        ),
+        mock.patch(
+            'anthias_common.board.read_mem_total_kb', return_value=meminfo
+        ),
+    ):
+        assert is_low_ram_device() is expected
