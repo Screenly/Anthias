@@ -451,11 +451,13 @@ def _throttle_key(event: Event, hint: Hint) -> tuple[str, ...] | None:
     """
     exc_info = hint.get('exc_info')
     if exc_info:
-        # Keyed like its fingerprint below, so a failing card is
-        # thinned as the one issue it is reported as.
-        storage_failure = _storage_failure(exc_info[1])
-        if storage_failure is not None:
-            return ('storage-failure', storage_failure)
+        # Keyed like its fingerprint, so a failing card is thinned as
+        # the one issue it is reported as. Read back from the event
+        # rather than reclassified: spotting an unreadable module
+        # probes the card, and a second probe may answer differently.
+        fingerprint = event.get('fingerprint')
+        if fingerprint and fingerprint[0] == 'storage-failure':
+            return tuple(fingerprint)
         exc_type, _, tb = exc_info
         innermost = ''
         anthias_frame = ''

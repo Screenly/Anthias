@@ -1420,10 +1420,19 @@ class TestStorageFailureGrouping:
     ) -> None:
         # Two files on the same card are one issue, so they spend one
         # budget, while a full card stays separate from a failing one.
-        from anthias_server.django_project.settings import _throttle_key
+        from anthias_server.django_project.settings import (
+            _storage_failure,
+            _throttle_key,
+        )
 
         def key(exc: BaseException) -> tuple[str, ...] | None:
-            return _throttle_key({'event_id': 'x'}, self._hint_for(exc))
+            label = _storage_failure(exc)
+            assert label is not None
+            event: Event = {
+                'event_id': 'x',
+                'fingerprint': ['storage-failure', label],
+            }
+            return _throttle_key(event, self._hint_for(exc))
 
         metadata = OSError(errno.EIO, 'Input/output error', 'METADATA')
         zoneinfo = OSError(errno.EIO, 'Input/output error', 'UTC')
@@ -1431,6 +1440,46 @@ class TestStorageFailureGrouping:
 
         assert key(metadata) == key(zoneinfo) == ('storage-failure', 'EIO')
         assert key(full) == ('storage-failure', 'ENOSPC')
+
+    @pytest.mark.parametrize('first', ['unreadable-module', None])
+    def test_throttles_under_the_fingerprint_it_reports(
+        self, first: str | None
+    ) -> None:
+        # Spotting an unreadable module probes the card, which on a
+        # flaky one can answer differently the second time. The event
+        # is classified once: its throttle key follows the fingerprint
+        # it is sent with, never a second probe.
+        from anthias_server.django_project import settings as s
+
+        exc = ModuleNotFoundError(
+            "No module named 'json.decoder'", name='json.decoder'
+        )
+        second = None if first else 'unreadable-module'
+        keys: list[tuple[str, ...] | None] = []
+        real_key = s._throttle_key
+
+        def spy(event: Event, hint: Any) -> tuple[str, ...] | None:
+            key = real_key(event, hint)
+            keys.append(key)
+            return key
+
+        with (
+            mock.patch.object(
+                s, '_storage_failure', side_effect=[first, second]
+            ),
+            mock.patch.object(s, '_throttle_key', side_effect=spy),
+        ):
+            event = self._before_send(exc)
+
+        assert event is not None
+        assert len(keys) == 1
+        if first:
+            assert event['fingerprint'] == ['storage-failure', first]
+            assert keys[0] == ('storage-failure', first)
+        else:
+            assert 'fingerprint' not in event
+            assert keys[0] is not None
+            assert keys[0][0] == 'exc'
 
 
 class TestGetBoardModel:
