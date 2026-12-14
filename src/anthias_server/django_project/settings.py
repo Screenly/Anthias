@@ -12,6 +12,7 @@ import asyncio
 import configparser
 import errno
 import hashlib
+import importlib.machinery
 import logging
 import math
 import platform
@@ -236,7 +237,9 @@ def _is_hard_time_limit(exc: BaseException) -> bool:
 # ``.pyc`` whose header still matches its source but whose body is
 # cut short or garbled is loaded without question and fails in
 # ``marshal``, every start, until the file is replaced (ANTHIAS-7V,
-# from a file the image ships and Python never rewrites).
+# from a file the image ships and Python never rewrites). So is a
+# shipped module the import system could not read, which it reports as
+# missing (see ``_vanished_module``).
 #
 # These are still reported, since a card that is dying is worth
 # knowing about, but under one fingerprint per kind of failure, so
@@ -268,6 +271,56 @@ _SQLITE_STORAGE_FAILURES = {
     'database or disk is full': 'ENOSPC',
     'database disk image is malformed': 'corrupt-database',
 }
+# How ``dlopen`` reports EIO on a shared object; the loader raises it as
+# a plain ImportError, so it carries no errno.
+_SHARED_OBJECT_EIO_MESSAGE = 'cannot open shared object file: Input/output'
+# A circular import names a module that exists, but it is a code bug,
+# not a read that failed.
+_CIRCULAR_IMPORT_MESSAGE = 'partially initialized module'
+
+
+def _importable_module(name: str) -> bool:
+    """Whether the import system finds ``name`` on disk now.
+
+    Looked up without importing anything: through the parent package's
+    ``__path__`` when that package is already loaded, and not at all
+    when it isn't, so classifying an error never runs module code.
+    """
+    parent_name = name.rpartition('.')[0]
+    search_path = None
+    if parent_name:
+        parent = sys.modules.get(parent_name)
+        search_path = getattr(parent, '__path__', None)
+        if search_path is None:
+            return False
+    try:
+        spec = importlib.machinery.PathFinder.find_spec(name, search_path)
+    except (ImportError, OSError, ValueError):
+        return False
+    return spec is not None
+
+
+def _vanished_module(exc: ImportError) -> bool:
+    """Whether ``exc`` says a module is missing that is in fact there.
+
+    The path finder checks a candidate file with a ``stat`` that turns
+    any OSError, EIO included, into "not a file". A card that fails one
+    read therefore surfaces as ``No module named`` for a module the
+    image ships, at whichever import happened to touch the bad block
+    (ANTHIAS-Z, ANTHIAS-16, ANTHIAS-1C, ANTHIAS-1G, ANTHIAS-1K, ...).
+    Only a module that can be found again by the time the event is
+    sent counts: one that is really absent is a packaging bug and keeps
+    its own issue.
+    """
+    if not exc.name or _CIRCULAR_IMPORT_MESSAGE in str(exc):
+        return False
+    name = exc.name
+    name_from = getattr(exc, 'name_from', None)
+    if not isinstance(exc, ModuleNotFoundError) and name_from:
+        # ``from package import submodule`` where the submodule failed
+        # to load reports the package as ``name``.
+        name = f'{name}.{name_from}'
+    return _importable_module(name)
 
 
 def _explicit_cause_chain(
@@ -305,6 +358,11 @@ def _storage_failure(exc: BaseException | None) -> str | None:
             label = _SQLITE_STORAGE_FAILURES.get(str(link))
             if label is not None:
                 return label
+        if isinstance(link, ImportError):
+            if _SHARED_OBJECT_EIO_MESSAGE in str(link):
+                return 'EIO'
+            if _vanished_module(link):
+                return 'unreadable-module'
     return None
 
 

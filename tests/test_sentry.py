@@ -1094,6 +1094,16 @@ class TestBeforeSendTransientNoise:
         assert 'django.security.DisallowedHost' in _IGNORED_LOGGERS
 
 
+def _cannot_import_name(
+    message: str, name: str, name_from: str
+) -> ImportError:
+    """``from name import name_from`` failing, as the import system
+    raises it (typeshed does not know the ``name_from`` keyword)."""
+    exc = ImportError(message, name=name)
+    exc.name_from = name_from
+    return exc
+
+
 class TestStorageFailureGrouping:
     """A failing or full card is one issue, not one per file it fails on.
 
@@ -1202,6 +1212,105 @@ class TestStorageFailureGrouping:
         assert event is not None
         assert 'fingerprint' not in event
         assert 'storage_failure' not in event.get('tags', {})
+
+    @pytest.mark.parametrize(
+        ('exc', 'label'),
+        [
+            # The path finder's stat turns EIO into "not a file", so a
+            # bad read of a shipped module says it does not exist.
+            (
+                ModuleNotFoundError(
+                    "No module named 'json.decoder'", name='json.decoder'
+                ),
+                'unreadable-module',
+            ),
+            (
+                ModuleNotFoundError("No module named 'json'", name='json'),
+                'unreadable-module',
+            ),
+            # ``from package import submodule`` names the package.
+            (
+                _cannot_import_name(
+                    "cannot import name 'decoder' from 'json'",
+                    'json',
+                    'decoder',
+                ),
+                'unreadable-module',
+            ),
+            # dlopen reports EIO in its message, with no errno.
+            (
+                ImportError(
+                    'libdl.so.2: cannot open shared object file: '
+                    'Input/output error'
+                ),
+                'EIO',
+            ),
+        ],
+    )
+    def test_groups_an_import_the_card_failed(
+        self, exc: BaseException, label: str
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', label]
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            # Really absent: a packaging bug, not a failed read.
+            ModuleNotFoundError(
+                "No module named 'json.no_such_module'",
+                name='json.no_such_module',
+            ),
+            ModuleNotFoundError(
+                "No module named 'no_such_package_xyz'",
+                name='no_such_package_xyz',
+            ),
+            # Parent not loaded: looking it up would mean importing it.
+            ModuleNotFoundError(
+                "No module named 'no_such_package_xyz.mod'",
+                name='no_such_package_xyz.mod',
+            ),
+            # An attribute that isn't there, not a submodule.
+            _cannot_import_name(
+                "cannot import name 'no_such_name' from 'json'",
+                'json',
+                'no_such_name',
+            ),
+            # A circular import names a module that exists; it is a bug.
+            _cannot_import_name(
+                "cannot import name 'decoder' from partially initialized "
+                "module 'json' (most likely due to a circular import)",
+                'json',
+                'decoder',
+            ),
+            ImportError('something went wrong'),
+        ],
+    )
+    def test_keeps_a_real_import_error_as_its_own_issue(
+        self, exc: BaseException
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+
+    def test_finds_an_unreadable_module_behind_a_wrapper(self) -> None:
+        # Django re-raises a template library's import failure ``from``
+        # it (ANTHIAS-1X).
+        try:
+            raise ModuleNotFoundError(
+                "No module named 'json.decoder'", name='json.decoder'
+            )
+        except ModuleNotFoundError as cause:
+            try:
+                raise RuntimeError('Invalid template library') from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', 'unreadable-module']
 
     def test_finds_the_io_error_behind_a_wrapper(self) -> None:
         # Whatever was reading the file may re-raise the I/O error as
