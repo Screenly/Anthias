@@ -1155,6 +1155,25 @@ def test_recover_accepts_older_backup_and_migrates(backup_home: str) -> None:
     migrate.assert_called_once()
 
 
+def test_restored_database_is_migrated_with_fake_initial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A backup from before Django managed the schema has ``assets`` but
+    no migration records. A plain migrate stops at "table assets already
+    exists"; ``fake_initial`` adopts the existing tables, the same way
+    bin/start_server.sh migrates at startup."""
+    monkeypatch.setenv('ENVIRONMENT', 'production')
+    with (
+        mock.patch('django.db.connections.close_all'),
+        mock.patch('django.core.management.call_command') as call_command,
+    ):
+        backup_helper._upgrade_restored_database()
+
+    call_command.assert_called_once_with(
+        'migrate', interactive=False, verbosity=0, fake_initial=True
+    )
+
+
 def test_recover_accepts_same_version_backup(backup_home: str) -> None:
     """A backup from the same schema restores cleanly."""
     archive = path.join(backup_home, 'same.tar.gz')
