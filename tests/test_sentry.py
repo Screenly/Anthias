@@ -1286,6 +1286,11 @@ class TestStorageFailureGrouping:
                 'decoder',
             ),
             ImportError('something went wrong'),
+            # Raised by module code, not the import system: the name
+            # resolving on disk says nothing about a failed read.
+            ImportError('inner failure', name='json'),
+            ModuleNotFoundError('inner failure', name='json.decoder'),
+            _cannot_import_name('inner failure', 'json', 'decoder'),
         ],
     )
     def test_keeps_a_real_import_error_as_its_own_issue(

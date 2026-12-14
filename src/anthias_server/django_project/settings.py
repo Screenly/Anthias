@@ -277,6 +277,10 @@ _SHARED_OBJECT_EIO_MESSAGE = 'cannot open shared object file: Input/output'
 # A circular import names a module that exists, but it is a code bug,
 # not a read that failed.
 _CIRCULAR_IMPORT_MESSAGE = 'partially initialized module'
+# The only two ways the import system itself says a lookup failed. Any
+# other ImportError carrying a ``name`` was raised by module code and is
+# that module's own failure, whatever the name happens to point at.
+_MISSING_MODULE_MESSAGES = ('No module named ', 'cannot import name ')
 
 
 def _importable_module(name: str) -> bool:
@@ -312,7 +316,12 @@ def _vanished_module(exc: ImportError) -> bool:
     sent counts: one that is really absent is a packaging bug and keeps
     its own issue.
     """
-    if not exc.name or _CIRCULAR_IMPORT_MESSAGE in str(exc):
+    message = str(exc)
+    if (
+        not exc.name
+        or not message.startswith(_MISSING_MODULE_MESSAGES)
+        or _CIRCULAR_IMPORT_MESSAGE in message
+    ):
         return False
     name = exc.name
     name_from = getattr(exc, 'name_from', None)
