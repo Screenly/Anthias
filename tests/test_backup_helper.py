@@ -5,6 +5,8 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -1155,23 +1157,85 @@ def test_recover_accepts_older_backup_and_migrates(backup_home: str) -> None:
     migrate.assert_called_once()
 
 
-def test_restored_database_is_migrated_with_fake_initial(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+# The ``assets`` table as the last pre-Django release created it.
+_PRE_DJANGO_ASSETS_SCHEMA = (
+    'CREATE TABLE assets(asset_id text primary key, name text, uri text, '
+    'md5 text, start_date timestamp, end_date timestamp, duration text, '
+    'mimetype text, is_enabled integer default 0, '
+    'is_processing integer default 0, nocache integer default 0, '
+    'play_order integer default 0, skip_asset_check integer default 0)'
+)
+
+# Runs the real post-restore migration in a child process, so it gets a
+# Django configured against the restored file rather than the suite's
+# test database. ENVIRONMENT flips to production only after settings are
+# loaded, since _upgrade_restored_database() is a no-op under test.
+_UPGRADE_RESTORED_DATABASE = """
+import os
+
+import django
+
+django.setup()
+os.environ['ENVIRONMENT'] = 'production'
+
+from anthias_server.lib import backup_helper
+
+backup_helper._upgrade_restored_database()
+"""
+
+
+def test_restored_pre_django_database_is_migrated(tmp_path: Path) -> None:
     """A backup from before Django managed the schema has ``assets`` but
     no migration records. A plain migrate stops at "table assets already
-    exists"; ``fake_initial`` adopts the existing tables, the same way
-    bin/start_server.sh migrates at startup."""
-    monkeypatch.setenv('ENVIRONMENT', 'production')
-    with (
-        mock.patch('django.db.connections.close_all'),
-        mock.patch('django.core.management.call_command') as call_command,
-    ):
-        backup_helper._upgrade_restored_database()
+    exists"; ``fake_initial`` adopts the existing table, the same way
+    bin/start_server.sh migrates at startup, and applies every later
+    migration on top of it without losing the restored rows."""
+    (tmp_path / '.anthias').mkdir()
+    db = tmp_path / 'anthias.db'
+    with sqlite3.connect(db) as conn:
+        conn.execute(_PRE_DJANGO_ASSETS_SCHEMA)
+        conn.execute(
+            'INSERT INTO assets (asset_id, name, uri, mimetype, is_enabled) '
+            "VALUES ('legacy-1', 'Legacy', 'https://example.com', "
+            "'webpage', 1)"
+        )
+    conn.close()
 
-    call_command.assert_called_once_with(
-        'migrate', interactive=False, verbosity=0, fake_initial=True
+    src = Path(backup_helper.__file__).resolve().parents[2]
+    subprocess.run(
+        [sys.executable, '-c', _UPGRADE_RESTORED_DATABASE],
+        env={
+            **os.environ,
+            'ENVIRONMENT': 'test',
+            'ANTHIAS_TEST_DB_PATH': str(db),
+            'DJANGO_SETTINGS_MODULE': 'anthias_server.django_project.settings',
+            'HOME': str(tmp_path),
+            'PYTHONPATH': str(src),
+        },
+        check=True,
+        capture_output=True,
+        timeout=120,
     )
+
+    with sqlite3.connect(db) as conn:
+        applied = set(
+            conn.execute(
+                "SELECT name FROM django_migrations WHERE app = 'anthias_app'"
+            )
+        )
+        columns = {row[1] for row in conn.execute('PRAGMA table_info(assets)')}
+        rows = conn.execute(
+            'SELECT asset_id, name, uri FROM assets'
+        ).fetchall()
+    conn.close()
+
+    migrations = Path(src, 'anthias_server', 'app', 'migrations')
+    assert applied == {(m.stem,) for m in migrations.glob('0*.py')}, (
+        'every anthias_app migration should be recorded'
+    )
+    # Added by migrations after 0001_initial.
+    assert {'is_reachable', 'play_days', 'metadata'} <= columns
+    assert rows == [('legacy-1', 'Legacy', 'https://example.com')]
 
 
 def test_recover_accepts_same_version_backup(backup_home: str) -> None:
