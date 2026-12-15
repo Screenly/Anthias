@@ -326,16 +326,42 @@ def test_set_duration_on_plain_image_only_sets_field() -> None:
     assert asset.duration == 30
 
 
-def test_set_duration_falls_back_when_file_is_missing() -> None:
+def test_set_duration_falls_back_when_file_is_missing(asset_dir: str) -> None:
+    missing = path.join(asset_dir, 'doc.webp')
     asset = Asset(
         asset_id='doc',
-        uri='/nonexistent/doc.webp',
+        uri=missing,
         duration=10,
         metadata={'document': {'pages': 2}},
     )
     processing.set_asset_duration(asset, 30)
     assert asset.duration == 30
-    assert asset.uri == '/nonexistent/doc.webp'
+    assert asset.uri == missing
+
+
+def test_retime_refuses_a_file_outside_the_asset_dir(
+    asset_dir: str, tmp_path: Any
+) -> None:
+    confined = tmp_path / 'assets'
+    confined.mkdir()
+    anthias_settings['assetdir'] = str(confined)
+    outside = tmp_path / 'outside.webp'
+    first, second = (Image.new('RGB', (8, 8), c) for c in ('red', 'blue'))
+    first.save(outside, save_all=True, append_images=[second], duration=5000)
+    original = outside.read_bytes()
+    uri = f'{confined}/../outside.webp'
+    asset = Asset(
+        asset_id='doc',
+        uri=uri,
+        duration=10,
+        metadata={'document': {'pages': 2}},
+    )
+
+    processing.set_asset_duration(asset, 30)
+
+    assert asset.uri == uri
+    assert outside.read_bytes() == original
+    assert sorted(tmp_path.iterdir()) == [confined, outside]
 
 
 def test_scaled_durations_keep_the_exact_total() -> None:

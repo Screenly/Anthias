@@ -79,6 +79,7 @@ from anthias_common.board import (
     is_low_ram_device,
     resolve_device_key,
 )
+from anthias_common.paths import resolve_within
 from anthias_server.app.models import Asset
 
 logger = logging.getLogger(__name__)
@@ -2299,7 +2300,7 @@ def document_pages(asset: Asset) -> int:
     return pages if isinstance(pages, int) and pages > 0 else 0
 
 
-def _webp_frame_duration_offsets(data: bytes) -> list[int]:
+def _webp_frame_duration_offsets(data: bytearray) -> list[int]:
     """Byte offsets of every ANMF frame's 24-bit duration field."""
     if data[:4] != b'RIFF' or data[8:12] != b'WEBP':
         raise ValueError('not a WebP file')
@@ -2329,15 +2330,18 @@ def retime_document(asset: Asset, duration: int) -> int:
     The row (and ``asset`` itself) gets the new ``uri`` and
     ``duration``; the old file is removed. Returns the duration
     applied, raised to ``MIN_SECONDS_PER_PAGE`` per page when lower.
+    Raises ``PathOutsideBaseError`` (a ``ValueError``) for a row whose
+    ``uri`` is not inside the asset dir, e.g. from a restored backup.
     """
     from anthias_server.app.models import clamp_duration
+    from anthias_server.settings import settings
 
     pages = document_pages(asset)
-    old_uri = asset.uri or ''
+    old_uri = resolve_within(settings['assetdir'], asset.uri or '')
     applied = clamp_duration(max(duration, pages * MIN_SECONDS_PER_PAGE))
     with open(old_uri, 'rb') as handle:
         data = bytearray(handle.read())
-    offsets = _webp_frame_duration_offsets(bytes(data))
+    offsets = _webp_frame_duration_offsets(data)
     if not offsets:
         return applied
     durations = [int.from_bytes(data[o : o + 3], 'little') for o in offsets]
