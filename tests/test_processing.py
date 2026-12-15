@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import shutil
 import struct
@@ -637,6 +638,39 @@ def test_image_rename_failure_cleans_staging(asset_dir: str) -> None:
     assert not leftover, f'image staging leftover after rename: {leftover}'
     # The real replace was never called.
     del real_replace
+
+
+@pytest.mark.django_db
+def test_image_deleted_mid_conversion_reports_nothing(
+    asset_dir: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The operator deletes the asset while it converts: the delete
+    takes the original with it, so removing it afterwards finds
+    nothing. That is the state the step wants, not a fault, and must
+    not be logged as an error (which is what reaches Sentry)."""
+    src = path.join(asset_dir, 'deleted.tiff')
+    _write_image(src, 'TIFF')
+    asset = _make_processing_asset('img-deleted-mid', src)
+
+    real_replace = os.replace
+
+    def replace_then_delete(staging: str, final_uri: str) -> None:
+        real_replace(staging, final_uri)
+        Asset.objects.filter(asset_id='img-deleted-mid').delete()
+        os.remove(src)
+
+    with (
+        mock.patch.object(processing, '_notify'),
+        mock.patch(
+            'anthias_server.processing.os.replace',
+            side_effect=replace_then_delete,
+        ),
+        caplog.at_level(logging.INFO, logger='anthias_server.processing'),
+    ):
+        processing._run_image_normalisation(asset)
+
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert 'was already removed' in caplog.text
 
 
 @pytest.mark.django_db
