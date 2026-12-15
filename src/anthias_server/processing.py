@@ -2198,6 +2198,11 @@ def _encode_document(
         except BrokenPipeError:
             pass
         _, stderr = ffmpeg.communicate(timeout=_DOCUMENT_ENCODE_TIMEOUT_S)
+    except subprocess.TimeoutExpired as exc:
+        raise DocumentError(
+            'Building the slideshow from this PDF took too long. Split '
+            'it into smaller files and upload them separately.'
+        ) from exc
     finally:
         if ffmpeg.poll() is None:
             ffmpeg.kill()
@@ -2275,6 +2280,9 @@ def _run_document_normalisation(asset: Asset) -> None:
     metadata.pop('error_message', None)
     rows = Asset.objects.filter(asset_id=asset_id)
     edited = rows.values_list('duration', flat=True).first()
+    if pages == 1 and edited:
+        # One page has no frame timing to rewrite: the row is enough.
+        total = _document_total(edited, pages)
     rows.update(
         uri=final_uri,
         mimetype='image',

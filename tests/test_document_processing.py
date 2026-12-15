@@ -173,6 +173,39 @@ def test_duration_edited_during_conversion_is_applied(asset_dir: str) -> None:
 
 
 @needs_poppler
+def test_duration_edited_during_single_page_conversion_is_applied(
+    asset_dir: str,
+) -> None:
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4])
+    asset = _processing_row(src, duration=10)
+    encode = processing._encode_document
+
+    def encode_while_operator_edits(*args: Any) -> None:
+        encode(*args)
+        Asset.objects.filter(asset_id='doc1').update(duration=30)
+
+    with mock.patch.object(
+        processing, '_encode_document', encode_while_operator_edits
+    ):
+        row = _convert(asset)
+
+    assert row.duration == 30
+
+
+@needs_poppler
+def test_encode_timeout_is_a_document_error(asset_dir: str) -> None:
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4])
+    row = _processing_row(src)
+    with (
+        mock.patch.object(processing, '_DOCUMENT_ENCODE_TIMEOUT_S', 0),
+        pytest.raises(processing.DocumentError, match='took too long'),
+    ):
+        processing._run_document_normalisation(row)
+    assert path.exists(src)
+    assert not path.exists(path.join(asset_dir, 'doc1.webp.tmp'))
+
+
+@needs_poppler
 def test_page_limit_rejected_before_rendering(asset_dir: str) -> None:
     src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4, A4])
     row = _processing_row(src)
