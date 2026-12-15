@@ -145,6 +145,13 @@ def get_uv_builder_context(
                 # libheif1 itself is already in
                 # base_apt_dependencies (runtime).
                 'libheif-dev',
+                # Pillow builds its AVIF plugin only when it finds
+                # libavif. Without this header the 32-bit image had no
+                # AVIF decoder at all, so every .avif upload (which the
+                # upload form accepts) failed as "cannot identify image
+                # file". The runtime libavif16 is added to the 32-bit
+                # images' base packages in ``image_builder.__main__``.
+                'libavif-dev',
             ]
         )
 
