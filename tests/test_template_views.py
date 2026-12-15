@@ -5446,6 +5446,7 @@ def test_assets_upload_pdf_queues_document_conversion(client: Client) -> None:
                     content_type='application/pdf',
                 ),
             },
+            HTTP_HX_REQUEST='true',
         )
 
     created = Asset.objects.get(name='Quarterly Report')
@@ -5454,9 +5455,7 @@ def test_assets_upload_pdf_queues_document_conversion(client: Client) -> None:
     assert created.uri and created.uri.endswith('.pdf')
     assert created.duration == 0
     delay_mock.assert_called_once_with(created.asset_id)
-    assert 'converting PDF' in response.headers.get('HX-Trigger', '') or (
-        response.status_code == 302
-    )
+    assert 'converting PDF' in response.headers['HX-Trigger']
 
 
 @pytest.mark.django_db

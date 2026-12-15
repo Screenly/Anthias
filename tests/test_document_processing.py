@@ -175,12 +175,13 @@ def test_duration_edited_during_conversion_is_applied(asset_dir: str) -> None:
 @needs_poppler
 def test_page_limit_rejected_before_rendering(asset_dir: str) -> None:
     src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4, A4])
+    row = _processing_row(src)
     with (
         mock.patch.object(processing, 'MAX_DOCUMENT_PAGES', 2),
         mock.patch.object(processing, '_render_pdf_page') as render,
         pytest.raises(processing.DocumentError, match='3 pages'),
     ):
-        processing._run_document_normalisation(_processing_row(src))
+        processing._run_document_normalisation(row)
     render.assert_not_called()
     assert path.exists(src)
 
@@ -190,11 +191,12 @@ def test_oversized_output_rejected_and_staging_removed(
     asset_dir: str,
 ) -> None:
     src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4])
+    row = _processing_row(src)
     with (
         mock.patch.object(processing, 'MAX_DOCUMENT_BYTES', 10),
         pytest.raises(processing.DocumentError, match='MB limit'),
     ):
-        processing._run_document_normalisation(_processing_row(src))
+        processing._run_document_normalisation(row)
     assert path.exists(src)
     assert not path.exists(path.join(asset_dir, 'doc1.webp'))
     assert not path.exists(path.join(asset_dir, 'doc1.webp.tmp'))
@@ -205,8 +207,9 @@ def test_not_a_pdf_is_rejected(asset_dir: str) -> None:
     src = path.join(asset_dir, 'doc1.pdf')
     with open(src, 'wb') as handle:
         handle.write(b'this is not a pdf')
+    row = _processing_row(src)
     with pytest.raises(processing.DocumentError, match='could not be read'):
-        processing._run_document_normalisation(_processing_row(src))
+        processing._run_document_normalisation(row)
 
 
 def test_password_protected_pdf_is_rejected(asset_dir: str) -> None:
@@ -216,11 +219,12 @@ def test_password_protected_pdf_is_rejected(asset_dir: str) -> None:
     result = subprocess.CompletedProcess(
         ['pdfinfo'], 1, b'', b'Command Line Error: Incorrect password\n'
     )
+    row = _processing_row(src)
     with (
         mock.patch.object(processing, '_run_tool', return_value=result),
         pytest.raises(processing.DocumentError, match='password-protected'),
     ):
-        processing._run_document_normalisation(_processing_row(src))
+        processing._run_document_normalisation(row)
 
 
 def test_page_render_timeout_names_the_page() -> None:
@@ -236,10 +240,9 @@ def test_page_render_timeout_names_the_page() -> None:
 
 
 def test_missing_source_raises_file_not_found(asset_dir: str) -> None:
+    row = _processing_row(path.join(asset_dir, 'gone.pdf'))
     with pytest.raises(FileNotFoundError):
-        processing._run_document_normalisation(
-            _processing_row(path.join(asset_dir, 'gone.pdf'))
-        )
+        processing._run_document_normalisation(row)
 
 
 def test_on_failure_writes_document_error_without_prefix(
