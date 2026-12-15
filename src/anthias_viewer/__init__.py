@@ -975,13 +975,18 @@ def _skip_previous() -> None:
     skip_asset(scheduler, back=True)
 
 
-def _navigate_to_requested_asset(asset_id: str) -> None:
+def _navigate_to_requested_asset(asset_id: str | None) -> None:
     """Handle the ``asset`` command (play this asset next).
 
     Dropped, with a log line, before the Scheduler exists: see
     ``_skip_previous``. Raising there killed the subscriber's handler
-    with an AttributeError on ``None.extra_asset`` (ANTHIAS-24).
+    with an AttributeError on ``None.extra_asset`` (ANTHIAS-24). An
+    ``asset`` command with no asset id names nothing to play, so it is
+    dropped too.
     """
+    if not asset_id:
+        logger.info('asset requested without an asset id; ignored.')
+        return
     if scheduler is None:
         logger.info(
             'asset %s requested before scheduler was ready; ignored.',
@@ -991,7 +996,7 @@ def _navigate_to_requested_asset(asset_id: str) -> None:
     navigate_to_asset(scheduler, asset_id)
 
 
-commands = {
+commands: dict[str, Callable[[str | None], Any]] = {
     'next': lambda _: skip_asset(scheduler),
     'previous': lambda _: _skip_previous(),
     'asset': _navigate_to_requested_asset,

@@ -3129,9 +3129,26 @@ def test_navigation_command_before_scheduler_initialised(
     """The subscriber starts before ``main()`` builds the Scheduler, so
     an operator's ``asset`` or ``previous`` can arrive while it is still
     None. It must be dropped, not raise on ``None.extra_asset``."""
-    with mock.patch.object(viewer, 'scheduler', None):
+    with (
+        mock.patch.object(viewer, 'scheduler', None),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
         # Must not raise.
         viewer.commands[command](argument)
+    if command != 'next':
+        skip_event.set.assert_not_called()
+
+
+def test_asset_command_without_an_asset_id_is_ignored() -> None:
+    scheduler = mock.Mock()
+    scheduler.extra_asset = None
+    with (
+        mock.patch.object(viewer, 'scheduler', scheduler),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
+        viewer.commands['asset'](None)
+    assert scheduler.extra_asset is None
+    skip_event.set.assert_not_called()
 
 
 def test_asset_command_queues_the_asset_once_scheduler_is_ready() -> None:
