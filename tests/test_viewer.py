@@ -20,6 +20,7 @@ import anthias_viewer as viewer
 from anthias_server.app.models import DURATION_S_MAX
 from anthias_server.settings import settings
 from anthias_viewer import utils as viewer_utils
+from anthias_viewer.dbus_errors import SessionBusClosedError
 from anthias_viewer.scheduling import Scheduler
 from anthias_viewer.utils import get_skip_event
 
@@ -5555,6 +5556,32 @@ def test_main_module_exits_quietly_without_a_display(caplog: Any) -> None:
             viewer,
             'main',
             side_effect=viewer.WebviewNoDisplayError('no display'),
+        ),
+        caplog.at_level(logging.DEBUG),
+    ):
+        logging.disable(logging.NOTSET)
+        try:
+            with pytest.raises(SystemExit) as excinfo:
+                runpy.run_module('anthias_viewer', run_name='__main__')
+        finally:
+            logging.disable(logging.CRITICAL)
+    assert excinfo.value.code == 1
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert 'Viewer crashed' not in caplog.text
+
+
+def test_main_module_restarts_quietly_on_a_closed_session_bus(
+    caplog: Any,
+) -> None:
+    """A closed session bus exits for a container restart by design:
+    a WARNING, a non-zero exit, no 'Viewer crashed.' (ANTHIAS-1V)."""
+    import runpy
+
+    with (
+        mock.patch.object(
+            viewer,
+            'main',
+            side_effect=SessionBusClosedError('bus closed'),
         ),
         caplog.at_level(logging.DEBUG),
     ):
