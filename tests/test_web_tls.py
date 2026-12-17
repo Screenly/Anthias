@@ -928,6 +928,13 @@ def test_apply_reports_rejection(fake_admin: _FakeAdmin) -> None:
         caddy.apply()
 
 
+def test_apply_leaves_a_missing_run_directory_absent() -> None:
+    with pytest.raises(caddy.CaddyError):
+        caddy.apply()
+
+    assert not caddy.RUN_DIR.exists()
+
+
 def test_apply_change_rolls_back_a_rejected_certificate(
     fake_admin: _FakeAdmin,
 ) -> None:
@@ -1006,6 +1013,7 @@ def test_apply_change_holds_the_lock_for_the_whole_sequence(
 def test_unreachable_caddy_raises_and_rolls_back() -> None:
     cert_pem, key_pem = _self_signed()
     validated = web_certificate.validate(cert_pem, key_pem)
+    caddy.RUN_DIR.mkdir()
 
     assert not caddy.is_reachable()
     with pytest.raises(caddy.CaddyError, match='Cannot reach Caddy'):

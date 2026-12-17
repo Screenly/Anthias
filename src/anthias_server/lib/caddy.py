@@ -522,6 +522,11 @@ def apply() -> ApplyResult:
     """
     from anthias_server.lib import web_certificate
 
+    # Staging creates its parent directories. Preserve the missing run
+    # directory so callers can tell Caddy is not configured and skip retries.
+    if not RUN_DIR.is_dir():
+        raise CaddyError(f'Caddy run directory is missing: {RUN_DIR}')
+
     with _config_lock():
         state = web_certificate.load_state()
         stage_certificates(state)
