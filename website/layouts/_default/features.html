@@ -2,7 +2,7 @@
 <header class="bg-brand-dark py-16 md:py-20 px-6 md:px-12 lg:px-20">
     <div class="max-w-7xl mx-auto">
         <h1 class="text-white text-4xl md:text-5xl font-extrabold tracking-tight">Features</h1>
-        <p class="text-white/60 text-lg mt-4 max-w-xl">Everything Anthias does, in plain language: touchscreen kiosks, managing several screens from one, what you can show, and when it plays.</p>
+        <p class="text-white/60 text-lg mt-4 max-w-xl">Schedule what plays, set up touchscreen kiosks, manage multiple screens, and check the health of compatible Sharp/NEC displays.</p>
         {{ partial "page-tools.html" . }}
     </div>
 </header>
@@ -225,6 +225,25 @@
             </div>
         </div>
         {{ partial "screenshot-figure.html" (dict "name" "home" "alt" "The Anthias dashboard: the schedule overview listing each asset with its schedule window, duration and an Enabled toggle" "caption" "The dashboard, served by the screen itself." "class" "mt-12 max-w-5xl mx-auto" "sizes" "(min-width: 64rem) 64rem, 100vw") }}
+
+        <section class="mt-12 border-t border-zinc-200 pt-6 scroll-mt-24" id="sharp-nec" aria-labelledby="sharp-nec-heading">
+            <h3 class="text-2xl font-bold" id="sharp-nec-heading">Sharp/NEC display health and power control</h3>
+            <p class="text-zinc-500 mt-2 max-w-2xl">Anthias can talk directly to compatible Sharp/NEC displays with a Raspberry Pi Compute Module 3, 3+ or 4. It can also connect to displays that support NEC external control over RS-232C or LAN.</p>
+            <div class="grid lg:grid-cols-2 gap-8 mt-8">
+                <div class="feature-card flex flex-col">
+                    <h4 class="text-lg font-bold">See what the display reports</h4>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Open <strong>System Info</strong> to see temperatures, fan status, self-diagnosis results, operating hours, model, serial number and firmware. The health report refreshes every five minutes and is also available through the REST API.</p>
+                    {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-health" "alt" "Anthias Display health card showing monitor identification, temperature sensors, fan status and operating hours" "caption" "Display health in System Info, with simulated monitor readings." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
+                </div>
+                <div class="feature-card flex flex-col">
+                    <h4 class="text-lg font-bold">Switch the monitor on and off</h4>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Use the power buttons in Settings or schedule the display to turn on and off around opening hours. Anthias uses native NEC commands on supported displays and can use HDMI-CEC for compatible TVs. Both control backends are implemented in Rust.</p>
+                    {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-schedule" "alt" "Anthias display schedule settings with on and off times and days of the week" "caption" "Set on and off times in Settings." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
+                </div>
+            </div>
+            <p class="text-zinc-500 mt-6 max-w-3xl text-sm leading-relaxed">The Rust <code>necpd</code> command-line tool covers NEC's external control SDK commands, including input selection, picture and audio settings, timers and holidays, remote key emulation, security and watchdog settings, proof of play, and tile matrix and multi-picture layouts. Available commands depend on the display model and firmware.</p>
+            <a class="inline-block mt-4 text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/sharp-nec-displays/">Set up a Sharp/NEC display &rarr;</a>
+        </section>
     </div>
 </section>
 

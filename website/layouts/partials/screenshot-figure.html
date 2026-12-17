@@ -1,14 +1,14 @@
-{{- /* A product screenshot from the marketing-screenshots capture set,
-       as a responsive WebP/PNG <figure>.
+{{- /* A product screenshot as a responsive WebP/PNG <figure>.
 
        Context: dict with
-         name     capture name, resolving assets/images/screenshots/<name>@3x.png
+         name     capture name, resolving <directory>/<name>@3x.png under assets/
+         directory optional source directory; defaults to images/screenshots
          alt      required alt text
          caption  optional, markdown
          class    optional extra classes on the <figure>
          sizes    optional <img sizes>; defaults to the docs column width
 
-       The directory is gitignored and filled at deploy time (see
+       The default directory is gitignored and filled at deploy time (see
        deploy-website.yaml, or `bun run screenshots:fetch` locally). A
        capture missing at build time renders nothing, so a partial
        artifact or a local build without captures still produces a
@@ -22,7 +22,8 @@
 {{- $sizes := .sizes | default "(min-width: 56rem) 56rem, 100vw" -}}
 {{- $caption := .caption -}}
 {{- $class := .class -}}
-{{- with resources.Get (printf "images/screenshots/%s@3x.png" $name) -}}
+{{- $directory := .directory | default "images/screenshots" -}}
+{{- with resources.Get (printf "%s/%s@3x.png" $directory $name) -}}
   {{- $src := . -}}
   {{- $webps := slice -}}
   {{- $pngs := slice -}}
