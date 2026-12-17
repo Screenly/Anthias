@@ -418,7 +418,7 @@ def test_reboot_anthias_terminal_supervisor_failure_warns_not_raises() -> None:
             'reboot_via_balena_supervisor',
             side_effect=requests_module.exceptions.ConnectionError(),
         ),
-        # Zero the budget so stop_after_delay trips right after the
+        # Zero the budget so stop_before_delay trips right after the
         # first attempt — no sleeping and no tight retry loop.
         mock.patch.object(
             celery_tasks_module, 'SUPERVISOR_CMD_RETRY_WINDOW_S', 0
@@ -2847,3 +2847,49 @@ class TestTaskTimeLimits:
         assert '870' in message
         # The raw celery repr must not reach the operator's tooltip.
         assert 'SoftTimeLimitExceeded' not in message
+
+
+def test_supervisor_command_starts_no_attempt_after_the_window() -> None:
+    """An attempt that fails just inside the window must not be
+    followed by another one after the backoff: that attempt could run
+    past the soft limit, and the task ended in SoftTimeLimitExceeded
+    instead of the warning (Sentry ANTHIAS-1M)."""
+    import requests as requests_module
+
+    clock = {'now': 0.0}
+
+    def slow_timeout(**_kwargs: object) -> None:
+        # Each attempt times out after the window is nearly used up.
+        clock['now'] += 119.0
+        raise requests_module.exceptions.ReadTimeout()
+
+    with (
+        mock.patch.object(
+            celery_tasks_module, 'is_balena_app', return_value=True
+        ),
+        mock.patch.object(
+            celery_tasks_module,
+            'reboot_via_balena_supervisor',
+            side_effect=slow_timeout,
+        ) as mock_reboot,
+        mock.patch('time.monotonic', side_effect=lambda: clock['now']),
+        mock.patch('time.sleep'),
+        mock.patch(
+            'anthias_server.celery_tasks.logger.warning'
+        ) as mock_warning,
+    ):
+        result = reboot_anthias.apply()
+    assert result.successful()
+    mock_reboot.assert_called_once()
+    mock_warning.assert_called_once()
+
+
+def test_supervisor_soft_limit_covers_the_last_attempt() -> None:
+    """Window + one full attempt (connect plus read timeout) + the
+    longest backoff as slack. The old limit had no slack, so this fails
+    if the backoff term is dropped again."""
+    assert celery_tasks_module.SUPERVISOR_CMD_SOFT_TIME_LIMIT_S >= (
+        celery_tasks_module.SUPERVISOR_CMD_RETRY_WINDOW_S
+        + 2 * celery_tasks_module.SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+        + celery_tasks_module.SUPERVISOR_CMD_WAIT_MAX_S
+    )
