@@ -19,6 +19,7 @@ from anthias_common.utils import (
 from anthias_common.youtube import is_youtube_url, youtube_destination_path
 from anthias_server.api.errors import AssetCreationError
 from anthias_server.app.models import DURATION_S_MAX, clamp_duration
+from anthias_server.processing import is_pdf_file
 from anthias_server.settings import settings
 
 from . import (
@@ -97,6 +98,11 @@ class CreateAssetSerializerV1_1(Serializer[dict[str, Any]]):
         # video URL should never go through the on-device transcode
         # pipeline, only the locally-staged ``.tmp`` uploads do.
         is_local_upload = False
+        # These versions store uploads without an extension and never
+        # run the image pipeline, so a PDF would land as a blank image.
+        if uri.startswith('/') and is_pdf_file(uri):
+            raise ValidationError({'uri': 'PDF uploads need API v1.2 or v2.'})
+
         if not asset['asset_id']:
             asset['asset_id'] = uuid.uuid4().hex
             if uri.startswith('/'):

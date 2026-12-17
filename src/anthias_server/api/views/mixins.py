@@ -489,9 +489,16 @@ class FileAssetViewMixin(APIView):
         filename = file_upload.name
         file_type = guess_type(filename)[0]
 
-        if not file_type or file_type.split('/')[0] not in ['image', 'video']:
+        if not file_type or (
+            file_type.split('/')[0] not in ['image', 'video']
+            and file_type != 'application/pdf'
+        ):
             raise ValidationError(
-                {'file_upload': 'Invalid file type. Expected image or video.'}
+                {
+                    'file_upload': (
+                        'Invalid file type. Expected image, video or PDF.'
+                    )
+                }
             )
 
         has_range = 'Content-Range' in request.headers

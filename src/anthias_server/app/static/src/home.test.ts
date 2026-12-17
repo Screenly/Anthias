@@ -501,7 +501,9 @@ describe('chunked upload failures', () => {
     const input = {
       value: '',
       files: [
-        new File([new Uint8Array(2500)], 'doc.pdf', { type: 'application/pdf' }),
+        new File([new Uint8Array(2500)], 'setup.exe', {
+          type: 'application/x-msdownload',
+        }),
         new File([new Uint8Array(10)], 'ok.mp4', { type: 'video/mp4' }),
       ],
       form: {

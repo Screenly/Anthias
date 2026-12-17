@@ -148,6 +148,8 @@
 
         Videos work the same way. Drop in a clip from your phone or a camera, or pick something off your computer; if it's not in a format your screen plays smoothly, Anthias prepares it for you in the background. Most files don't need any conversion at all and start playing right away.
 
+        PDFs work too. Each page becomes a slide that stays on screen for your default duration, and the whole document loops. To change the pace later, edit the asset's duration and Anthias spreads it evenly over the pages. A PDF can have up to 100 pages, and password-protected PDFs aren't supported. PowerPoint and Keynote files need to be exported as PDF first.
+
         While a file is being prepared you'll see a **Processing** badge next to it in the dashboard. If something goes wrong (a corrupt file, for example), you'll see a **Failed** badge with a brief explanation when you hover over it, so you can fix or remove it without hunting through logs.
 
     - question: Can I display YouTube videos?

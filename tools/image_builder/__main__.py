@@ -80,6 +80,9 @@ def build_image(
     base_apt_dependencies = [
         'curl',
         'ffmpeg',
+        # Fallback fonts for PDFs that don't embed theirs; poppler
+        # renders such text blank without a substitute on the system.
+        'fonts-liberation',
         'git',
         'iproute2',
         # Runtime dep for pillow-heif's libheif binding. ~1 MB
@@ -88,6 +91,12 @@ def build_image(
         # the conversion) both inherit it. Inert on the viewer
         # process; harmless to ship there too.
         'libheif1',
+        # pdfinfo / pdftoppm for the PDF slideshow pipeline
+        # (processing._run_document_normalisation). An apt package
+        # rather than a Python PDF library: the armhf images build
+        # under QEMU, where a wheel without an armv7 build compiles
+        # from source.
+        'poppler-utils',
         # Runtime libs for Pillow's WebP support (the normalisation
         # pipeline saves every converted image as lossless WebP).
         # On 32-bit Pi (armv7) there's no Pillow wheel, so it's built
