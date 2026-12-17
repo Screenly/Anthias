@@ -2885,7 +2885,11 @@ def test_supervisor_command_starts_no_attempt_after_the_window() -> None:
 
 
 def test_supervisor_soft_limit_covers_the_last_attempt() -> None:
+    """Window + one full attempt (connect plus read timeout) + the
+    longest backoff as slack. The old limit had no slack, so this fails
+    if the backoff term is dropped again."""
     assert celery_tasks_module.SUPERVISOR_CMD_SOFT_TIME_LIMIT_S >= (
         celery_tasks_module.SUPERVISOR_CMD_RETRY_WINDOW_S
         + 2 * celery_tasks_module.SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+        + celery_tasks_module.SUPERVISOR_CMD_WAIT_MAX_S
     )
