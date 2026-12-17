@@ -1260,6 +1260,16 @@ def _run_image_normalisation(asset: Asset) -> None:
     if final_uri != src_uri:
         try:
             os.remove(src_uri)
+        except FileNotFoundError:
+            # Already gone, which is the state this step is after. The
+            # usual cause is the operator deleting the asset while it
+            # converted: ``delete_asset_with_file`` takes the original
+            # with it, and the row update below then matches nothing.
+            # Not a fault, so not reported (ANTHIAS-1W).
+            logger.info(
+                'normalize_image_asset: original %s was already removed',
+                src_uri,
+            )
         except OSError:
             logger.exception(
                 'normalize_image_asset: removing original %s failed',
