@@ -3120,6 +3120,62 @@ def test_skip_noop_before_scheduler_initialised() -> None:
     skip_event.set.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ('command', 'argument'),
+    [('asset', 'asset-1'), ('previous', None), ('next', None)],
+)
+def test_navigation_command_before_scheduler_initialised(
+    command: str, argument: str | None
+) -> None:
+    """The subscriber starts before ``main()`` builds the Scheduler, so
+    an operator's ``asset`` or ``previous`` can arrive while it is still
+    None. It must be dropped, not raise on ``None.extra_asset``."""
+    with (
+        mock.patch.object(viewer, 'scheduler', None),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
+        # Must not raise.
+        viewer.commands[command](argument)
+    if command != 'next':
+        skip_event.set.assert_not_called()
+
+
+def test_asset_command_without_an_asset_id_is_ignored() -> None:
+    scheduler = mock.Mock()
+    scheduler.extra_asset = None
+    with (
+        mock.patch.object(viewer, 'scheduler', scheduler),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
+        viewer.commands['asset'](None)
+    assert scheduler.extra_asset is None
+    skip_event.set.assert_not_called()
+
+
+def test_asset_command_queues_the_asset_once_scheduler_is_ready() -> None:
+    scheduler = mock.Mock()
+    with (
+        mock.patch.object(viewer, 'scheduler', scheduler),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
+        viewer.commands['asset']('asset-1')
+    assert scheduler.extra_asset == 'asset-1'
+    assert scheduler.extra_asset_from_playlist is False
+    skip_event.set.assert_called_once_with()
+
+
+def test_previous_command_steps_back_once_scheduler_is_ready() -> None:
+    scheduler = mock.Mock()
+    scheduler.reverse = False
+    with (
+        mock.patch.object(viewer, 'scheduler', scheduler),
+        mock.patch('anthias_viewer.playback.skip_event') as skip_event,
+    ):
+        viewer.commands['previous'](None)
+    assert scheduler.reverse is True
+    skip_event.set.assert_called_once_with()
+
+
 def test_skip_swallows_db_errors() -> None:
     """A transient DB failure must not interrupt the asset loop — we
     just leave the rotation alone for this tick."""
