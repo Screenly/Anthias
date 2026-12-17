@@ -134,7 +134,16 @@ def build_image(
     # Qt 6 viewer uses KMS/DRM directly.
     is_legacy_pi_armhf = board in ['pi2', 'pi3']
     if is_legacy_pi_armhf:
-        base_apt_dependencies.extend(['libraspberrypi0'])
+        base_apt_dependencies.extend(
+            [
+                'libraspberrypi0',
+                # Runtime half of the AVIF support Pillow is compiled
+                # with on these boards (``libavif-dev`` in the builder,
+                # see ``get_uv_builder_context``). The 64-bit Pillow
+                # wheel bundles its own libavif, so only armhf needs it.
+                'libavif16',
+            ]
+        )
 
     if service == 'viewer':
         context.update(get_viewer_context(board, target_platform))
