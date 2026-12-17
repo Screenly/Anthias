@@ -382,6 +382,79 @@ def _resolved_resolution() -> dict[str, Any]:
     return {'value': settings['resolution'], 'source': 'configured'}
 
 
+_DISPLAY_BACKEND_LABELS = {
+    'cec': 'HDMI-CEC',
+    'nec': 'Sharp/NEC control',
+    'none': 'None',
+}
+
+
+def _display_health() -> dict[str, Any]:
+    """Rows for the System Info "Display health" card.
+
+    Built here rather than in the template so the template stays a
+    plain loop. A field the display did not support is left out rather
+    than shown as an error: older Sharp/NEC firmware lacks several, and
+    a wall of "not supported" would bury the readings that matter.
+    """
+    try:
+        report = diagnostics.get_display_diagnostics()
+    except Exception:
+        logger.exception('Could not read the display diagnostics report.')
+        report = {'backend': 'none', 'data': None}
+    backend = str(report.get('backend') or 'none')
+    data = report.get('data') or {}
+    rows: list[tuple[str, str, bool]] = []
+
+    def ok(value: Any) -> bool:
+        return not (isinstance(value, dict) and 'error' in value)
+
+    def add(label: str, value: Any, healthy: bool = True) -> None:
+        if value is None or value == '' or not ok(value):
+            return
+        rows.append((label, str(value), healthy))
+
+    if isinstance(data, dict) and data:
+        add('Power', data.get('power'))
+        add('Model', data.get('model'))
+        add('Serial number', data.get('serial_number'))
+        firmware = data.get('firmware')
+        if isinstance(firmware, list) and firmware:
+            add('Firmware', ', '.join(str(f) for f in firmware))
+        diag = data.get('self_diagnosis')
+        if isinstance(diag, list) and diag:
+            healthy = all(d.get('ok') for d in diag if isinstance(d, dict))
+            add(
+                'Self-diagnosis',
+                '; '.join(str(d.get('text')) for d in diag),
+                healthy,
+            )
+        temps = data.get('temperatures')
+        if isinstance(temps, list):
+            for t in temps:
+                add(f'Temperature sensor {t["sensor"]}', f'{t["celsius"]} °C')
+        fans = data.get('fans')
+        if isinstance(fans, list):
+            for f in fans:
+                add(f'Fan {f["fan"]}', f['status'], bool(f.get('ok')))
+        for key, label in (
+            ('power_on_hours', 'Power-on hours'),
+            ('total_operating_hours', 'Operating hours'),
+        ):
+            hours = data.get(key)
+            if isinstance(hours, int | float):
+                add(label, f'{hours:,.1f}')
+        add('Input signal', data.get('timing'))
+        add('Display IP', data.get('lan_ip'))
+    return {
+        'backend': backend,
+        'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
+        'rows': rows,
+        'updated_at': report.get('updated_at'),
+        'error': report.get('error'),
+    }
+
+
 def system_info() -> dict[str, Any]:
     from django.utils import timezone
     from django.utils.timesince import timesince
@@ -450,6 +523,7 @@ def system_info() -> dict[str, Any]:
     tz_name = timezone.get_current_timezone_name()
 
     return {
+        'display_health': _display_health(),
         'loadavg': load_15m,
         'load': {
             'cpu_count': cpu_count,

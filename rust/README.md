@@ -11,6 +11,9 @@ instructions: [Developer documentation: the Rust extension](https://anthias.scre
 
 - `anthias_native/`: the crate and its maturin `pyproject.toml`.
 - `anthias_host_agent/`: the host agent binary.
+- `anthias_necpd/`: Sharp/NEC display control and diagnostics (NEC's external
+  control protocol, every command of NEC's Python SDK, Compute Module UART
+  detection) and the `necpd` CLI; exposed to Python as `anthias_native.necpd`.
 - `scripts/check_wheel.py`: checks an installed wheel against the Python code.
 - `scripts/check_host_agent.py`: checks the host agent writes the same Redis
   bytes as the Python agent.

@@ -1,8 +1,10 @@
 #!/usr/bin/env python
 
+import json
 import logging
 import os
 from datetime import UTC, datetime
+from typing import Any
 
 from anthias_common import device_helper, utils
 
@@ -143,6 +145,72 @@ def cec_available() -> bool:
     0.07s).
     """
     return cec_client.available()
+
+
+#: Redis key holding the last display health report (JSON), written by
+#: the ``refresh_display_diagnostics`` celery task.
+DISPLAY_DIAGNOSTICS_KEY = 'display_diagnostics'
+DISPLAY_DIAGNOSTICS_TTL_S = 3600
+
+
+def display_control_backend() -> str:
+    """``cec``, ``nec`` or ``none`` — see ``lib/display_backend``."""
+    return cec_client.backend() or 'none'
+
+
+def refresh_display_diagnostics() -> dict[str, Any] | None:
+    """Ask the viewer for the display's health report and cache it.
+
+    Only a Sharp/NEC display has health to report; on any other backend
+    the cached report is cleared and ``None`` returned, so a device that
+    moved from a Sharp/NEC display to a TV does not keep showing the old
+    one. The viewer bounds the work (``cec_client.DIAGNOSTICS_TIMEOUT_MS``).
+    """
+    r = utils.connect_to_redis()
+    backend = display_control_backend()
+    if backend != 'nec':
+        r.delete(DISPLAY_DIAGNOSTICS_KEY)
+        return None
+    report: dict[str, Any] = {
+        'backend': backend,
+        'updated_at': datetime.now(UTC).isoformat(),
+    }
+    try:
+        reply = cec_client.diagnostics()
+    except cec_client.ViewerUnavailableError as exc:
+        report['error'] = str(exc)
+    else:
+        if 'data' in reply:
+            report['data'] = reply['data']
+        else:
+            report['error'] = str(reply.get('error') or 'no data')
+    r.set(
+        DISPLAY_DIAGNOSTICS_KEY,
+        json.dumps(report),
+        ex=DISPLAY_DIAGNOSTICS_TTL_S,
+    )
+    return report
+
+
+def get_display_diagnostics() -> dict[str, Any]:
+    """The cached health report, or an empty one.
+
+    ``backend`` is always present. ``data`` is the report the display
+    gave (``lib/necpd``), ``error`` why there is none, and
+    ``updated_at`` when it was read. Without a cached report (another
+    backend, or the first refresh is still due) only ``backend`` and
+    ``data: None`` are returned.
+    """
+    raw = utils.connect_to_redis().get(DISPLAY_DIAGNOSTICS_KEY)
+    if raw:
+        try:
+            report = json.loads(raw)
+        except ValueError:
+            logger.warning('Ignoring a malformed display diagnostics report')
+        else:
+            if isinstance(report, dict):
+                return report
+    return {'backend': display_control_backend(), 'data': None}
 
 
 def get_uptime() -> float:

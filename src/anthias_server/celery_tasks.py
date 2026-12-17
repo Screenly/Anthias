@@ -277,6 +277,16 @@ PERIODIC_POKE_TIME_LIMIT_S = (
     PERIODIC_POKE_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
 )
 
+# Budget for reading a Sharp/NEC display's health report. The viewer
+# bounds the read itself (lib.cec_client.DIAGNOSTICS_TIMEOUT_MS, 60s);
+# the soft limit sits past that so the task gives up on its own terms
+# before celery has to.
+DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S = 90
+DISPLAY_DIAGNOSTICS_TIME_LIMIT_S = (
+    DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
+DISPLAY_DIAGNOSTICS_INTERVAL_S = 60 * 5
+
 # Headroom between a media task's soft and hard time limit.
 #
 # Only the soft limit is survivable. It arrives as an exception inside
@@ -456,6 +466,13 @@ def setup_periodic_tasks(sender: Any, **kwargs: Any) -> None:
     sender.add_periodic_task(
         60 * 5, get_display_power.s(), name='display_power'
     )
+    # Sharp/NEC display health (temperatures, fans, self-diagnosis...).
+    # Returns at once on any other display-control backend.
+    sender.add_periodic_task(
+        DISPLAY_DIAGNOSTICS_INTERVAL_S,
+        refresh_display_diagnostics.s(),
+        name='display_diagnostics',
+    )
     # Hourly tick; send_telemetry_task itself enforces a 24h cooldown
     # via Redis, so each device emits at most one GA event per day.
     sender.add_periodic_task(3600, send_telemetry_task.s(), name='telemetry')
@@ -533,6 +550,21 @@ def start_storage_watcher(**kwargs: Any) -> None:
         storage_watcher.start(r, settings.get_configdir())
     except Exception:
         logger.exception('Could not start the storage-health watcher.')
+
+
+@celery.task(
+    soft_time_limit=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+    time_limit=DISPLAY_DIAGNOSTICS_TIME_LIMIT_S,
+)
+def refresh_display_diagnostics() -> None:
+    """Cache the display's health report (``lib.diagnostics``)."""
+    try:
+        diagnostics.refresh_display_diagnostics()
+    except SoftTimeLimitExceeded:
+        logger.warning(
+            'refresh_display_diagnostics exceeded %ss; skipping this tick',
+            DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+        )
 
 
 @celery.task(

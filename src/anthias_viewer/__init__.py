@@ -33,7 +33,7 @@ import sh as sh
 from anthias_common import smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
-from anthias_server.lib import cec, cec_client
+from anthias_server.lib import cec, cec_client, display_backend
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
 from anthias_viewer import media_player as _media_player_module
 from anthias_viewer.constants import BLACK_SCREEN as BLACK_SCREEN
@@ -866,9 +866,11 @@ def send_current_asset_id_to_server(correlation_id: str | None) -> None:
 def _reply_cec_status(correlation_id: str | None) -> None:
     """Answer a ``display_power_status`` request.
 
-    The viewer owns CEC because it is the only container that can reach
-    ``/dev/cec*`` on every board and every deployment — see
-    ``anthias_server.lib.cec_client`` for why the server cannot.
+    The viewer owns display control because it is the only container
+    that can reach ``/dev/cec*`` and the Compute Module's UART on every
+    board and every deployment — see ``anthias_server.lib.cec_client``
+    for why the server cannot. Whichever backend is active answers
+    (``anthias_server.lib.display_backend``).
     """
     if not correlation_id:
         logger.warning(
@@ -876,10 +878,11 @@ def _reply_cec_status(correlation_id: str | None) -> None:
             'dropping reply.'
         )
         return
+    backend = display_backend.active()
     try:
-        status = cec.power_status()
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power query failed: %s', exc)
+        status = backend.power_status()
+    except backend.errors() as exc:
+        logger.warning('%s power query failed: %s', backend.name, exc)
         status = cec.PowerStatus.ERROR
     reply_sender.send(correlation_id, {'status': str(status)})
 
@@ -896,15 +899,35 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
             'dropping reply.'
         )
         return
+    backend = display_backend.active()
     payload: dict[str, Any]
     try:
-        acknowledged, attempted = cec.set_power(on)
+        acknowledged, attempted = backend.set_power(on)
         payload = {'acknowledged': acknowledged, 'attempted': attempted}
-    except cec.CecBusyError:
+    except backend.busy_errors():
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power command failed: %s', exc)
+    except backend.errors() as exc:
+        logger.warning('%s power command failed: %s', backend.name, exc)
         payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
+    reply_sender.send(correlation_id, payload)
+
+
+def _reply_display_diagnostics(correlation_id: str | None) -> None:
+    """Answer a ``display_diagnostics`` request with the active
+    backend's health report (``display_backend.DisplayBackend``)."""
+    if not correlation_id:
+        logger.warning(
+            'display_diagnostics received without a correlation ID; '
+            'dropping reply.'
+        )
+        return
+    backend = display_backend.active()
+    payload: dict[str, Any] = {'backend': backend.name}
+    try:
+        payload['data'] = backend.diagnostics()
+    except backend.errors() as exc:
+        logger.warning('%s diagnostics failed: %s', backend.name, exc)
+        payload['error'] = str(exc)
     reply_sender.send(correlation_id, payload)
 
 
@@ -1007,13 +1030,16 @@ commands: dict[str, Callable[[str | None], Any]] = {
     'unblank': lambda _: unblank_display(),
     'unknown': lambda _: command_not_found(),
     'current_asset_id': lambda corr: send_current_asset_id_to_server(corr),
-    # HDMI-CEC. Handled here rather than in anthias-server because the
-    # viewer is the only container with access to /dev/cec* on every
-    # board and every deployment (privileged: true in all three compose
-    # templates, balena included).
+    # Display control (HDMI-CEC or Sharp/NEC, see
+    # anthias_server.lib.display_backend). Handled here rather than in
+    # anthias-server because the viewer is the only container with
+    # access to /dev/cec* and the UART on every board and every
+    # deployment (privileged: true in all three compose templates,
+    # balena included).
     'display_power_status': lambda corr: _reply_cec_status(corr),
     'display_on': lambda corr: _reply_cec_set_power(corr, True),
     'display_off': lambda corr: _reply_cec_set_power(corr, False),
+    'display_diagnostics': lambda corr: _reply_display_diagnostics(corr),
 }
 
 
@@ -4309,6 +4335,23 @@ def _publish_cec_availability() -> None:
         logger.warning('Could not publish CEC availability', exc_info=True)
 
 
+def _select_display_backend() -> None:
+    """Pick CEC or Sharp/NEC and tell anthias-server which.
+
+    Runs after the CEC enumeration so ``none`` can be published when
+    neither is usable. Never raises: display control is a peripheral
+    feature and the display pipeline matters more.
+    """
+    try:
+        backend = display_backend.select()
+        name = backend.name
+        if name == 'cec' and not cec.CecAdapter.enumerate():
+            name = 'none'
+        display_backend.publish(name)
+    except Exception:
+        logger.warning('Could not select a display backend', exc_info=True)
+
+
 def main() -> None:
     global scheduler
 
@@ -4321,6 +4364,8 @@ def main() -> None:
     subscriber.start()
 
     _publish_cec_availability()
+
+    _select_display_backend()
 
     _publish_touchscreen_attached()
 

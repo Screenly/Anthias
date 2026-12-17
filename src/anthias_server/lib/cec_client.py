@@ -1,4 +1,10 @@
-"""Server-side client for CEC, which is executed by the viewer.
+"""Server-side client for display control, which the viewer executes.
+
+The viewer answers with whichever backend is active — HDMI-CEC or a
+Sharp/NEC display's own control protocol (``display_backend``). The
+reasoning below was written for CEC and applies unchanged to the
+Compute Module UART a Sharp/NEC display is driven over: that too is
+reachable only from the privileged viewer.
 
 Why the viewer owns the hardware
 --------------------------------
@@ -45,7 +51,7 @@ import redis.exceptions
 
 from anthias_common.errors import ReplyTimeoutError
 from anthias_common.utils import connect_to_redis
-from anthias_server.lib import cec
+from anthias_server.lib import cec, necpd
 from anthias_server.lib.cec import PowerStatus
 from anthias_server.settings import ReplyCollector, ViewerPublisher
 
@@ -72,13 +78,25 @@ _BUS_SLACK_S = 3
 #: on a connection sized for it. On redis-py's defaults the same 15s
 #: budget took 58.0s — see ``settings.ReplyCollector._blocking_connection``
 #: for how that ran ``get_display_power`` into its hard time limit.
-REPLY_TIMEOUT_MS = int((cec.MAX_OPERATION_S + _BUS_SLACK_S) * 1000)
+REPLY_TIMEOUT_MS = int(
+    (max(cec.MAX_OPERATION_S, necpd.MAX_OPERATION_S) + _BUS_SLACK_S) * 1000
+)
 
 # Queries and commands share a budget: both fan out across every live
 # adapter under the same per-adapter guard, so their worst cases are
 # identical even though a command's typical case is much faster.
 QUERY_TIMEOUT_MS = REPLY_TIMEOUT_MS
 COMMAND_TIMEOUT_MS = REPLY_TIMEOUT_MS
+
+#: Redis key the viewer writes at startup naming the active backend
+#: (``display_backend.BACKEND_KEY``; repeated here so the server does
+#: not import the viewer-side module).
+BACKEND_KEY = 'display_control:backend'
+
+#: A Sharp/NEC snapshot is ~40 commands at 9600 baud. Each normally
+#: answers in tens of milliseconds; a display that stops answering
+#: halfway costs one command timeout, as the snapshot stops there.
+DIAGNOSTICS_TIMEOUT_MS = 60_000
 
 
 class ViewerUnavailableError(Exception):
@@ -90,14 +108,7 @@ class ViewerUnavailableError(Exception):
     """
 
 
-def available() -> bool:
-    """Whether this device has any CEC adapter at all.
-
-    Reads the fact the viewer publishes at startup instead of asking it,
-    because this gates the settings-page render. A missing key means
-    "the viewer has not reported yet" and is treated as unavailable —
-    the controls appear once it has.
-    """
+def _read_key(key: str) -> str | None:
     # Scoped to redis faults rather than a blanket ``except Exception``.
     # This GET is the *first* thing ``get_display_power`` does, under a
     # 30s soft limit and a later hard one, and celery delivers the soft
@@ -118,15 +129,39 @@ def available() -> bool:
     # connection/timeout pair, and ``OSError`` covers a socket error
     # raised before redis-py wraps it.
     try:
-        raw = connect_to_redis().get(CEC_AVAILABLE_KEY)
+        raw = connect_to_redis().get(key)
     except (redis.exceptions.RedisError, OSError) as exc:
-        logger.warning('Could not read CEC availability: %s', exc)
-        return False
+        logger.warning('Could not read %s: %s', key, exc)
+        return None
     if raw is None:
-        return False
+        return None
     if isinstance(raw, bytes):
         raw = raw.decode('utf-8', errors='replace')
-    return str(raw) == '1'
+    return str(raw)
+
+
+def backend() -> str | None:
+    """The viewer's display-control backend: ``cec``, ``nec``, ``none``,
+    or ``None`` when it has not reported (older viewer, still starting).
+    """
+    return _read_key(BACKEND_KEY)
+
+
+def available() -> bool:
+    """Whether this device has any way to control its display.
+
+    Reads the facts the viewer publishes at startup instead of asking
+    it, because this gates the settings-page render. A missing key means
+    "the viewer has not reported yet" and is treated as unavailable —
+    the controls appear once it has.
+
+    True for a Sharp/NEC display the viewer found, or for any CEC
+    adapter (``cec:available``, kept for viewers that predate the
+    backend key).
+    """
+    if backend() == 'nec':
+        return True
+    return _read_key(CEC_AVAILABLE_KEY) == '1'
 
 
 def _ask(command: str, timeout_ms: int) -> dict[str, Any]:
@@ -174,6 +209,15 @@ def set_power(on: bool) -> tuple[int, int]:
         # this one. Nothing was transmitted.
         raise ViewerUnavailableError('viewer CEC bus was busy')
     return int(reply.get('acknowledged', 0)), int(reply.get('attempted', 0))
+
+
+def diagnostics() -> dict[str, Any]:
+    """Ask the viewer for the active backend's health report.
+
+    ``{'backend': 'nec', 'data': {...}}`` on success; ``error`` replaces
+    ``data`` when the backend could not be read.
+    """
+    return _ask('display_diagnostics', DIAGNOSTICS_TIMEOUT_MS)
 
 
 def publish_availability(value: bool) -> None:

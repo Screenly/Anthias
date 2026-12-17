@@ -115,8 +115,9 @@ See the [API page](/api/) for the full endpoint reference.
 
 **Settings → Display power** (marked *Experimental*) has "Turn display
 on" / "Turn display off" buttons for a one-off change. That section is
-CEC-only and appears only on devices that expose a CEC adapter, so it is
-not a substitute for the schedule on a plain monitor.
+shown on devices with a CEC adapter or a
+[Sharp/NEC display](/docs/sharp-nec-displays/), so it is not a
+substitute for the schedule on a plain monitor.
 
 A manual change is temporary while the schedule is enabled. The schedule
 re-asserts the state it thinks the display should be in roughly every 10
@@ -135,8 +136,12 @@ feature survive a viewer restart: without it, a viewer that restarted at
 - CEC is driven by the `anthias-viewer` container, which is the only
   one that can reach `/dev/cec*` on every board and every deployment. If
   the viewer is not running, display power reports an error.
-- The **System Info** page has a "Display Power (CEC)" card showing what
-  the device last read back over CEC:
+- On a Sharp/NEC display with a Compute Module inside, Anthias switches
+  the display directly instead of over CEC, and the manual buttons work
+  there too. See [Sharp/NEC Displays](/docs/sharp-nec-displays/).
+- The **System Info** page has a "Display Power" card showing what the
+  device last read back from the display (over CEC, or from a Sharp/NEC
+  display):
 
   | Reading | Meaning |
   | ------- | ------- |

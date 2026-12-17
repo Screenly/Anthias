@@ -1,0 +1,27 @@
+[package]
+name = "anthias_necpd"
+version = "0.1.0"
+description = "Control and diagnostics for Sharp/NEC large-format displays (NEC external control protocol), in Rust"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "anthias_necpd"
+
+# A command-line client, for checking a display by hand (and on hardware
+# this crate could not be tested on).
+[[bin]]
+name = "necpd"
+path = "src/bin/necpd.rs"
+
+[dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "termios", "event"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

@@ -108,6 +108,8 @@ viewer = [
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
+    # Sharp/NEC display control (anthias_native.necpd); see server.
+    "anthias-native",
 ]
 dev = [
     "pytest==9.2.0",

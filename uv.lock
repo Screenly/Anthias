@@ -239,6 +239,7 @@ test = [
     { name = "yt-dlp" },
 ]
 viewer = [
+    { name = "anthias-native" },
     { name = "certifi" },
     { name = "django" },
     { name = "jinja2" },
@@ -402,6 +403,7 @@ test = [
     { name = "yt-dlp", specifier = ">=2026.7.4" },
 ]
 viewer = [
+    { name = "anthias-native", directory = "rust/anthias_native" },
     { name = "certifi", specifier = "==2026.11.20" },
     { name = "django", specifier = "==5.2.17" },
     { name = "jinja2", specifier = "==3.1.6" },

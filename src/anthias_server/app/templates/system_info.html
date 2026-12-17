@@ -429,9 +429,34 @@
           {% else %}<i class="ti ti-settings mr-1"></i>Configured (no viewer report yet){% endif %}
         </div>
       </div>
-      {% include "_stat_card.html" with label="Display Power (CEC)" value=display_power|default:"None" %}
+      {% include "_stat_card.html" with label="Display Power" value=display_power|default:"None" meta=display_health.backend_label %}
     </div>
   </section>
+
+  {% if display_health.backend == 'nec' %}
+  <section class="info-section">
+    <header class="info-section__header">
+      <h2><i class="ti ti-heartbeat mr-2"></i>Display health</h2>
+      <p class="info-section__lede">Reported by the Sharp/NEC display itself{% if display_health.updated_at %}, refreshed every five minutes{% endif %}.</p>
+    </header>
+    <div class="stat-grid">
+      <div class="stat-card stat-card--span-2">
+        {% if display_health.rows %}
+        <dl class="readout">
+          {% for label, value, healthy in display_health.rows %}
+          <dt class="readout__key">{{ label }}</dt>
+          <dd class="readout__value">{% if not healthy %}<i class="ti ti-alert-triangle mr-1"></i>{% endif %}{{ value }}</dd>
+          {% endfor %}
+        </dl>
+        {% elif display_health.error %}
+        <p class="readout__note">The display did not answer: {{ display_health.error }}</p>
+        {% else %}
+        <p class="readout__note">Waiting for the first report from the display.</p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
 
   <section class="info-section">
     <header class="info-section__header">

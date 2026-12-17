@@ -2095,7 +2095,7 @@ _SYSTEM_INFO_MARKETING_MOCK_JS = """
     if (meta) meta.innerHTML = '<i class=\"ti ti-broadcast mr-1\"></i>Reported by viewer';
   }
 
-  const cec = labelToValue('Display Power (CEC)');
+  const cec = labelToValue('Display Power');
   if (cec) cec.textContent = 'On';
 
   const versionHead = document.querySelector('.version-line__head');

@@ -1,0 +1,785 @@
+"""Sharp/NEC display control: the Rust module, its Python wrapper, and
+how the viewer and server use it as a display-control backend.
+
+The end-to-end tests drive the real ``anthias_native.necpd`` extension
+against a fake display speaking NEC's external control protocol over
+TCP — the same protocol the Compute Module's UART carries — so the
+framing, check character and reply parsing are exercised from Python
+exactly as on a device, minus the hardware.
+"""
+
+import json
+import socket
+import threading
+from collections.abc import Iterator
+from typing import Any
+from unittest import mock
+
+import pytest
+
+from anthias_server.lib import cec, cec_client, display_backend, necpd
+from anthias_server.lib.cec import PowerStatus
+
+native = pytest.importorskip('anthias_native.necpd')
+
+
+# ---------------------------------------------------------------------------
+# A fake Sharp/NEC display on the LAN control port
+# ---------------------------------------------------------------------------
+
+
+def _bcc(data: bytes) -> int:
+    out = 0
+    for b in data:
+        out ^= b
+    return out
+
+
+def _reply_frame(kind: bytes, payload: bytes) -> bytes:
+    body = b'0' + b'0' + b'A' + kind + f'{len(payload) + 2:02X}'.encode()
+    body += b'\x02' + payload + b'\x03'
+    return b'\x01' + body + bytes([_bcc(body)]) + b'\r'
+
+
+class FakeDisplay:
+    """Answers requests from a table of ``(type, payload) -> reply``.
+
+    Unknown commands get the NULL message and unknown opcodes an
+    "unsupported" result, as a real display answers.
+    """
+
+    def __init__(
+        self, replies: dict[tuple[bytes, bytes], tuple[bytes, bytes]]
+    ):
+        self.replies = replies
+        self.requests: list[tuple[bytes, bytes]] = []
+        self.sock = socket.socket()
+        self.sock.bind(('127.0.0.1', 0))
+        self.sock.listen()
+        self.port = self.sock.getsockname()[1]
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    @property
+    def target(self) -> str:
+        return f'tcp://127.0.0.1:{self.port}'
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            with conn:
+                self._handle(conn)
+
+    def _handle(self, conn: socket.socket) -> None:
+        buf = b''
+        while True:
+            try:
+                chunk = conn.recv(256)
+            except OSError:
+                return
+            if not chunk:
+                return
+            buf += chunk
+            while b'\r' in buf:
+                frame, buf = buf.split(b'\r', 1)
+                kind = frame[4:5]
+                payload = frame[8:-2]
+                self.requests.append((kind, payload))
+                reply = self.replies.get((kind, payload))
+                if reply is None and kind == b'C':
+                    # An opcode the model lacks: result 01, as displays
+                    # answer.
+                    reply = (b'D', b'01' + payload + b'00' + b'0' * 8)
+                if reply is None:
+                    reply = (b'B', b'BE')
+                conn.sendall(_reply_frame(*reply))
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+Exchange = tuple[tuple[bytes, bytes], tuple[bytes, bytes]]
+
+
+def _get(
+    opcode: int, current: int, maximum: int = 0xFF, result: int = 0
+) -> Exchange:
+    return (
+        (b'C', f'{opcode:04X}'.encode()),
+        (
+            b'D',
+            f'{result:02X}{opcode:04X}00{maximum:04X}{current:04X}'.encode(),
+        ),
+    )
+
+
+def _set(opcode: int, value: int, maximum: int = 0xFF) -> Exchange:
+    return (
+        (b'E', f'{opcode:04X}{value:04X}'.encode()),
+        (b'F', f'00{opcode:04X}00{maximum:04X}{value:04X}'.encode()),
+    )
+
+
+def _hex(text: str) -> bytes:
+    return text.encode().hex().upper().encode()
+
+
+HEALTHY = dict(
+    [
+        ((b'A', b'01D6'), (b'B', b'0200D60000040001')),
+        ((b'A', b'C203D60001'), (b'B', b'00C203D60001')),
+        ((b'A', b'C203D60004'), (b'B', b'00C203D60004')),
+        ((b'A', b'C217'), (b'B', b'C317' + _hex('MA551') + b'00')),
+        ((b'A', b'C216'), (b'B', b'C316' + _hex('1Y012345') + b'00')),
+        ((b'A', b'CA0200'), (b'B', b'CB020000R2.000\x00')),
+        ((b'A', b'CA0201'), (b'B', b'CB020001R1.000\x00')),
+        ((b'A', b'CA0202'), (b'B', b'CB020002R0.100\x00')),
+        ((b'A', b'CA0203'), (b'B', b'CB020003R0.010\x00')),
+        ((b'A', b'B1'), (b'B', b'A100')),
+        ((b'A', b'07'), (b'B', b'4E0018A41770')),
+        ((b'A', b'C211'), (b'B', b'C3111A0C11030C0000')),
+        ((b'A', b'C22A02'), (b'B', b'C32A0002040011223344AA')),
+        ((b'A', b'C22A45'), (b'B', b'C32A004504C000020A')),
+        _get(0x0278, 1, maximum=2),
+        _set(0x0278, 1, maximum=2),
+        _set(0x0278, 2, maximum=2),
+        _get(0x0279, 70),
+        _get(0x027A, 1, maximum=1),
+        _set(0x027A, 1, maximum=1),
+        _get(0x027B, 1),
+        _get(0x0060, 136),
+    ]
+)
+
+
+@pytest.fixture
+def display() -> Iterator[FakeDisplay]:
+    fake = FakeDisplay(HEALTHY)
+    yield fake
+    fake.close()
+
+
+# ---------------------------------------------------------------------------
+# The extension, end to end
+# ---------------------------------------------------------------------------
+
+
+def test_native_reads_and_sets_power(display: FakeDisplay) -> None:
+    assert native.power_status(display.target) == 'on'
+    assert native.set_power(display.target, False) == 'off'
+    assert native.set_power(display.target, True) == 'on'
+    # Monitor ID 1 is the default destination.
+    assert (b'A', b'C203D60004') in display.requests
+
+
+def test_native_get_and_set_parameter(display: FakeDisplay) -> None:
+    v = native.get_parameter(display.target, 0x0060)
+    assert v['current_value'] == 136
+    assert v['result'] == 0
+    assert (
+        native.set_parameter(display.target, 0x0278, 2)['current_value'] == 2
+    )
+
+
+def test_native_diagnostics_reports_what_the_display_supports(
+    display: FakeDisplay,
+) -> None:
+    report = native.diagnostics(display.target)
+    assert report['power'] == 'on'
+    assert report['model'] == 'MA551'
+    assert report['serial_number'] == '1Y012345'
+    assert report['self_diagnosis'] == [
+        {'code': 0, 'text': 'Normal', 'ok': True}
+    ]
+    assert report['temperatures'] == [
+        {'sensor': 1, 'celsius': 35.0},
+        {'sensor': 2, 'celsius': 35.0},
+    ]
+    assert report['fans'] == [{'fan': 1, 'status': 'On', 'ok': True}]
+    assert report['settings']['input'] == {
+        'value': 136,
+        'max': 255,
+        'text': 'Compute Module',
+    }
+    assert report['firmware'] == ['R2.000', 'R1.000', 'R0.100', 'R0.010']
+    assert report['clock'] == '2026-12-17 12:00'
+    assert report['lan_mac'] == '00-11-22-33-44-aa'
+    assert report['lan_ip'] == '192.0.2.10'
+    assert 'H Frequency: 63.08 kHz' in report['timing']
+    # Opcodes the model lacks are reported, not fatal.
+    assert 'error' in report['settings']['brightness']
+    assert 'incomplete' not in report
+    json.dumps(report)
+
+
+def test_native_timeout_when_nothing_answers() -> None:
+    silent = socket.socket()
+    silent.bind(('127.0.0.1', 0))
+    silent.listen()
+    port = silent.getsockname()[1]
+    try:
+        with pytest.raises(native.NecTimeoutError):
+            native.power_status(f'tcp://127.0.0.1:{port}', timeout_ms=100)
+    finally:
+        silent.close()
+
+
+def test_native_unsupported_opcode(display: FakeDisplay) -> None:
+    assert native.get_parameter(display.target, 0x1234)['result'] == 1
+    # A command the display answers with the NULL message twice (once
+    # more on the SDK-style retry) is not supported.
+    with pytest.raises(native.NecNotSupportedError):
+        native.set_parameter(display.target, 0x1234, 1)
+
+
+def test_native_rejects_a_bad_monitor_id(display: FakeDisplay) -> None:
+    with pytest.raises(ValueError):
+        native.power_status(display.target, monitor_id='101')
+
+
+def test_native_unreachable_target_is_a_nec_error() -> None:
+    with pytest.raises(native.NecError):
+        native.power_status('/dev/does-not-exist-necpd')
+
+
+# ---------------------------------------------------------------------------
+# lib.necpd
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def conf() -> Iterator[dict[str, Any]]:
+    values = {
+        'display_control': 'auto',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
+    }
+    with mock.patch('anthias_server.settings.settings', values):
+        yield values
+
+
+def test_necpd_uses_the_configured_target(
+    conf: dict[str, Any], display: FakeDisplay
+) -> None:
+    conf['nec_display_target'] = display.target
+    assert necpd.power_status() is PowerStatus.ON
+    assert necpd.set_power(False) == (1, 1)
+    report = necpd.diagnostics()
+    assert report['model'] == 'MA551'
+    assert 'detection' in report
+
+
+def test_necpd_without_a_target_is_unavailable(conf: dict[str, Any]) -> None:
+    with mock.patch.object(necpd, 'detect', return_value={}):
+        assert necpd.target() is None
+        with pytest.raises(necpd.NecUnavailableError):
+            necpd.power_status()
+        assert necpd.probe() is False
+
+
+def test_necpd_falls_back_to_the_detected_uart(conf: dict[str, Any]) -> None:
+    with mock.patch.object(
+        necpd, 'detect', return_value={'serial_port': '/dev/ttyS0'}
+    ):
+        assert necpd.target() == '/dev/ttyS0'
+
+
+@pytest.mark.parametrize(
+    ('raw', 'status'),
+    [
+        ('on', PowerStatus.ON),
+        ('standby', PowerStatus.STANDBY),
+        ('off', PowerStatus.STANDBY),
+        ('suspend', PowerStatus.STANDBY),
+        ('error', PowerStatus.ERROR),
+        ('unknown', PowerStatus.UNKNOWN),
+    ],
+)
+def test_necpd_maps_power_states(
+    conf: dict[str, Any], raw: str, status: PowerStatus
+) -> None:
+    conf['nec_display_target'] = '/dev/ttyS0'
+    with mock.patch.object(native, 'power_status', return_value=raw):
+        assert necpd.power_status() is status
+
+
+def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
+    conf['nec_display_target'] = '/dev/ttyS0'
+    with (
+        mock.patch.object(necpd, '_LOCK_WAIT_S', 0.01),
+        necpd._exclusive(),
+        pytest.raises(necpd.NecBusyError),
+    ):
+        necpd.power_status()
+
+
+def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:
+    conf['nec_display_target'] = '/dev/ttyS0'
+    conf['nec_monitor_id'] = ' 7 '
+    with mock.patch.object(native, 'power_status', return_value='on') as ps:
+        necpd.power_status()
+    assert ps.call_args.kwargs['monitor_id'] == '7'
+
+
+def test_necpd_cli(
+    conf: dict[str, Any], display: FakeDisplay, capsys: Any
+) -> None:
+    conf['nec_display_target'] = display.target
+    assert necpd.main(['status']) == 0
+    assert json.loads(capsys.readouterr().out) == 'on'
+    assert necpd.main(['bogus']) == 2
+
+
+# ---------------------------------------------------------------------------
+# lib.display_backend
+# ---------------------------------------------------------------------------
+
+
+CM4 = {
+    'compute_module': 'CM4',
+    'serial_port': '/dev/ttyS0',
+    'warnings': ['console on the UART'],
+}
+
+
+@pytest.mark.parametrize(
+    ('mode', 'detected', 'probe', 'expected'),
+    [
+        ('cec', CM4, True, 'cec'),
+        ('nec', {}, False, 'nec'),
+        ('auto', CM4, True, 'nec'),
+        ('auto', CM4, False, 'cec'),
+        # Not a Compute Module: the UART is never written to.
+        (
+            'auto',
+            {'compute_module': None, 'serial_port': '/dev/ttyS0'},
+            True,
+            'cec',
+        ),
+        ('auto', {'compute_module': 'CM3', 'serial_port': None}, True, 'cec'),
+        ('bogus', CM4, True, 'nec'),
+    ],
+)
+def test_select(
+    conf: dict[str, Any],
+    mode: str,
+    detected: dict[str, Any],
+    probe: bool,
+    expected: str,
+) -> None:
+    conf['display_control'] = mode
+    with (
+        mock.patch.object(necpd, 'detect', return_value=detected),
+        mock.patch.object(necpd, 'probe', return_value=probe) as probed,
+    ):
+        assert display_backend.select().name == expected
+        assert display_backend.active().name == expected
+    if mode == 'auto' and not (
+        detected.get('compute_module') and detected.get('serial_port')
+    ):
+        probed.assert_not_called()
+
+
+def test_auto_probes_a_configured_target_on_any_board(
+    conf: dict[str, Any],
+) -> None:
+    conf['nec_display_target'] = 'tcp://192.0.2.10'
+    with (
+        mock.patch.object(necpd, 'detect') as detected,
+        mock.patch.object(necpd, 'probe', return_value=True),
+    ):
+        assert display_backend.select().name == 'nec'
+    detected.assert_not_called()
+
+
+def test_auto_survives_a_detection_failure(conf: dict[str, Any]) -> None:
+    with mock.patch.object(necpd, 'detect', side_effect=OSError('boom')):
+        assert display_backend.select().name == 'cec'
+
+
+def test_backends_share_one_interface() -> None:
+    for backend in (
+        display_backend.CecBackend(),
+        display_backend.NecBackend(),
+    ):
+        assert backend.errors()
+        assert backend.busy_errors()
+
+
+def test_cec_backend_delegates() -> None:
+    backend = display_backend.CecBackend()
+    with (
+        mock.patch.object(cec, 'power_status', return_value=PowerStatus.ON),
+        mock.patch.object(cec, 'set_power', return_value=(2, 2)),
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=[]),
+    ):
+        assert backend.power_status() is PowerStatus.ON
+        assert backend.set_power(True) == (2, 2)
+        assert backend.diagnostics() == {'adapters': [], 'power': 'on'}
+
+
+def test_publish_writes_the_backend() -> None:
+    client = mock.MagicMock()
+    with mock.patch(
+        'anthias_common.utils.connect_to_redis', return_value=client
+    ):
+        display_backend.publish('nec')
+    client.set.assert_called_once_with(display_backend.BACKEND_KEY, 'nec')
+
+
+def test_backend_key_matches_the_server_copy() -> None:
+    assert display_backend.BACKEND_KEY == cec_client.BACKEND_KEY
+
+
+# ---------------------------------------------------------------------------
+# Viewer handlers answer through the active backend
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def nec_active() -> Iterator[display_backend.NecBackend]:
+    backend = display_backend.NecBackend()
+    with mock.patch.object(display_backend, '_active', backend):
+        yield backend
+
+
+def test_viewer_power_status_uses_the_backend(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(necpd, 'power_status', return_value=PowerStatus.ON),
+    ):
+        viewer._reply_cec_status('corr')
+    sender.send.assert_called_once_with('corr', {'status': 'on'})
+
+
+def test_viewer_power_status_error(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(
+            necpd, 'power_status', side_effect=native.NecTimeoutError('x')
+        ),
+    ):
+        viewer._reply_cec_status('corr')
+    sender.send.assert_called_once_with('corr', {'status': 'error'})
+
+
+@pytest.mark.parametrize(
+    ('effect', 'payload'),
+    [
+        ((1, 1), {'acknowledged': 1, 'attempted': 1}),
+        (
+            necpd.NecBusyError('busy'),
+            {'busy': True, 'acknowledged': 0, 'attempted': 0},
+        ),
+        (
+            OSError('gone'),
+            {'acknowledged': 0, 'attempted': 0, 'error': 'gone'},
+        ),
+    ],
+)
+def test_viewer_set_power_uses_the_backend(
+    nec_active: display_backend.NecBackend,
+    effect: Any,
+    payload: dict[str, Any],
+) -> None:
+    import anthias_viewer as viewer
+
+    kwargs = (
+        {'side_effect': effect}
+        if isinstance(effect, Exception)
+        else {'return_value': effect}
+    )
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(necpd, 'set_power', **kwargs),
+    ):
+        viewer._reply_cec_set_power('corr', False)
+    sender.send.assert_called_once_with('corr', payload)
+
+
+def test_viewer_diagnostics(nec_active: display_backend.NecBackend) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(necpd, 'diagnostics', return_value={'power': 'on'}),
+    ):
+        viewer._reply_display_diagnostics('corr')
+        viewer._reply_display_diagnostics(None)
+    sender.send.assert_called_once_with(
+        'corr', {'backend': 'nec', 'data': {'power': 'on'}}
+    )
+
+
+def test_viewer_diagnostics_error(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(
+            necpd, 'diagnostics', side_effect=necpd.NecUnavailableError('no')
+        ),
+    ):
+        viewer._reply_display_diagnostics('corr')
+    sender.send.assert_called_once_with(
+        'corr', {'backend': 'nec', 'error': 'no'}
+    )
+
+
+@pytest.mark.parametrize(
+    ('backend', 'adapters', 'published'),
+    [('nec', [], 'nec'), ('cec', [object()], 'cec'), ('cec', [], 'none')],
+)
+def test_viewer_publishes_the_backend(
+    backend: str, adapters: list[object], published: str
+) -> None:
+    import anthias_viewer as viewer
+
+    chosen = (
+        display_backend.NecBackend()
+        if backend == 'nec'
+        else display_backend.CecBackend()
+    )
+    with (
+        mock.patch.object(display_backend, 'select', return_value=chosen),
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(display_backend, 'publish') as publish,
+    ):
+        viewer._select_display_backend()
+    publish.assert_called_once_with(published)
+
+
+def test_viewer_backend_selection_never_raises() -> None:
+    import anthias_viewer as viewer
+
+    with mock.patch.object(
+        display_backend, 'select', side_effect=RuntimeError('x')
+    ):
+        viewer._select_display_backend()
+
+
+def test_viewer_registers_the_diagnostics_command() -> None:
+    import anthias_viewer as viewer
+
+    assert 'display_diagnostics' in viewer.commands
+
+
+# ---------------------------------------------------------------------------
+# Server side
+# ---------------------------------------------------------------------------
+
+
+def _redis(values: dict[str, Any]) -> mock.MagicMock:
+    client = mock.MagicMock()
+    client.get.side_effect = values.get
+    return client
+
+
+@pytest.mark.parametrize(
+    ('values', 'expected'),
+    [
+        ({cec_client.BACKEND_KEY: b'nec'}, True),
+        (
+            {
+                cec_client.BACKEND_KEY: b'none',
+                cec_client.CEC_AVAILABLE_KEY: b'0',
+            },
+            False,
+        ),
+        ({cec_client.CEC_AVAILABLE_KEY: b'1'}, True),
+        ({}, False),
+    ],
+)
+def test_available_counts_a_sharp_nec_display(
+    values: dict[str, Any], expected: bool
+) -> None:
+    with mock.patch(
+        'anthias_server.lib.cec_client.connect_to_redis',
+        return_value=_redis(values),
+    ):
+        assert cec_client.available() is expected
+
+
+def test_reply_budget_covers_the_nec_worst_case() -> None:
+    assert cec_client.REPLY_TIMEOUT_MS > necpd.MAX_OPERATION_S * 1000
+
+
+def test_client_diagnostics_asks_the_viewer() -> None:
+    with mock.patch.object(
+        cec_client, '_ask', return_value={'backend': 'nec', 'data': {}}
+    ) as ask:
+        assert cec_client.diagnostics()['backend'] == 'nec'
+    ask.assert_called_once_with(
+        'display_diagnostics', cec_client.DIAGNOSTICS_TIMEOUT_MS
+    )
+
+
+def test_refresh_caches_the_report() -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(
+            cec_client,
+            'diagnostics',
+            return_value={'backend': 'nec', 'data': {'power': 'on'}},
+        ),
+    ):
+        report = diagnostics.refresh_display_diagnostics()
+    assert report is not None
+    assert report['data'] == {'power': 'on'}
+    key, raw = client.set.call_args.args
+    assert key == diagnostics.DISPLAY_DIAGNOSTICS_KEY
+    assert json.loads(raw)['data'] == {'power': 'on'}
+
+
+@pytest.mark.parametrize(
+    ('reply', 'error'),
+    [
+        ({'backend': 'nec', 'error': 'gone'}, 'gone'),
+        (cec_client.ViewerUnavailableError('silent'), 'silent'),
+    ],
+)
+def test_refresh_records_why_there_is_no_report(
+    reply: Any, error: str
+) -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    kwargs = (
+        {'side_effect': reply}
+        if isinstance(reply, Exception)
+        else {'return_value': reply}
+    )
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(cec_client, 'diagnostics', **kwargs),
+    ):
+        report = diagnostics.refresh_display_diagnostics()
+    assert report is not None
+    assert report['error'] == error
+
+
+def test_refresh_clears_the_report_on_other_backends() -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='cec'),
+        mock.patch.object(cec_client, 'diagnostics') as ask,
+    ):
+        assert diagnostics.refresh_display_diagnostics() is None
+    client.delete.assert_called_once_with(diagnostics.DISPLAY_DIAGNOSTICS_KEY)
+    ask.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ('cached', 'expected'),
+    [
+        (json.dumps({'backend': 'nec', 'data': {'power': 'on'}}), 'nec'),
+        (None, 'cec'),
+        ('not json', 'cec'),
+    ],
+)
+def test_get_display_diagnostics(cached: Any, expected: str) -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    client.get.return_value = cached
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='cec'),
+    ):
+        assert diagnostics.get_display_diagnostics()['backend'] == expected
+
+
+def test_celery_task_refreshes_and_survives_the_soft_limit() -> None:
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from anthias_server import celery_tasks
+
+    with mock.patch(
+        'anthias_server.lib.diagnostics.refresh_display_diagnostics'
+    ) as refresh:
+        celery_tasks.refresh_display_diagnostics()
+        refresh.side_effect = SoftTimeLimitExceeded()
+        celery_tasks.refresh_display_diagnostics()
+    assert refresh.call_count == 2
+
+
+def test_display_health_rows() -> None:
+    from anthias_server.app import page_context
+
+    report = {
+        'backend': 'nec',
+        'updated_at': '2026-12-17T00:00:00+00:00',
+        'data': {
+            'power': 'on',
+            'model': 'MA551',
+            'serial_number': {'error': 'not supported'},
+            'firmware': ['R2.000'],
+            'self_diagnosis': [
+                {
+                    'code': 0x80,
+                    'text': 'Cooling fan-1 abnormality',
+                    'ok': False,
+                }
+            ],
+            'temperatures': [{'sensor': 1, 'celsius': 35.5}],
+            'fans': [{'fan': 1, 'status': 'Error', 'ok': False}],
+            'power_on_hours': 1234.5,
+            'total_operating_hours': {'error': 'no reply'},
+            'lan_ip': '192.0.2.10',
+        },
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        health = page_context._display_health()
+    rows = {label: (value, ok) for label, value, ok in health['rows']}
+    assert health['backend_label'] == 'Sharp/NEC control'
+    assert rows['Model'] == ('MA551', True)
+    assert 'Serial number' not in rows
+    assert rows['Self-diagnosis'] == ('Cooling fan-1 abnormality', False)
+    assert rows['Temperature sensor 1'] == ('35.5 °C', True)
+    assert rows['Fan 1'] == ('Error', False)
+    assert rows['Power-on hours'] == ('1,234.5', True)
+    assert 'Operating hours' not in rows
+
+
+def test_display_health_never_breaks_the_page() -> None:
+    from anthias_server.app import page_context
+
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        side_effect=RuntimeError('redis down'),
+    ):
+        health = page_context._display_health()
+    assert health['backend'] == 'none'
+    assert health['rows'] == []

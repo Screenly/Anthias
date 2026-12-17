@@ -235,6 +235,15 @@ implementation stays next to it as a fallback. Today that covers:
   for JPEG, PNG, TIFF, BMP, ICO and TGA. HEIC/HEIF, AVIF and JPEG 2000 have no
   Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
   dependency.
+- `necpd`: Sharp/NEC display control and diagnostics
+  (`src/anthias_server/lib/necpd.py`, used by the viewer through
+  `lib/display_backend.py`). The protocol itself lives in its own crate,
+  `rust/anthias_necpd`: framing, serial and TCP transports, every command
+  of NEC's Python SDK, Compute Module UART detection, a health snapshot,
+  and a `necpd` command-line tool (`cargo run -p anthias_necpd --bin
+  necpd -- --help`). This one is new code with no Python fallback, so
+  `ANTHIAS_NATIVE_DISABLE` does not apply to it. The viewer image carries
+  the wheel for it.
 
 The restore is where a device reads a file a user uploaded, so it is the part
 that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`

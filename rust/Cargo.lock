@@ -39,6 +39,7 @@ dependencies = [
 name = "anthias_native"
 version = "0.1.0"
 dependencies = [
+ "anthias_necpd",
  "fast_image_resize",
  "flate2",
  "image",
@@ -47,6 +48,14 @@ dependencies = [
  "jpeg-encoder",
  "png",
  "pyo3",
+ "rustix",
+ "tempfile",
+]
+
+[[package]]
+name = "anthias_necpd"
+version = "0.1.0"
+dependencies = [
  "rustix",
  "tempfile",
 ]

@@ -369,4 +369,213 @@ mod anthias_native {
             Ok(info)
         }
     }
+
+    /// Sharp/NEC display control and diagnostics (`rust/anthias_necpd`,
+    /// used by `anthias_server.lib.necpd`). Every call opens the target,
+    /// does its work and closes it again, with the GIL released.
+    #[pymodule]
+    mod necpd {
+        use std::time::Duration;
+
+        use anthias_necpd::diagnostics::{Value, snapshot};
+        use anthias_necpd::{Error, Monitor, OpcodeValue, PowerState, Transport};
+        use pyo3::create_exception;
+        use pyo3::exceptions::{PyException, PyValueError};
+        use pyo3::prelude::*;
+        use pyo3::types::{PyDict, PyList};
+
+        create_exception!(
+            anthias_native.necpd,
+            NecError,
+            PyException,
+            "The display could not be reached or gave an unusable reply."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecTimeoutError,
+            NecError,
+            "The display did not answer in time."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecNotSupportedError,
+            NecError,
+            "The display does not support the command."
+        );
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.necpd", m)?;
+            m.add("NecError", py.get_type::<NecError>())?;
+            m.add("NecTimeoutError", py.get_type::<NecTimeoutError>())?;
+            m.add(
+                "NecNotSupportedError",
+                py.get_type::<NecNotSupportedError>(),
+            )
+        }
+
+        fn to_py(err: Error) -> PyErr {
+            match err {
+                Error::Timeout => NecTimeoutError::new_err(err.to_string()),
+                Error::NotSupported | Error::NullMessage => {
+                    NecNotSupportedError::new_err(err.to_string())
+                }
+                Error::InvalidArgument(what) => PyValueError::new_err(what),
+                other => NecError::new_err(other.to_string()),
+            }
+        }
+
+        fn with_monitor<R: Send>(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+            op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> anthias_necpd::Result<R> + Send,
+        ) -> PyResult<R> {
+            py.detach(|| {
+                let mut m = Monitor::open_with_timeout(target, Duration::from_millis(timeout_ms))?;
+                m.set_destination_monitor_id(monitor_id)?;
+                op(&mut m)
+            })
+            .map_err(to_py)
+        }
+
+        fn value_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
+            Ok(match value {
+                Value::Null => py.None().into_bound(py),
+                Value::Bool(b) => b.into_pyobject(py)?.to_owned().into_any(),
+                Value::Int(i) => i.into_pyobject(py)?.into_any(),
+                Value::Float(f) => f.into_pyobject(py)?.into_any(),
+                Value::Text(s) => s.into_pyobject(py)?.into_any(),
+                Value::List(items) => {
+                    let list = PyList::empty(py);
+                    for item in items {
+                        list.append(value_to_py(py, item)?)?;
+                    }
+                    list.into_any()
+                }
+                Value::Map(entries) => {
+                    let dict = PyDict::new(py);
+                    for (k, v) in entries {
+                        dict.set_item(k, value_to_py(py, v)?)?;
+                    }
+                    dict.into_any()
+                }
+            })
+        }
+
+        fn opcode_value(py: Python<'_>, v: OpcodeValue) -> PyResult<Bound<'_, PyDict>> {
+            let d = PyDict::new(py);
+            d.set_item("result", v.result)?;
+            d.set_item("opcode", v.opcode)?;
+            d.set_item("type", v.kind)?;
+            d.set_item("max_value", v.max_value)?;
+            d.set_item("current_value", v.current_value)?;
+            Ok(d)
+        }
+
+        /// The Compute Module and the UART wired to the display:
+        /// ``model``, ``compute_module``, ``serial_port``, ``method``,
+        /// ``warnings``.
+        #[pyfunction]
+        fn detect(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
+            let d = py.detach(anthias_necpd::detect::detect);
+            let out = PyDict::new(py);
+            out.set_item("model", d.model)?;
+            out.set_item(
+                "compute_module",
+                d.compute_module
+                    .map(anthias_necpd::detect::ComputeModule::name),
+            )?;
+            out.set_item(
+                "serial_port",
+                d.serial_port.map(|p| p.to_string_lossy().into_owned()),
+            )?;
+            out.set_item("method", d.method)?;
+            out.set_item("warnings", d.warnings)?;
+            Ok(out)
+        }
+
+        /// Power state: ``on``, ``standby``, ``suspend``, ``off``,
+        /// ``error`` or ``unknown``.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn power_status(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.power_status_read().map(PowerState::name)
+            })
+        }
+
+        /// Turn the display on, or off (its "off" is a standby the
+        /// display can be woken from). Returns the state it echoed.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, monitor_id="1", timeout_ms=2000))]
+        fn set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            let state = if on { PowerState::On } else { PowerState::Off };
+            with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.power_status_set(state).map(PowerState::name)
+            })
+        }
+
+        /// Everything the display reports (``anthias_necpd::diagnostics``).
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn diagnostics<'py>(
+            py: Python<'py>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyAny>> {
+            let snapshot = with_monitor(py, target, monitor_id, timeout_ms, snapshot)?;
+            value_to_py(py, &snapshot)
+        }
+
+        /// Read an opcode: ``result``, ``opcode``, ``type``,
+        /// ``max_value``, ``current_value``.
+        #[pyfunction]
+        #[pyo3(signature = (target, opcode, *, monitor_id="1", timeout_ms=2000))]
+        fn get_parameter<'py>(
+            py: Python<'py>,
+            target: &str,
+            opcode: u16,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let v = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.get_parameter(opcode)
+            })?;
+            opcode_value(py, v)
+        }
+
+        /// Write an opcode; returns what the display echoed.
+        #[pyfunction]
+        #[pyo3(signature = (target, opcode, value, *, monitor_id="1", timeout_ms=2000))]
+        fn set_parameter<'py>(
+            py: Python<'py>,
+            target: &str,
+            opcode: u16,
+            value: u16,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let v = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.set_parameter(opcode, value)
+            })?;
+            opcode_value(py, v)
+        }
+    }
 }

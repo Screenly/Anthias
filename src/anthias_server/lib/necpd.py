@@ -1,0 +1,220 @@
+"""Sharp/NEC large-format displays, over NEC's external control protocol.
+
+Sharp/NEC displays with a Raspberry Pi Compute Module slot (CM3 in the
+P/V xx4 series, CM4 in the M/MA/ME/P xx1/xx5 series) wire the module's
+GPIO 14/15 UART to the display's control input. Over it the display
+reports its power state, model, serial number, firmware, temperature
+sensors, fans, self-diagnosis codes and operating hours, and takes
+power and every other setting. The same protocol runs on the display's
+RS-232C port and its LAN control port (TCP 7142), so a display that is
+not hosting the Pi can be driven too.
+
+The protocol lives in Rust (``rust/anthias_necpd``, exposed as
+``anthias_native.necpd``); this module is the Anthias side of it: which
+display to talk to, the lock that keeps two commands off the wire at
+once, and the translation into the ``PowerStatus`` vocabulary the CEC
+backend already uses. Like CEC, it runs in the viewer, the one
+container that can open the UART on every deployment (see
+``cec_client``).
+
+Configuration (``anthias.conf``, ``[main]``):
+
+* ``display_control`` — ``auto`` (default), ``cec`` or ``nec``. See
+  ``display_backend``.
+* ``nec_display_target`` — empty to find the Compute Module's UART
+  from the device tree, or a serial device (``/dev/ttyUSB0``) or a LAN
+  address (``tcp://192.0.2.10``, port 7142 by default).
+* ``nec_monitor_id`` — the display's Monitor ID: 1-100 (default 1),
+  ``all``, or a group letter ``A``-``J``.
+"""
+
+import logging
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from types import ModuleType
+from typing import Any
+
+from anthias_server.lib.cec import PowerStatus
+
+logger = logging.getLogger(__name__)
+
+#: Reply timeout per command. A display answers in tens of
+#: milliseconds; the SDK's 7s is for slow LAN links. Every command is
+#: retried once (as the SDK does), so a silent display costs about
+#: twice this plus the one-second retry pause.
+TIMEOUT_MS = 2000
+
+#: Longest a whole operation can take on a display that never answers:
+#: lock wait, then the first command's two attempts and retry pause.
+#: ``diagnostics`` stops at the first timeout, so it shares the bound.
+MAX_OPERATION_S = 2 * TIMEOUT_MS / 1000 + 1 + 5
+
+_LOCK_WAIT_S = 5
+
+_lock = threading.Lock()
+
+_POWER_STATUS = {
+    'on': PowerStatus.ON,
+    'standby': PowerStatus.STANDBY,
+    'suspend': PowerStatus.STANDBY,
+    'off': PowerStatus.STANDBY,
+    'error': PowerStatus.ERROR,
+}
+
+
+class NecBusyError(Exception):
+    """Another command was on the wire; nothing was sent."""
+
+
+class NecUnavailableError(Exception):
+    """No display target is configured or detected."""
+
+
+def _native() -> ModuleType:
+    # Imported lazily so this module (and the server, which imports it
+    # for its constants) loads without the extension.
+    from anthias_native import necpd as native
+
+    return native
+
+
+def errors() -> tuple[type[BaseException], ...]:
+    """Exceptions a display operation can raise."""
+    return (OSError, NecUnavailableError, NecBusyError, _native().NecError)
+
+
+@contextmanager
+def _exclusive() -> Iterator[None]:
+    if not _lock.acquire(timeout=_LOCK_WAIT_S):
+        raise NecBusyError('another display command is in progress')
+    try:
+        yield
+    finally:
+        _lock.release()
+
+
+def detect() -> dict[str, Any]:
+    """The Compute Module and the UART wired to the display, if any.
+
+    Keys: ``model``, ``compute_module`` (``'CM3'``, ``'CM4'``, ... or
+    ``None``), ``serial_port``, ``method`` and ``warnings`` (boot
+    configuration problems, e.g. a kernel console on the UART).
+    """
+    return dict(_native().detect())
+
+
+def _settings() -> Any:
+    from anthias_server.settings import settings
+
+    return settings
+
+
+def target() -> str | None:
+    """Where the display is: the configured target or the detected UART."""
+    configured = str(_settings()['nec_display_target'] or '').strip()
+    if configured:
+        return configured
+    port = detect().get('serial_port')
+    return str(port) if port else None
+
+
+def _monitor_id() -> str:
+    return str(_settings()['nec_monitor_id'] or '1').strip() or '1'
+
+
+def _run[T](fn: Callable[[str, str], T]) -> T:
+    where = target()
+    if not where:
+        raise NecUnavailableError('no Sharp/NEC display target')
+    with _exclusive():
+        return fn(where, _monitor_id())
+
+
+def probe() -> bool:
+    """Whether a Sharp/NEC display answers at the target.
+
+    Asks for the power state, which every model supports. Used once at
+    viewer start to pick the backend, so it must not raise.
+    """
+    try:
+        _run(
+            lambda where, mid: _native().power_status(
+                where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+            )
+        )
+    except Exception as exc:
+        logger.info('No Sharp/NEC display answered: %s', exc)
+        return False
+    return True
+
+
+def power_status() -> PowerStatus:
+    """The display's power state."""
+    raw = _run(
+        lambda where, mid: _native().power_status(
+            where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    return _POWER_STATUS.get(str(raw), PowerStatus.UNKNOWN)
+
+
+def set_power(on: bool) -> tuple[int, int]:
+    """Turn the display on or off (standby).
+
+    Returns ``(acknowledged, attempted)`` like ``cec.set_power``: one
+    display, acknowledged when it echoed the command.
+    """
+    _run(
+        lambda where, mid: _native().set_power(
+            where, on, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    return 1, 1
+
+
+def diagnostics() -> dict[str, Any]:
+    """Everything the display reports about itself, plus detection.
+
+    See ``anthias_necpd::diagnostics`` for the fields. A field the
+    display does not support is reported with an ``error`` rather than
+    failing the whole snapshot.
+    """
+    snapshot = _run(
+        lambda where, mid: _native().diagnostics(
+            where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    result = dict(snapshot)
+    result['detection'] = detect()
+    return result
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m anthias_server.lib.necpd detect|status|on|off|diagnostics``
+
+    For checking a display by hand inside the viewer container, with the
+    same settings the viewer uses.
+    """
+    import json
+    import sys
+
+    args = sys.argv[1:] if argv is None else argv
+    command = args[0] if args else 'diagnostics'
+    if command == 'detect':
+        result: Any = detect()
+    elif command == 'status':
+        result = str(power_status())
+    elif command in ('on', 'off'):
+        result = set_power(command == 'on')
+    elif command == 'diagnostics':
+        result = diagnostics()
+    else:
+        print(main.__doc__, file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, default=str))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
