@@ -34,7 +34,11 @@ from sentry_sdk.integrations.logging import ignore_logger
 from sentry_sdk.types import Event, Hint
 
 from anthias_common.version import get_anthias_release
-from anthias_server.settings import CONFIG_DIR, CONFIG_FILE
+from anthias_server.settings import (
+    CONFIG_DIR,
+    CONFIG_FILE,
+    AnthiasSettings,
+)
 from anthias_server.settings import settings as device_settings
 
 # django_stubs_ext.monkeypatch() makes Django generic classes
@@ -864,15 +868,42 @@ if _board_model:
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = ENVIRONMENT in ['development', 'test']
 
-if not DEBUG:
-    if not device_settings.get('django_secret_key'):
-        # Modify the generated so that string interpolation
-        # errors can be avoided.
-        secret_key = secrets.token_urlsafe(50)
-        device_settings['django_secret_key'] = secret_key
-        device_settings.save()
 
-    SECRET_KEY = device_settings.get('django_secret_key')
+def _ensure_secret_key(conf: AnthiasSettings) -> str:
+    """Return the persisted secret key, generating it on first start.
+
+    The viewer imports these settings too, as an unprivileged user. On
+    a fresh install it can get here before the server has written its
+    key, with an ``anthias.conf`` the root server created after the
+    viewer's start-up chown, so it can't save one (Sentry ANTHIAS-1:
+    the viewer crash-looped on ``PermissionError``). That process gets
+    whatever key the server has written by now, or failing that a
+    key of its own for this run. The server, which runs as root and
+    owns the file, is the one that persists it, and the viewer picks
+    it up the next time it reloads its settings.
+    """
+    if conf.get('django_secret_key'):
+        return str(conf['django_secret_key'])
+    # token_urlsafe: no characters that string interpolation trips on.
+    generated = secrets.token_urlsafe(50)
+    conf['django_secret_key'] = generated
+    try:
+        conf.save()
+    except PermissionError as exc:
+        conf.load()
+        if not conf.get('django_secret_key'):
+            conf['django_secret_key'] = generated
+        logging.getLogger(__name__).warning(
+            'Could not save a new secret key to %s (%s); using one for '
+            'this process until the server writes it.',
+            conf.conf_file,
+            exc.strerror,
+        )
+    return str(conf['django_secret_key'])
+
+
+if not DEBUG:
+    SECRET_KEY = _ensure_secret_key(device_settings)
 else:
     # SECURITY WARNING: keep the secret key used in production secret!
     SECRET_KEY = (
