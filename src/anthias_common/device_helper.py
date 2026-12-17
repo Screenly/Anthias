@@ -95,11 +95,11 @@ def parse_cpu_info() -> dict[str, int | str]:
 
 
 def _read_sysfs(path: str) -> str:
-    try:
-        with open(path) as f:
-            return sanitize_firmware_string(f.read(_MAX_FIRMWARE_READ_BYTES))
-    except OSError:
-        return ''
+    # Through the bytes reader: a DMI field is whatever the firmware
+    # wrote, and some OEMs leave unprogrammed fields as 0xff, which a
+    # text-mode read raised as UnicodeDecodeError and turned the System
+    # Info page into a 500 (Sentry ANTHIAS-27).
+    return read_firmware_file(path)
 
 
 def _read_cpu_brand() -> str:
