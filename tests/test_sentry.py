@@ -1153,6 +1153,56 @@ class TestStorageFailureGrouping:
         assert event['fingerprint'] == ['storage-failure', label]
         assert event['tags']['storage_failure'] == label
 
+    @pytest.mark.parametrize(
+        ('message', 'label'),
+        [
+            ('disk I/O error', 'EIO'),
+            ('database or disk is full', 'ENOSPC'),
+            ('database disk image is malformed', 'corrupt-database'),
+        ],
+    )
+    def test_groups_sqlite_storage_failures_django_wrapped(
+        self, message: str, label: str
+    ) -> None:
+        # Django re-raises the sqlite3 error as its own type ``from``
+        # it, which is what reaches before_send (ANTHIAS-20 / ANTHIAS-1T).
+        import sqlite3
+
+        from django.db import DatabaseError
+        from django.db.utils import DatabaseErrorWrapper
+
+        class _Connection:
+            # What DatabaseErrorWrapper reads off a connection: the
+            # driver module whose errors it maps, and this flag.
+            Database = sqlite3
+            errors_occurred = False
+
+        try:
+            with DatabaseErrorWrapper(_Connection()):
+                raise sqlite3.OperationalError(message)
+        except DatabaseError as wrapped:
+            assert isinstance(wrapped.__cause__, sqlite3.DatabaseError)
+            event = self._before_send(wrapped)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', label]
+        assert event['tags']['storage_failure'] == label
+
+    @pytest.mark.parametrize(
+        'message',
+        ['database is locked', 'no such table: assets'],
+    )
+    def test_other_sqlite_errors_keep_their_own_issue(
+        self, message: str
+    ) -> None:
+        import sqlite3
+
+        event = self._before_send(sqlite3.OperationalError(message))
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
     def test_finds_the_io_error_behind_a_wrapper(self) -> None:
         # Whatever was reading the file may re-raise the I/O error as
         # its own type; the card is still what failed.

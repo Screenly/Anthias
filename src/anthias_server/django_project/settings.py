@@ -17,6 +17,7 @@ import math
 import platform
 import secrets
 import socket
+import sqlite3
 import sys
 import threading
 import time
@@ -255,6 +256,18 @@ _STORAGE_FAILURE_ERRNOS = {
 }
 # What ``marshal.loads`` raises for truncated and for garbled data.
 _CORRUPT_BYTECODE_MESSAGES = ('marshal data too short', 'bad marshal data')
+# SQLite reports the same failures in its own words, with no errno:
+# SQLITE_IOERR, SQLITE_FULL and SQLITE_CORRUPT. Django re-raises them
+# as its own OperationalError / DatabaseError *from* the sqlite3 one,
+# so the cause chain still reaches the message. Without this a failing
+# card opened one issue per query site (ANTHIAS-20, ANTHIAS-1T). A
+# malformed database is the card having already lost data; there is
+# nothing to fix at the query that found it.
+_SQLITE_STORAGE_FAILURES = {
+    'disk I/O error': 'EIO',
+    'database or disk is full': 'ENOSPC',
+    'database disk image is malformed': 'corrupt-database',
+}
 
 
 def _explicit_cause_chain(
@@ -288,6 +301,10 @@ def _storage_failure(exc: BaseException | None) -> str | None:
             _CORRUPT_BYTECODE_MESSAGES
         ):
             return 'corrupt-bytecode'
+        if isinstance(link, sqlite3.DatabaseError):
+            label = _SQLITE_STORAGE_FAILURES.get(str(link))
+            if label is not None:
+                return label
     return None
 
 
@@ -668,7 +685,8 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
         Checked first, on log-only events too.
 
-    Storage failures (EIO, ENOSPC and corrupt bytecode, see
+    Storage failures (EIO, ENOSPC, corrupt bytecode and a malformed
+    SQLite database, see
     ``_storage_failure``) are never dropped but fingerprinted into one
     issue per kind, so a failing card stops opening an issue per file.
     They are classified before the other rules above run and bypass
