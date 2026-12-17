@@ -18,7 +18,7 @@ from tenacity import (
     RetryError,
     Retrying,
     retry_if_exception_type,
-    stop_after_delay,
+    stop_before_delay,
     wait_exponential,
 )
 
@@ -1592,13 +1592,25 @@ def download_remote_video_asset(asset_id: str, uri: str) -> None:
 # died in an unhandled RetryError with the command silently dropped
 # (Sentry ANTHIAS-3F). Each HTTP attempt is individually bounded so a
 # hung supervisor socket can't pin the worker, and the task-level
-# limits below stay comfortably above window + one full attempt as
-# the SIGKILL backstop.
+# limits below stay above window + one full attempt as the SIGKILL
+# backstop.
+#
+# No attempt starts once the window is over (``stop_before_delay``).
+# With ``stop_after_delay`` the stop was only checked after an attempt
+# failed, so an attempt failing just inside the window still slept up
+# to SUPERVISOR_CMD_WAIT_MAX_S and started one more, which could then
+# run past the soft limit: a supervisor that timed out every request
+# ended in SoftTimeLimitExceeded instead of the warning below (Sentry
+# ANTHIAS-1M). An attempt is bounded by the connect timeout plus the
+# read timeout, hence 2x the request timeout, and the last wait is
+# kept as slack on top.
 SUPERVISOR_CMD_RETRY_WINDOW_S = 120
 SUPERVISOR_CMD_REQUEST_TIMEOUT_S = 10
 SUPERVISOR_CMD_WAIT_MAX_S = 15
 SUPERVISOR_CMD_SOFT_TIME_LIMIT_S = (
-    SUPERVISOR_CMD_RETRY_WINDOW_S + 2 * SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+    SUPERVISOR_CMD_RETRY_WINDOW_S
+    + 2 * SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+    + SUPERVISOR_CMD_WAIT_MAX_S
 )
 SUPERVISOR_CMD_TIME_LIMIT_S = SUPERVISOR_CMD_SOFT_TIME_LIMIT_S + 30
 
@@ -1611,7 +1623,7 @@ def _run_supervisor_command(command: Any, action: str) -> None:
     """
     try:
         for attempt in Retrying(
-            stop=stop_after_delay(SUPERVISOR_CMD_RETRY_WINDOW_S),
+            stop=stop_before_delay(SUPERVISOR_CMD_RETRY_WINDOW_S),
             wait=wait_exponential(multiplier=1, max=SUPERVISOR_CMD_WAIT_MAX_S),
             # Only transport/HTTP failures are retryable. Anything
             # else (a TypeError, celery's SoftTimeLimitExceeded)
