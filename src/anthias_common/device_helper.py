@@ -266,9 +266,17 @@ def get_device_model_parts(dt_model: str | None = None) -> tuple[str, str]:
     def _looks_virtual(value: str) -> bool:
         return any(needle in value for needle in placeholder_substrings)
 
-    if vendor in placeholders or _looks_virtual(vendor):
+    def _is_placeholder(value: str) -> bool:
+        # A field holding bytes that aren't UTF-8 (an unprogrammed one
+        # reads back as 0xff) comes out of the decode as U+FFFD; it is
+        # a blank field, not a name to show.
+        return (
+            value in placeholders or _looks_virtual(value) or '\ufffd' in value
+        )
+
+    if _is_placeholder(vendor):
         vendor = ''
-    if product in placeholders or _looks_virtual(product):
+    if _is_placeholder(product):
         product = ''
 
     # Trim the corporate suffix DMI vendors carry ('Intel Corporation',

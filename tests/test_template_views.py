@@ -3665,6 +3665,38 @@ def test_device_model_parts_x86_with_dmi(
     )
 
 
+def test_device_model_parts_x86_skips_undecodable_dmi(
+    monkeypatch: pytest.MonkeyPatch,
+    no_device_tree: None,
+) -> None:
+    """An unprogrammed DMI field reads back as 0xff bytes, which decode
+    to U+FFFD. It is a blank field, so it is skipped like the factory
+    placeholders rather than shown on the card (ANTHIAS-27)."""
+    from anthias_common import device_helper
+
+    monkeypatch.setattr(
+        device_helper, 'parse_cpu_info', lambda: {'cpu_count': 2}
+    )
+
+    def fake_sysfs(path: str) -> str:
+        if path.endswith('sys_vendor'):
+            return '\ufffd\ufffd\ufffd\ufffd'
+        if path.endswith('product_name'):
+            return 'Whiskey Platform'
+        return ''
+
+    monkeypatch.setattr(device_helper, '_read_sysfs', fake_sysfs)
+    monkeypatch.setattr(
+        device_helper,
+        '_read_cpu_brand',
+        lambda: 'Intel Celeron 4205U @ 1.80GHz',
+    )
+    assert device_helper.get_device_model_parts() == (
+        'Whiskey Platform',
+        'Intel Celeron 4205U @ 1.80GHz',
+    )
+
+
 def test_device_model_parts_x86_drops_redundant_vendor(
     monkeypatch: pytest.MonkeyPatch,
     no_device_tree: None,
