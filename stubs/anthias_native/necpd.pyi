@@ -41,3 +41,9 @@ def set_parameter(
     monitor_id: str = '1',
     timeout_ms: int = 2000,
 ) -> OpcodeValue: ...
+def display_power_status(
+    target: str, *, monitor_id: str = '1', timeout_ms: int = 2000
+) -> str: ...
+def display_set_power(
+    target: str, on: bool, *, monitor_id: str = '1', timeout_ms: int = 2000
+) -> tuple[int, int]: ...

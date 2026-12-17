@@ -370,6 +370,55 @@ mod anthias_native {
         }
     }
 
+    /// HDMI-CEC adapter enumeration and power control.
+    #[pymodule]
+    mod cec {
+        use anthias_display::{DisplayControl, cec};
+        use pyo3::prelude::*;
+
+        type AdapterInfo = (String, String, String, u32, u16, Option<u32>, Option<u32>);
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.cec", m)?;
+            m.add("MAX_OPERATION_S", cec::MAX_OPERATION_SECONDS)
+        }
+
+        #[pyfunction]
+        fn adapters(py: Python<'_>) -> Vec<AdapterInfo> {
+            py.detach(|| {
+                cec::adapters()
+                    .into_iter()
+                    .map(|a| {
+                        (
+                            a.node,
+                            a.driver,
+                            a.name,
+                            a.capabilities,
+                            a.physical_address,
+                            a.drm_card,
+                            a.drm_connector_id,
+                        )
+                    })
+                    .collect()
+            })
+        }
+
+        #[pyfunction]
+        fn power_status(py: Python<'_>) -> &'static str {
+            py.detach(|| cec::Cec.power_status())
+                .map_or("error", anthias_display::PowerStatus::name)
+        }
+
+        #[pyfunction]
+        fn set_power(py: Python<'_>, on: bool) -> Option<(usize, usize)> {
+            py.detach(|| cec::Cec.set_power(on)).ok()
+        }
+    }
+
     /// Sharp/NEC display control and diagnostics (`rust/anthias_necpd`,
     /// used by `anthias_server.lib.necpd`). Every call opens the target,
     /// does its work and closes it again, with the GIL released.
@@ -377,6 +426,7 @@ mod anthias_native {
     mod necpd {
         use std::time::Duration;
 
+        use anthias_display::{DisplayControl, PowerStatus};
         use anthias_necpd::diagnostics::{Value, snapshot};
         use anthias_necpd::{Error, Monitor, OpcodeValue, PowerState, Transport};
         use pyo3::create_exception;
@@ -529,6 +579,33 @@ mod anthias_native {
             with_monitor(py, target, monitor_id, timeout_ms, |m| {
                 m.power_status_set(state).map(PowerState::name)
             })
+        }
+
+        /// NEC power state in the shared display-control vocabulary.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn display_power_status(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.power_status().map(PowerStatus::name)
+            })
+        }
+
+        /// Power control with the shared acknowledged/attempted result.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, monitor_id="1", timeout_ms=2000))]
+        fn display_set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<(usize, usize)> {
+            with_monitor(py, target, monitor_id, timeout_ms, |m| m.set_power(on))
         }
 
         /// Everything the display reports (``anthias_necpd::diagnostics``).

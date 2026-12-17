@@ -10,6 +10,7 @@ instructions: [Developer documentation: the Rust extension](https://anthias.scre
 [`anthias_host_agent/README.md`](anthias_host_agent/README.md).
 
 - `anthias_native/`: the crate and its maturin `pyproject.toml`.
+- `anthias_display/`: shared display power interface and the Linux HDMI-CEC backend.
 - `anthias_host_agent/`: the host agent binary.
 - `anthias_necpd/`: Sharp/NEC display control and diagnostics (NEC's external
   control protocol, every command of NEC's Python SDK, Compute Module UART

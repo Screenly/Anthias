@@ -108,7 +108,7 @@ viewer = [
     "tenacity==9.2.1",
     "sh==2.4.0",
     "urllib3==2.8.0",
-    # Sharp/NEC display control (anthias_native.necpd); see server.
+    # Native HDMI-CEC and Sharp/NEC display control.
     "anthias-native",
 ]
 dev = [

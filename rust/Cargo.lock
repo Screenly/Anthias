@@ -27,6 +27,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "anthias_display"
+version = "0.1.0"
+dependencies = [
+ "anthias_necpd",
+ "rustix",
+]
+
+[[package]]
 name = "anthias_host_agent"
 version = "0.1.0"
 dependencies = [
@@ -39,6 +47,7 @@ dependencies = [
 name = "anthias_native"
 version = "0.1.0"
 dependencies = [
+ "anthias_display",
  "anthias_necpd",
  "fast_image_resize",
  "flate2",

@@ -54,14 +54,6 @@ _LOCK_WAIT_S = 5
 
 _lock = threading.Lock()
 
-_POWER_STATUS = {
-    'on': PowerStatus.ON,
-    'standby': PowerStatus.STANDBY,
-    'suspend': PowerStatus.STANDBY,
-    'off': PowerStatus.STANDBY,
-    'error': PowerStatus.ERROR,
-}
-
 
 class NecBusyError(Exception):
     """Another command was on the wire; nothing was sent."""
@@ -151,12 +143,14 @@ def probe() -> bool:
 
 def power_status() -> PowerStatus:
     """The display's power state."""
+    from anthias_native import necpd as native
+
     raw = _run(
-        lambda where, mid: _native().power_status(
+        lambda where, mid: native.display_power_status(
             where, monitor_id=mid, timeout_ms=TIMEOUT_MS
         )
     )
-    return _POWER_STATUS.get(str(raw), PowerStatus.UNKNOWN)
+    return PowerStatus(raw)
 
 
 def set_power(on: bool) -> tuple[int, int]:
@@ -165,12 +159,13 @@ def set_power(on: bool) -> tuple[int, int]:
     Returns ``(acknowledged, attempted)`` like ``cec.set_power``: one
     display, acknowledged when it echoed the command.
     """
-    _run(
-        lambda where, mid: _native().set_power(
+    from anthias_native import necpd as native
+
+    return _run(
+        lambda where, mid: native.display_set_power(
             where, on, monitor_id=mid, timeout_ms=TIMEOUT_MS
         )
     )
-    return 1, 1
 
 
 def diagnostics() -> dict[str, Any]:

@@ -1,0 +1,21 @@
+[package]
+name = "anthias_display"
+version = "0.1.0"
+description = "Display power control for Anthias"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anthias_necpd = { path = "../anthias_necpd" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = "1.1.6"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

@@ -287,25 +287,6 @@ def test_necpd_falls_back_to_the_detected_uart(conf: dict[str, Any]) -> None:
         assert necpd.target() == '/dev/ttyS0'
 
 
-@pytest.mark.parametrize(
-    ('raw', 'status'),
-    [
-        ('on', PowerStatus.ON),
-        ('standby', PowerStatus.STANDBY),
-        ('off', PowerStatus.STANDBY),
-        ('suspend', PowerStatus.STANDBY),
-        ('error', PowerStatus.ERROR),
-        ('unknown', PowerStatus.UNKNOWN),
-    ],
-)
-def test_necpd_maps_power_states(
-    conf: dict[str, Any], raw: str, status: PowerStatus
-) -> None:
-    conf['nec_display_target'] = '/dev/ttyS0'
-    with mock.patch.object(native, 'power_status', return_value=raw):
-        assert necpd.power_status() is status
-
-
 def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
     conf['nec_display_target'] = '/dev/ttyS0'
     with (
@@ -319,7 +300,9 @@ def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
 def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:
     conf['nec_display_target'] = '/dev/ttyS0'
     conf['nec_monitor_id'] = ' 7 '
-    with mock.patch.object(native, 'power_status', return_value='on') as ps:
+    with mock.patch.object(
+        native, 'display_power_status', return_value='on'
+    ) as ps:
         necpd.power_status()
     assert ps.call_args.kwargs['monitor_id'] == '7'
 
