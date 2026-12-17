@@ -388,15 +388,30 @@ launch_direct_sudo() {
         dbus-run-session /venv/bin/python -m anthias_viewer &
 }
 
+# Print the viewer's PID(s) once the viewer is running. Returns 1
+# without printing if cage ($1, empty on boards without it) exits first:
+# cage only starts the viewer once it is up, so a cage that dies during
+# startup would otherwise leave this waiting forever, with no viewer to
+# exit and so no container restart.
+viewer_wait_for_pid() {
+  local cage_pid="${1:-}" pids
+  while true; do
+    if pids=$(pidof python); then
+      echo "$pids"
+      return 0
+    fi
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited before the viewer" \
+        "started; stopping so the container restarts" >&2
+      return 1
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-0.5}"
+  done
+}
+
 viewer_wait_and_supervise() {
 # Wait for the viewer
-while true; do
-  PID=$(pidof python)
-  if [ "$?" == '0' ]; then
-    break
-  fi
-  sleep 0.5
-done
+PID=$(viewer_wait_for_pid "${CAGE_PID:-}") || return 0
 # pidof may return several space-separated PIDs (the linuxfb video path
 # spawns a gst_fbdev_player.py helper alongside the viewer). Keep a
 # single numeric PID so `kill -0 "$PID"` and monitor_hdmi_resolution
@@ -457,10 +472,31 @@ for proc in /proc/[0-9]*; do
   echo 1000 2>/dev/null > "$proc/oom_score_adj" || true
 done
 
-# Exit when the viewer stops
-while kill -0 "$PID"; do
-  sleep 1
-done
+viewer_supervise_until_exit "$PID" "${CAGE_PID:-}"
+}
+
+# Return when the viewer ($1) stops, or when the compositor ($2, cage on
+# x86/arm64/pi5; empty elsewhere) does. Either way start_viewer.sh then
+# returns and `restart: always` brings the container back clean.
+#
+# Watching cage matters because it is the viewer's parent, not its
+# child: when cage dies, the viewer is reparented and keeps running with
+# no compositor. Its webview dies with cage, and every respawn then waits
+# out the Wayland socket and fails, so the viewer only exits after its
+# whole retry budget, as a WebviewLaunchError crash report (Sentry
+# ANTHIAS-S, ANTHIAS-M on Pi 5). Restarting the container as soon as
+# cage is gone recovers in about a second and reports nothing, which is
+# what the eglfs/linuxfb boards already get when Qt's display goes away.
+viewer_supervise_until_exit() {
+  local viewer_pid="$1" cage_pid="${2:-}"
+  while kill -0 "$viewer_pid" 2>/dev/null; do
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited while the viewer" \
+        "was running; stopping so the container restarts"
+      return 0
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-1}"
+  done
 }
 
 viewer_setup_touch_input() {

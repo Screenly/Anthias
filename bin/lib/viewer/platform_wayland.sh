@@ -130,4 +130,6 @@ launch_wayland() {
             -E -u viewer \
             dbus-run-session /venv/bin/python -m anthias_viewer
     ' &
+    # viewer_wait_and_supervise watches cage as well as the viewer.
+    CAGE_PID=$!
 }
