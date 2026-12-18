@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 314">
+  <title>CM3 USB boot controls</title>
+  <rect x="1" y="1" width="638" height="312" rx="24" fill="#f7f3fa" stroke="#ddd2e6" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" fill="#29063c">
+    <text x="32" y="52" font-size="28" font-weight="700">CM3 / CM3+ USB boot</text>
+    <rect x="32" y="78" width="576" height="68" rx="14" fill="#fff"/>
+    <path d="M55 110l8-8h19l8 8v17H55z" fill="none" stroke="#653292" stroke-width="3" stroke-linejoin="round"/>
+    <text x="108" y="121" font-size="22" font-weight="650">Connect to USB2 on the display</text>
+    <rect x="32" y="162" width="576" height="120" rx="14" fill="#29063c"/>
+    <text x="56" y="205" font-size="22" font-weight="650" fill="#fff">Compute Module → Service Menu</text>
+    <text x="56" y="251" font-size="23" fill="#fff">USB Boot Mode</text>
+    <rect x="437" y="221" width="143" height="42" rx="21" fill="#ffe322"/>
+    <text x="508" y="249" text-anchor="middle" font-size="20" font-weight="700">Enable</text>
+  </g>
+</svg>
