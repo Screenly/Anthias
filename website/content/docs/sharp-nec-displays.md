@@ -4,7 +4,7 @@ description: "Install Anthias on a Sharp/NEC display with a Raspberry Pi Compute
 slug: "sharp-nec-displays"
 ---
 
-Set up Anthias digital signage on a compatible Sharp/NEC display with a Raspberry Pi Compute Module 3 (CM3), 3+ (CM3+), or 4 (CM4). Start by flashing Raspberry Pi OS to the module's onboard storage, then install Anthias and enable the display's internal serial connection. If Anthias is already installed, jump to [Enable Sharp/NEC monitor control](#setting-it-up).
+Set up Anthias digital signage on a compatible Sharp/NEC display with a Raspberry Pi Compute Module 3 (CM3), 3+ (CM3+), or 4 (CM4). Start by flashing Raspberry Pi OS to the module's onboard storage, then install Anthias and enable the display's internal serial connection. If Anthias is already installed, jump to [Enable Sharp/NEC monitor control](#enable-sharpnec-monitor-control).
 
 - **Native power control.** Use the power buttons and schedule in **Settings** to switch the display between on and standby.
 - **Display health.** The display reports its temperatures, fans, self-diagnosis results, operating hours, model, serial number and firmware. You'll find them on the **System Info** page and through the API.
@@ -54,7 +54,7 @@ See the [CM4 manual][cm4] (figures 4.1-1 and 4.1-2) for the physical switch and 
 3. Eject the eMMC. On **CM3/CM3+**, disconnect the USB cable, disable **USB Boot Mode** if it is still enabled, then turn the module off and on from **Power Supply**. On **CM4**, switch the display's AC power off, disconnect the cable, move the switch away from Micro-B to normal boot, then restore power.
 4. Select the **Compute Module** input, boot Raspberry Pi OS, and follow the [Anthias scripted install guide](/docs/install/#advanced-scripted-install-on-raspberry-pi-os-lite-or-debian). For native display control, use an Anthias version that includes Sharp/NEC support.
 
-## Enable Sharp/NEC monitor control {#setting-it-up}
+## Enable Sharp/NEC monitor control
 
 Anthias finds the display by itself once the link between the display and the Compute Module is switched on. That takes two steps, one on each side.
 
