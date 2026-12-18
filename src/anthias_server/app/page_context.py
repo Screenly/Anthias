@@ -390,17 +390,27 @@ _DISPLAY_BACKEND_LABELS = {
 }
 
 
-#: Text shown next to a row the display or Anthias flags, so the state
-#: never depends on color alone.
-_HEALTH_LABELS = {'warn': 'Warning', 'fail': 'Failure'}
+#: How each graded row's state is shown: a label and an icon next to
+#: the color, so the state never depends on color alone.
+_HEALTH_STATES = {
+    'ok': {'label': 'OK', 'icon': 'ti-circle-check'},
+    'warn': {'label': 'Warning', 'icon': 'ti-alert-triangle'},
+    'fail': {'label': 'Failure', 'icon': 'ti-alert-octagon'},
+    'unsupported': {'label': 'Not supported', 'icon': 'ti-circle-minus'},
+}
+
+#: A display-health row: ``(label, value, level)``. ``level`` is
+#: ``None`` for a plain fact (model, firmware...) and one of
+#: ``_HEALTH_STATES`` for a graded one (temperature, fans,
+#: self-diagnosis).
+HealthRow = tuple[str, str, str | None]
 
 
 def _display_health() -> dict[str, Any]:
     """Rows for the System Info "Display health" card.
 
     Built here rather than in the template so the template stays a
-    plain loop. Each row is ``(label, value, level)`` with ``level`` one
-    of ``ok``, ``warn``, ``fail`` or ``unsupported``. A field the display
+    plain loop. Each row is a ``HealthRow``. A field the display
     did not support is left out rather than shown as an error: older
     Sharp/NEC firmware lacks several, and a wall of "not supported"
     would bury the readings that matter. Temperature is the exception:
@@ -418,12 +428,12 @@ def _display_health() -> dict[str, Any]:
         report = {'backend': 'none', 'data': None}
     backend = str(report.get('backend') or 'none')
     data = report.get('data') or {}
-    rows: list[tuple[str, str, str]] = []
+    rows: list[HealthRow] = []
 
     def ok(value: Any) -> bool:
         return not (isinstance(value, dict) and 'error' in value)
 
-    def add(label: str, value: Any, level: str = 'ok') -> None:
+    def add(label: str, value: Any, level: str | None = None) -> None:
         if value is None or value == '' or not ok(value):
             return
         rows.append((label, str(value), level))
@@ -446,19 +456,21 @@ def _display_health() -> dict[str, Any]:
                 diag_level,
             )
         _temperature_rows(data, rows)
-        fan_fault = display_stats.diagnosed_level(
-            data, display_stats.DIAGNOSTIC_FAN_LEVELS
-        )
+        # A fan code names one fan, so it marks that fan's row only; the
+        # Self-diagnosis row above shows every code.
+        faulty_fans = display_stats.diagnosed_fan_faults(data)
         fans = data.get('fans')
         if isinstance(fans, list):
             for f in fans:
                 if not isinstance(f, dict):
                     continue
-                level = 'ok' if f.get('ok') is True else 'fail'
+                healthy = (
+                    f.get('ok') is True and f.get('fan') not in faulty_fans
+                )
                 add(
                     f'Fan {f.get("fan")}',
                     f.get('status'),
-                    display_stats.worse(level, fan_fault) or level,
+                    'ok' if healthy else 'fail',
                 )
         for key, label in (
             ('power_on_hours', 'Power-on hours'),
@@ -473,15 +485,39 @@ def _display_health() -> dict[str, Any]:
         'backend': backend,
         'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
         'rows': rows,
-        'level_labels': _HEALTH_LABELS,
+        'items': [_health_item(row) for row in rows],
+        'temp_warn_c': display_stats.TEMP_WARN_C,
+        'temp_fail_c': display_stats.TEMP_FAIL_C,
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }
 
 
-def _temperature_rows(
-    data: dict[str, Any], rows: list[tuple[str, str, str]]
-) -> None:
+def _temperature_scale() -> str:
+    warn = f'{display_stats.TEMP_WARN_C:g}'
+    fail = f'{display_stats.TEMP_FAIL_C:g}'
+    return (
+        f'OK below {warn} °C, warning from {warn} °C, failure from {fail} °C'
+    )
+
+
+def _health_item(row: HealthRow) -> dict[str, Any]:
+    """A row as the template renders it: the state's label and icon,
+    and for a temperature the scale it was graded on (as a tooltip)."""
+    label, value, level = row
+    state = _HEALTH_STATES.get(level) if level else None
+    return {
+        'label': label,
+        'value': value,
+        'level': level if state else None,
+        'state': state,
+        'title': _temperature_scale()
+        if state and label.startswith('Temperature')
+        else '',
+    }
+
+
+def _temperature_rows(data: dict[str, Any], rows: list[HealthRow]) -> None:
     """One row per sensor, at its threshold level raised to any fault
     the display reports itself; or one row saying the display does not
     report temperature (``unsupported``)."""

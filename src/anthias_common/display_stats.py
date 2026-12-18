@@ -74,6 +74,9 @@ DIAGNOSTIC_FAN_LEVELS = {
     0x82: 'fail',  # Cooling fan-3 abnormality
     0x83: 'fail',  # Compute Module cooling fan abnormality
 }
+# The fan (necpd's 1-based ``fans[].fan``) each fan code names. The
+# Compute Module fan has no row of its own in the fan readings.
+DIAGNOSTIC_FAN_NUMBERS = {0x80: 1, 0x81: 2, 0x82: 3}
 
 # ``display_info`` fields: what the viewer selected, then what the
 # Sharp/NEC display reported about itself.
@@ -253,6 +256,20 @@ def diagnosis_level(report: dict[str, Any]) -> str | None:
                 known.get(code, 'fail') if isinstance(code, int) else 'fail'
             )
     return max(levels, key=LEVELS.index)
+
+
+def diagnosed_fan_faults(report: dict[str, Any]) -> set[int]:
+    """The fan numbers the display's self-diagnosis reports as faulty."""
+    diagnosis = report.get('self_diagnosis')
+    if not isinstance(diagnosis, list):
+        return set()
+    return {
+        DIAGNOSTIC_FAN_NUMBERS[code]
+        for entry in diagnosis
+        if isinstance(entry, dict)
+        and isinstance(code := entry.get('code'), int)
+        and code in DIAGNOSTIC_FAN_NUMBERS
+    }
 
 
 def temperature_readings(report: dict[str, Any]) -> list[tuple[Any, float]]:

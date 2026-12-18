@@ -5473,30 +5473,30 @@ def _system_info_with_display(data: dict[str, Any], client: Client) -> str:
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    ('celsius', 'level', 'text', 'css'),
+    ('celsius', 'level', 'label'),
     [
-        (41.5, 'ok', None, None),
-        (63.0, 'warn', 'Warning', 'status-verdict--warn'),
-        (74.0, 'fail', 'Failure', 'status-verdict--critical'),
+        (41.5, 'ok', 'OK'),
+        (63.0, 'warn', 'Warning'),
+        (74.0, 'fail', 'Failure'),
     ],
 )
 def test_display_health_card_marks_temperature_levels(
-    client: Client,
-    celsius: float,
-    level: str,
-    text: str | None,
-    css: str | None,
+    client: Client, celsius: float, level: str, label: str
 ) -> None:
     card = _system_info_with_display(
         {'temperatures': [{'sensor': 1, 'celsius': celsius}]}, client
     )
-    assert f'data-health="{level}">{celsius} °C' in card
-    if text is None or css is None:
-        assert 'status-verdict' not in card
-    else:
-        # Text as well as color: the state never rests on color alone.
-        assert text in card
-        assert css in card
+    assert f'readout__key readout__key--{level}">Temperature sensor 1' in (
+        card
+    )
+    row = card[card.index(f'data-health="{level}">{celsius} °C') :]
+    row = row[: row.index('</dd>')]
+    # Color, and the state in words and an icon too.
+    assert f'health-pill health-pill--{level}' in row
+    assert label in row
+    assert 'aria-hidden="true"' in row
+    # The tooltip states the scale the reading was graded on.
+    assert 'warning from 60 °C, failure from 70 °C' in row
 
 
 @pytest.mark.django_db
@@ -5507,5 +5507,44 @@ def test_display_health_card_states_unsupported_temperature(
         {'temperatures': {'error': 'command not supported by this display'}},
         client,
     )
+    assert 'readout__key--unsupported">Temperature' in card
     assert 'data-health="unsupported">Not reported by this display' in card
-    assert 'status-verdict' not in card
+    assert 'health-pill--unsupported' in card
+    assert 'Not supported' in card
+
+
+@pytest.mark.django_db
+def test_display_health_card_grades_fans_and_self_diagnosis(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {
+            'self_diagnosis': [{'code': 0, 'text': 'Normal', 'ok': True}],
+            'fans': [
+                {'fan': 1, 'status': 'On', 'ok': True},
+                {'fan': 2, 'status': 'Error', 'ok': False},
+            ],
+        },
+        client,
+    )
+    assert 'readout__key--ok">Self-diagnosis' in card
+    assert 'readout__key--ok">Fan 1' in card
+    assert 'readout__key--fail">Fan 2' in card
+    # Plain facts carry no state.
+    model = card[card.index('>Model<') :]
+    model = model[: model.index('</dd>')]
+    assert 'health-pill' not in model
+    assert 'data-health' not in model
+
+
+@pytest.mark.django_db
+def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': 41.5}]}, client
+    )
+    legend = card[card.index('health-legend') :]
+    legend = legend[: legend.index('</p>')]
+    for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
+        assert text in legend
+    for level in ('ok', 'warn', 'fail'):
+        assert f'health-pill--{level}' in legend

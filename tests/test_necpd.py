@@ -1207,12 +1207,12 @@ def test_display_health_rows() -> None:
         health = page_context._display_health()
     rows = {label: (value, level) for label, value, level in health['rows']}
     assert health['backend_label'] == 'Sharp/NEC control'
-    assert rows['Model'] == ('MA551', 'ok')
+    assert rows['Model'] == ('MA551', None)
     assert 'Serial number' not in rows
     assert rows['Self-diagnosis'] == ('Cooling fan-1 abnormality', 'fail')
     assert rows['Temperature sensor 1'] == ('35.5 °C', 'ok')
     assert rows['Fan 1'] == ('Error', 'fail')
-    assert rows['Power-on hours'] == ('1,234.5', 'ok')
+    assert rows['Power-on hours'] == ('1,234.5', None)
     assert 'Operating hours' not in rows
 
 
@@ -1316,14 +1316,37 @@ def test_self_diagnosis_row_level(
     assert rows['Self-diagnosis'][1] == level
 
 
-def test_the_displays_own_fan_fault_wins() -> None:
+def test_the_displays_own_fan_fault_marks_that_fan() -> None:
+    rows = _health_rows(
+        {
+            'self_diagnosis': [
+                {
+                    'code': 0x81,
+                    'text': 'Cooling fan-2 abnormality',
+                    'ok': False,
+                }
+            ],
+            'fans': [
+                {'fan': 1, 'status': 'On', 'ok': True},
+                {'fan': 2, 'status': 'On', 'ok': True},
+            ],
+        }
+    )
+    # The display says fan 2 is faulty even though it reads On.
+    assert rows['Fan 2'] == ('On', 'fail')
+    assert rows['Fan 1'] == ('On', 'ok')
+    assert rows['Self-diagnosis'] == ('Cooling fan-2 abnormality', 'fail')
+
+
+def test_a_compute_module_fan_fault_shows_on_self_diagnosis() -> None:
     rows = _health_rows(
         {
             'self_diagnosis': [{'code': 0x83, 'text': 'x', 'ok': False}],
             'fans': [{'fan': 1, 'status': 'On', 'ok': True}],
         }
     )
-    assert rows['Fan 1'] == ('On', 'fail')
+    assert rows['Fan 1'] == ('On', 'ok')
+    assert rows['Self-diagnosis'] == ('x', 'fail')
 
 
 def test_display_health_never_breaks_the_page() -> None:

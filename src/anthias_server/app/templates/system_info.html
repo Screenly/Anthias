@@ -442,12 +442,18 @@
     <div class="stat-grid">
       <div class="stat-card stat-card--span-2">
         {% if display_health.rows %}
-        <dl class="readout">
-          {% for label, value, level in display_health.rows %}
-          <dt class="readout__key">{{ label }}</dt>
-          <dd class="readout__value" data-health="{{ level }}">{{ value }}{% if level == 'warn' %} <span class="status-verdict status-verdict--warn"><i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>{{ display_health.level_labels.warn }}</span>{% elif level == 'fail' %} <span class="status-verdict status-verdict--critical"><i class="ti ti-alert-octagon mr-1" aria-hidden="true"></i>{{ display_health.level_labels.fail }}</span>{% endif %}</dd>
+        <dl class="readout readout--graded">
+          {% for item in display_health.items %}
+          <dt class="readout__key{% if item.level %} readout__key--{{ item.level }}{% endif %}">{{ item.label }}</dt>
+          <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="health-pill health-pill--{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
           {% endfor %}
         </dl>
+        <p class="readout__note health-legend">
+          Temperature: <span class="health-pill health-pill--ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
+          <span class="health-pill health-pill--warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
+          <span class="health-pill health-pill--fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
+          A fault the display reports itself (temperature, fan or other) overrides the readings.
+        </p>
         {% elif display_health.error %}
         <p class="readout__note">The display did not answer: {{ display_health.error }}</p>
         {% else %}
