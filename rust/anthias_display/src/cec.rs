@@ -44,22 +44,27 @@ impl Cec {
         }
     }
 
-    fn query(&self, bus: &Arc<BusGuard>, adapter: &Adapter) -> PowerStatus {
+    /// The adapter's power status, and whether it stalled: a timed-out
+    /// ioctl worker still holds the bus and its adapter, so the fan-out
+    /// must stop rather than start the next adapter alongside it.
+    fn query(&self, bus: &Arc<BusGuard>, adapter: &Adapter) -> (PowerStatus, bool) {
         match (self.transmit)(bus, &adapter.node, 0x8f, 0x90) {
-            Ok(message) => message.status,
+            Ok(message) => (message.status, false),
             Err(err) => {
                 (self.report_failure)("query", &adapter.node, &err);
-                PowerStatus::Error
+                (PowerStatus::Error, err.kind() == io::ErrorKind::TimedOut)
             }
         }
     }
 
-    fn command(&self, bus: &Arc<BusGuard>, adapter: &Adapter, on: bool) -> bool {
+    /// Whether the adapter's display acknowledged, and whether it
+    /// stalled (see `query`).
+    fn command(&self, bus: &Arc<BusGuard>, adapter: &Adapter, on: bool) -> (bool, bool) {
         match (self.transmit)(bus, &adapter.node, if on { 0x04 } else { 0x36 }, 0) {
-            Ok(message) => message.acknowledged,
+            Ok(message) => (message.acknowledged, false),
             Err(err) => {
                 (self.report_failure)("command", &adapter.node, &err);
-                false
+                (false, err.kind() == io::ErrorKind::TimedOut)
             }
         }
     }
@@ -206,12 +211,16 @@ impl DisplayControl for Cec {
         if live.is_empty() {
             return Ok(PowerStatus::NoLink);
         }
-        let Ok(bus) = BusGuard::acquire() else {
-            return Ok(PowerStatus::Error);
-        };
-        Ok(aggregate(
-            live.iter().map(|adapter| self.query(&bus, adapter)),
-        ))
+        let bus = BusGuard::acquire()?;
+        let mut states = Vec::with_capacity(live.len());
+        for adapter in &live {
+            let (state, stalled) = self.query(&bus, adapter);
+            states.push(state);
+            if stalled {
+                break;
+            }
+        }
+        Ok(aggregate(states))
     }
 
     fn set_power(&mut self, on: bool) -> Result<(usize, usize), Busy> {
@@ -223,10 +232,17 @@ impl DisplayControl for Cec {
             return Ok((0, 0));
         }
         let bus = BusGuard::acquire()?;
-        Ok((
-            live.iter().filter(|a| self.command(&bus, a, on)).count(),
-            live.len(),
-        ))
+        let mut acknowledged = 0;
+        for adapter in &live {
+            let (acked, stalled) = self.command(&bus, adapter, on);
+            acknowledged += usize::from(acked);
+            if stalled {
+                // The rest were not attempted, which the caller sees as
+                // fewer acknowledgements than displays.
+                break;
+            }
+        }
+        Ok((acknowledged, live.len()))
     }
 }
 
@@ -296,6 +312,42 @@ mod tests {
         };
         assert_eq!(cec.set_power(false).unwrap(), (1, 2));
         assert_eq!(cec.power_status().unwrap(), PowerStatus::On);
+    }
+
+    #[test]
+    fn a_stalled_port_stops_fan_out() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || vec![adapter("stalled", 0x1000), adapter("next", 0x2000)],
+            transmit: |_, node, _, _| match node {
+                "stalled" => Err(io::ErrorKind::TimedOut.into()),
+                other => panic!("{other} started while the stalled ioctl held the bus"),
+            },
+            report_failure: |_, node, error| {
+                assert_eq!(node, "stalled");
+                assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+            },
+        };
+        assert_eq!(cec.set_power(true).unwrap(), (0, 2));
+        assert_eq!(cec.power_status().unwrap(), PowerStatus::Error);
+    }
+
+    #[test]
+    fn a_held_bus_is_busy_for_queries_too() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let held = BusGuard::acquire().unwrap();
+        let mut cec = Cec {
+            adapters: || vec![adapter("port", 0x1000)],
+            transmit: |_, _, _, _| panic!("nothing is sent while the bus is held"),
+            report_failure: |_, _, _| {},
+        };
+        assert!(cec.power_status().is_err());
+        assert!(cec.set_power(true).is_err());
+        drop(held);
     }
 
     #[test]
