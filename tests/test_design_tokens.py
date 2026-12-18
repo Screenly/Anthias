@@ -208,6 +208,13 @@ PAIRS: list[tuple[str, str]] = [
     ('--color-link-hover', '--color-surface'),
     # Status text on a plain surface.
     ('--color-danger', '--color-surface'),
+    # Glyphs drawn in a status or brand colour on a card (toast icons,
+    # the load-average trend, the review nudge). The bright fill colours
+    # (--color-success, --color-accent) fail here in light mode, which
+    # is why these ink roles exist.
+    ('--color-success-ink', '--color-surface'),
+    ('--color-success-ink', '--color-surface-tint'),
+    ('--color-accent-ink', '--color-surface'),
     # Status text on its own wash (chips, inline alerts).
     ('--color-danger-on-wash', '--color-danger-wash'),
     ('--color-warning-on-wash', '--color-warning-wash'),

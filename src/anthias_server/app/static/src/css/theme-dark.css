@@ -73,6 +73,8 @@
   --color-warning-on-wash: #ffe4b3;
 
   --color-success-on-wash: var(--color-green-50);
+  --color-success-ink: var(--color-green-500);
+  --color-accent-ink: var(--color-accent);
 
   --color-focus-ring: #c9a4f0;
   --color-focus-gap: var(--color-plum-950);

@@ -55,6 +55,7 @@ body.auth-body {
 .auth-logo {
   height: 2.5rem;
   width: auto;
+  color: var(--color-fg);
 }
 
 .auth-headline {

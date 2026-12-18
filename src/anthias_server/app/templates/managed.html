@@ -23,7 +23,7 @@
   <main class="auth-shell">
     <div class="auth-card">
       <div class="auth-card__brand">
-        <img src="{% static 'img/dark.svg' %}" alt="Anthias" class="auth-logo"/>
+        {% include '_wordmark.html' %}
       </div>
 
       <h1 class="auth-headline" id="managed-title">Managed by {{ controller.name }}</h1>

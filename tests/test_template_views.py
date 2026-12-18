@@ -3976,6 +3976,32 @@ def test_no_bootstrap_data_attributes_in_templates() -> None:
     )
 
 
+def test_templates_draw_no_fixed_colour_logo() -> None:
+    """No template shows a logo file whose colour can't follow the theme.
+
+    img/dark.svg and img/square-dark.svg are all-black artwork. As an
+    <img> on the auth card they rendered black on near-black in dark
+    mode. The card's wordmark is _wordmark.html, an inline SVG filled
+    with currentColor, so the theme's --color-fg decides its colour.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    banned = ('img/dark.svg', 'img/square-dark.svg', 'img/color.svg')
+    seen = [
+        f'{path.name}: {name}'
+        for path in sorted(root.glob('*/templates/**/*.html'))
+        for name in banned
+        if name in path.read_text()
+    ]
+    assert not seen, 'Fixed-colour logo in a themed page:\n  ' + (
+        '\n  '.join(seen)
+    )
+    wordmark = (root / 'app/templates/_wordmark.html').read_text()
+    assert 'fill="currentColor"' in wordmark
+    assert 'fill="#' not in wordmark and 'fill="black"' not in wordmark
+
+
 def test_bootstrap_is_not_in_package_dependencies() -> None:
     """package.json must not reintroduce bootstrap — the SCSS layer
     no longer relies on it (every component lives under `.app-*`), and

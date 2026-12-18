@@ -111,6 +111,7 @@ COLOUR_GROUPS: list[tuple[str, str, list[str]]] = [
             'accent-soft',
             'accent-strong',
             'accent-text',
+            'accent-ink',
             'accent-wash',
             'accent-edge',
             'accent-hover',
@@ -168,6 +169,7 @@ COLOUR_GROUPS: list[tuple[str, str, list[str]]] = [
             'success-ring-pulse',
             'success-on-wash',
             'success-on-wash-strong',
+            'success-ink',
         ],
     ),
     (

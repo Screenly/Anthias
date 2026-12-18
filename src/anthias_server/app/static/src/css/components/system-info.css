@@ -667,7 +667,7 @@
 }
 
 .loadavg-trend--down i {
-  color: var(--color-success);
+  color: var(--color-success-ink);
 }
 
 .loadavg-trend__primary {

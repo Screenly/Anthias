@@ -8,7 +8,8 @@
 }
 .empty-state .empty-state__icon {
   font-size: 2rem;
-  opacity: 0.45;
+  /* Inherits the muted text colour. It used to sit at 45% opacity on
+   * top of that, which left the glyph at 2:1. */
   margin-bottom: calc(var(--spacing) * 2);
 }
 .empty-state .empty-state__title {

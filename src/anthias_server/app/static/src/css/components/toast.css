@@ -62,7 +62,7 @@
   border-left-color: var(--color-success);
 }
 .app-toast--success > i {
-  color: var(--color-success);
+  color: var(--color-success-ink);
 }
 
 .app-toast--error {
@@ -76,7 +76,7 @@
   border-left-color: var(--color-link);
 }
 .app-toast--info > i {
-  color: var(--color-accent);
+  color: var(--color-link);
 }
 
 /* Star-on-GitHub / Review-on-G2 nudge — a dismissible card pinned to
@@ -121,7 +121,7 @@
 .review-cta .review-cta__icon {
   flex: none;
   font-size: 1.5rem;
-  color: var(--color-accent);
+  color: var(--color-accent-ink);
   line-height: 1.4;
 }
 .review-cta .review-cta__title {
