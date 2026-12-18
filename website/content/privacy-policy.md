@@ -52,7 +52,7 @@ When touch activity has been recorded, a separate `touch_activity` event reports
 Once Anthias has chosen how to control the display, a separate `display_control` event describes that choice and how it has been working. The event includes:
 
 - **The choice:** the method (`display_backend`: HDMI-CEC, Sharp/NEC or none), whether it was chosen automatically or set in the settings (`display_mode`), the Raspberry Pi Compute Module generation (`cm_generation`), whether a Sharp/NEC display is reached over its internal serial port or the network (`display_transport`), what automatic detection found (`display_detection`), and the version of the Sharp/NEC control library (`necpd_version`).
-- **The display:** for a Sharp/NEC display, the model name (`nec_model`) and first firmware version (`nec_firmware`), with anything other than letters, digits, dots and dashes removed.
+- **The display:** for a Sharp/NEC display, the model name (`nec_model`) and first firmware version (`nec_firmware`), with anything other than letters, digits, dots, dashes and underscores removed.
 - **Counts since the last report:** health checks that completed, failed, were interrupted by a power command, or stopped early because the display stopped answering (`snap_ok`, `snap_failed`, `snap_preempted` and `snap_deadline`); power commands that worked or failed (`power_ok` and `power_failed`); and errors by type (`err_transport`, `err_protocol`, `err_unsupported` and `err_busy`).
 - **Health:** the worst temperature and fan state seen since the last report, sent only as `ok`, `warn` or `fail` (`temp_status` and `fan_status`), never as readings.
 
