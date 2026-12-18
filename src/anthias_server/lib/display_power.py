@@ -164,10 +164,15 @@ def apply_power(on: bool) -> str:
     # rather than being swallowed.
     acknowledged, attempted = cec_client.set_power(on)
 
+    # Label the summary with the backend that carried the command, so
+    # a Sharp/NEC install doesn't log its power changes as CEC.
+    via = 'Sharp/NEC' if cec_client.backend() == 'nec' else 'CEC'
     if acknowledged:
         return (
-            f'CEC ({acknowledged}/{attempted} display(s) acknowledged) '
+            f'{via} ({acknowledged}/{attempted} display(s) acknowledged) '
             f'+ local blanking'
         )
-    detail = 'no CEC display acknowledged' if attempted else 'no CEC link'
+    detail = (
+        f'no {via} display acknowledged' if attempted else f'no {via} link'
+    )
     return f'local blanking ({detail})'

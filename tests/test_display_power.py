@@ -241,6 +241,17 @@ def test_apply_power_uses_cec_and_blanks_locally() -> None:
     )
 
 
+def test_apply_power_names_the_sharp_nec_backend() -> None:
+    with (
+        mock.patch.object(cec_client, 'set_power', return_value=(1, 1)),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch('anthias_server.settings.ViewerPublisher'),
+    ):
+        summary = display_power.apply_power(True)
+    assert summary.startswith('Sharp/NEC (1/1 display(s) acknowledged)')
+    assert 'CEC' not in summary
+
+
 def test_apply_power_falls_back_to_blanking_without_a_cec_peer() -> None:
     """The plain-monitor case — the majority of the fleet by the testbed
     measurements. Without this the schedule would do nothing at all."""
