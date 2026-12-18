@@ -60,7 +60,7 @@ docker compose -f docker-compose.dev.yml down        # Stop dev server
 bun install
 bun run dev              # bun build + Tailwind, both in watch mode
 bun run build            # Production build
-bun run lint:check       # ESLint check
+bun run lint:check       # Bootstrap-residue check (bin/check-no-bootstrap.ts)
 bun run lint:fix         # ESLint fix
 bun run format:check     # Prettier check
 bun run format:fix       # Prettier fix

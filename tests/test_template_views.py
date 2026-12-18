@@ -3943,10 +3943,37 @@ def test_safe_local_asset_path_rejects_symlink_escape(
 
 # ---------------------------------------------------------------------------
 # Bootstrap-removal guard — fail loudly if anyone reintroduces a
-# Bootstrap dependency. The component classes in css/components/ are now
+# Bootstrap dependency. The wider check, covering TypeScript, the
+# component CSS and data-bs-* attributes too, is bin/check-no-bootstrap.ts
+# (`bun run lint:check`). The component classes in css/components/ are now
 # fully namespaced under `.app-*` (.app-btn, .app-form-control, etc.),
 # so a stray Bootstrap class in a template no longer styles to anything
 # — these tests catch the silently-broken markup before it ships.
+
+
+def test_no_bootstrap_data_attributes_in_templates() -> None:
+    """No template wires up a Bootstrap JS behaviour.
+
+    data-bs-toggle and friends (and Bootstrap 4's unprefixed
+    data-toggle / data-dismiss / data-target) do nothing without
+    Bootstrap's JS, so the control they sit on silently stops working.
+    bin/check-no-bootstrap.ts covers the TypeScript side too; this runs
+    with the unit suite so a template-only change is caught as well.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    attr = re.compile(r'\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy)\s*=')
+    seen = [
+        f'{path.name}: data-{match[1]}'
+        for path in sorted(root.glob('*/templates/**/*.html'))
+        for match in attr.finditer(path.read_text())
+    ]
+    assert not seen, (
+        'Bootstrap data attributes in templates; nothing implements '
+        'them:\n  ' + '\n  '.join(seen)
+    )
 
 
 def test_bootstrap_is_not_in_package_dependencies() -> None:

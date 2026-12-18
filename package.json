@@ -18,7 +18,7 @@
     "dev:splash": "bun build ./src/anthias_server/app/static/src/splash.ts --outfile=./src/anthias_server/app/static/dist/js/splash.js --target=browser --sourcemap=linked --watch",
     "dev:css:tailwind": "bunx @tailwindcss/cli -i src/anthias_server/app/static/src/tailwind.css -o src/anthias_server/app/static/dist/css/tailwind.css --watch",
     "dev": "bash -c 'bun run dev:vendor & v=$!; bun run dev:home & h=$!; bun run dev:splash & sp=$!; bun run dev:css:tailwind & tw=$!; trap \"kill $v $h $sp $tw 2>/dev/null\" EXIT INT TERM; wait -n; exit $?'",
-    "lint:check": "echo 'no-op: TS lint not configured for the htmx/alpine entrypoint'",
+    "lint:check": "bun bin/check-no-bootstrap.ts",
     "lint:fix": "echo 'no-op'",
     "format:check": "echo 'no-op'",
     "format:fix": "echo 'no-op'",
