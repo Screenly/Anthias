@@ -27,6 +27,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "anthias_display"
+version = "0.1.0"
+dependencies = [
+ "necpd",
+ "rustix",
+]
+
+[[package]]
 name = "anthias_host_agent"
 version = "0.1.0"
 dependencies = [
@@ -39,16 +47,29 @@ dependencies = [
 name = "anthias_native"
 version = "0.1.0"
 dependencies = [
+ "anthias_display",
  "fast_image_resize",
  "flate2",
  "image",
  "image-webp",
  "jpeg-decoder",
  "jpeg-encoder",
+ "log",
+ "necpd",
  "png",
  "pyo3",
+ "pyo3-log",
  "rustix",
  "tempfile",
+]
+
+[[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
@@ -490,6 +511,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
+name = "log"
+version = "0.4.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -523,6 +550,16 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "necpd"
+version = "2026.12.2"
+source = "git+https://github.com/Screenly-Labs/necpd?tag=v2026.12.2#f61faf4dce91b2fca8b82185e29014b337214037"
+dependencies = [
+ "log",
+ "rustix",
+ "thiserror",
 ]
 
 [[package]]
@@ -647,6 +684,17 @@ checksum = "5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4"
 dependencies = [
  "libc",
  "pyo3-build-config",
+]
+
+[[package]]
+name = "pyo3-log"
+version = "0.13.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b91aabf1c0d674a2e3b0b55daab6cef1308ce6f0ad3697ae56f4f68db54c98a1"
+dependencies = [
+ "arc-swap",
+ "log",
+ "pyo3",
 ]
 
 [[package]]

@@ -1926,6 +1926,57 @@ _SYSTEM_LOGS_RESPONSE_SCHEMA = {
 }
 
 
+class DisplayDiagnosticsViewV2(APIView):
+    """Health of the attached display, as the display itself reports it.
+
+    Only Sharp/NEC displays report health (``lib/necpd``, over the
+    Compute Module UART or the display's control port); on CEC or with
+    no display control, ``data`` is ``null``. The report is refreshed
+    every five minutes by a celery task, so this never waits on the
+    display.
+    """
+
+    @extend_schema(
+        summary='Get the display health report (Sharp/NEC displays)',
+        responses={
+            200: {
+                'type': 'object',
+                'properties': {
+                    'backend': {
+                        'type': 'string',
+                        'enum': ['cec', 'nec', 'none'],
+                        'description': 'Active display-control backend.',
+                    },
+                    'updated_at': {
+                        'type': 'string',
+                        'format': 'date-time',
+                        'description': 'When the report was read.',
+                    },
+                    'data': {
+                        'type': ['object', 'null'],
+                        'description': (
+                            'power, model, serial_number, firmware, '
+                            'self_diagnosis, temperatures, fans, '
+                            'power_on_hours, total_operating_hours, '
+                            'timing, clock, lan_mac, lan_ip, settings, '
+                            'compute_module. A field the display does '
+                            'not support holds {"error": "..."}.'
+                        ),
+                    },
+                    'error': {
+                        'type': 'string',
+                        'description': 'Why there is no report.',
+                    },
+                },
+                'required': ['backend'],
+            }
+        },
+    )
+    @authorized
+    def get(self, request: Request) -> Response:
+        return Response(diagnostics.get_display_diagnostics())
+
+
 class SystemLogsViewV2(APIView):
     """Host system-journal snapshot, same contract on both platforms.
 

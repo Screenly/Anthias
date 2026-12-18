@@ -12,6 +12,7 @@ from anthias_server.api.views.v2 import (
     AssetViewV2,
     BackupViewV2,
     DeviceSettingsViewV2,
+    DisplayDiagnosticsViewV2,
     DisplayPowerViewV2,
     FileAssetViewV2,
     ImportItemViewV2,
@@ -60,6 +61,11 @@ def get_url_patterns() -> list[URLPattern | URLResolver]:
         path('v2/recover', RecoverViewV2.as_view(), name='recover_v2'),
         path('v2/reboot', RebootViewV2.as_view(), name='reboot_v2'),
         path('v2/shutdown', ShutdownViewV2.as_view(), name='shutdown_v2'),
+        path(
+            'v2/display-diagnostics',
+            DisplayDiagnosticsViewV2.as_view(),
+            name='display_diagnostics_v2',
+        ),
         path(
             'v2/display/<str:state>',
             DisplayPowerViewV2.as_view(),

@@ -4,7 +4,7 @@ description: "What Anthias, Anthias for Android and Anthias Web store, what they
 layout: legal
 ---
 
-**Last updated:** December 8, 2026
+**Last updated:** December 18, 2026
 
 All three Anthias players are open source, so you don't have to take this page's word for anything. **The code is the source of truth.** This page explains what it does in plain language and links to the files that do the sending, so you can check for yourself. If the page and the code ever disagree, the code is right and this page has a bug. Please [open an issue](#contact).
 
@@ -35,7 +35,7 @@ This page covers three players, all maintained by Screenly:
 
 Source: [`lib/telemetry.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/lib/telemetry.py) and [`controller/health.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/controller/health.py)
 
-Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. A request contains a `device_active` event and can include separate controller-health and touch-activity events. The `device_active` event contains:
+Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. A request contains a `device_active` event and can include separate controller-health, touch-activity and display-control events. The `device_active` event contains:
 
 - **An installation ID:** a random 15-character value generated on the device and kept with Anthias's data. It isn't derived from a serial number or network address, but it does link one installation's events over time.
 - **Software:** the Anthias version, and the branch and commit it runs.
@@ -48,6 +48,15 @@ Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 h
 A controller also sends counts describing the screens it manages: how many there are; how many are online, offline or otherwise unreachable; how many published content successfully or failed to; and how many report low disk space, storage problems, low memory or under-voltage. It never sends the screens' names, addresses or versions.
 
 When touch activity has been recorded, a separate `touch_activity` event reports session counts, total session duration in seconds, session-length buckets (under 10 seconds, 10–60 seconds, 1–5 minutes and over 5 minutes), touches that start the touch home page, and ignored taps. These are counts and durations, not touch coordinates, content URLs or what a visitor typed. Source: [`anthias_common/touch_stats.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_common/touch_stats.py).
+
+Once Anthias has chosen how to control the display, a separate `display_control` event describes that choice and how it has been working. The event includes:
+
+- **The choice:** the method (`display_backend`: HDMI-CEC, Sharp/NEC or none), whether it was chosen automatically or set in the settings (`display_mode`), the Raspberry Pi Compute Module generation (`cm_generation`), whether a Sharp/NEC display is reached over its internal serial port or the network (`display_transport`), what automatic detection found (`display_detection`), and the version of the Sharp/NEC control library (`necpd_version`).
+- **The display:** for a Sharp/NEC display, the model name (`nec_model`) and first firmware version (`nec_firmware`), with anything other than letters, digits, dots, dashes and underscores removed.
+- **Counts since the last report:** health checks that completed, failed, were interrupted by a power command, or stopped early because the display stopped answering (`snap_ok`, `snap_failed`, `snap_preempted` and `snap_deadline`); power commands that worked or failed (`power_ok` and `power_failed`); and errors by type (`err_transport`, `err_protocol`, `err_unsupported` and `err_busy`).
+- **Health:** the worst temperature and fan state seen since the last report, sent only as `ok`, `warn` or `fail` (`temp_status` and `fan_status`), never as readings.
+
+It never includes the display's serial number, IP or MAC address, network host name, serial device path or monitor ID. The counts restart after each successful report. Source: [`anthias_common/display_stats.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_common/display_stats.py).
 
 ### Crash reports
 

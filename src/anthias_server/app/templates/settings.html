@@ -162,8 +162,8 @@
         <div>
           <h2>Display schedule</h2>
           <p class="settings-section__lede">
-            Switch the screen off outside opening hours. A TV that supports
-            HDMI-CEC powers down; any other display goes black.
+            Switch the screen off outside opening hours. Compatible displays
+            power down over HDMI-CEC or Sharp/NEC control. Other displays go black.
           </p>
         </div>
       </header>
@@ -524,15 +524,14 @@
   </section>
 
   {% if cec_available %}
-  {# ===== Display power (experimental, HDMI-CEC) ===== #}
+  {# ===== Display power (experimental) ===== #}
   <section class="settings-section mt-4">
     <header>
       <div>
         <h2>Display power <span class="settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
-          Toggle the connected display over HDMI-CEC. Works only on
-          CEC-capable hardware (most x86 PCs are not). The outcome
-          will appear as a toast.
+          Turn a compatible display on or off using HDMI-CEC or Sharp/NEC
+          display control. The outcome will appear as a toast.
         </p>
       </div>
       <div class="settings-section__actions">

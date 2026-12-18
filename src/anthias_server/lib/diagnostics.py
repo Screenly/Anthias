@@ -1,8 +1,10 @@
 #!/usr/bin/env python
 
+import json
 import logging
 import os
 from datetime import UTC, datetime
+from typing import Any
 
 from anthias_common import device_helper, utils
 
@@ -61,6 +63,19 @@ _STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
     cec.PowerStatus.ERROR: _CEC_ERROR,
 }
 
+#: The same readings for a Sharp/NEC display. That backend is new, so
+#: no client depends on its strings; naming CEC for a display reached
+#: over its serial port or LAN would send support down the wrong path.
+_NEC_ERROR = 'Sharp/NEC error'
+_NEC_NO_DISPLAY = 'No Sharp/NEC display detected'
+_NEC_STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
+    **_STATUS_TO_LEGACY,
+    cec.PowerStatus.NO_ADAPTER: _NEC_NO_DISPLAY,
+    cec.PowerStatus.NO_LINK: _NEC_NO_DISPLAY,
+    cec.PowerStatus.NO_PEER: _NEC_NO_DISPLAY,
+    cec.PowerStatus.ERROR: _NEC_ERROR,
+}
+
 
 def get_display_power() -> str | bool:
     """Power state of the attached display(s), aggregated over every port.
@@ -75,6 +90,11 @@ def get_display_power() -> str | bool:
     testbed fleet, and a transmit to an unresponsive monitor NACKs in
     well under a second.
     """
+    # The CEC strings are a published API value and stay as they were;
+    # only a device the viewer reports as Sharp/NEC gets its own.
+    nec = cec_client.backend() == 'nec'
+    table = _NEC_STATUS_TO_LEGACY if nec else _STATUS_TO_LEGACY
+    error = _NEC_ERROR if nec else _CEC_ERROR
     try:
         status = cec_client.power_status()
     except cec_client.ViewerUnavailableError as exc:
@@ -82,8 +102,8 @@ def get_display_power() -> str | bool:
         # nothing about the display. Reported as an error rather than
         # "no display", because this one really is a fault.
         logger.warning('Display power query failed: %s', exc)
-        return _CEC_ERROR
-    return _STATUS_TO_LEGACY.get(status, _CEC_ERROR)
+        return error
+    return table.get(status, error)
 
 
 def set_display_power(on: bool) -> tuple[bool, str]:
@@ -101,7 +121,10 @@ def set_display_power(on: bool) -> tuple[bool, str]:
     verb = 'on' if on else 'off'
     try:
         acknowledged, attempted = cec_client.set_power(on)
-    except cec_client.ViewerUnavailableError as exc:
+    except (
+        cec_client.ViewerUnavailableError,
+        cec_client.DisplayCommandError,
+    ) as exc:
         return False, f'Display turn-{verb} failed: {exc}'
 
     if not attempted:
@@ -109,12 +132,7 @@ def set_display_power(on: bool) -> tuple[bool, str]:
             f'Display turn-{verb} failed: no CEC link on any HDMI port.'
         )
     if not acknowledged:
-        # Transmitted fine, nothing acknowledged. Overwhelmingly this
-        # means the attached display simply has no CEC support.
-        return False, (
-            f'Display turn-{verb} was not acknowledged — no CEC-capable '
-            f'display responded.'
-        )
+        return False, f'Display turn-{verb} was not acknowledged.'
     if acknowledged < attempted:
         return True, (
             f'Display turn-{verb} sent to {acknowledged} of {attempted} '
@@ -143,6 +161,104 @@ def cec_available() -> bool:
     0.07s).
     """
     return cec_client.available()
+
+
+#: Redis key holding the last display health report (JSON), written by
+#: the ``refresh_display_diagnostics`` celery task.
+DISPLAY_DIAGNOSTICS_KEY = 'display_diagnostics'
+DISPLAY_DIAGNOSTICS_TTL_S = 3600
+
+
+def display_control_backend() -> str:
+    """``cec``, ``nec`` or ``none`` — see ``lib/display_backend``."""
+    return cec_client.backend() or 'none'
+
+
+def no_display_control_message() -> str:
+    """Why the display can't be switched, for the configured backend.
+
+    Shown when :func:`cec_available` is false. Names what the operator
+    chose in ``display_control``, so a device set to Sharp/NEC is not
+    told it lacks an HDMI-CEC adapter.
+    """
+    from anthias_server.settings import settings
+
+    mode = str(settings['display_control'] or 'auto').strip().lower()
+    if mode == 'nec':
+        return (
+            'No Sharp/NEC display answered on this device. Check the '
+            "display's monitor control setting and nec_display_target."
+        )
+    if mode == 'cec':
+        return 'No HDMI-CEC adapter detected on this device.'
+    return 'No HDMI-CEC adapter or Sharp/NEC display detected on this device.'
+
+
+def refresh_display_diagnostics() -> dict[str, Any] | None:
+    """Ask the viewer for the display's health report and cache it.
+
+    Only a Sharp/NEC display has health to report; on any other backend
+    the cached report is cleared and ``None`` returned, so a device that
+    moved from a Sharp/NEC display to a TV does not keep showing the old
+    one. The viewer bounds the work (``cec_client.DIAGNOSTICS_TIMEOUT_MS``).
+    A snapshot a power request cancelled keeps the previous report: the
+    display is fine, and a power command is not a reason to blank its
+    health.
+    """
+    r = utils.connect_to_redis()
+    backend = display_control_backend()
+    if backend != 'nec':
+        r.delete(DISPLAY_DIAGNOSTICS_KEY)
+        return None
+    report: dict[str, Any] = {
+        'backend': backend,
+        'updated_at': datetime.now(UTC).isoformat(),
+    }
+    try:
+        reply = cec_client.diagnostics()
+    except cec_client.ViewerUnavailableError as exc:
+        report['error'] = str(exc)
+    else:
+        if reply.get('backend') != backend:
+            r.delete(DISPLAY_DIAGNOSTICS_KEY)
+            return None
+        if reply.get('preempted'):
+            cached = get_display_diagnostics()
+            return cached if 'updated_at' in cached else None
+        if 'data' in reply:
+            report['data'] = reply['data']
+        else:
+            report['error'] = str(reply.get('error') or 'no data')
+    r.set(
+        DISPLAY_DIAGNOSTICS_KEY,
+        json.dumps(report),
+        ex=DISPLAY_DIAGNOSTICS_TTL_S,
+    )
+    return report
+
+
+def get_display_diagnostics() -> dict[str, Any]:
+    """The cached health report, or an empty one.
+
+    ``backend`` is always present. ``data`` is the report the display
+    gave (``lib/necpd``), ``error`` why there is none, and
+    ``updated_at`` when it was read. Without a cached report (another
+    backend, or the first refresh is still due) only ``backend`` and
+    ``data: None`` are returned.
+    """
+    backend = display_control_backend()
+    if backend != 'nec':
+        return {'backend': backend, 'data': None}
+    raw = utils.connect_to_redis().get(DISPLAY_DIAGNOSTICS_KEY)
+    if raw:
+        try:
+            report = json.loads(raw)
+        except ValueError:
+            logger.warning('Ignoring a malformed display diagnostics report')
+        else:
+            if isinstance(report, dict) and report.get('backend') == backend:
+                return report
+    return {'backend': backend, 'data': None}
 
 
 def get_uptime() -> float:

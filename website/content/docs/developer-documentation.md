@@ -224,8 +224,7 @@ $ uv run ruff check /path/to/file.py
 Some modules have a Rust implementation in `rust/anthias_native`, a Python
 extension module built with [PyO3](https://pyo3.rs/) and
 [maturin](https://www.maturin.rs/). Django stays the application: the Python
-module is still the public interface and calls into Rust, and the Python
-implementation stays next to it as a fallback. Today that covers:
+module is still the public interface and calls into Rust, with Python fallbacks for backup and image processing. The extension covers:
 
 - `backup`: the backup member checks (`src/anthias_server/lib/backup_paths.py`)
   and the backup restore extraction (`recover()` in
@@ -235,6 +234,15 @@ implementation stays next to it as a fallback. Today that covers:
   for JPEG, PNG, TIFF, BMP, ICO and TGA. HEIC/HEIF, AVIF and JPEG 2000 have no
   Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
   dependency.
+- `cec`: Linux HDMI-CEC adapter discovery and power control through
+  `rust/anthias_display`. The viewer uses the native extension for CEC
+  regardless of `ANTHIAS_NATIVE_DISABLE`.
+- `necpd`: Sharp/NEC display control and diagnostics
+  (`src/anthias_server/lib/necpd.py`, used by the viewer through
+  `lib/display_backend.py`). The [necpd](https://github.com/Screenly-Labs/necpd) crate provides the
+  protocol, serial and TCP transports, Compute Module UART detection,
+  diagnostics and a CLI. The viewer image carries the native wheel and
+  uses it regardless of `ANTHIAS_NATIVE_DISABLE`.
 
 The restore is where a device reads a file a user uploaded, so it is the part
 that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`

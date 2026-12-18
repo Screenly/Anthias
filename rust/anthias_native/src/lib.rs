@@ -45,6 +45,15 @@ mod anthias_native {
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+        // Forward `log` records from the Rust crates (necpd's retries,
+        // a snapshot stopping early) to Python logging, where Sentry's
+        // logging integration keeps them as breadcrumbs. Info and up
+        // only: the per-frame trace records would cost a GIL round
+        // trip each. A logger installed earlier (another extension in
+        // the same process) is left alone.
+        let logger = pyo3_log::Logger::new(m.py(), pyo3_log::Caching::LoggersAndLevels)?
+            .filter(log::LevelFilter::Info);
+        drop(logger.install());
         m.add("__version__", env!("CARGO_PKG_VERSION"))
     }
 
@@ -367,6 +376,468 @@ mod anthias_native {
             let info = describe(py, &outcome.probe)?;
             info.set_item("size", (outcome.width, outcome.height))?;
             Ok(info)
+        }
+    }
+
+    /// HDMI-CEC adapter enumeration and power control.
+    #[pymodule]
+    mod cec {
+        use anthias_display::{DisplayControl, cec};
+        use pyo3::exceptions::{PyOSError, PyTimeoutError};
+        use pyo3::prelude::*;
+
+        type AdapterInfo = (String, String, String, u32, u16, Option<u32>, Option<u32>);
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.cec", m)?;
+            m.add("MAX_OPERATION_S", cec::MAX_OPERATION_SECONDS)
+        }
+
+        #[pyfunction]
+        fn adapters(py: Python<'_>) -> Vec<AdapterInfo> {
+            py.detach(|| {
+                cec::adapters()
+                    .into_iter()
+                    .map(|a| {
+                        (
+                            a.node,
+                            a.driver,
+                            a.name,
+                            a.capabilities,
+                            a.physical_address,
+                            a.drm_card,
+                            a.drm_connector_id,
+                        )
+                    })
+                    .collect()
+            })
+        }
+
+        /// Hand one adapter's failure to
+        /// ``anthias_server.lib.cec.report_adapter_failure`` as an
+        /// ``OSError`` (errno kept), which decides between a Sentry
+        /// event and a breadcrumb.
+        fn report_failure(operation: &str, node: &str, error: &std::io::Error) {
+            Python::attach(|py| {
+                let result = (|| -> PyResult<()> {
+                    let err = match error.raw_os_error() {
+                        Some(errno) => PyOSError::new_err((errno, error.to_string())),
+                        None if error.kind() == std::io::ErrorKind::TimedOut => {
+                            PyTimeoutError::new_err(error.to_string())
+                        }
+                        None => PyOSError::new_err(error.to_string()),
+                    };
+                    py.import("anthias_server.lib.cec")?
+                        .call_method1("report_adapter_failure", (operation, node, err.value(py)))?;
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    error.write_unraisable(py, None);
+                }
+            });
+        }
+
+        /// ``None`` when another process holds the CEC bus (nothing was
+        /// sent); ``cec.power_status`` raises ``CecBusyError`` for it.
+        #[pyfunction]
+        fn power_status(py: Python<'_>) -> Option<&'static str> {
+            py.detach(|| cec::Cec::new(report_failure).power_status())
+                .ok()
+                .map(anthias_display::PowerStatus::name)
+        }
+
+        /// ``(acknowledged, attempted)``, or ``None`` when another
+        /// process holds the CEC bus (nothing was sent). Raises
+        /// ``TimeoutError`` when an adapter stalled and the rest were
+        /// skipped, so the command is retried rather than recorded.
+        #[pyfunction]
+        fn set_power(py: Python<'_>, on: bool) -> PyResult<Option<(usize, usize)>> {
+            match py.detach(|| cec::Cec::new(report_failure).set_power(on)) {
+                Ok(result) => Ok(Some(result)),
+                Err(cec::CecError::Busy) => Ok(None),
+                Err(stalled @ cec::CecError::Stalled { .. }) => {
+                    Err(PyTimeoutError::new_err(stalled.to_string()))
+                }
+            }
+        }
+    }
+
+    /// Sharp/NEC display control and diagnostics (Screenly-Labs/necpd,
+    /// used by `anthias_server.lib.necpd`). Every call opens the target,
+    /// does its work and closes it again, with the GIL released.
+    #[pymodule]
+    mod necpd {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        use std::time::Duration;
+
+        use anthias_display::{DisplayControl, PowerStatus};
+        use necpd::diagnostics::{Value, snapshot};
+        use necpd::{CancelToken, Error, Monitor, OpcodeValue, PowerState, Transport};
+        use pyo3::create_exception;
+        use pyo3::exceptions::{PyException, PyOSError, PyValueError};
+        use pyo3::prelude::*;
+        use pyo3::types::{PyDict, PyList};
+
+        create_exception!(
+            anthias_native.necpd,
+            NecError,
+            PyException,
+            "The display could not be reached or gave an unusable reply."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecTimeoutError,
+            NecError,
+            "The display did not answer in time."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecNotSupportedError,
+            NecError,
+            "The display does not support the command."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecCancelledError,
+            NecError,
+            "The operation was cancelled before it finished."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecTransportError,
+            NecError,
+            "The port or socket could not be opened, read or written. The \
+             underlying OSError (with its errno) is the __cause__."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecProtocolError,
+            NecError,
+            "The display's reply was malformed, failed its check character, \
+             or was not the one the command expects."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecPanicError,
+            NecError,
+            "The native code panicked (a bug). The panic was contained; the \
+             process is unharmed."
+        );
+
+        /// A flag another thread can raise to stop a running
+        /// ``diagnostics`` call before its next command
+        /// (``necpd::CancelToken``). One per call.
+        #[pyclass(name = "CancelToken", frozen)]
+        struct PyCancelToken(CancelToken);
+
+        #[pymethods]
+        impl PyCancelToken {
+            #[new]
+            fn new() -> Self {
+                Self(CancelToken::new())
+            }
+
+            fn cancel(&self) {
+                self.0.cancel();
+            }
+
+            #[getter]
+            fn cancelled(&self) -> bool {
+                self.0.is_cancelled()
+            }
+        }
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.necpd", m)?;
+            m.add("NecError", py.get_type::<NecError>())?;
+            m.add("NecTimeoutError", py.get_type::<NecTimeoutError>())?;
+            m.add(
+                "NecNotSupportedError",
+                py.get_type::<NecNotSupportedError>(),
+            )?;
+            m.add("NecCancelledError", py.get_type::<NecCancelledError>())?;
+            m.add("NecTransportError", py.get_type::<NecTransportError>())?;
+            m.add("NecProtocolError", py.get_type::<NecProtocolError>())?;
+            m.add("NecPanicError", py.get_type::<NecPanicError>())?;
+            m.add("NECPD_VERSION", necpd::VERSION)
+        }
+
+        /// Why a call failed: a protocol error with the command that was
+        /// on the wire (``None`` while opening the target), or a panic.
+        enum Failure {
+            Nec(Error, Option<String>),
+            Panic(String),
+        }
+
+        fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+            payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "panic with a non-string payload".to_owned())
+        }
+
+        /// The typed Python exception for `failure`, with ``operation``
+        /// and ``command`` attributes for crash reports and, for an I/O
+        /// error, the ``OSError`` (errno kept) as its ``__cause__``.
+        fn to_py(py: Python<'_>, operation: &str, failure: Failure) -> PyErr {
+            let (err, command, cause) = match failure {
+                Failure::Panic(message) => (
+                    NecPanicError::new_err(format!("{operation} panicked: {message}")),
+                    None,
+                    None,
+                ),
+                Failure::Nec(error, command) => {
+                    let message = error.to_string();
+                    let (err, cause) = match error {
+                        Error::Timeout => (NecTimeoutError::new_err(message), None),
+                        Error::NotSupported | Error::NullMessage => {
+                            (NecNotSupportedError::new_err(message), None)
+                        }
+                        Error::Cancelled => (NecCancelledError::new_err(message), None),
+                        Error::InvalidArgument(what) => return PyValueError::new_err(what),
+                        Error::Io(io) => {
+                            let cause = match io.raw_os_error() {
+                                Some(errno) => PyOSError::new_err((errno, io.to_string())),
+                                None => PyOSError::new_err(io.to_string()),
+                            };
+                            (NecTransportError::new_err(message), Some(cause))
+                        }
+                        Error::TransportUnavailable(_) => {
+                            (NecTransportError::new_err(message), None)
+                        }
+                        Error::UnexpectedReply(_) | Error::CommandStatus(_) => {
+                            (NecProtocolError::new_err(message), None)
+                        }
+                    };
+                    (err, command, cause)
+                }
+            };
+            let value = err.value(py);
+            // Attribute failures cannot happen on a fresh exception
+            // instance; if one did, the exception still says what failed.
+            drop(value.setattr("operation", operation));
+            drop(value.setattr("command", command));
+            if cause.is_some() {
+                err.set_cause(py, cause);
+            }
+            err
+        }
+
+        /// Open the target, run `op` with the GIL released, and close it
+        /// again. A panic anywhere in that is contained and raised as
+        /// ``NecPanicError`` instead of tearing through the interpreter.
+        fn with_monitor<R: Send>(
+            py: Python<'_>,
+            operation: &'static str,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+            op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> necpd::Result<R> + Send,
+        ) -> PyResult<R> {
+            py.detach(|| {
+                catch_unwind(AssertUnwindSafe(|| {
+                    let mut m = Monitor::open_for_monitor(
+                        target,
+                        Duration::from_millis(timeout_ms),
+                        monitor_id,
+                    )
+                    .map_err(|e| Failure::Nec(e, None))?;
+                    op(&mut m).map_err(|e| Failure::Nec(e, m.last_command().map(str::to_owned)))
+                }))
+                .unwrap_or_else(|payload| Err(Failure::Panic(panic_message(&*payload))))
+            })
+            .map_err(|failure| to_py(py, operation, failure))
+        }
+
+        fn value_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
+            Ok(match value {
+                Value::Null => py.None().into_bound(py),
+                Value::Bool(b) => b.into_pyobject(py)?.to_owned().into_any(),
+                Value::Int(i) => i.into_pyobject(py)?.into_any(),
+                Value::Float(f) => f.into_pyobject(py)?.into_any(),
+                Value::Text(s) => s.into_pyobject(py)?.into_any(),
+                Value::List(items) => {
+                    let list = PyList::empty(py);
+                    for item in items {
+                        list.append(value_to_py(py, item)?)?;
+                    }
+                    list.into_any()
+                }
+                Value::Map(entries) => {
+                    let dict = PyDict::new(py);
+                    for (k, v) in entries {
+                        dict.set_item(k, value_to_py(py, v)?)?;
+                    }
+                    dict.into_any()
+                }
+            })
+        }
+
+        fn opcode_value(py: Python<'_>, v: OpcodeValue) -> PyResult<Bound<'_, PyDict>> {
+            let d = PyDict::new(py);
+            d.set_item("result", v.result)?;
+            d.set_item("opcode", v.opcode)?;
+            d.set_item("type", v.kind)?;
+            d.set_item("max_value", v.max_value)?;
+            d.set_item("current_value", v.current_value)?;
+            Ok(d)
+        }
+
+        /// The Compute Module and the UART wired to the display:
+        /// ``model``, ``compute_module``, ``serial_port``, ``method``,
+        /// ``warnings``.
+        #[pyfunction]
+        fn detect(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
+            let d = py
+                .detach(|| catch_unwind(necpd::detect::detect))
+                .map_err(|payload| to_py(py, "detect", Failure::Panic(panic_message(&*payload))))?;
+            let out = PyDict::new(py);
+            out.set_item("model", d.model)?;
+            out.set_item(
+                "compute_module",
+                d.compute_module.map(necpd::detect::ComputeModule::name),
+            )?;
+            out.set_item(
+                "serial_port",
+                d.serial_port.map(|p| p.to_string_lossy().into_owned()),
+            )?;
+            out.set_item("method", d.method)?;
+            out.set_item("warnings", d.warnings)?;
+            Ok(out)
+        }
+
+        /// Power state: ``on``, ``standby``, ``suspend``, ``off``,
+        /// ``error`` or ``unknown``.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn power_status(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_monitor(py, "power_status", target, monitor_id, timeout_ms, |m| {
+                m.power_status_read().map(PowerState::name)
+            })
+        }
+
+        /// Turn the display on, or off (its "off" is a standby the
+        /// display can be woken from). Returns the state it echoed.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, monitor_id="1", timeout_ms=2000))]
+        fn set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            let state = if on { PowerState::On } else { PowerState::Off };
+            with_monitor(py, "set_power", target, monitor_id, timeout_ms, |m| {
+                m.power_status_set(state).map(PowerState::name)
+            })
+        }
+
+        /// NEC power state in the shared display-control vocabulary.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn display_power_status(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_monitor(
+                py,
+                "display_power_status",
+                target,
+                monitor_id,
+                timeout_ms,
+                |m| m.power_status().map(PowerStatus::name),
+            )
+        }
+
+        /// Power control with the shared acknowledged/attempted result.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, monitor_id="1", timeout_ms=2000))]
+        fn display_set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<(usize, usize)> {
+            with_monitor(
+                py,
+                "display_set_power",
+                target,
+                monitor_id,
+                timeout_ms,
+                |m| m.set_power(on),
+            )
+        }
+
+        /// Everything the display reports (``necpd::diagnostics``).
+        /// Raising ``cancel`` stops it before its next command with
+        /// ``NecCancelledError``.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000, cancel=None))]
+        fn diagnostics<'py>(
+            py: Python<'py>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+            cancel: Option<&Bound<'py, PyCancelToken>>,
+        ) -> PyResult<Bound<'py, PyAny>> {
+            let token = cancel.map(|t| t.get().0.clone());
+            let snapshot = with_monitor(py, "diagnostics", target, monitor_id, timeout_ms, |m| {
+                m.set_cancel_token(token);
+                snapshot(m)
+            })?;
+            value_to_py(py, &snapshot)
+        }
+
+        /// Read an opcode: ``result``, ``opcode``, ``type``,
+        /// ``max_value``, ``current_value``.
+        #[pyfunction]
+        #[pyo3(signature = (target, opcode, *, monitor_id="1", timeout_ms=2000))]
+        fn get_parameter<'py>(
+            py: Python<'py>,
+            target: &str,
+            opcode: u16,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let v = with_monitor(py, "get_parameter", target, monitor_id, timeout_ms, |m| {
+                m.get_parameter(opcode)
+            })?;
+            opcode_value(py, v)
+        }
+
+        /// Write an opcode; returns what the display echoed.
+        #[pyfunction]
+        #[pyo3(signature = (target, opcode, value, *, monitor_id="1", timeout_ms=2000))]
+        fn set_parameter<'py>(
+            py: Python<'py>,
+            target: &str,
+            opcode: u16,
+            value: u16,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let v = with_monitor(py, "set_parameter", target, monitor_id, timeout_ms, |m| {
+                m.set_parameter(opcode, value)
+            })?;
+            opcode_value(py, v)
         }
     }
 }

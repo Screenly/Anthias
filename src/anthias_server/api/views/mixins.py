@@ -387,7 +387,7 @@ class DisplayPowerViewMixin(APIView):
     serializer_class = DisplayPowerViewSerializerMixin
 
     @extend_schema(
-        summary='Set display power state (experimental, HDMI-CEC)',
+        summary='Set display power state (experimental)',
         parameters=[
             OpenApiParameter(
                 name='state',
@@ -395,8 +395,8 @@ class DisplayPowerViewMixin(APIView):
                 type=OpenApiTypes.STR,
                 enum=['on', 'off'],
                 description=(
-                    'Desired display power state. Only valid on '
-                    'CEC-capable hardware.'
+                    'Desired power state for a display controlled over '
+                    'HDMI-CEC or Sharp/NEC.'
                 ),
             ),
         ],
@@ -417,17 +417,16 @@ class DisplayPowerViewMixin(APIView):
                 {'message': 'Invalid display state.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # No CEC adapter on this device — fail fast with 503 rather
-        # than attempting a transmit that cannot succeed.
+        # Fail fast when there is no active display-control backend.
         if not diagnostics.cec_available():
             return Response(
-                {'message': 'No HDMI-CEC adapter detected on this device.'},
+                {'message': diagnostics.no_display_control_message()},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         ok, msg = diagnostics.set_display_power(on=(state == 'on'))
         if ok:
             return Response({'message': msg}, status=status.HTTP_200_OK)
-        # 502: upstream CEC adapter / TV refused or didn't respond.
+        # 502: the display operation failed.
         return Response({'message': msg}, status=status.HTTP_502_BAD_GATEWAY)
 
 

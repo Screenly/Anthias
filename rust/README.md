@@ -10,7 +10,11 @@ instructions: [Developer documentation: the Rust extension](https://anthias.scre
 [`anthias_host_agent/README.md`](anthias_host_agent/README.md).
 
 - `anthias_native/`: the crate and its maturin `pyproject.toml`.
+- `anthias_display/`: shared display power interface and the Linux HDMI-CEC backend.
 - `anthias_host_agent/`: the host agent binary.
+- [`necpd`](https://github.com/Screenly-Labs/necpd): Sharp/NEC display
+  control, diagnostics, and CLI. Cargo pins the Git revision, and
+  `anthias_native.necpd` exposes device operations to Python.
 - `scripts/check_wheel.py`: checks an installed wheel against the Python code.
 - `scripts/check_host_agent.py`: checks the host agent writes the same Redis
   bytes as the Python agent.

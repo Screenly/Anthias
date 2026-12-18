@@ -82,6 +82,16 @@ DEFAULTS = {
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
+        # Display control backend (see lib/display_backend.py): 'auto'
+        # picks Sharp/NEC when such a display answers (on a Compute
+        # Module, over the UART it shares with the display) and CEC
+        # otherwise; 'cec' and 'nec' force one. nec_display_target is
+        # empty to detect the UART, or a serial device or
+        # tcp://host[:port] (lib/necpd.py); nec_monitor_id is the
+        # display's Monitor ID (1-100, 'all' or a group A-J).
+        'display_control': 'auto',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
         # Multi-screen (see lib/management.py). management_enabled is
         # set while this screen is joined to a controller and
         # controller_mode while this node is one. Either
@@ -308,12 +318,19 @@ class ViewerPublisher:
         self._redis.publish(VIEWER_CHANNEL, f'viewer {msg}')
 
 
+#: How long a viewer reply waits in Redis to be read. Longer than the
+#: longest a caller waits (``cec_client.DIAGNOSTICS_TIMEOUT_MS``, 60s),
+#: so a reply is never expired while its caller is still listening.
+REPLY_TTL_S = 90
+
+
 class ReplySender:
     """Push a JSON reply onto a per-correlation-ID list. Used by the viewer
     to answer request-reply commands like ``current_asset_id``.
 
-    The list expires after 30s so unread replies (e.g. server timed out
-    before the viewer answered) don't accumulate in Redis.
+    The list expires after ``REPLY_TTL_S`` so unread replies (e.g.
+    server timed out before the viewer answered) don't accumulate in
+    Redis.
 
     Takes the caller's redis connection so we don't open a fresh
     connection (and connection pool) per reply — the viewer reuses its
@@ -326,7 +343,7 @@ class ReplySender:
     def send(self, correlation_id: str, msg: Any) -> None:
         key = f'{REPLY_KEY_PREFIX}{correlation_id}'
         self._redis.rpush(key, json.dumps(msg))
-        self._redis.expire(key, 30)
+        self._redis.expire(key, REPLY_TTL_S)
 
 
 class ReplyCollector:

@@ -553,3 +553,249 @@ def test_rejected_send_keeps_touch_stats_and_cooldown(
         assert telemetry.send_telemetry() is False
     consume.assert_not_called()
     assert telemetry.TELEMETRY_COOLDOWN_KEY not in redis_data
+
+
+# --- display_control ----------------------------------------------------
+
+_NEC_SUMMARY = {
+    'backend': 'nec',
+    'mode': 'auto',
+    'detection': 'nec_found',
+    'board': 'Raspberry Pi Compute Module 4 Rev 1.0',
+    'compute_module': 'CM4',
+    'uart': '/dev/ttyAMA3',
+    'nec_target': '/dev/ttyAMA3',
+    'nec_monitor_id': '7',
+    'cec_adapters': 0,
+    'necpd_version': '2026.12.2',
+}
+
+_NEC_REPORT = {
+    'model': ' ma552 ',
+    'serial_number': '1Z123456YW',
+    'firmware': ['R1.302', 'S2.000'],
+    'temperatures': [{'sensor': 1, 'celsius': 64.0}],
+    'fans': [{'fan': 1, 'status': 'Normal', 'ok': True}],
+    'lan_mac': '00:11:22:33:44:55',
+    'lan_ip': '192.0.2.10',
+}
+
+_DISPLAY_PARAMS = {
+    'display_backend',
+    'display_mode',
+    'cm_generation',
+    'display_transport',
+    'display_detection',
+    'necpd_version',
+    'nec_model',
+    'nec_firmware',
+    'snap_ok',
+    'snap_failed',
+    'snap_preempted',
+    'snap_deadline',
+    'power_ok',
+    'power_failed',
+    'err_transport',
+    'err_protocol',
+    'err_unsupported',
+    'err_busy',
+    'temp_status',
+    'fan_status',
+}
+
+
+@pytest.fixture
+def display_redis(telemetry_env: None) -> Iterator[Any]:
+    """One in-memory Redis behind both the viewer's recording calls and
+    the telemetry task, so the test follows the data end to end."""
+    from anthias_server.lib import display_telemetry
+    from tests.test_display_stats import FakeHashRedis
+
+    fake = FakeHashRedis()
+    display_telemetry.reset()
+    with (
+        patch.object(telemetry, 'r', fake),
+        patch('anthias_common.utils.connect_to_redis', return_value=fake),
+    ):
+        yield fake
+    display_telemetry.reset()
+
+
+def _record_nec_activity() -> None:
+    from anthias_common import display_stats
+    from anthias_server.lib import display_telemetry
+
+    display_telemetry.record_selection(_NEC_SUMMARY)
+    display_telemetry.record_identity(_NEC_REPORT)
+    display_telemetry.record_snapshot(display_stats.SNAP_OK, _NEC_REPORT)
+    display_telemetry.record_snapshot(display_stats.SNAP_DEADLINE)
+    display_telemetry.record_snapshot(display_stats.SNAP_PREEMPTED)
+    display_telemetry.record_power(True)
+    display_telemetry.record_power(False)
+    display_telemetry.report(
+        TimeoutError('no reply'), operation='set_power', backend='nec'
+    )
+
+
+def _display_event(mock_post: Any) -> dict[str, Any]:
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    events: dict[str, dict[str, Any]] = {
+        e['name']: e['params'] for e in payload['events']
+    }
+    return events['display_control']
+
+
+@patch.object(telemetry, 'requests_post')
+def test_display_control_event_shape(
+    mock_post: Any, display_redis: Any
+) -> None:
+    _record_nec_activity()
+    assert telemetry.send_telemetry() is True
+    params = _display_event(mock_post)
+    assert set(params) == _DISPLAY_PARAMS
+    assert params == {
+        'display_backend': 'nec',
+        'display_mode': 'auto',
+        'cm_generation': 'cm4',
+        'display_transport': 'serial',
+        'display_detection': 'nec_found',
+        'necpd_version': '2026.12.2',
+        'nec_model': 'MA552',
+        'nec_firmware': 'R1.302',
+        'snap_ok': 1,
+        'snap_failed': 0,
+        'snap_preempted': 1,
+        'snap_deadline': 1,
+        'power_ok': 1,
+        'power_failed': 1,
+        'err_transport': 1,
+        'err_protocol': 0,
+        'err_unsupported': 0,
+        'err_busy': 0,
+        'temp_status': 'warn',
+        'fan_status': 'ok',
+    }
+    # GA4 Measurement Protocol limits: 25 parameters per event, names
+    # up to 40 characters, string values up to 100.
+    assert len(params) <= 25
+    assert all(len(name) <= 40 for name in params)
+    assert all(
+        len(value) <= 100
+        for value in params.values()
+        if isinstance(value, str)
+    )
+
+
+@patch.object(telemetry, 'requests_post')
+def test_display_control_sends_no_identifiers(
+    mock_post: Any, display_redis: Any
+) -> None:
+    from anthias_server.lib import display_telemetry
+
+    _record_nec_activity()
+    display_telemetry.record_selection(
+        {**_NEC_SUMMARY, 'nec_target': 'tcp://signage-7.example.com:7142'}
+    )
+    assert telemetry.send_telemetry() is True
+    sent = mock_post.call_args.kwargs['data']
+    for secret in (
+        '1Z123456YW',
+        '00:11:22:33:44:55',
+        '192.0.2.10',
+        'signage-7',
+        'example.com',
+        '/dev/ttyAMA3',
+        'Compute Module 4 Rev',
+    ):
+        assert secret not in sent
+    params = _display_event(mock_post)
+    assert params['display_transport'] == 'tcp'
+    for absent in (
+        'serial_number',
+        'nec_monitor_id',
+        'monitor_id',
+        'nec_target',
+        'lan_ip',
+        'lan_mac',
+        'uart',
+    ):
+        assert absent not in params
+
+
+@patch.object(telemetry, 'requests_post')
+def test_display_counters_reset_after_a_send(
+    mock_post: Any, display_redis: Any
+) -> None:
+    from anthias_common import display_stats
+
+    _record_nec_activity()
+    assert telemetry.send_telemetry() is True
+    stats = display_stats.snapshot(display_redis)
+    assert stats == dict.fromkeys(display_stats.COUNTERS, 0)
+    # The selection and identity are state, not counters: they stay.
+    assert display_stats.info(display_redis)['nec_model'] == 'MA552'
+
+
+@patch.object(telemetry, 'requests_post', side_effect=Timeout)
+def test_display_counters_survive_a_failed_send(
+    _mock_post: Any, display_redis: Any
+) -> None:
+    from anthias_common import display_stats
+
+    _record_nec_activity()
+    assert telemetry.send_telemetry() is False
+    stats = display_stats.snapshot(display_redis)
+    assert stats[display_stats.SNAP_OK] == 1
+    assert stats[display_stats.TEMP_WORST] == 1
+
+
+@patch.object(telemetry, 'requests_post')
+def test_display_control_respects_opt_out(
+    mock_post: Any, display_redis: Any, settings_data: dict[str, Any]
+) -> None:
+    from anthias_common import display_stats
+
+    settings_data['analytics_opt_out'] = True
+    _record_nec_activity()
+    assert telemetry.send_telemetry() is False
+    mock_post.assert_not_called()
+    # Nothing was reported, so nothing is consumed; the counters'
+    # 8-day TTL bounds how long they are kept.
+    assert display_stats.snapshot(display_redis)[display_stats.SNAP_OK] == 1
+    assert (
+        display_redis.ttls[display_stats.STATS_KEY]
+        == display_stats.STATS_TTL_S
+    )
+
+
+@patch.object(telemetry, 'requests_post')
+def test_no_display_control_event_before_a_selection(
+    mock_post: Any, display_redis: Any
+) -> None:
+    assert telemetry.send_telemetry() is True
+    payload = json.loads(mock_post.call_args.kwargs['data'])
+    assert 'display_control' not in [e['name'] for e in payload['events']]
+
+
+@patch.object(telemetry, 'requests_post')
+def test_a_failed_selection_reports_backend_none(
+    mock_post: Any, display_redis: Any
+) -> None:
+    from anthias_server.lib import display_telemetry
+
+    display_telemetry.record_selection(
+        {'backend': 'none', 'detection': 'failed'}
+    )
+    assert telemetry.send_telemetry() is True
+    params = _display_event(mock_post)
+    assert params['display_backend'] == 'none'
+    assert params['display_detection'] == 'failed'
+    assert params['display_transport'] == 'none'
+    assert params['nec_model'] == 'none'
+
+
+def test_display_snapshot_degrades_on_a_redis_fault() -> None:
+    broken = MagicMock()
+    broken.hgetall.side_effect = RedisConnectionError
+    with patch.object(telemetry, 'r', broken):
+        assert telemetry._display_snapshot() == ({}, {})

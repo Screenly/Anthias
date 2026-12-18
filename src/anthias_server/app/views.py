@@ -2653,10 +2653,7 @@ def settings_display_power(request: HttpRequest, state: str) -> HttpResponse:
     # direct curl on non-CEC hardware doesn't burn the request thread
     # on a 10 s libcec subprocess that's guaranteed to fail.
     if not diagnostics.cec_available():
-        messages.error(
-            request,
-            'No HDMI-CEC adapter detected on this device.',
-        )
+        messages.error(request, diagnostics.no_display_control_message())
         return redirect(reverse('anthias_app:settings'))
     ok, msg = diagnostics.set_display_power(on=(state == 'on'))
     (messages.success if ok else messages.error)(request, msg)

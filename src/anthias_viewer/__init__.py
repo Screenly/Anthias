@@ -19,7 +19,7 @@ from signal import (
     pidfd_send_signal,
     signal,
 )
-from threading import Lock
+from threading import Event, Lock, Thread
 from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -30,10 +30,15 @@ import redis.exceptions
 import requests
 import sh as sh
 
-from anthias_common import smart, storage_health, touch_stats
+from anthias_common import display_stats, smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
-from anthias_server.lib import cec, cec_client
+from anthias_server.lib import (
+    cec,
+    cec_client,
+    display_backend,
+    display_telemetry,
+)
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
 from anthias_viewer import media_player as _media_player_module
 from anthias_viewer.constants import BLACK_SCREEN as BLACK_SCREEN
@@ -863,12 +868,24 @@ def send_current_asset_id_to_server(correlation_id: str | None) -> None:
     )
 
 
+#: Set by ``main()`` before the command subscriber starts and cleared
+#: once ``_select_display_backend()`` has finished. In between, the
+#: active backend is still the CEC default, so display commands are
+#: refused (``_DISPLAY_CONTROL_STARTING``) rather than run through what
+#: may be the wrong backend.
+_display_backend_selecting = Event()
+
+_DISPLAY_CONTROL_STARTING = 'display control is starting'
+
+
 def _reply_cec_status(correlation_id: str | None) -> None:
     """Answer a ``display_power_status`` request.
 
-    The viewer owns CEC because it is the only container that can reach
-    ``/dev/cec*`` on every board and every deployment — see
-    ``anthias_server.lib.cec_client`` for why the server cannot.
+    The viewer owns display control because it is the only container
+    that can reach ``/dev/cec*`` and the Compute Module's UART on every
+    board and every deployment — see ``anthias_server.lib.cec_client``
+    for why the server cannot. Whichever backend is active answers
+    (``anthias_server.lib.display_backend``).
     """
     if not correlation_id:
         logger.warning(
@@ -876,12 +893,27 @@ def _reply_cec_status(correlation_id: str | None) -> None:
             'dropping reply.'
         )
         return
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {
+                'status': str(cec.PowerStatus.ERROR),
+                'error': _DISPLAY_CONTROL_STARTING,
+            },
+        )
+        return
+    backend = display_backend.active()
     try:
-        status = cec.power_status()
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power query failed: %s', exc)
-        status = cec.PowerStatus.ERROR
-    reply_sender.send(correlation_id, {'status': str(status)})
+        status = backend.power_status()
+    except backend.errors() as exc:
+        logger.warning('%s power query failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='power_status', backend=backend.name
+        )
+        payload = {'status': str(cec.PowerStatus.ERROR), 'error': str(exc)}
+    else:
+        payload = {'status': str(status)}
+    reply_sender.send(correlation_id, payload)
 
 
 def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
@@ -896,16 +928,115 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
             'dropping reply.'
         )
         return
+    if _display_backend_selecting.is_set():
+        # Nothing was sent: ``busy`` makes the scheduler retry.
+        reply_sender.send(
+            correlation_id, {'busy': True, 'acknowledged': 0, 'attempted': 0}
+        )
+        return
+    backend = display_backend.active()
     payload: dict[str, Any]
     try:
-        acknowledged, attempted = cec.set_power(on)
+        acknowledged, attempted = backend.set_power(on)
         payload = {'acknowledged': acknowledged, 'attempted': attempted}
-    except cec.CecBusyError:
+        if attempted:
+            display_telemetry.record_power(acknowledged > 0)
+    except backend.busy_errors() as exc:
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power command failed: %s', exc)
+    except backend.errors() as exc:
+        logger.warning('%s power command failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
+        display_telemetry.record_power(False)
         payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
     reply_sender.send(correlation_id, payload)
+
+
+def _reply_display_diagnostics(correlation_id: str | None) -> None:
+    """Answer a ``display_diagnostics`` request with the active
+    backend's health report (``display_backend.DisplayBackend``)."""
+    if not correlation_id:
+        logger.warning(
+            'display_diagnostics received without a correlation ID; '
+            'dropping reply.'
+        )
+        return
+    backend = display_backend.active()
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {'backend': backend.name, 'error': _DISPLAY_CONTROL_STARTING},
+        )
+        return
+    payload: dict[str, Any] = {'backend': backend.name}
+    try:
+        data = backend.diagnostics()
+    except backend.preempted_errors() as exc:
+        logger.info('%s diagnostics yielded to a power request', backend.name)
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
+        display_telemetry.record_snapshot(display_stats.SNAP_PREEMPTED)
+        payload['preempted'] = True
+    except backend.errors() as exc:
+        logger.warning('%s diagnostics failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
+        display_telemetry.record_snapshot(display_stats.SNAP_FAILED)
+        payload['error'] = str(exc)
+    else:
+        payload['data'] = data
+        display_telemetry.record_snapshot(
+            display_stats.SNAP_DEADLINE
+            if 'incomplete' in data
+            else display_stats.SNAP_OK,
+            data,
+        )
+    reply_sender.send(correlation_id, payload)
+
+
+_display_diagnostics_lock = Lock()
+
+
+def _start_display_diagnostics(correlation_id: str | None) -> None:
+    """Keep display polling off the command subscriber and allow one snapshot."""
+    if not correlation_id:
+        return
+    if not _display_diagnostics_lock.acquire(blocking=False):
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': 'diagnostics already running',
+            },
+        )
+        return
+
+    def collect() -> None:
+        try:
+            _reply_display_diagnostics(correlation_id)
+        except Exception:
+            logger.exception('Could not collect or send display diagnostics')
+        finally:
+            _display_diagnostics_lock.release()
+
+    try:
+        Thread(target=collect, name='display-diagnostics', daemon=True).start()
+    except RuntimeError:
+        _display_diagnostics_lock.release()
+        logger.exception('Could not start display diagnostics worker')
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': 'could not start diagnostics',
+            },
+        )
 
 
 def blank_display() -> None:
@@ -1007,13 +1138,16 @@ commands: dict[str, Callable[[str | None], Any]] = {
     'unblank': lambda _: unblank_display(),
     'unknown': lambda _: command_not_found(),
     'current_asset_id': lambda corr: send_current_asset_id_to_server(corr),
-    # HDMI-CEC. Handled here rather than in anthias-server because the
-    # viewer is the only container with access to /dev/cec* on every
-    # board and every deployment (privileged: true in all three compose
-    # templates, balena included).
+    # Display control (HDMI-CEC or Sharp/NEC, see
+    # anthias_server.lib.display_backend). Handled here rather than in
+    # anthias-server because the viewer is the only container with
+    # access to /dev/cec* and the UART on every board and every
+    # deployment (privileged: true in all three compose templates,
+    # balena included).
     'display_power_status': lambda corr: _reply_cec_status(corr),
     'display_on': lambda corr: _reply_cec_set_power(corr, True),
     'display_off': lambda corr: _reply_cec_set_power(corr, False),
+    'display_diagnostics': _start_display_diagnostics,
 }
 
 
@@ -4309,10 +4443,83 @@ def _publish_cec_availability() -> None:
         logger.warning('Could not publish CEC availability', exc_info=True)
 
 
+def _select_display_backend() -> None:
+    """Pick CEC or Sharp/NEC and tell anthias-server which.
+
+    Runs after the CEC enumeration so ``none`` can be published when
+    neither is usable. Never raises: display control is a peripheral
+    feature and the display pipeline matters more. Lets display
+    commands through once it is done, whatever it chose.
+    """
+    try:
+        _select_display_backend_once()
+    finally:
+        _display_backend_selecting.clear()
+
+
+def _withdraw_display_backend() -> None:
+    """Drop the previous run's published backend before commands arrive.
+
+    Until ``_select_display_backend()`` publishes this run's choice, the
+    server must not act on the last one (a stale ``nec`` would route
+    power commands through the CEC default). A missing key reads as
+    "not reported yet". Never raises.
+    """
+    try:
+        display_backend.withdraw()
+    except Exception:
+        logger.warning('Could not withdraw the display backend', exc_info=True)
+
+
+def _select_display_backend_once() -> None:
+    try:
+        backend = display_backend.select()
+        name = backend.name
+        adapters = len(cec.CecAdapter.enumerate()) if name == 'cec' else 0
+        if name == 'cec' and not adapters:
+            # Publish ``none`` so the UI and REST hide CEC controls, but
+            # keep CecBackend active: with no adapters it answers power
+            # commands with (0, 0), so the scheduler still blanks the
+            # screen locally. UnavailableBackend would make every
+            # scheduled change on a plain monitor fail and retry.
+            name = 'none'
+        display_backend.publish(name)
+    except Exception as exc:
+        logger.warning('Could not select a display backend', exc_info=True)
+        display_telemetry.report(
+            exc, operation='select_backend', expected=False
+        )
+        display_telemetry.record_selection(
+            {'backend': 'none', 'detection': 'failed'}
+        )
+        # Refuse commands rather than run them through whatever backend
+        # was active before (the CEC default), which Redis would no
+        # longer advertise.
+        display_backend.set_unavailable()
+        try:
+            display_backend.publish('none')
+        except Exception:
+            logger.warning(
+                'Could not clear display backend availability', exc_info=True
+            )
+        return
+    # Logging only: a failure here must not change the published
+    # backend or the one that answers commands.
+    try:
+        display_backend.log_selection(name, adapters)
+    except Exception:
+        logger.warning('Could not log the display selection', exc_info=True)
+
+
 def main() -> None:
     global scheduler
 
     setup()
+
+    # Display commands wait for this run's backend; see
+    # _display_backend_selecting.
+    _display_backend_selecting.set()
+    _withdraw_display_backend()
 
     subscriber = ViewerSubscriber(
         r, commands, on_subscribed=_catch_up_settings
@@ -4321,6 +4528,8 @@ def main() -> None:
     subscriber.start()
 
     _publish_cec_availability()
+
+    _select_display_backend()
 
     _publish_touchscreen_attached()
 

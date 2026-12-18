@@ -1,0 +1,299 @@
+"""Display-control backends: HDMI-CEC or Sharp/NEC, behind one interface.
+
+Everything that powers the display or asks about it — the settings
+page's on/off buttons, the power schedule, the controller, the v2
+System Info ``display_power`` field — goes through the viewer's
+``display_power_status`` / ``display_on`` / ``display_off`` commands
+(``cec_client``). The viewer answers them with whichever backend is
+active here, so callers never know which one it is.
+
+* **CEC** (``lib/cec``): any HDMI sink that implements it.
+* **Sharp/NEC** (``lib/necpd``): NEC's external control protocol, over
+  the internal UART a Compute Module shares with the display around it,
+  or the display's RS-232C / LAN control port. It turns the display on
+  and off natively and, unlike CEC, reports health: temperatures, fans,
+  self-diagnosis, operating hours, model, serial and firmware.
+
+``display_control`` in ``anthias.conf`` picks one:
+
+* ``auto`` (default): Sharp/NEC when a display answers at the
+  configured target, or — on a Raspberry Pi Compute Module only — at
+  the UART wired to it; CEC otherwise. A plain Pi is never probed over
+  its UART, which may be driving something else entirely.
+* ``cec`` / ``nec``: that backend, whatever answers.
+
+The choice is made once, when the viewer starts, and published to
+Redis (``BACKEND_KEY``) so the server can label and gate its controls
+without asking the viewer.
+"""
+
+import logging
+from typing import Any, Protocol
+
+from anthias_server.lib import cec, necpd
+from anthias_server.lib.cec import PowerStatus
+
+logger = logging.getLogger(__name__)
+
+#: Redis key holding the active backend's name, or ``none``.
+BACKEND_KEY = 'display_control:backend'
+
+MODES = ('auto', 'cec', 'nec')
+
+
+class DisplayBackend(Protocol):
+    """What the viewer needs from a way of controlling the display."""
+
+    #: Short name published to Redis and shown to operators.
+    name: str
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        """Exceptions its operations raise for a failed attempt."""
+        ...
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        """Exceptions meaning "nothing was sent, try again"."""
+        ...
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        """Exceptions meaning a power request cancelled ``diagnostics``.
+
+        Not a failure: the display is fine, so the last report stands.
+        """
+        ...
+
+    def power_status(self) -> PowerStatus: ...
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        """Returns ``(acknowledged, attempted)``."""
+        ...
+
+    def diagnostics(self) -> dict[str, Any]: ...
+
+
+class CecBackend:
+    name = 'cec'
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return cec.CEC_ERRORS
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return (cec.CecBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def power_status(self) -> PowerStatus:
+        return cec.power_status()
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        return cec.set_power(on)
+
+    def diagnostics(self) -> dict[str, Any]:
+        # CEC carries no health data; report what the adapters see.
+        return {
+            'adapters': [
+                {
+                    'node': a.node,
+                    'physical_address': a.physical_address_str,
+                    'has_link': a.has_link,
+                }
+                for a in cec.CecAdapter.enumerate()
+            ],
+            'power': str(cec.power_status()),
+        }
+
+
+class NecBackend:
+    name = 'nec'
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return necpd.errors()
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return (necpd.NecBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return (necpd.NecPreemptedError,)
+
+    def power_status(self) -> PowerStatus:
+        return necpd.power_status()
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        return necpd.set_power(on)
+
+    def diagnostics(self) -> dict[str, Any]:
+        return necpd.diagnostics()
+
+
+class DisplayUnavailableError(Exception):
+    """Backend selection failed, so this viewer drives no display."""
+
+
+class UnavailableBackend:
+    """Installed when selection fails: every operation is refused, so a
+    command can't silently fall through to a backend nobody chose."""
+
+    name = 'none'
+
+    def _refuse(self) -> DisplayUnavailableError:
+        return DisplayUnavailableError(
+            'display control is unavailable: backend selection failed'
+        )
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return (DisplayUnavailableError,)
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def power_status(self) -> PowerStatus:
+        raise self._refuse()
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        raise self._refuse()
+
+    def diagnostics(self) -> dict[str, Any]:
+        raise self._refuse()
+
+
+_active: DisplayBackend = CecBackend()
+
+
+def active() -> DisplayBackend:
+    """The backend the viewer uses."""
+    return _active
+
+
+def _mode() -> str:
+    from anthias_server.settings import settings
+
+    mode = str(settings['display_control'] or 'auto').strip().lower()
+    if mode not in MODES:
+        logger.warning('Unknown display_control %r; using auto', mode)
+        return 'auto'
+    return mode
+
+
+#: What ``select()`` saw, for ``log_selection()``.
+_detection: dict[str, Any] = {}
+_mode_used = 'auto'
+_configured_target = ''
+
+
+def _detect() -> dict[str, Any]:
+    """``necpd.detect()``, or ``{}`` (reported) when it fails."""
+    from anthias_server.lib import display_telemetry
+
+    try:
+        return necpd.detect()
+    except Exception as exc:
+        logger.warning('Sharp/NEC detection failed', exc_info=True)
+        display_telemetry.report(exc, operation='detect', backend='nec')
+        return {}
+
+
+def _nec_found(configured: str, found: dict[str, Any]) -> bool:
+    """``auto``: whether to use Sharp/NEC on this device."""
+    if not configured:
+        for warning in found.get('warnings') or []:
+            logger.warning('Sharp/NEC: %s', warning)
+        # Only a Compute Module sits inside a Sharp/NEC display; on any
+        # other board the UART is not ours to write to.
+        if not found.get('compute_module') or not found.get('serial_port'):
+            return False
+    return necpd.probe()
+
+
+def select() -> DisplayBackend:
+    """Choose the backend for this device. Called once by the viewer."""
+    global _active, _detection, _mode_used, _configured_target
+    from anthias_server.settings import settings
+
+    mode = _mode()
+    configured = str(settings['nec_display_target'] or '').strip()
+    found = _detect()
+    _detection, _mode_used, _configured_target = found, mode, configured
+    if mode == 'nec' or (mode == 'auto' and _nec_found(configured, found)):
+        _active = NecBackend()
+    else:
+        _active = CecBackend()
+    logger.info('Display control: %s (display_control=%s)', _active.name, mode)
+    return _active
+
+
+def _detection_outcome(published: str) -> str:
+    """How detection went, as one low-cardinality word for telemetry."""
+    if not _detection:
+        return 'failed'
+    if _mode_used != 'auto':
+        return 'forced'
+    if published == 'nec':
+        return 'nec_found'
+    if not _configured_target:
+        if not _detection.get('compute_module'):
+            return 'not_cm'
+        if not _detection.get('serial_port'):
+            return 'no_uart'
+    return 'nec_absent'
+
+
+def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
+    """Log one line summarizing the backend choice, for field triage.
+
+    Support can read it from a user's viewer logs (``Display control
+    selected: backend=nec mode=auto compute_module=CM4 ...``); the same
+    summary tags every later Sentry event from the viewer
+    (``display_telemetry.record_selection``). Returns the summary.
+    """
+    from anthias_server.lib import display_telemetry
+
+    detection = _detection
+    target = _configured_target or str(detection.get('serial_port') or '')
+    summary: dict[str, Any] = {
+        'backend': published,
+        'mode': _mode_used,
+        'detection': _detection_outcome(published),
+        'board': detection.get('model') or 'unknown',
+        'compute_module': detection.get('compute_module') or '',
+        'uart': detection.get('serial_port') or '',
+        'uart_method': detection.get('method') or '',
+        'nec_target': display_telemetry.redact_target(target),
+        'nec_target_source': 'configured'
+        if _configured_target
+        else 'detected',
+        'nec_monitor_id': necpd.monitor_id() if published == 'nec' else '',
+        'cec_adapters': cec_adapters,
+        'necpd_version': display_telemetry.necpd_version(),
+        'warnings': list(detection.get('warnings') or []),
+    }
+    logger.info(
+        'Display control selected: %s',
+        ' '.join(f'{key}={value!r}' for key, value in summary.items()),
+        extra={'display_selection': summary},
+    )
+    display_telemetry.record_selection(summary)
+    return summary
+
+
+def set_unavailable() -> None:
+    """Refuse display commands from now on (selection failed)."""
+    global _active
+    _active = UnavailableBackend()
+
+
+def publish(name: str) -> None:
+    """Record the active backend (``cec``, ``nec`` or ``none``)."""
+    from anthias_common.utils import connect_to_redis
+
+    connect_to_redis().set(BACKEND_KEY, name)
+
+
+def withdraw() -> None:
+    """Forget the published backend until the viewer picks one again."""
+    from anthias_common.utils import connect_to_redis
+
+    connect_to_redis().delete(BACKEND_KEY)

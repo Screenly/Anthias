@@ -193,7 +193,7 @@ NATIVE_RUST_TARGETS = {
 }
 
 # The uv groups that depend on anthias-native (see pyproject.toml).
-NATIVE_UV_GROUPS = {'server', 'test'}
+NATIVE_UV_GROUPS = {'server', 'viewer', 'test'}
 
 # The static (musl) target the host agent binary (rust/anthias_host_agent)
 # is built for, per image platform. It runs on the host, not in the

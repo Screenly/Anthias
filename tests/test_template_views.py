@@ -5452,3 +5452,99 @@ def test_first_time_auth_setup_writes_the_operator_once(
     operator = User.objects.get(username='alice')
     assert operator.check_password('Correct-Horse-9')
     assert operator.is_staff and operator.is_superuser and operator.is_active
+
+
+def _system_info_with_display(data: dict[str, Any], client: Client) -> str:
+    report = {
+        'backend': 'nec',
+        'updated_at': '2026-12-18T00:00:00+00:00',
+        'data': {'power': 'on', 'model': 'MA552', **data},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        response = client.get(reverse('anthias_app:system_info'))
+    assert response.status_code == 200
+    body = response.content.decode()
+    start = body.index('Display health')
+    return body[start : body.index('</section>', start)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('celsius', 'level', 'label'),
+    [
+        (41.5, 'ok', 'OK'),
+        (63.0, 'warn', 'Warning'),
+        (74.0, 'fail', 'Failure'),
+    ],
+)
+def test_display_health_card_marks_temperature_levels(
+    client: Client, celsius: float, level: str, label: str
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': celsius}]}, client
+    )
+    assert f'readout__key readout__key--{level}">Temperature sensor 1' in (
+        card
+    )
+    row = card[card.index(f'data-health="{level}">{celsius} °C') :]
+    row = row[: row.index('</dd>')]
+    # Color, and the state in words and an icon too.
+    assert f'health-pill health-pill--{level}' in row
+    assert label in row
+    assert 'aria-hidden="true"' in row
+    # The tooltip states the scale the reading was graded on.
+    assert 'warning from 60 °C, failure from 70 °C' in row
+
+
+@pytest.mark.django_db
+def test_display_health_card_states_unsupported_temperature(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': {'error': 'command not supported by this display'}},
+        client,
+    )
+    assert 'readout__key--unsupported">Temperature' in card
+    assert 'data-health="unsupported">Not reported by this display' in card
+    assert 'health-pill--unsupported' in card
+    assert 'Not supported' in card
+
+
+@pytest.mark.django_db
+def test_display_health_card_grades_fans_and_self_diagnosis(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {
+            'self_diagnosis': [{'code': 0, 'text': 'Normal', 'ok': True}],
+            'fans': [
+                {'fan': 1, 'status': 'On', 'ok': True},
+                {'fan': 2, 'status': 'Error', 'ok': False},
+            ],
+        },
+        client,
+    )
+    assert 'readout__key--ok">Self-diagnosis' in card
+    assert 'readout__key--ok">Fan 1' in card
+    assert 'readout__key--fail">Fan 2' in card
+    # Plain facts carry no state.
+    model = card[card.index('>Model<') :]
+    model = model[: model.index('</dd>')]
+    assert 'health-pill' not in model
+    assert 'data-health' not in model
+
+
+@pytest.mark.django_db
+def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': 41.5}]}, client
+    )
+    legend = card[card.index('health-legend') :]
+    legend = legend[: legend.index('</p>')]
+    for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
+        assert text in legend
+    for level in ('ok', 'warn', 'fail'):
+        assert f'health-pill--{level}' in legend
