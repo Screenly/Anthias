@@ -1,0 +1,87 @@
+"""``database`` and ``assetdir`` are stored relative to the home dir."""
+
+import configparser
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+from anthias_server import settings as settings_module
+from anthias_server.settings import AnthiasSettings
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv('HOME', str(tmp_path))
+    (tmp_path / '.anthias').mkdir()
+    return tmp_path
+
+
+def _write_conf(home: Path, **main: str) -> None:
+    lines = ['[main]'] + [f'{k} = {v}' for k, v in main.items()]
+    (home / '.anthias' / 'anthias.conf').write_text('\n'.join(lines) + '\n')
+
+
+def _saved(home: Path) -> configparser.ConfigParser:
+    config = configparser.ConfigParser()
+    config.read(home / '.anthias' / 'anthias.conf')
+    return config
+
+
+def test_defaults_resolve_under_home(home: Path) -> None:
+    _write_conf(home)
+    settings = AnthiasSettings()
+
+    assert settings['assetdir'] == str(home / 'anthias_assets')
+    assert settings['database'] == str(home / '.anthias' / 'anthias.db')
+
+
+def test_save_writes_paths_relative_to_home(home: Path) -> None:
+    _write_conf(home)
+    AnthiasSettings().save()
+
+    saved = _saved(home)
+    assert saved.get('main', 'assetdir') == 'anthias_assets'
+    assert saved.get('main', 'database') == '.anthias/anthias.db'
+
+
+def test_absolute_path_from_another_install_falls_back(home: Path) -> None:
+    # A config written on a pre-container install, or restored from a
+    # backup of one (Sentry ANTHIAS-2H).
+    _write_conf(
+        home,
+        assetdir='/nonexistent-home/pi/screenly_assets',
+        database='/nonexistent-home/pi/.anthias/anthias.db',
+    )
+
+    with mock.patch.object(settings_module.logger, 'warning') as warning:
+        settings = AnthiasSettings()
+
+    assert settings['assetdir'] == str(home / 'anthias_assets')
+    assert settings['database'] == str(home / '.anthias' / 'anthias.db')
+    assert warning.call_count == 2
+
+
+def test_absolute_path_that_exists_is_kept(
+    home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    mounted = tmp_path_factory.mktemp('usb') / 'media'
+    _write_conf(home, assetdir=str(mounted))
+
+    settings = AnthiasSettings()
+    assert settings['assetdir'] == str(mounted)
+
+    settings.save()
+    assert _saved(home).get('main', 'assetdir') == str(mounted)
+
+
+def test_absolute_path_inside_home_is_kept_and_saved_relative(
+    home: Path,
+) -> None:
+    _write_conf(home, assetdir=str(home / 'screenly_assets'))
+
+    settings = AnthiasSettings()
+    assert settings['assetdir'] == str(home / 'screenly_assets')
+
+    settings.save()
+    assert _saved(home).get('main', 'assetdir') == 'screenly_assets'

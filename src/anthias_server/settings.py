@@ -23,6 +23,16 @@ REPLY_KEY_PREFIX = 'anthias.reply.'
 REPLY_SOCKET_MARGIN_SECONDS = 5
 
 CONFIG_DIR = '.anthias/'
+# Path settings stored relative to the home dir.
+_HOME_RELATIVE_PATHS = ('database', 'assetdir')
+
+
+def _is_within(child: str, parent: str) -> bool:
+    child = path.normpath(child)
+    parent = path.normpath(parent)
+    return child == parent or child.startswith(parent.rstrip('/') + '/')
+
+
 CONFIG_FILE = 'anthias.conf'
 DEFAULTS = {
     'main': {
@@ -179,8 +189,38 @@ class AnthiasSettings(UserDict[str, Any]):
                 default,
             )
             self[field] = default
-        if field in ['database', 'assetdir']:
-            self[field] = str(path.join(self.home, self[field]))
+        if field in _HOME_RELATIVE_PATHS:
+            self[field] = self._resolve_home_path(field, self[field], default)
+
+    def _resolve_home_path(self, field: str, value: str, default: str) -> str:
+        """Resolve a home-relative path setting to an absolute path.
+
+        These are stored relative to the home dir. Older releases wrote
+        them back absolute, though, so a config written on another
+        install (a pre-container Screenly install under ``/home/pi``,
+        or a backup restored from one) can name a directory that does
+        not exist here. Uploads then failed with FileNotFoundError on
+        ``/home/pi/screenly_assets/...`` (Sentry ANTHIAS-2H). Such a
+        path falls back to the default under this home; an absolute
+        path that exists here (a mounted drive, say) is kept.
+        """
+        resolved = str(path.join(self.home, value))
+        if (
+            path.isabs(value)
+            and not _is_within(resolved, self.home)
+            and not path.exists(path.dirname(resolved))
+        ):
+            fallback = str(path.join(self.home, default))
+            logger.warning(
+                "Setting '%s' points at %s, which is outside %s and does "
+                'not exist here; using %s.',
+                field,
+                resolved,
+                self.home,
+                fallback,
+            )
+            return fallback
+        return resolved
 
     def _set(
         self,
@@ -193,6 +233,13 @@ class AnthiasSettings(UserDict[str, Any]):
             config.set(
                 section, field, self.get(field, default) and 'on' or 'off'
             )
+        elif field in _HOME_RELATIVE_PATHS:
+            # Written back relative to the home dir, as anthias.conf
+            # documents, so the file stays valid on another install.
+            value = str(self.get(field, default))
+            if _is_within(value, self.home):
+                value = path.relpath(value, self.home)
+            config.set(section, field, value)
         else:
             config.set(section, field, str(self.get(field, default)))
 
