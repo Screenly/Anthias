@@ -1637,11 +1637,13 @@ label { text-align: left; }
     overflow-wrap: anywhere;
   }
 
-  // No severity variant on the text itself: tinting the value would
-  // put a coloured typeface under body-sized text where it reads
-  // worst. Rows that carry a state (Display health) say it with a
-  // .health-pill beside the value and an accent on the key instead;
-  // see .readout--graded below.
+  // Deliberately no severity variant. Every card here already spends
+  // its colour twice, on an icon and a coloured verdict; tinting rows
+  // of the readout as well would be a third place saying the same
+  // thing, and would put a coloured typeface under body-sized text
+  // where it reads worst. The Display health card is the exception:
+  // its graded rows get a key accent and a state pill, built from
+  // Tailwind utilities in system_info.html and _health_pill.html.
 
   // Below the narrow breakpoint the two columns would leave the value
   // column too tight to read, so stack them.
@@ -1651,78 +1653,6 @@ label { text-align: left; }
 
     .readout__key { margin-top: calc(var(--spacing) * 2); }
   }
-}
-
-// A readout whose rows carry a state: the Sharp/NEC Display health card
-// (temperatures, fans, self-diagnosis). Every key gets the same inset
-// so the labels keep one left edge; a graded row then colours the bar
-// in that inset. The bar is decoration: the pill next to the value
-// carries the state in text, an icon and a colour pair from the wash /
-// on-wash tokens, which test_design_tokens holds to WCAG AA in both
-// themes (unsupported uses --color-fg-muted on --color-surface-tint,
-// audited the same way).
-.readout--graded {
-  .readout__key {
-    padding-left: 0.5rem;
-    border-left: 0.1875rem solid transparent;
-  }
-
-  .readout__key--ok          { border-left-color: var(--color-success-edge); }
-  .readout__key--warn        { border-left-color: var(--color-warning-edge); }
-  .readout__key--fail        { border-left-color: var(--color-danger-edge); }
-  .readout__key--unsupported { border-left-color: var(--color-border); }
-}
-
-.health-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.5rem;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  // The value beside it is monospace; the state is a word, not data.
-  font-family: var(--font-sans);
-  font-size: 0.72rem;
-  font-weight: 600;
-  line-height: 1.5;
-  white-space: nowrap;
-  vertical-align: 0.05em;
-
-  &--ok {
-    background: var(--color-success-wash);
-    border-color: var(--color-success-edge);
-    color: var(--color-success-on-wash);
-  }
-
-  &--warn {
-    background: var(--color-warning-wash);
-    border-color: var(--color-warning-edge);
-    color: var(--color-warning-on-wash);
-  }
-
-  &--fail {
-    background: var(--color-danger-wash);
-    border-color: var(--color-danger-edge);
-    color: var(--color-danger-on-wash);
-  }
-
-  &--unsupported {
-    background: var(--color-surface-tint);
-    border-color: var(--color-border);
-    color: var(--color-fg-muted);
-  }
-}
-
-// The thresholds under the Display health card, with the same pills as
-// a key. Lines wrap between pills, never inside one.
-.health-legend {
-  margin-top: calc(var(--spacing) * 3);
-  font-size: 0.78rem;
-  line-height: 2;
-  color: var(--color-fg-muted);
-
-  .health-pill { margin: 0 0.15rem; }
 }
 
 // Trailing caveat under a readout — the one sentence that qualifies a

@@ -5471,6 +5471,39 @@ def _system_info_with_display(data: dict[str, Any], client: Client) -> str:
     return body[start : body.index('</section>', start)]
 
 
+# Each state's token-backed Tailwind utilities: the wash / edge / on-wash
+# trio that test_design_tokens holds to WCAG AA in both themes.
+_HEALTH_PILL_CLASSES = {
+    'ok': 'border-success-edge bg-success-wash text-success-on-wash',
+    'warn': 'border-warning-edge bg-warning-wash text-warning-on-wash',
+    'fail': 'border-danger-edge bg-danger-wash text-danger-on-wash',
+    'unsupported': 'border-border bg-surface-tint text-fg-muted',
+}
+_HEALTH_ACCENTS = {
+    'ok': 'border-l-success-edge',
+    'warn': 'border-l-warning-edge',
+    'fail': 'border-l-danger-edge',
+    'unsupported': 'border-l-border',
+}
+
+
+def _health_row(card: str, label: str) -> tuple[str, str]:
+    """The ``<dt>`` tag and the ``<dd>`` body of the row named ``label``."""
+    end = card.index(f'>{label}</dt>')
+    key = card[card.rindex('<dt', 0, end) : end]
+    value = card[end : card.index('</dd>', end)]
+    return key, value
+
+
+def _assert_graded(card: str, label: str, level: str) -> str:
+    key, value = _health_row(card, label)
+    assert f'data-health="{level}"' in key
+    assert _HEALTH_ACCENTS[level] in key
+    assert f'data-health-pill="{level}"' in value
+    assert _HEALTH_PILL_CLASSES[level] in value
+    return value
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ('celsius', 'level', 'label'),
@@ -5486,17 +5519,13 @@ def test_display_health_card_marks_temperature_levels(
     card = _system_info_with_display(
         {'temperatures': [{'sensor': 1, 'celsius': celsius}]}, client
     )
-    assert f'readout__key readout__key--{level}">Temperature sensor 1' in (
-        card
-    )
-    row = card[card.index(f'data-health="{level}">{celsius} °C') :]
-    row = row[: row.index('</dd>')]
+    value = _assert_graded(card, 'Temperature sensor 1', level)
+    assert f'{celsius} °C' in value
     # Color, and the state in words and an icon too.
-    assert f'health-pill health-pill--{level}' in row
-    assert label in row
-    assert 'aria-hidden="true"' in row
+    assert f'{label}</span>' in value
+    assert 'aria-hidden="true"' in value
     # The tooltip states the scale the reading was graded on.
-    assert 'warning from 60 °C, failure from 70 °C' in row
+    assert 'warning from 60 °C, failure from 70 °C' in value
 
 
 @pytest.mark.django_db
@@ -5507,10 +5536,9 @@ def test_display_health_card_states_unsupported_temperature(
         {'temperatures': {'error': 'command not supported by this display'}},
         client,
     )
-    assert 'readout__key--unsupported">Temperature' in card
-    assert 'data-health="unsupported">Not reported by this display' in card
-    assert 'health-pill--unsupported' in card
-    assert 'Not supported' in card
+    value = _assert_graded(card, 'Temperature', 'unsupported')
+    assert 'Not reported by this display' in value
+    assert 'Not supported</span>' in value
 
 
 @pytest.mark.django_db
@@ -5527,14 +5555,14 @@ def test_display_health_card_grades_fans_and_self_diagnosis(
         },
         client,
     )
-    assert 'readout__key--ok">Self-diagnosis' in card
-    assert 'readout__key--ok">Fan 1' in card
-    assert 'readout__key--fail">Fan 2' in card
-    # Plain facts carry no state.
-    model = card[card.index('>Model<') :]
-    model = model[: model.index('</dd>')]
-    assert 'health-pill' not in model
-    assert 'data-health' not in model
+    _assert_graded(card, 'Self-diagnosis', 'ok')
+    _assert_graded(card, 'Fan 1', 'ok')
+    _assert_graded(card, 'Fan 2', 'fail')
+    # Plain facts carry no state, only the shared inset.
+    key, value = _health_row(card, 'Model')
+    assert 'data-health' not in key
+    assert 'border-l-transparent' in key
+    assert 'data-health-pill' not in value
 
 
 @pytest.mark.django_db
@@ -5542,9 +5570,26 @@ def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
     card = _system_info_with_display(
         {'temperatures': [{'sensor': 1, 'celsius': 41.5}]}, client
     )
-    legend = card[card.index('health-legend') :]
+    legend = card[card.index('data-health-legend') :]
     legend = legend[: legend.index('</p>')]
     for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
         assert text in legend
     for level in ('ok', 'warn', 'fail'):
-        assert f'health-pill--{level}' in legend
+        assert f'data-health-pill="{level}"' in legend
+        assert _HEALTH_PILL_CLASSES[level] in legend
+
+
+def test_health_state_utilities_reach_the_tailwind_build() -> None:
+    """The pill and accent classes are Tailwind utilities, so they exist
+    only if a scanned template spells them out in full."""
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parents[1] / (
+        'src/anthias_server/app/templates'
+    )
+    markup = (templates / '_health_pill.html').read_text() + (
+        templates / 'system_info.html'
+    ).read_text()
+    for classes in (*_HEALTH_PILL_CLASSES.values(), *_HEALTH_ACCENTS.values()):
+        for name in classes.split():
+            assert name in markup

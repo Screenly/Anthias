@@ -1,0 +1,6 @@
+{% comment %}
+A Display health state pill: icon and text label, colored from the
+success / warning / danger wash tokens (contrast-audited in both themes
+by tests/test_design_tokens.py). Context: level (ok, warn, fail,
+unsupported), state ({label, icon}), optional title.
+{% endcomment %}<span data-health-pill="{{ level }}" class="ml-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-pill border px-2 align-middle font-sans text-2xs font-semibold {% if level == 'ok' %}border-success-edge bg-success-wash text-success-on-wash{% elif level == 'warn' %}border-warning-edge bg-warning-wash text-warning-on-wash{% elif level == 'fail' %}border-danger-edge bg-danger-wash text-danger-on-wash{% else %}border-border bg-surface-tint text-fg-muted{% endif %}"{% if title %} title="{{ title }}"{% endif %}><i class="ti {{ state.icon }}" aria-hidden="true"></i>{{ state.label }}</span>

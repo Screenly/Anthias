@@ -488,6 +488,7 @@ def _display_health() -> dict[str, Any]:
         'items': [_health_item(row) for row in rows],
         'temp_warn_c': display_stats.TEMP_WARN_C,
         'temp_fail_c': display_stats.TEMP_FAIL_C,
+        'states': _HEALTH_STATES,
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }

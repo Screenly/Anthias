@@ -442,16 +442,17 @@
     <div class="stat-grid">
       <div class="stat-card stat-card--span-2">
         {% if display_health.rows %}
-        <dl class="readout readout--graded">
+        <dl class="readout">
           {% for item in display_health.items %}
-          <dt class="readout__key{% if item.level %} readout__key--{{ item.level }}{% endif %}">{{ item.label }}</dt>
-          <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="health-pill health-pill--{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
+          {% comment %}Every key gets the same inset so the labels keep one left edge; a graded row colors the bar in it. The bar is decoration, the pill carries the state.{% endcomment %}
+          <dt class="readout__key border-l-3 pl-2 {% if item.level == 'ok' %}border-l-success-edge{% elif item.level == 'warn' %}border-l-warning-edge{% elif item.level == 'fail' %}border-l-danger-edge{% elif item.level == 'unsupported' %}border-l-border{% else %}border-l-transparent{% endif %}"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.label }}</dt>
+          <dd class="readout__value">{{ item.value }}{% if item.state %} {% include "_health_pill.html" with level=item.level state=item.state title=item.title %}{% endif %}</dd>
           {% endfor %}
         </dl>
-        <p class="readout__note health-legend">
-          Temperature: <span class="health-pill health-pill--ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="health-pill health-pill--warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="health-pill health-pill--fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
+        <p class="mt-3 text-xs leading-loose text-fg-muted" data-health-legend>
+          Temperature: {% include "_health_pill.html" with level="ok" state=display_health.states.ok title="" %} below {{ display_health.temp_warn_c|floatformat }} °C,
+          {% include "_health_pill.html" with level="warn" state=display_health.states.warn title="" %} from {{ display_health.temp_warn_c|floatformat }} °C,
+          {% include "_health_pill.html" with level="fail" state=display_health.states.fail title="" %} from {{ display_health.temp_fail_c|floatformat }} °C.
           A fault the display reports itself (temperature, fan or other) overrides the readings.
         </p>
         {% elif display_health.error %}
