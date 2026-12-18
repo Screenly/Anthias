@@ -73,6 +73,13 @@ pub(super) fn adapters() -> Vec<Adapter> {
     paths.iter().filter_map(|path| probe(path).ok()).collect()
 }
 
+/// `struct cec_log_addrs` (`linux/cec.h`), 92 bytes: `log_addr[4]` at 0,
+/// `log_addr_mask` at 4, `cec_version` 6, `num_log_addrs` 7, `vendor_id` 8,
+/// `flags` 12, `osd_name[15]` 16, then the byte arrays
+/// `primary_device_type[4]` at 31, `log_addr_type[4]` at 35 and
+/// `all_device_types[4]` at 39. They need no alignment, so there is no
+/// padding after the 15-byte name (checked with `offsetof` against the
+/// kernel header).
 fn address_request(claim: bool) -> [u8; 92] {
     let mut addresses = [0; 92];
     addresses[..4].fill(0xff);

@@ -170,11 +170,16 @@ def available() -> bool:
     the controls appear once it has.
 
     True for a Sharp/NEC display the viewer found, or for any CEC
-    adapter (``cec:available``, kept for viewers that predate the
-    backend key).
+    adapter. An explicit ``none`` (no display control, or selection
+    failed) is unavailable whatever ``cec:available`` says; that key is
+    only consulted when the backend key is missing, for viewers that
+    predate it.
     """
-    if backend() == 'nec':
+    active = backend()
+    if active == 'nec':
         return True
+    if active == 'none':
+        return False
     return _read_key(CEC_AVAILABLE_KEY) == '1'
 
 

@@ -64,6 +64,34 @@ def test_available_reads_the_published_fact(
         assert cec_client.available() is expected
 
 
+@pytest.mark.parametrize(
+    ('published', 'cec_flag', 'expected'),
+    [
+        ('nec', None, True),
+        ('cec', '1', True),
+        ('none', '1', False),
+        (None, '1', True),
+        (None, None, False),
+    ],
+)
+def test_an_explicit_none_backend_overrides_a_stale_cec_flag(
+    published: str | None, cec_flag: str | None, expected: bool
+) -> None:
+    """``none`` (no control, or selection failed) hides the controls even
+    if ``cec:available`` is left over; the flag only counts when the
+    backend key is missing (a viewer that predates it)."""
+    values = {
+        cec_client.BACKEND_KEY: published,
+        cec_client.CEC_AVAILABLE_KEY: cec_flag,
+    }
+    client = mock.MagicMock()
+    client.get.side_effect = values.get
+    with mock.patch.object(
+        cec_client, 'connect_to_redis', return_value=client
+    ):
+        assert cec_client.available() is expected
+
+
 def test_available_is_false_when_redis_is_unreachable() -> None:
     """A broken redis must hide the controls, not raise into a page
     render."""
