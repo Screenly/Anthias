@@ -420,7 +420,7 @@ class DisplayPowerViewMixin(APIView):
         # Fail fast when there is no active display-control backend.
         if not diagnostics.cec_available():
             return Response(
-                {'message': 'No HDMI-CEC adapter detected on this device.'},
+                {'message': diagnostics.no_display_control_message()},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         ok, msg = diagnostics.set_display_power(on=(state == 'on'))

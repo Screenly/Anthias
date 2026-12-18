@@ -103,7 +103,10 @@ def set_display_power(on: bool) -> tuple[bool, str]:
     verb = 'on' if on else 'off'
     try:
         acknowledged, attempted = cec_client.set_power(on)
-    except cec_client.ViewerUnavailableError as exc:
+    except (
+        cec_client.ViewerUnavailableError,
+        cec_client.DisplayCommandError,
+    ) as exc:
         return False, f'Display turn-{verb} failed: {exc}'
 
     if not attempted:
@@ -151,6 +154,26 @@ DISPLAY_DIAGNOSTICS_TTL_S = 3600
 def display_control_backend() -> str:
     """``cec``, ``nec`` or ``none`` — see ``lib/display_backend``."""
     return cec_client.backend() or 'none'
+
+
+def no_display_control_message() -> str:
+    """Why the display can't be switched, for the configured backend.
+
+    Shown when :func:`cec_available` is false. Names what the operator
+    chose in ``display_control``, so a device set to Sharp/NEC is not
+    told it lacks an HDMI-CEC adapter.
+    """
+    from anthias_server.settings import settings
+
+    mode = str(settings['display_control'] or 'auto').strip().lower()
+    if mode == 'nec':
+        return (
+            'No Sharp/NEC display answered on this device. Check the '
+            "display's monitor control setting and nec_display_target."
+        )
+    if mode == 'cec':
+        return 'No HDMI-CEC adapter detected on this device.'
+    return 'No HDMI-CEC adapter or Sharp/NEC display detected on this device.'
 
 
 def refresh_display_diagnostics() -> dict[str, Any] | None:

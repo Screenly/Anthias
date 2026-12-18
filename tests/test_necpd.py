@@ -17,7 +17,13 @@ from unittest import mock
 
 import pytest
 
-from anthias_server.lib import cec, cec_client, display_backend, necpd
+from anthias_server.lib import (
+    cec,
+    cec_client,
+    diagnostics,
+    display_backend,
+    necpd,
+)
 from anthias_server.lib.cec import PowerStatus
 
 native = pytest.importorskip('anthias_native.necpd')
@@ -912,3 +918,54 @@ def test_display_health_never_breaks_the_page() -> None:
         health = page_context._display_health()
     assert health['backend'] == 'none'
     assert health['rows'] == []
+
+
+@pytest.mark.parametrize(
+    ('mode', 'expected'),
+    [
+        ('nec', 'No Sharp/NEC display answered'),
+        ('cec', 'No HDMI-CEC adapter detected'),
+        ('auto', 'No HDMI-CEC adapter or Sharp/NEC display'),
+    ],
+)
+def test_no_display_control_message_names_the_configured_backend(
+    conf: dict[str, Any], mode: str, expected: str
+) -> None:
+    conf['display_control'] = mode
+    assert diagnostics.no_display_control_message().startswith(expected)
+
+
+@pytest.mark.django_db
+def test_display_power_api_503_names_the_configured_backend() -> None:
+    from django.urls import reverse
+    from rest_framework.test import APIClient
+
+    from anthias_server.settings import settings
+
+    with (
+        mock.patch.dict(settings, {'display_control': 'nec'}),
+        mock.patch.object(diagnostics, 'cec_available', return_value=False),
+    ):
+        response = APIClient().post(
+            reverse('api:display_power_v2', args=['off'])
+        )
+    assert response.status_code == 503
+    assert 'Sharp/NEC' in response.data['message']
+    assert 'HDMI-CEC' not in response.data['message']
+
+
+def test_viewer_backend_fallback_never_raises() -> None:
+    """Clearing the backend after a failed selection is best-effort too:
+    whatever ``publish`` raises must not stop the viewer starting."""
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            display_backend, 'select', side_effect=RuntimeError('select')
+        ),
+        mock.patch.object(
+            display_backend, 'publish', side_effect=ValueError('publish')
+        ) as publish,
+    ):
+        viewer._select_display_backend()
+    publish.assert_called_once_with('none')

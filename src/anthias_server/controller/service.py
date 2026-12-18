@@ -356,7 +356,7 @@ def run_local_command(command: str, actor: str = '') -> tuple[bool, str]:
         message = 'Reboot started.'
     elif command in ('display_on', 'display_off'):
         if not diagnostics.cec_available():
-            ok, message = False, 'No HDMI-CEC adapter detected.'
+            ok, message = False, diagnostics.no_display_control_message()
         else:
             ok, message = diagnostics.set_display_power(
                 on=command == 'display_on'

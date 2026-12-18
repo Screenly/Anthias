@@ -4393,7 +4393,7 @@ def _select_display_backend() -> None:
         logger.warning('Could not select a display backend', exc_info=True)
         try:
             display_backend.publish('none')
-        except (redis.exceptions.RedisError, OSError):
+        except Exception:
             logger.warning(
                 'Could not clear display backend availability', exc_info=True
             )

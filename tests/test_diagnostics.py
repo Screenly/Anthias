@@ -249,6 +249,17 @@ def test_set_display_power_surfaces_adapter_errors() -> None:
     assert 'viewer did not answer' in msg
 
 
+def test_set_display_power_surfaces_backend_errors() -> None:
+    with mock.patch.object(
+        cec_client,
+        'set_power',
+        side_effect=cec_client.DisplayCommandError('no reply from display'),
+    ):
+        ok, msg = diagnostics.set_display_power(on=False)
+    assert ok is False
+    assert 'no reply from display' in msg
+
+
 def test_cec_available_reads_the_fact_the_viewer_published() -> None:
     with mock.patch.object(cec_client, 'available', return_value=True):
         assert diagnostics.cec_available() is True

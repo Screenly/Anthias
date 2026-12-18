@@ -223,3 +223,18 @@ def test_client_budget_fits_inside_the_celery_soft_limit() -> None:
     from anthias_server.celery_tasks import PERIODIC_POKE_SOFT_TIME_LIMIT_S
 
     assert cec_client.REPLY_TIMEOUT_MS / 1000 < PERIODIC_POKE_SOFT_TIME_LIMIT_S
+
+
+def test_set_power_raises_when_the_backend_reported_an_error() -> None:
+    """A backend failure (e.g. the Sharp/NEC port would not open) must
+    not read as "no display attached": the scheduler would latch it."""
+    publisher, collector = _bus(
+        {'acknowledged': 0, 'attempted': 0, 'error': 'port gone'}
+    )
+    p1, p2 = _patched(publisher, collector)
+    with (
+        p1,
+        p2,
+        pytest.raises(cec_client.DisplayCommandError, match='port gone'),
+    ):
+        cec_client.set_power(True)

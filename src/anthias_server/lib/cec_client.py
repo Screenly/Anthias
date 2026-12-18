@@ -108,6 +108,17 @@ class ViewerUnavailableError(Exception):
     """
 
 
+class DisplayCommandError(Exception):
+    """The viewer answered, but the display backend reported an error.
+
+    Nothing is known to have reached the display (for Sharp/NEC: the
+    port would not open, the display did not answer, or the
+    configuration is invalid). Like ``ViewerUnavailableError``, callers
+    that latch state must retry rather than record the command as
+    delivered.
+    """
+
+
 def _read_key(key: str) -> str | None:
     # Scoped to redis faults rather than a blanket ``except Exception``.
     # This GET is the *first* thing ``get_display_power`` does, under a
@@ -200,7 +211,10 @@ def set_power(on: bool) -> tuple[int, int]:
     """Ask the viewer to drive every live adapter on or off.
 
     Returns ``(acknowledged, attempted)``, matching the device-layer
-    contract so callers do not care where the work happened.
+    contract so callers do not care where the work happened. Raises
+    ``ViewerUnavailableError`` when nothing was attempted (no reply, or
+    the bus was busy) and ``DisplayCommandError`` when the backend
+    reported an error.
     """
     command = 'display_on' if on else 'display_off'
     reply = _ask(command, COMMAND_TIMEOUT_MS)
@@ -208,6 +222,10 @@ def set_power(on: bool) -> tuple[int, int]:
         # The viewer had another CEC operation in flight and skipped
         # this one. Nothing was transmitted.
         raise ViewerUnavailableError('viewer CEC bus was busy')
+    if reply.get('error'):
+        # The backend failed. Reporting ``(0, 0)`` here would read as
+        # "no display attached", which a scheduler may latch.
+        raise DisplayCommandError(str(reply['error']))
     return int(reply.get('acknowledged', 0)), int(reply.get('attempted', 0))
 
 
