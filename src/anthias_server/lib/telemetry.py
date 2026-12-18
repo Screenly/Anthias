@@ -9,7 +9,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 from requests import exceptions
 from requests import post as requests_post
 
-from anthias_common import touch_stats
+from anthias_common import display_stats, touch_stats
 from anthias_common.device_helper import parse_cpu_info
 from anthias_common.utils import connect_to_redis, is_balena_app, is_ci
 from anthias_common.version import get_anthias_release
@@ -175,6 +175,43 @@ def _touch_activity_event(stats: dict[str, int]) -> dict[str, object] | None:
     }
 
 
+def _display_snapshot() -> tuple[dict[str, str], dict[str, int]]:
+    """``(selection and identity, counters)`` the viewer recorded
+    (``anthias_common.display_stats``); empty on a Redis fault."""
+    try:
+        return display_stats.info(r), display_stats.snapshot(r)
+    except Exception as exc:
+        logger.debug('display stats read failed: %s', exc)
+        return {}, {}
+
+
+def _display_control_event(
+    info: dict[str, str], stats: dict[str, int]
+) -> dict[str, object] | None:
+    """Which display-control backend runs and how it has been doing
+    since the last report. Low-cardinality values only: no serial
+    number, address, host name, device path or monitor ID. ``None``
+    when the viewer has recorded nothing (it never selected a backend
+    and no counter moved)."""
+    counters = {name: stats.get(name, 0) for name in display_stats.COUNTERS}
+    if not info and not any(counters.values()):
+        return None
+    params: dict[str, object] = {
+        name: info.get(name, 'unknown')
+        for name in display_stats.SELECTION_FIELDS
+    }
+    for name in display_stats.IDENTITY_FIELDS:
+        params[name] = info.get(name, 'none')
+    params.update(counters)
+    params['temp_status'] = display_stats.level_name(
+        stats.get(display_stats.TEMP_WORST)
+    )
+    params['fan_status'] = display_stats.level_name(
+        stats.get(display_stats.FAN_WORST)
+    )
+    return {'name': 'display_control', 'params': params}
+
+
 def _multi_screen_role() -> tuple[bool, bool]:
     """``(is_controller, is_managed)`` for this device.
 
@@ -217,6 +254,7 @@ def _controller_health_event() -> dict[str, object] | None:
 
 def _build_payload(
     touch: dict[str, int] | None = None,
+    display: tuple[dict[str, str], dict[str, int]] | None = None,
 ) -> dict[str, object]:
     # GA4 conventions: lowercase snake_case event + param names, boolean
     # values for `is_*` flags. Names are device-neutral now that x86 is
@@ -271,6 +309,11 @@ def _build_payload(
     touch_event = _touch_activity_event(touch or {})
     if touch_event is not None:
         events.append(touch_event)
+    # Display control has its own event, like touch, so device_active
+    # stays under GA4's 25-parameter limit.
+    display_event = _display_control_event(*(display or ({}, {})))
+    if display_event is not None:
+        events.append(display_event)
     return {
         'client_id': get_device_id(),
         'events': events,
@@ -280,7 +323,9 @@ def _build_payload(
 def send_telemetry() -> bool:
     """
     Emit the GA4 ``device_active`` event for this device, plus a
-    ``controller_health`` event when it is a multi-screen controller.
+    ``controller_health`` event when it is a multi-screen controller,
+    and ``touch_activity`` / ``display_control`` events when the viewer
+    recorded any.
     Rate-limited to once per TELEMETRY_COOLDOWN_TTL via Redis so
     frequent celery restarts don't multiply traffic. Returns True if an
     event was sent.
@@ -300,10 +345,11 @@ def send_telemetry() -> bool:
         f'&api_secret={ANALYTICS_API_SECRET}'
     )
     touch = _touch_snapshot()
+    display = _display_snapshot()
     try:
         response = requests_post(
             url,
-            data=json.dumps(_build_payload(touch)),
+            data=json.dumps(_build_payload(touch, display)),
             headers={'content-type': 'application/json'},
             timeout=ANALYTICS_TIMEOUT,
         )
@@ -326,4 +372,10 @@ def send_telemetry() -> bool:
             touch_stats.consume(r, touch)
         except Exception as exc:
             logger.debug('touch stats reset failed: %s', exc)
+    _, display_counts = display
+    if display_counts:
+        try:
+            display_stats.consume(r, display_counts)
+        except Exception as exc:
+            logger.debug('display stats reset failed: %s', exc)
     return True

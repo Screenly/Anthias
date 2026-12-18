@@ -30,7 +30,7 @@ import redis.exceptions
 import requests
 import sh as sh
 
-from anthias_common import smart, storage_health, touch_stats
+from anthias_common import display_stats, smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
 from anthias_server.lib import (
@@ -939,6 +939,8 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
     try:
         acknowledged, attempted = backend.set_power(on)
         payload = {'acknowledged': acknowledged, 'attempted': attempted}
+        if attempted:
+            display_telemetry.record_power(acknowledged > 0)
     except backend.busy_errors() as exc:
         display_telemetry.report(
             exc, operation='set_power', backend=backend.name
@@ -949,6 +951,7 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
         display_telemetry.report(
             exc, operation='set_power', backend=backend.name
         )
+        display_telemetry.record_power(False)
         payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
     reply_sender.send(correlation_id, payload)
 
@@ -971,19 +974,29 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
         return
     payload: dict[str, Any] = {'backend': backend.name}
     try:
-        payload['data'] = backend.diagnostics()
+        data = backend.diagnostics()
     except backend.preempted_errors() as exc:
         logger.info('%s diagnostics yielded to a power request', backend.name)
         display_telemetry.report(
             exc, operation='diagnostics', backend=backend.name
         )
+        display_telemetry.record_snapshot(display_stats.SNAP_PREEMPTED)
         payload['preempted'] = True
     except backend.errors() as exc:
         logger.warning('%s diagnostics failed: %s', backend.name, exc)
         display_telemetry.report(
             exc, operation='diagnostics', backend=backend.name
         )
+        display_telemetry.record_snapshot(display_stats.SNAP_FAILED)
         payload['error'] = str(exc)
+    else:
+        payload['data'] = data
+        display_telemetry.record_snapshot(
+            display_stats.SNAP_DEADLINE
+            if 'incomplete' in data
+            else display_stats.SNAP_OK,
+            data,
+        )
     reply_sender.send(correlation_id, payload)
 
 
@@ -4470,6 +4483,9 @@ def _select_display_backend_once() -> None:
         logger.warning('Could not select a display backend', exc_info=True)
         display_telemetry.report(
             exc, operation='select_backend', expected=False
+        )
+        display_telemetry.record_selection(
+            {'backend': 'none', 'detection': 'failed'}
         )
         # Refuse commands rather than run them through whatever backend
         # was active before (the CEC default), which Redis would no

@@ -1,0 +1,227 @@
+"""Daily display-control figures for telemetry.
+
+The viewer drives the display (HDMI-CEC or Sharp/NEC), so it records
+what it chose and how display control has been going in Redis; the
+server's daily telemetry task reports them to GA4 as one
+``display_control`` event and subtracts the counters it sent.
+
+Only low-cardinality values are kept: the backend, how it was chosen,
+the Compute Module generation, the transport kind, a normalized model
+name and firmware version, counters, and the worst temperature and fan
+state as ``ok``/``warn``/``fail``. Never a serial number, IP or MAC
+address, host name, serial device path or monitor ID.
+"""
+
+import re
+from typing import Any
+
+INFO_KEY = 'anthias:display_info'
+STATS_KEY = 'anthias:display_stats'
+# A screen whose telemetry never goes out (opted out, no network)
+# mustn't keep counters forever.
+STATS_TTL_S = 8 * 24 * 3600
+
+# Snapshot outcomes. ``deadline``: the display stopped answering
+# mid-snapshot or the 45 s budget ran out, so the report is partial.
+SNAP_OK = 'snap_ok'
+SNAP_FAILED = 'snap_failed'
+SNAP_PREEMPTED = 'snap_preempted'
+SNAP_DEADLINE = 'snap_deadline'
+POWER_OK = 'power_ok'
+POWER_FAILED = 'power_failed'
+ERR_TRANSPORT = 'err_transport'
+ERR_PROTOCOL = 'err_protocol'
+ERR_UNSUPPORTED = 'err_unsupported'
+ERR_BUSY = 'err_busy'
+COUNTERS = (
+    SNAP_OK,
+    SNAP_FAILED,
+    SNAP_PREEMPTED,
+    SNAP_DEADLINE,
+    POWER_OK,
+    POWER_FAILED,
+    ERR_TRANSPORT,
+    ERR_PROTOCOL,
+    ERR_UNSUPPORTED,
+    ERR_BUSY,
+)
+
+# Worst state seen since the last report, as a level.
+TEMP_WORST = 'temp_worst'
+FAN_WORST = 'fan_worst'
+WORST_FIELDS = (TEMP_WORST, FAN_WORST)
+LEVELS = ('ok', 'warn', 'fail')
+
+# Celsius thresholds for the hottest sensor. Sharp/NEC panels run their
+# sensors in the 30s-40s; the displays protect themselves in the 70s.
+TEMP_WARN_C = 60.0
+TEMP_FAIL_C = 70.0
+
+# ``display_info`` fields: what the viewer selected, then what the
+# Sharp/NEC display reported about itself.
+SELECTION_FIELDS = (
+    'display_backend',
+    'display_mode',
+    'cm_generation',
+    'display_transport',
+    'display_detection',
+    'necpd_version',
+)
+IDENTITY_FIELDS = ('nec_model', 'nec_firmware')
+INFO_FIELDS = SELECTION_FIELDS + IDENTITY_FIELDS
+_MAX_VALUE = 32
+
+
+def _text(value: object) -> str:
+    return value.decode() if isinstance(value, bytes) else str(value)
+
+
+def normalize_model(model: object) -> str:
+    """``' ma552 '`` → ``'MA552'``: upper case, only ``A-Z 0-9 - _ .``,
+    at most 32 characters; ``'unknown'`` when nothing is left."""
+    cleaned = re.sub(r'[^A-Z0-9._-]', '', str(model or '').upper())
+    return cleaned[:_MAX_VALUE] or 'unknown'
+
+
+def normalize_firmware(firmware: object) -> str:
+    """The first firmware version a display reports, e.g. ``'R1.302'``,
+    normalized like a model name."""
+    if isinstance(firmware, list | tuple):
+        firmware = next((v for v in firmware if isinstance(v, str) and v), '')
+    return normalize_model(firmware)
+
+
+def normalize_version(version: object) -> str:
+    cleaned = re.sub(r'[^0-9A-Za-z.+-]', '', str(version or ''))
+    return cleaned[:_MAX_VALUE] or 'unknown'
+
+
+def cm_generation(compute_module: object) -> str:
+    """``'CM4'`` → ``'cm4'``; anything that isn't ``cmN`` → ``'none'``."""
+    value = str(compute_module or '').strip().lower()
+    return value if re.fullmatch(r'cm\d\+?', value) else 'none'
+
+
+def transport(target: object) -> str:
+    """``serial``, ``tcp`` or ``none`` for a Sharp/NEC target. Only the
+    kind: the path or address itself is never kept."""
+    value = str(target or '').strip()
+    if not value or value == 'none':
+        return 'none'
+    return 'serial' if value.startswith('/') else 'tcp'
+
+
+def set_selection(r: Any, info: dict[str, str]) -> None:
+    """Replace what the viewer chose. The model and firmware stay until
+    a display reports new ones, or the backend is no longer Sharp/NEC."""
+    fields = {k: v for k, v in info.items() if k in SELECTION_FIELDS}
+    pipe = r.pipeline()
+    pipe.hdel(INFO_KEY, *SELECTION_FIELDS)
+    if fields.get('display_backend') != 'nec':
+        pipe.hdel(INFO_KEY, *IDENTITY_FIELDS)
+    if fields:
+        pipe.hset(INFO_KEY, mapping=fields)
+    pipe.execute()
+
+
+def set_identity(r: Any, model: object, firmware: object) -> None:
+    fields: dict[str, str] = {}
+    if model:
+        fields['nec_model'] = normalize_model(model)
+    if firmware:
+        fields['nec_firmware'] = normalize_firmware(firmware)
+    if fields:
+        r.hset(INFO_KEY, mapping=fields)
+
+
+def info(r: Any) -> dict[str, str]:
+    raw = r.hgetall(INFO_KEY) or {}
+    return {
+        name: _text(value)
+        for key, value in raw.items()
+        if (name := _text(key)) in INFO_FIELDS
+    }
+
+
+def record(r: Any, field: str, amount: int = 1) -> None:
+    pipe = r.pipeline()
+    pipe.hincrby(STATS_KEY, field, amount)
+    pipe.expire(STATS_KEY, STATS_TTL_S)
+    pipe.execute()
+
+
+def record_worst(r: Any, field: str, level: str) -> None:
+    """Keep the worst ``level`` (``ok`` < ``warn`` < ``fail``) seen."""
+    rank = LEVELS.index(level)
+    current = r.hget(STATS_KEY, field)
+    try:
+        if current is not None and int(current) >= rank:
+            return
+    except (TypeError, ValueError):
+        pass
+    pipe = r.pipeline()
+    pipe.hset(STATS_KEY, field, rank)
+    pipe.expire(STATS_KEY, STATS_TTL_S)
+    pipe.execute()
+
+
+def health_levels(report: dict[str, Any]) -> dict[str, str]:
+    """``{temp_worst: level, fan_worst: level}`` from a Sharp/NEC
+    snapshot, for whichever of the two it carried."""
+    out: dict[str, str] = {}
+    temps = [
+        float(t['celsius'])
+        for t in report.get('temperatures') or []
+        if isinstance(t, dict) and isinstance(t.get('celsius'), int | float)
+    ]
+    if temps:
+        hottest = max(temps)
+        out[TEMP_WORST] = (
+            'fail'
+            if hottest >= TEMP_FAIL_C
+            else 'warn'
+            if hottest >= TEMP_WARN_C
+            else 'ok'
+        )
+    fans = [f for f in report.get('fans') or [] if isinstance(f, dict)]
+    if fans:
+        out[FAN_WORST] = (
+            'ok' if all(f.get('ok') is True for f in fans) else 'fail'
+        )
+    return out
+
+
+def snapshot(r: Any) -> dict[str, int]:
+    """Current counters with every field present, plus the worst levels
+    (as ranks into ``LEVELS``) that have been seen."""
+    raw = r.hgetall(STATS_KEY) or {}
+    out: dict[str, int] = dict.fromkeys(COUNTERS, 0)
+    for key, value in raw.items():
+        name = _text(key)
+        if name not in COUNTERS and name not in WORST_FIELDS:
+            continue
+        try:
+            out[name] = int(value)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def consume(r: Any, sent: dict[str, int]) -> None:
+    """Subtract the counters that were reported and clear the worst
+    levels. Increments made since the snapshot stay for the next
+    report."""
+    pipe = r.pipeline()
+    for name, value in sent.items():
+        if name in COUNTERS and value:
+            pipe.hincrby(STATS_KEY, name, -value)
+    worst = [name for name in WORST_FIELDS if name in sent]
+    if worst:
+        pipe.hdel(STATS_KEY, *worst)
+    pipe.execute()
+
+
+def level_name(rank: int | None) -> str:
+    if rank is None or not 0 <= rank < len(LEVELS):
+        return 'unknown'
+    return LEVELS[rank]

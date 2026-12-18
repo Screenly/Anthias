@@ -225,6 +225,22 @@ def select() -> DisplayBackend:
     return _active
 
 
+def _detection_outcome(published: str) -> str:
+    """How detection went, as one low-cardinality word for telemetry."""
+    if not _detection:
+        return 'failed'
+    if _mode_used != 'auto':
+        return 'forced'
+    if published == 'nec':
+        return 'nec_found'
+    if not _configured_target:
+        if not _detection.get('compute_module'):
+            return 'not_cm'
+        if not _detection.get('serial_port'):
+            return 'no_uart'
+    return 'nec_absent'
+
+
 def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
     """Log one line summarizing the backend choice, for field triage.
 
@@ -240,6 +256,7 @@ def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
     summary: dict[str, Any] = {
         'backend': published,
         'mode': _mode_used,
+        'detection': _detection_outcome(published),
         'board': detection.get('model') or 'unknown',
         'compute_module': detection.get('compute_module') or '',
         'uart': detection.get('serial_port') or '',

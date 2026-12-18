@@ -30,6 +30,11 @@ Every event carries ``display_backend``, ``compute_module``
 command in flight (``display_command``), ``nec_monitor_id``,
 ``nec_target`` (a serial path as is; a LAN host replaced by
 ``<redacted>``), ``display_model`` and ``display_firmware``.
+
+The same calls also keep the daily GA4 figures
+(``anthias_common.display_stats``): what was selected, the model and
+firmware, and counters for snapshots, power commands and errors by
+category. ``lib.telemetry`` sends them once a day.
 """
 
 import errno
@@ -41,6 +46,8 @@ import time
 from typing import Any
 
 import sentry_sdk
+
+from anthias_common import display_stats
 
 logger = logging.getLogger(__name__)
 
@@ -97,8 +104,105 @@ def record_selection(summary: dict[str, Any]) -> None:
     from this process with it (not just display ones). Never raises."""
     try:
         _record_selection(summary)
+        _stats(display_stats.set_selection, _selection_info(summary))
     except Exception:
         logger.debug('Could not record the display selection', exc_info=True)
+
+
+def _selection_info(summary: dict[str, Any]) -> dict[str, str]:
+    """The GA4 fields for a selection summary (low cardinality, no
+    path, address or monitor ID)."""
+    backend = str(summary.get('backend') or 'none')
+    mode = str(summary.get('mode') or '')
+    return {
+        'display_backend': backend
+        if backend in ('cec', 'nec', 'none')
+        else 'other',
+        'display_mode': 'auto'
+        if mode == 'auto'
+        else 'forced'
+        if mode in ('cec', 'nec')
+        else 'unknown',
+        'cm_generation': display_stats.cm_generation(
+            summary.get('compute_module')
+        ),
+        'display_transport': display_stats.transport(summary.get('nec_target'))
+        if backend == 'nec'
+        else 'none',
+        'display_detection': str(summary.get('detection') or 'unknown'),
+        'necpd_version': display_stats.normalize_version(
+            summary.get('necpd_version') or necpd_version()
+        ),
+    }
+
+
+def _stats(fn: Any, *args: Any) -> None:
+    """Run a ``display_stats`` writer against Redis. Never raises:
+    telemetry must not get in the way of display control."""
+    try:
+        from anthias_common.utils import connect_to_redis
+
+        fn(connect_to_redis(), *args)
+    except Exception:
+        logger.debug('Could not update display stats', exc_info=True)
+
+
+def record_snapshot(
+    outcome: str, report: dict[str, Any] | None = None
+) -> None:
+    """Count a diagnostics snapshot (``display_stats.SNAP_*``) and keep
+    the worst temperature and fan level it showed. Never raises."""
+    _stats(display_stats.record, outcome)
+    if not report:
+        return
+    try:
+        levels = display_stats.health_levels(report)
+    except Exception:
+        logger.debug('Could not read display health levels', exc_info=True)
+        return
+    for field, level in levels.items():
+        _stats(display_stats.record_worst, field, level)
+
+
+def record_power(ok: bool) -> None:
+    """Count a power command that reached the display or failed."""
+    _stats(
+        display_stats.record,
+        display_stats.POWER_OK if ok else display_stats.POWER_FAILED,
+    )
+
+
+def error_category(exc: BaseException) -> str | None:
+    """``display_stats.ERR_*`` for a failure, or ``None`` for one that
+    is not a display error (preempted, cancelled, no display)."""
+    from anthias_server.lib import cec, necpd
+
+    native = sys.modules.get('anthias_native.necpd')
+
+    def native_type(name: str) -> type[BaseException] | None:
+        cls = getattr(native, name, None)
+        return cls if isinstance(cls, type) else None
+
+    def is_native(*names: str) -> bool:
+        types = tuple(t for n in names if (t := native_type(n)) is not None)
+        return bool(types) and isinstance(exc, types)
+
+    if isinstance(exc, cec.CecBusyError | necpd.NecBusyError) or (
+        isinstance(exc, OSError) and exc.errno == errno.EBUSY
+    ):
+        return display_stats.ERR_BUSY
+    if is_native('NecNotSupportedError'):
+        return display_stats.ERR_UNSUPPORTED
+    if is_native('NecProtocolError', 'NecPanicError'):
+        return display_stats.ERR_PROTOCOL
+    if isinstance(exc, OSError) and exc.errno == errno.ENONET:
+        # No physical address: nothing plugged in, or off at the mains.
+        return None
+    if is_native('NecTransportError', 'NecTimeoutError') or isinstance(
+        exc, OSError
+    ):
+        return display_stats.ERR_TRANSPORT
+    return None
 
 
 def _record_selection(summary: dict[str, Any]) -> None:
@@ -142,6 +246,12 @@ def _record_identity(report: dict[str, Any]) -> None:
             identity['display_firmware'] = ','.join(versions)
     with _lock:
         _identity.update(identity)
+    if identity:
+        _stats(
+            display_stats.set_identity,
+            report.get('model'),
+            report.get('firmware'),
+        )
 
 
 def _monitor_id() -> str | None:
@@ -296,6 +406,9 @@ def _report(
     backend: str | None,
     expected: bool,
 ) -> None:
+    category = error_category(exc)
+    if category is not None:
+        _stats(display_stats.record, category)
     tags = context(operation, backend=backend, exc=exc)
     name = type(exc).__qualname__
     message = f'{operation}: {name}: {exc}'

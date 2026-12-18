@@ -497,3 +497,166 @@ def test_a_cec_failure_without_errno_is_reported_not_raised(
     odd: Any = RuntimeError('not an OSError')
     display_telemetry.report_cec_adapter_failure('query', '/dev/cec0', odd)
     assert len(events) == 1
+
+
+# --- GA4 counters (anthias_common.display_stats) ------------------------
+
+
+@pytest.fixture
+def stats_redis() -> Iterator[Any]:
+    from tests.test_display_stats import FakeHashRedis
+
+    fake = FakeHashRedis()
+    with mock.patch(
+        'anthias_common.utils.connect_to_redis', return_value=fake
+    ):
+        yield fake
+
+
+@pytest.mark.parametrize(
+    ('exc', 'category'),
+    [
+        (lambda: native.NecTransportError('port gone'), 'err_transport'),
+        (lambda: native.NecTimeoutError('no reply'), 'err_transport'),
+        (lambda: native.NecProtocolError('bad BCC'), 'err_protocol'),
+        (lambda: native.NecPanicError('panic'), 'err_protocol'),
+        (lambda: native.NecNotSupportedError('A:01D6'), 'err_unsupported'),
+        (lambda: necpd.NecBusyError('busy'), 'err_busy'),
+        (lambda: cec.CecBusyError('busy'), 'err_busy'),
+        (lambda: OSError(errno.EBUSY, 'busy'), 'err_busy'),
+        (lambda: OSError(errno.EIO, 'io'), 'err_transport'),
+        (lambda: OSError(errno.ENONET, 'no address'), None),
+        (lambda: necpd.NecPreemptedError('power'), None),
+        (lambda: display_backend.DisplayUnavailableError('x'), None),
+    ],
+)
+def test_error_categories(exc: Any, category: str | None) -> None:
+    assert display_telemetry.error_category(exc()) == category
+
+
+def test_each_reported_failure_is_counted(
+    events: list[dict[str, Any]], stats_redis: Any
+) -> None:
+    from anthias_common import display_stats
+
+    display_telemetry.report(necpd.NecBusyError('busy'), operation='x')
+    display_telemetry.report(native.NecProtocolError('bcc'), operation='x')
+    display_telemetry.report(native.NecProtocolError('bcc'), operation='x')
+    stats = display_stats.snapshot(stats_redis)
+    assert stats['err_busy'] == 1
+    # Counted even when Sentry holds the repeat back.
+    assert stats['err_protocol'] == 2
+    assert len(events) == 1
+
+
+@pytest.mark.parametrize(
+    ('outcome', 'counter'),
+    [
+        ({'model': 'MA552'}, 'snap_ok'),
+        ({'incomplete': 'stopped at fans: timeout'}, 'snap_deadline'),
+        (necpd.NecPreemptedError('power'), 'snap_preempted'),
+        (OSError(errno.EIO, 'gone'), 'snap_failed'),
+    ],
+)
+def test_viewer_counts_snapshot_outcomes(
+    events: list[dict[str, Any]],
+    stats_redis: Any,
+    outcome: Any,
+    counter: str,
+) -> None:
+    import anthias_viewer as viewer
+    from anthias_common import display_stats
+
+    backend = mock.Mock(name='backend')
+    backend.name = 'nec'
+    backend.errors.return_value = (OSError,)
+    backend.preempted_errors.return_value = (necpd.NecPreemptedError,)
+    if isinstance(outcome, BaseException):
+        backend.diagnostics.side_effect = outcome
+    else:
+        backend.diagnostics.return_value = outcome
+    with (
+        mock.patch.object(display_backend, '_active', backend),
+        mock.patch.object(viewer, 'reply_sender'),
+    ):
+        viewer._reply_display_diagnostics('corr')
+    stats = display_stats.snapshot(stats_redis)
+    assert stats[counter] == 1
+    snaps = ('snap_ok', 'snap_failed', 'snap_preempted', 'snap_deadline')
+    assert sum(stats[name] for name in snaps) == 1
+
+
+@pytest.mark.parametrize(
+    ('result', 'ok', 'failed'),
+    [((1, 1), 1, 0), ((0, 2), 0, 1), ((0, 0), 0, 0)],
+)
+def test_viewer_counts_power_commands(
+    stats_redis: Any, result: tuple[int, int], ok: int, failed: int
+) -> None:
+    import anthias_viewer as viewer
+    from anthias_common import display_stats
+
+    backend = mock.Mock(name='backend')
+    backend.name = 'cec'
+    backend.set_power.return_value = result
+    with (
+        mock.patch.object(display_backend, '_active', backend),
+        mock.patch.object(viewer, 'reply_sender'),
+    ):
+        viewer._reply_cec_set_power('corr', on=True)
+    stats = display_stats.snapshot(stats_redis)
+    assert (stats['power_ok'], stats['power_failed']) == (ok, failed)
+
+
+@pytest.mark.parametrize(
+    ('mode', 'configured', 'found', 'published', 'outcome'),
+    [
+        ('auto', '', {}, 'cec', 'failed'),
+        ('cec', '', {'compute_module': None}, 'cec', 'forced'),
+        ('auto', '', {'compute_module': 'CM4'}, 'nec', 'nec_found'),
+        ('auto', '', {'compute_module': None}, 'cec', 'not_cm'),
+        ('auto', '', {'compute_module': 'CM4'}, 'cec', 'no_uart'),
+        (
+            'auto',
+            '',
+            {'compute_module': 'CM4', 'serial_port': '/dev/ttyAMA3'},
+            'cec',
+            'nec_absent',
+        ),
+        (
+            'auto',
+            '/dev/ttyUSB0',
+            {'compute_module': None},
+            'none',
+            'nec_absent',
+        ),
+    ],
+)
+def test_detection_outcome(
+    mode: str,
+    configured: str,
+    found: dict[str, Any],
+    published: str,
+    outcome: str,
+) -> None:
+    with (
+        mock.patch.object(display_backend, '_mode_used', mode),
+        mock.patch.object(display_backend, '_configured_target', configured),
+        mock.patch.object(display_backend, '_detection', found),
+    ):
+        assert display_backend._detection_outcome(published) == outcome
+
+
+def test_stats_failures_never_reach_display_control(
+    events: list[dict[str, Any]],
+) -> None:
+    from anthias_common import display_stats
+
+    with mock.patch(
+        'anthias_common.utils.connect_to_redis', side_effect=OSError('down')
+    ):
+        display_telemetry.record_snapshot(display_stats.SNAP_OK, {'fans': []})
+        display_telemetry.record_power(True)
+        display_telemetry.record_selection({'backend': 'cec'})
+        display_telemetry.report(necpd.NecBusyError('busy'), operation='x')
+    assert events == []
