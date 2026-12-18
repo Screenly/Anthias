@@ -342,8 +342,12 @@ def test_viewer_replies_to_an_invalid_monitor_id(conf: dict[str, Any]) -> None:
     ):
         viewer._reply_cec_status('status')
         viewer._reply_cec_set_power('power', on=True)
-    send.assert_any_call('status', {'status': 'error'})
-    assert 'monitor ID' in send.call_args.args[1]['error']
+    status_reply, power_reply = send.call_args_list
+    assert status_reply.args[0] == 'status'
+    assert status_reply.args[1]['status'] == 'error'
+    assert 'monitor ID' in status_reply.args[1]['error']
+    assert power_reply.args[0] == 'power'
+    assert 'monitor ID' in power_reply.args[1]['error']
 
 
 def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
@@ -513,7 +517,9 @@ def test_viewer_power_status_error(
         ),
     ):
         viewer._reply_cec_status('corr')
-    sender.send.assert_called_once_with('corr', {'status': 'error'})
+    sender.send.assert_called_once_with(
+        'corr', {'status': 'error', 'error': 'x'}
+    )
 
 
 @pytest.mark.parametrize(
@@ -578,6 +584,24 @@ def test_viewer_diagnostics_error(
         viewer._reply_display_diagnostics('corr')
     sender.send.assert_called_once_with(
         'corr', {'backend': 'nec', 'error': 'no'}
+    )
+
+
+def test_viewer_invalidates_the_backend_after_selection_fails() -> None:
+    import anthias_viewer as viewer
+
+    redis_client = _redis({display_backend.BACKEND_KEY: b'nec'})
+    with (
+        mock.patch.object(
+            display_backend, 'select', side_effect=RuntimeError('failed')
+        ),
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=redis_client
+        ),
+    ):
+        viewer._select_display_backend()
+    redis_client.set.assert_called_once_with(
+        display_backend.BACKEND_KEY, 'none'
     )
 
 
@@ -820,6 +844,7 @@ def test_refresh_rejects_a_reply_from_a_different_backend() -> None:
     ):
         assert diagnostics.refresh_display_diagnostics() is None
     client.set.assert_not_called()
+    client.delete.assert_called_once_with(diagnostics.DISPLAY_DIAGNOSTICS_KEY)
 
 
 def test_celery_task_refreshes_and_survives_the_soft_limit() -> None:

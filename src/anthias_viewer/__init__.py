@@ -883,8 +883,10 @@ def _reply_cec_status(correlation_id: str | None) -> None:
         status = backend.power_status()
     except backend.errors() as exc:
         logger.warning('%s power query failed: %s', backend.name, exc)
-        status = cec.PowerStatus.ERROR
-    reply_sender.send(correlation_id, {'status': str(status)})
+        payload = {'status': str(cec.PowerStatus.ERROR), 'error': str(exc)}
+    else:
+        payload = {'status': str(status)}
+    reply_sender.send(correlation_id, payload)
 
 
 def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
@@ -4389,6 +4391,12 @@ def _select_display_backend() -> None:
         display_backend.publish(name)
     except Exception:
         logger.warning('Could not select a display backend', exc_info=True)
+        try:
+            display_backend.publish('none')
+        except (redis.exceptions.RedisError, OSError):
+            logger.warning(
+                'Could not clear display backend availability', exc_info=True
+            )
 
 
 def main() -> None:

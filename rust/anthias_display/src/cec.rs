@@ -234,6 +234,9 @@ impl DisplayControl for Cec {
 mod tests {
     use super::*;
 
+    // Keep tests that exercise the process-wide CEC reservation exclusive.
+    static BUS_TEST: Mutex<()> = Mutex::new(());
+
     #[test]
     fn conservatively_aggregates_all_display_replies() {
         use PowerStatus::{Error, NoPeer, On, Standby, Transitioning, Unknown};
@@ -264,6 +267,9 @@ mod tests {
 
     #[test]
     fn a_failed_port_does_not_stop_fan_out() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut cec = Cec {
             adapters: || {
                 vec![
@@ -294,6 +300,9 @@ mod tests {
 
     #[test]
     fn bounds_driver_calls_and_preserves_errors() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let bus = BusGuard::acquire().unwrap();
         let (release, block) = std::sync::mpsc::channel::<()>();
         let error = bounded(

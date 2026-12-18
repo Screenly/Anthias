@@ -176,6 +176,7 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
         report['error'] = str(exc)
     else:
         if reply.get('backend') != backend:
+            r.delete(DISPLAY_DIAGNOSTICS_KEY)
             return None
         if 'data' in reply:
             report['data'] = reply['data']
