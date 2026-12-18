@@ -30,6 +30,15 @@ from anthias_server.lib.cec import PowerStatus
 native = pytest.importorskip('anthias_native.necpd')
 
 
+@pytest.fixture(autouse=True)
+def _restore_active_backend() -> Iterator[None]:
+    """Selection replaces the module-level backend; put it back."""
+    with mock.patch.object(
+        display_backend, '_active', display_backend._active
+    ):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # A fake Sharp/NEC display on the LAN control port
 # ---------------------------------------------------------------------------

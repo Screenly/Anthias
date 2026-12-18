@@ -94,7 +94,14 @@ def necpd_version() -> str:
 
 def record_selection(summary: dict[str, Any]) -> None:
     """Remember the backend the viewer picked, and tag every later event
-    from this process with it (not just display ones)."""
+    from this process with it (not just display ones). Never raises."""
+    try:
+        _record_selection(summary)
+    except Exception:
+        logger.debug('Could not record the display selection', exc_info=True)
+
+
+def _record_selection(summary: dict[str, Any]) -> None:
     compute_module = str(summary.get('compute_module') or '')
     tags = {
         'display_backend': str(summary.get('backend') or 'none'),
@@ -115,7 +122,15 @@ def record_selection(summary: dict[str, Any]) -> None:
 
 
 def record_identity(report: dict[str, Any]) -> None:
-    """Remember the model and firmware a Sharp/NEC snapshot reported."""
+    """Remember the model and firmware a Sharp/NEC snapshot reported.
+    Never raises."""
+    try:
+        _record_identity(report)
+    except Exception:
+        logger.debug('Could not record the display identity', exc_info=True)
+
+
+def _record_identity(report: dict[str, Any]) -> None:
     identity: dict[str, str] = {}
     model = report.get('model')
     if isinstance(model, str) and model:
@@ -167,11 +182,13 @@ def context(
 
 def is_expected(exc: BaseException) -> bool:
     """Whether ``exc`` is a normal display state rather than a fault."""
-    from anthias_server.lib import cec, necpd
+    from anthias_server.lib import cec, display_backend, necpd
 
     if isinstance(
         exc,
         (
+            # Selection failing was reported once, when it happened.
+            display_backend.DisplayUnavailableError,
             cec.CecBusyError,
             necpd.NecBusyError,
             necpd.NecPreemptedError,
@@ -268,7 +285,7 @@ def report_cec_adapter_failure(
         operation=f'cec_{operation}:{node}',
         backend='cec',
         expected=isinstance(exc, TimeoutError)
-        or exc.errno in _EXPECTED_CEC_ERRNOS,
+        or getattr(exc, 'errno', None) in _EXPECTED_CEC_ERRNOS,
     )
 
 

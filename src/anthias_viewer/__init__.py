@@ -4466,18 +4466,28 @@ def _select_display_backend_once() -> None:
         if name == 'cec' and not adapters:
             name = 'none'
         display_backend.publish(name)
-        display_backend.log_selection(name, adapters)
     except Exception as exc:
         logger.warning('Could not select a display backend', exc_info=True)
         display_telemetry.report(
             exc, operation='select_backend', expected=False
         )
+        # Refuse commands rather than run them through whatever backend
+        # was active before (the CEC default), which Redis would no
+        # longer advertise.
+        display_backend.set_unavailable()
         try:
             display_backend.publish('none')
         except Exception:
             logger.warning(
                 'Could not clear display backend availability', exc_info=True
             )
+        return
+    # Logging only: a failure here must not change the published
+    # backend or the one that answers commands.
+    try:
+        display_backend.log_selection(name, adapters)
+    except Exception:
+        logger.warning('Could not log the display selection', exc_info=True)
 
 
 def main() -> None:

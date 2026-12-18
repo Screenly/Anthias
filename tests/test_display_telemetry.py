@@ -27,6 +27,15 @@ native = pytest.importorskip('anthias_native.necpd')
 _SELECTION_TAGS = ('display_backend', 'compute_module', 'cm_generation')
 
 
+@pytest.fixture(autouse=True)
+def _restore_active_backend() -> Iterator[None]:
+    """Selection replaces the module-level backend; put it back."""
+    with mock.patch.object(
+        display_backend, '_active', display_backend._active
+    ):
+        yield
+
+
 class _Capture(Transport):
     def __init__(self) -> None:
         super().__init__()
@@ -406,3 +415,85 @@ def test_reporting_never_raises(events: list[dict[str, Any]]) -> None:
         display_telemetry.report(native.NecProtocolError('x'), operation='x')
         display_telemetry.report_incomplete_snapshot('stopped at x: y')
     assert events == []
+
+
+def test_a_failed_selection_refuses_commands_instead_of_using_cec(
+    events: list[dict[str, Any]],
+) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            display_backend, '_active', display_backend.CecBackend()
+        ),
+        mock.patch.object(
+            display_backend, 'select', side_effect=RuntimeError('boom')
+        ),
+        mock.patch('anthias_common.utils.connect_to_redis'),
+        mock.patch.object(cec, 'set_power') as cec_power,
+        mock.patch.object(viewer, 'reply_sender') as sender,
+    ):
+        viewer._select_display_backend()
+        assert display_backend.active().name == 'none'
+        viewer._reply_cec_set_power('power', on=True)
+        viewer._reply_cec_status('status')
+    cec_power.assert_not_called()
+    power_reply = sender.send.call_args_list[0].args[1]
+    assert 'backend selection failed' in power_reply['error']
+    status_reply = sender.send.call_args_list[1].args[1]
+    assert status_reply['status'] == 'error'
+    # Only the selection failure itself is an event.
+    assert len(events) == 1
+
+
+def test_a_failing_selection_log_keeps_the_published_backend() -> None:
+    import anthias_viewer as viewer
+
+    client = mock.MagicMock()
+    with (
+        mock.patch.object(
+            display_backend,
+            'select',
+            return_value=display_backend.NecBackend(),
+        ),
+        mock.patch.object(
+            display_backend, 'log_selection', side_effect=RuntimeError('log')
+        ),
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+    ):
+        viewer._select_display_backend()
+    client.set.assert_called_once_with(display_backend.BACKEND_KEY, 'nec')
+
+
+def test_a_configured_lan_target_is_never_sent_raw(
+    events: list[dict[str, Any]], conf: dict[str, Any]
+) -> None:
+    conf['nec_display_target'] = 'tcp://admin@display.example:7142'
+    with (
+        mock.patch.object(necpd, 'detect', return_value={}),
+        mock.patch.object(necpd, 'probe', return_value=True),
+    ):
+        display_backend.select()
+        summary = display_backend.log_selection('nec', 0)
+    assert summary['nec_target'] == 'tcp://<redacted>:7142'
+    display_telemetry.report(
+        native.NecProtocolError('x'), operation='diagnostics'
+    )
+    assert events[0]['tags']['nec_target'] == 'tcp://<redacted>:7142'
+    assert 'display.example' not in str(events[0])
+
+
+def test_recording_never_raises() -> None:
+    bad: Any = object()
+    display_telemetry.record_identity(bad)
+    display_telemetry.record_selection(bad)
+
+
+def test_a_cec_failure_without_errno_is_reported_not_raised(
+    events: list[dict[str, Any]],
+) -> None:
+    odd: Any = RuntimeError('not an OSError')
+    display_telemetry.report_cec_adapter_failure('query', '/dev/cec0', odd)
+    assert len(events) == 1

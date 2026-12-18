@@ -126,6 +126,40 @@ class NecBackend:
         return necpd.diagnostics()
 
 
+class DisplayUnavailableError(Exception):
+    """Backend selection failed, so this viewer drives no display."""
+
+
+class UnavailableBackend:
+    """Installed when selection fails: every operation is refused, so a
+    command can't silently fall through to a backend nobody chose."""
+
+    name = 'none'
+
+    def _refuse(self) -> DisplayUnavailableError:
+        return DisplayUnavailableError(
+            'display control is unavailable: backend selection failed'
+        )
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return (DisplayUnavailableError,)
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def power_status(self) -> PowerStatus:
+        raise self._refuse()
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        raise self._refuse()
+
+    def diagnostics(self) -> dict[str, Any]:
+        raise self._refuse()
+
+
 _active: DisplayBackend = CecBackend()
 
 
@@ -224,8 +258,14 @@ def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
         ' '.join(f'{key}={value!r}' for key, value in summary.items()),
         extra={'display_selection': summary},
     )
-    display_telemetry.record_selection({**summary, 'nec_target': target})
+    display_telemetry.record_selection(summary)
     return summary
+
+
+def set_unavailable() -> None:
+    """Refuse display commands from now on (selection failed)."""
+    global _active
+    _active = UnavailableBackend()
 
 
 def publish(name: str) -> None:
