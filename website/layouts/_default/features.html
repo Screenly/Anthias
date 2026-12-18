@@ -237,8 +237,9 @@
                 </div>
                 <div class="feature-card flex flex-col">
                     <h4 class="text-lg font-bold">Switch the monitor on and off</h4>
-                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Use the power buttons in Settings or schedule the display to turn on and off around opening hours. Anthias uses native NEC commands on supported displays and can use HDMI-CEC for compatible TVs. Both control backends are implemented in Rust.</p>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Check the current power state in System Info. In Settings, switch the monitor on or off or set a schedule around opening hours. Anthias uses native NEC commands on supported displays and HDMI-CEC on compatible TVs. Both control backends are implemented in Rust.</p>
                     {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-power" "alt" "Anthias Display Power card showing On and Sharp/NEC control" "caption" "Display Power in System Info, with a simulated Sharp/NEC display." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
+                    {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-schedule" "alt" "Anthias display schedule with weekday on and off times" "caption" "Display schedule in Settings." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
                 </div>
             </div>
             <p class="text-zinc-500 mt-6 max-w-3xl text-sm leading-relaxed">The Rust <code>necpd</code> command-line tool covers NEC's external control SDK commands, including input selection, picture and audio settings, timers and holidays, remote key emulation, security and watchdog settings, proof of play, and tile matrix and multi-picture layouts. Available commands depend on the display model and firmware.</p>
