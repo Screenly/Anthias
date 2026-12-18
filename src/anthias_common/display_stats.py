@@ -230,19 +230,20 @@ def snapshot(r: Any) -> dict[str, int]:
 
 def consume(r: Any, sent: dict[str, int]) -> None:
     """Subtract the counters that were reported and clear the worst
-    levels that were reported. Increments made since the snapshot, and
-    a level recorded since then, stay for the next report."""
-    pipe = r.pipeline()
+    levels that were reported, in one MULTI/EXEC so it is all or
+    nothing. Increments made since the snapshot, and a level recorded
+    since then, stay for the next report."""
+    pipe = r.pipeline(transaction=True)
     for name, value in sent.items():
         if name in COUNTERS and value:
             pipe.hincrby(STATS_KEY, name, -value)
-    pipe.execute()
     pairs: list[object] = []
     for name in WORST_FIELDS:
         if name in sent:
             pairs += [name, str(sent[name])]
     if pairs:
-        r.eval(CLEAR_IF_UNCHANGED_SCRIPT, 1, STATS_KEY, *pairs)
+        pipe.eval(CLEAR_IF_UNCHANGED_SCRIPT, 1, STATS_KEY, *pairs)
+    pipe.execute()
 
 
 def level_name(rank: int | None) -> str:

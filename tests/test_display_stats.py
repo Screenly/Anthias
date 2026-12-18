@@ -24,7 +24,7 @@ class FakeHashRedis:
             self.ttls[key] = ex
         return True
 
-    def pipeline(self) -> 'FakeHashRedis':
+    def pipeline(self, transaction: bool = True) -> 'FakeHashRedis':
         return self
 
     def execute(self) -> list[Any]:
@@ -225,3 +225,26 @@ def test_a_new_selection_keeps_the_identity_only_for_nec(
     }
     display_stats.set_selection(r, {'display_backend': 'cec'})
     assert display_stats.info(r) == {'display_backend': 'cec'}
+
+
+def test_consume_is_one_transaction() -> None:
+    from unittest import mock
+
+    r = mock.Mock()
+    pipe = r.pipeline.return_value
+    display_stats.consume(
+        r, {display_stats.SNAP_OK: 2, display_stats.TEMP_WORST: 1}
+    )
+    r.pipeline.assert_called_once_with(transaction=True)
+    pipe.hincrby.assert_called_once_with(
+        display_stats.STATS_KEY, display_stats.SNAP_OK, -2
+    )
+    pipe.eval.assert_called_once_with(
+        display_stats.CLEAR_IF_UNCHANGED_SCRIPT,
+        1,
+        display_stats.STATS_KEY,
+        display_stats.TEMP_WORST,
+        '1',
+    )
+    pipe.execute.assert_called_once_with()
+    r.eval.assert_not_called()
