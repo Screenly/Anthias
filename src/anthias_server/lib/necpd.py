@@ -63,6 +63,10 @@ class NecUnavailableError(Exception):
     """No display target is configured or detected."""
 
 
+class NecConfigurationError(Exception):
+    """Invalid Sharp/NEC configuration."""
+
+
 def _native() -> ModuleType:
     # Imported lazily so this module (and the server, which imports it
     # for its constants) loads without the extension.
@@ -73,7 +77,13 @@ def _native() -> ModuleType:
 
 def errors() -> tuple[type[BaseException], ...]:
     """Exceptions a display operation can raise."""
-    return (OSError, NecUnavailableError, NecBusyError, _native().NecError)
+    return (
+        OSError,
+        NecUnavailableError,
+        NecBusyError,
+        NecConfigurationError,
+        _native().NecError,
+    )
 
 
 @contextmanager
@@ -107,7 +117,10 @@ def target() -> str | None:
     configured = str(_settings()['nec_display_target'] or '').strip()
     if configured:
         return configured
-    port = detect().get('serial_port')
+    found = detect()
+    if not found.get('compute_module'):
+        return None
+    port = found.get('serial_port')
     return str(port) if port else None
 
 
@@ -120,7 +133,12 @@ def _run[T](fn: Callable[[str, str], T]) -> T:
     if not where:
         raise NecUnavailableError('no Sharp/NEC display target')
     with _exclusive():
-        return fn(where, _monitor_id())
+        try:
+            return fn(where, _monitor_id())
+        except ValueError as exc:
+            raise NecConfigurationError(
+                f'invalid Sharp/NEC configuration: {exc}'
+            ) from exc
 
 
 def probe() -> bool:

@@ -108,6 +108,15 @@ pub fn detect() -> Detection {
 pub fn detect_in(root: &Path) -> Detection {
     let model = read_trimmed(&root.join("proc/device-tree/model"));
     let compute_module = model.as_deref().and_then(ComputeModule::from_model);
+    if compute_module.is_none() {
+        return Detection {
+            model,
+            compute_module,
+            serial_port: None,
+            method: None,
+            warnings: Vec::new(),
+        };
+    }
     let mut warnings = Vec::new();
 
     let mut found = uart_from_device_tree(root).map(|p| (p, "device-tree"));
@@ -144,7 +153,7 @@ pub fn detect_in(root: &Path) -> Detection {
             }
         }
     }
-    if compute_module.is_some() && found.is_none() {
+    if found.is_none() {
         warnings.push(
             "no UART on GPIO 14/15: add enable_uart=1 to config.txt \
              (CM3 also needs dtoverlay=uart1 and core_freq=250)"
@@ -327,9 +336,16 @@ mod tests {
 
     #[test]
     fn not_a_compute_module() {
-        let dir = board("Raspberry Pi 4 Model B Rev 1.4", None, &[], "");
+        let dir = board(
+            "Raspberry Pi 4 Model B Rev 1.4",
+            Some("/soc/serial@7e215040"),
+            &[("ttyS0", "/soc/serial@7e215040")],
+            "console=serial0,115200",
+        );
+        symlink("ttyS0", dir.path().join("dev/serial0")).unwrap();
         let d = detect_in(dir.path());
         assert_eq!(d.compute_module, None);
+        assert_eq!(d.serial_port, None);
         assert_eq!(d.warnings, Vec::<String>::new());
     }
 }

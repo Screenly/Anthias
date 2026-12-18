@@ -509,8 +509,11 @@ mod anthias_native {
             op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> anthias_necpd::Result<R> + Send,
         ) -> PyResult<R> {
             py.detach(|| {
-                let mut m = Monitor::open_with_timeout(target, Duration::from_millis(timeout_ms))?;
-                m.set_destination_monitor_id(monitor_id)?;
+                let mut m = Monitor::open_for_monitor(
+                    target,
+                    Duration::from_millis(timeout_ms),
+                    monitor_id,
+                )?;
                 op(&mut m)
             })
             .map_err(to_py)

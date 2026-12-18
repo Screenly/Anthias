@@ -255,9 +255,9 @@ def test_native_unsupported_opcode(display: FakeDisplay) -> None:
         native.set_parameter(display.target, 0x1234, 1)
 
 
-def test_native_rejects_a_bad_monitor_id(display: FakeDisplay) -> None:
-    with pytest.raises(ValueError):
-        native.power_status(display.target, monitor_id='101')
+def test_native_validates_monitor_id_before_opening_transport() -> None:
+    with pytest.raises(ValueError, match='monitor ID'):
+        native.power_status('/dev/does-not-exist-necpd', monitor_id='101')
 
 
 def test_native_unreachable_target_is_a_nec_error() -> None:
@@ -302,9 +302,48 @@ def test_necpd_without_a_target_is_unavailable(conf: dict[str, Any]) -> None:
 
 def test_necpd_falls_back_to_the_detected_uart(conf: dict[str, Any]) -> None:
     with mock.patch.object(
-        necpd, 'detect', return_value={'serial_port': '/dev/ttyS0'}
+        necpd,
+        'detect',
+        return_value={'serial_port': '/dev/ttyS0', 'compute_module': 'CM4'},
     ):
         assert necpd.target() == '/dev/ttyS0'
+
+
+def test_forced_nec_does_not_infer_a_non_compute_module_uart(
+    conf: dict[str, Any],
+) -> None:
+    conf['display_control'] = 'nec'
+    with (
+        mock.patch.object(
+            necpd,
+            'detect',
+            return_value={'compute_module': None, 'serial_port': '/dev/ttyS0'},
+        ),
+        mock.patch.object(native, 'display_power_status') as query,
+    ):
+        backend = display_backend.select()
+        with pytest.raises(necpd.NecUnavailableError):
+            backend.power_status()
+    query.assert_not_called()
+
+
+def test_viewer_replies_to_an_invalid_monitor_id(conf: dict[str, Any]) -> None:
+    import anthias_viewer as viewer
+
+    conf['nec_display_target'] = '/dev/does-not-exist-necpd'
+    conf['nec_monitor_id'] = '101'
+    with (
+        mock.patch.object(
+            display_backend,
+            'active',
+            return_value=display_backend.NecBackend(),
+        ),
+        mock.patch.object(viewer.reply_sender, 'send') as send,
+    ):
+        viewer._reply_cec_status('status')
+        viewer._reply_cec_set_power('power', on=True)
+    send.assert_any_call('status', {'status': 'error'})
+    assert 'monitor ID' in send.call_args.args[1]['error']
 
 
 def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:

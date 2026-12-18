@@ -15,6 +15,7 @@ pub struct Fake {
     script: VecDeque<(u8, Vec<u8>, u8, Vec<u8>)>,
     pending: VecDeque<u8>,
     pub sent: Vec<(u8, Vec<u8>)>,
+    reply_addresses: Option<(u8, u8)>,
 }
 
 impl Fake {
@@ -28,6 +29,13 @@ impl Fake {
     pub fn expect(mut self, kind: u8, request: &[u8], reply_kind: u8, reply: &[u8]) -> Self {
         self.script
             .push_back((kind, request.to_vec(), reply_kind, reply.to_vec()));
+        self
+    }
+
+    /// Override the scripted replies' destination and source.
+    #[must_use]
+    pub fn reply_addresses(mut self, destination: u8, source: u8) -> Self {
+        self.reply_addresses = Some((destination, source));
         self
     }
 
@@ -109,8 +117,14 @@ impl Transport for Fake {
                 (char::from(want_kind), String::from_utf8_lossy(&want)),
                 "unexpected request"
             );
-            self.pending
-                .extend(reply_frame(data[2], reply_kind, &reply));
+            let (destination, source) = self
+                .reply_addresses
+                .unwrap_or((protocol::CONTROLLER, data[2]));
+            let mut frame = reply_frame(source, reply_kind, &reply);
+            frame[2] = destination;
+            let n = frame.len();
+            frame[n - 2] = protocol::bcc(&frame[1..n - 2]);
+            self.pending.extend(frame);
         }
         Ok(())
     }

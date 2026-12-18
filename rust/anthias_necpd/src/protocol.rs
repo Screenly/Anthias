@@ -292,6 +292,17 @@ fn read_byte(r: &mut impl ReadExact) -> Result<u8> {
 /// Read and validate one reply frame. A NULL message (payload `"BE"`)
 /// is returned as [`Error::NullMessage`].
 pub fn read_frame(r: &mut impl ReadExact) -> Result<Frame> {
+    checked_payload(read_raw_frame(r)?)
+}
+
+pub(crate) fn checked_payload(frame: Frame) -> Result<Frame> {
+    if frame.payload == b"BE" {
+        return Err(Error::NullMessage);
+    }
+    Ok(frame)
+}
+
+pub(crate) fn read_raw_frame(r: &mut impl ReadExact) -> Result<Frame> {
     let soh = read_byte(r)?;
     if soh != SOH {
         return Err(unexpected(format!("SOH was {soh:#04x}")));
@@ -333,9 +344,6 @@ pub fn read_frame(r: &mut impl ReadExact) -> Result<Frame> {
     let cr = read_byte(r)?;
     if cr != CR {
         return Err(unexpected(format!("delimiter was {cr:#04x}")));
-    }
-    if payload == b"BE" {
-        return Err(Error::NullMessage);
     }
     Ok(Frame {
         destination,
@@ -387,10 +395,14 @@ pub fn parse_monitor_id(value: &str) -> Result<u8> {
     }
 }
 
+pub(crate) fn is_monitor_address(address: u8) -> bool {
+    (0x41..=0xA4).contains(&address)
+}
+
 /// Whether `address` is one the protocol allows (`set_destination_address`).
 #[must_use]
 pub fn valid_destination(address: u8) -> bool {
-    (0x41..=0xA4).contains(&address) || (0x31..=0x3A).contains(&address) || address == ALL_MONITORS
+    is_monitor_address(address) || (0x31..=0x3A).contains(&address) || address == ALL_MONITORS
 }
 
 #[cfg(test)]

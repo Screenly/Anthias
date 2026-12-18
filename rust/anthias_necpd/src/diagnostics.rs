@@ -218,8 +218,16 @@ impl<T: Transport> Collector<'_, T> {
     }
 }
 
-/// Read everything. Fails only when the display does not answer at all.
+/// Leave room in the viewer's 60-second reply budget for the wire lock and connection.
+const SNAPSHOT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
+
+/// Read the display health snapshot. If the display stops replying or
+/// the budget expires after the power query, return an incomplete report.
 pub fn snapshot<T: Transport>(m: &mut Monitor<T>) -> Result<Value> {
+    m.within(SNAPSHOT_TIMEOUT, collect_snapshot)
+}
+
+fn collect_snapshot<T: Transport>(m: &mut Monitor<T>) -> Result<Value> {
     let power = m.power_status_read()?;
     let mut c = Collector {
         monitor: m,
@@ -338,6 +346,26 @@ mod tests {
         assert_eq!(last.0, "incomplete");
         assert!(last.1.to_json().contains("serial_number"));
         assert!(snap.to_json().starts_with("{\"power\":\"on\""));
+    }
+
+    #[test]
+    fn snapshot_budget_stops_a_retry_and_keeps_completed_fields() {
+        use std::time::Duration;
+
+        let mut m = monitor(
+            Fake::new()
+                .command(b"01D6", b"0200D60000040001")
+                .command(b"C217", b"BE"),
+        );
+        m.set_retry_delay(Duration::from_secs(2));
+        // Use the same scope as snapshot(), with a shorter budget.
+        let report = m
+            .within(Duration::from_secs(1), collect_snapshot)
+            .unwrap()
+            .to_json();
+        assert!(report.contains(r#""power":"on""#));
+        assert!(report.contains(r#""incomplete":"stopped at model:"#));
+        assert_eq!(m.into_transport().sent.len(), 2);
     }
 
     #[test]

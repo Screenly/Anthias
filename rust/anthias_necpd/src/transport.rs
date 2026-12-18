@@ -148,7 +148,9 @@ impl Transport for SerialTransport {
         let deadline = Instant::now() + self.timeout;
         let mut sent = 0;
         while sent < data.len() {
+            remaining(deadline)?;
             match rustix::io::write(&self.fd, &data[sent..]) {
+                Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero).into()),
                 Ok(n) => sent += n,
                 Err(rustix::io::Errno::AGAIN | rustix::io::Errno::INTR) => {
                     let ts =
@@ -224,7 +226,6 @@ fn has_port(address: &str) -> bool {
 fn connect(address: SocketAddr, timeout: Duration) -> Result<TcpStream> {
     let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT.min(timeout))?;
     stream.set_read_timeout(Some(timeout))?;
-    stream.set_write_timeout(Some(timeout))?;
     stream.set_nodelay(true)?;
     Ok(stream)
 }
@@ -248,7 +249,17 @@ impl ReadExact for TcpTransport {
 
 impl Transport for TcpTransport {
     fn send(&mut self, data: &[u8]) -> Result<()> {
-        self.stream.write_all(data)?;
+        let deadline = Instant::now() + self.timeout;
+        let mut unsent = data;
+        while !unsent.is_empty() {
+            self.stream.set_write_timeout(Some(remaining(deadline)?))?;
+            match self.stream.write(unsent) {
+                Ok(0) => return Err(io::Error::from(io::ErrorKind::WriteZero).into()),
+                Ok(n) => unsent = &unsent[n..],
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
         Ok(())
     }
 
@@ -262,9 +273,7 @@ impl Transport for TcpTransport {
     }
 
     fn set_timeout(&mut self, timeout: Duration) {
-        // Reads set their own timeout from this; writes use the socket's.
         self.timeout = timeout;
-        let _ = self.stream.set_write_timeout(Some(timeout));
     }
 }
 

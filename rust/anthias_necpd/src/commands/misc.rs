@@ -711,9 +711,21 @@ impl<T: Transport> Monitor<T> {
         if !select.supported() {
             return Ok(None);
         }
+        // controls.txt defines three individual temperature sensor selectors.
+        if !(1..=3).contains(&select.max_value) {
+            return Err(unexpected(format!(
+                "invalid temperature selector maximum {}",
+                select.max_value
+            )));
+        }
         let mut out = Vec::new();
         for sensor in 1..=select.max_value {
-            self.set_parameter(opcodes::SELECT_TEMPERATURE_SENSOR, sensor)?;
+            if !self
+                .set_parameter(opcodes::SELECT_TEMPERATURE_SENSOR, sensor)?
+                .supported()
+            {
+                return Err(Error::NotSupported);
+            }
             let v = self.get_parameter(opcodes::READ_TEMPERATURE_SENSOR_READ_ONLY)?;
             if !v.supported() {
                 return Err(Error::NotSupported);
@@ -737,9 +749,21 @@ impl<T: Transport> Monitor<T> {
         if !select.supported() {
             return Ok(None);
         }
+        // controls.txt defines 1–3 as individual fans and 4–5 as combinations.
+        if !(1..=5).contains(&select.max_value) {
+            return Err(unexpected(format!(
+                "invalid fan selector maximum {}",
+                select.max_value
+            )));
+        }
         let mut out = Vec::new();
-        for fan in 1..=select.max_value {
-            self.set_parameter(opcodes::FAN__FAN_SELECT, fan)?;
+        for fan in 1..=select.max_value.min(3) {
+            if !self
+                .set_parameter(opcodes::FAN__FAN_SELECT, fan)?
+                .supported()
+            {
+                return Err(Error::NotSupported);
+            }
             let status = self.get_parameter(opcodes::FAN__FAN_STATUS_READ_ONLY)?;
             if !status.supported() {
                 return Err(Error::NotSupported);
@@ -1049,6 +1073,39 @@ mod tests {
         let f = m.get_fan_statuses().unwrap().unwrap();
         assert_eq!((f[0].text, f[1].text), ("On", "Error"));
         assert!(f[1].is_error());
+    }
+
+    #[test]
+    fn invalid_selector_limits_never_write_to_the_display() {
+        let mut m = monitor(Fake::new().get(b"0278", b"00027800FFFF0001"));
+        assert!(matches!(
+            m.get_temperature_sensor_values(),
+            Err(Error::UnexpectedReply(_))
+        ));
+        assert_eq!(m.into_transport().sent.len(), 1);
+
+        let mut m = monitor(Fake::new().get(b"027A", b"00027A0000060001"));
+        assert!(matches!(
+            m.get_fan_statuses(),
+            Err(Error::UnexpectedReply(_))
+        ));
+        assert_eq!(m.into_transport().sent.len(), 1);
+    }
+
+    #[test]
+    fn fan_combinations_are_not_counted_as_individual_fans() {
+        let mut m = monitor(
+            Fake::new()
+                .get(b"027A", b"00027A0000050001")
+                .set(b"027A0001", b"00027A0000050001")
+                .get(b"027B", b"00027B0000020001")
+                .set(b"027A0002", b"00027A0000050002")
+                .get(b"027B", b"00027B0000020001")
+                .set(b"027A0003", b"00027A0000050003")
+                .get(b"027B", b"00027B0000020001"),
+        );
+        assert_eq!(m.get_fan_statuses().unwrap().unwrap().len(), 3);
+        assert_eq!(m.into_transport().sent.len(), 7);
     }
 
     #[test]

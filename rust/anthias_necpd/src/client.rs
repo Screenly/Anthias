@@ -1,7 +1,7 @@
 //! [`Monitor`]: one display, and the commands every other module builds
 //! on (`command_get_parameter`, `command_set_parameter`, power, identity).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::protocol::{
     self, DEFAULT_DESTINATION, Error, Payload, Reader, Result, message_type, unexpected,
@@ -105,6 +105,7 @@ pub struct Monitor<T: Transport> {
     transport: T,
     destination: u8,
     retry_delay: Duration,
+    deadline: Option<Instant>,
 }
 
 impl Monitor<Box<dyn Transport>> {
@@ -116,6 +117,14 @@ impl Monitor<Box<dyn Transport>> {
     pub fn open_with_timeout(target: &str, timeout: Duration) -> Result<Self> {
         Ok(Monitor::new(Target::parse(target).open(timeout)?))
     }
+
+    /// Validate the monitor ID before opening its serial or LAN transport.
+    pub fn open_for_monitor(target: &str, timeout: Duration, monitor_id: &str) -> Result<Self> {
+        let destination = protocol::parse_monitor_id(monitor_id)?;
+        let mut monitor = Self::open_with_timeout(target, timeout)?;
+        monitor.destination = destination;
+        Ok(monitor)
+    }
 }
 
 impl<T: Transport> Monitor<T> {
@@ -125,6 +134,7 @@ impl<T: Transport> Monitor<T> {
             transport,
             destination: DEFAULT_DESTINATION,
             retry_delay: Duration::from_secs(1),
+            deadline: None,
         }
     }
 
@@ -161,12 +171,48 @@ impl<T: Transport> Monitor<T> {
         self.transport
     }
 
+    pub(crate) fn within<R>(
+        &mut self,
+        timeout: Duration,
+        op: impl FnOnce(&mut Self) -> Result<R>,
+    ) -> Result<R> {
+        let deadline = Instant::now() + timeout;
+        let previous = self.deadline.replace(
+            self.deadline
+                .map_or(deadline, |current| current.min(deadline)),
+        );
+        let result = op(self);
+        self.deadline = previous;
+        result
+    }
+
+    fn time_left(&self) -> Result<Duration> {
+        self.deadline.map_or(Ok(Duration::MAX), |deadline| {
+            deadline
+                .checked_duration_since(Instant::now())
+                .filter(|remaining| !remaining.is_zero())
+                .ok_or(Error::Timeout)
+        })
+    }
+
+    fn transport_io<R>(&mut self, op: impl FnOnce(&mut T) -> Result<R>) -> Result<R> {
+        let previous = self.transport.timeout();
+        let timeout = previous.min(self.time_left()?);
+        if timeout == previous {
+            return op(&mut self.transport);
+        }
+        self.transport.set_timeout(timeout);
+        let result = op(&mut self.transport);
+        self.transport.set_timeout(previous);
+        result
+    }
+
     /// Wait up to `timeout` for a frame the display sends on its own
     /// (e.g. when Auto ID finishes), without sending anything.
     pub fn receive(&mut self, timeout: Duration) -> Result<protocol::Frame> {
         let previous = self.transport.timeout();
         self.transport.set_timeout(timeout);
-        let frame = protocol::read_frame(&mut self.transport);
+        let frame = self.within(timeout, protocol::read_frame);
         self.transport.set_timeout(previous);
         frame
     }
@@ -174,8 +220,19 @@ impl<T: Transport> Monitor<T> {
     /// Send one frame and read the reply, without retrying.
     pub fn transact(&mut self, message_type: u8, payload: &[u8]) -> Result<protocol::Frame> {
         let frame = protocol::encode(self.destination, message_type, payload)?;
-        self.transport.send(&frame)?;
-        protocol::read_frame(&mut self.transport)
+        self.transport_io(|transport| transport.send(&frame))?;
+        let reply = protocol::read_raw_frame(self)?;
+        // Group and broadcast commands are answered by individual monitor IDs.
+        if reply.destination != protocol::CONTROLLER
+            || !protocol::is_monitor_address(reply.source)
+            || (protocol::is_monitor_address(self.destination) && reply.source != self.destination)
+        {
+            return Err(unexpected(format!(
+                "reply addresses source {:#04x}, destination {:#04x} for request to {:#04x}",
+                reply.source, reply.destination, self.destination
+            )));
+        }
+        protocol::checked_payload(reply)
     }
 
     /// Run `op`, retrying once after a protocol error the way the SDK's
@@ -184,10 +241,13 @@ impl<T: Transport> Monitor<T> {
     pub fn with_retry<R>(&mut self, mut op: impl FnMut(&mut Self) -> Result<R>) -> Result<R> {
         match op(self) {
             Err(Error::UnexpectedReply(_) | Error::NullMessage | Error::Timeout) => {
+                if self.retry_delay >= self.time_left()? {
+                    return Err(Error::Timeout);
+                }
                 if !self.retry_delay.is_zero() {
                     std::thread::sleep(self.retry_delay);
                 }
-                self.transport.reopen()?;
+                self.transport_io(Transport::reopen)?;
                 match op(self) {
                     Err(Error::NullMessage) => Err(Error::NotSupported),
                     other => other,
@@ -239,7 +299,7 @@ impl<T: Transport> Monitor<T> {
         })
     }
 
-    fn parse_opcode_value(reply: &[u8]) -> Result<OpcodeValue> {
+    fn parse_opcode_value(reply: &[u8], expected_opcode: u16) -> Result<OpcodeValue> {
         if reply.len() != 16 {
             return Err(unexpected(format!(
                 "reply length {} (expected 16)",
@@ -247,9 +307,16 @@ impl<T: Transport> Monitor<T> {
             )));
         }
         let mut r = Reader::new(reply);
+        let result = r.byte()?;
+        let opcode = r.word()?;
+        if opcode != expected_opcode {
+            return Err(unexpected(format!(
+                "opcode {opcode:#06x}, expected {expected_opcode:#06x}"
+            )));
+        }
         Ok(OpcodeValue {
-            result: r.byte()?,
-            opcode: r.word()?,
+            result,
+            opcode,
             kind: r.byte()?,
             max_value: r.word()?,
             current_value: r.word()?,
@@ -265,7 +332,7 @@ impl<T: Transport> Monitor<T> {
                 &payload,
                 message_type::GET_PARAMETER_REPLY,
             )?;
-            Self::parse_opcode_value(&reply)
+            Self::parse_opcode_value(&reply, opcode)
         })
     }
 
@@ -278,7 +345,7 @@ impl<T: Transport> Monitor<T> {
                 &payload,
                 message_type::SET_PARAMETER_REPLY,
             )?;
-            Self::parse_opcode_value(&reply)
+            Self::parse_opcode_value(&reply, opcode)
         })
     }
 
@@ -445,6 +512,12 @@ impl<T: Transport> Monitor<T> {
     }
 }
 
+impl<T: Transport> protocol::ReadExact for Monitor<T> {
+    fn read_exact_timeout(&mut self, buf: &mut [u8]) -> Result<()> {
+        self.transport_io(|transport| transport.read_exact_timeout(buf))
+    }
+}
+
 /// Text for a self-diagnosis code.
 #[must_use]
 pub fn describe_diagnostic_code(code: u8) -> String {
@@ -456,6 +529,52 @@ pub fn describe_diagnostic_code(code: u8) -> String {
 mod tests {
     use super::*;
     use crate::testing::{Fake, monitor};
+
+    #[test]
+    fn rejects_replies_addressed_to_another_controller_or_from_another_monitor() {
+        for (destination, source) in [(b'A', b'A'), (b'0', b'B'), (b'0', b'1')] {
+            let mut m = monitor(
+                Fake::new()
+                    .reply_addresses(destination, source)
+                    .command(b"01D6", b"0200D60000040001")
+                    // Even a NULL message must match the request addresses.
+                    .command(b"01D6", b"BE"),
+            );
+            assert!(
+                matches!(m.power_status_read(), Err(Error::UnexpectedReply(reason))
+                if reason.contains("reply addresses"))
+            );
+        }
+    }
+
+    #[test]
+    fn group_and_broadcast_commands_accept_individual_monitor_replies() {
+        for destination in ["all", "J"] {
+            let mut m = monitor(
+                Fake::new()
+                    .reply_addresses(b'0', b'C')
+                    .command(b"01D6", b"0200D60000040001"),
+            );
+            m.set_destination_monitor_id(destination).unwrap();
+            assert_eq!(m.power_status_read().unwrap(), PowerState::On);
+        }
+    }
+
+    #[test]
+    fn get_and_set_reject_a_reply_for_the_wrong_opcode() {
+        let mut m = monitor(
+            Fake::new()
+                .get(b"0060", b"0000610000FF0001")
+                .get(b"0060", b"0000600000FF0002")
+                .set(b"00600003", b"0000610000FF0003")
+                .set(b"00600003", b"0000610000FF0003"),
+        );
+        assert_eq!(m.get_parameter(0x0060).unwrap().current_value, 2);
+        assert!(
+            matches!(m.set_parameter(0x0060, 3), Err(Error::UnexpectedReply(reason))
+            if reason.contains("opcode"))
+        );
+    }
 
     #[test]
     fn reads_power_state() {

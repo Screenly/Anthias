@@ -114,11 +114,8 @@ fn open(args: &Args) -> Result<Monitor<Box<dyn Transport>>, String> {
             .map(|p| p.display().to_string())
             .ok_or("no display UART found; pass --target")?,
     };
-    let mut m =
-        Monitor::open_with_timeout(&target, args.timeout).map_err(|e| format!("{target}: {e}"))?;
-    m.set_destination_monitor_id(&args.monitor_id)
-        .map_err(|e| e.to_string())?;
-    Ok(m)
+    Monitor::open_for_monitor(&target, args.timeout, &args.monitor_id)
+        .map_err(|e| format!("{target}: {e}"))
 }
 
 fn run(args: &Args) -> Result<(), String> {
