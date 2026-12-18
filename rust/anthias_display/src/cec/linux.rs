@@ -1,8 +1,11 @@
 //! Linux CEC ioctl layouts from linux/cec.h.
 
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -70,7 +73,68 @@ pub(super) fn adapters() -> Vec<Adapter> {
         .map(|entry| entry.path())
         .collect();
     paths.sort_unstable();
-    paths.iter().filter_map(|path| probe(path).ok()).collect()
+    probe_all(&paths, probe, &PROBING, PROBE_TIMEOUT)
+}
+
+/// How long the adapter probes may take together. They only read driver
+/// state, so a healthy adapter answers at once; a wedged driver must not
+/// hold up the viewer, which enumerates adapters before every query.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Nodes whose probe is still stuck in the kernel. Not probed again until
+/// it returns, so a wedged adapter costs one parked thread, not one per call.
+static PROBING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+
+/// Probe every node on its own thread and keep the adapters that answered
+/// within `timeout`. A node that did not answer is left out (and skipped
+/// while its probe is still running).
+fn probe_all(
+    paths: &[PathBuf],
+    probe: fn(&Path) -> io::Result<Adapter>,
+    probing: &'static Mutex<Option<HashSet<PathBuf>>>,
+    timeout: Duration,
+) -> Vec<Adapter> {
+    let deadline = Instant::now() + timeout;
+    let mut pending = Vec::new();
+    for path in paths {
+        {
+            let mut stuck = probing
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !stuck.get_or_insert_with(HashSet::new).insert(path.clone()) {
+                continue;
+            }
+        }
+        let (tx, rx) = mpsc::channel();
+        let node = path.clone();
+        let spawned = thread::Builder::new()
+            .name("cec-probe".into())
+            .spawn(move || {
+                let result = probe(&node);
+                probing
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .get_or_insert_with(HashSet::new)
+                    .remove(&node);
+                let _ = tx.send(result);
+            });
+        if spawned.is_err() {
+            probing
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get_or_insert_with(HashSet::new)
+                .remove(path);
+            continue;
+        }
+        pending.push(rx);
+    }
+    pending
+        .into_iter()
+        .filter_map(|rx| {
+            let left = deadline.saturating_duration_since(Instant::now());
+            rx.recv_timeout(left).ok()?.ok()
+        })
+        .collect()
 }
 
 /// `struct cec_log_addrs` (`linux/cec.h`), 92 bytes: `log_addr[4]` at 0,
@@ -200,6 +264,70 @@ mod tests {
                 0xc038_6105,
                 0x8044_610a
             ],
+        );
+    }
+
+    fn fake_adapter(path: &Path) -> Adapter {
+        Adapter {
+            node: path.to_string_lossy().into_owned(),
+            driver: String::new(),
+            name: String::new(),
+            capabilities: 0,
+            physical_address: 0x1000,
+            drm_card: None,
+            drm_connector_id: None,
+        }
+    }
+
+    #[test]
+    fn a_wedged_probe_is_left_out_and_not_stacked() {
+        static PROBING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+        static RELEASE: Mutex<bool> = Mutex::new(false);
+        fn probe(path: &Path) -> io::Result<Adapter> {
+            if path.ends_with("cec1") {
+                while !*RELEASE.lock().unwrap() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+            }
+            if path.ends_with("cec2") {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            Ok(fake_adapter(path))
+        }
+        let paths: Vec<PathBuf> = ["/dev/cec0", "/dev/cec1", "/dev/cec2"]
+            .into_iter()
+            .map(PathBuf::from)
+            .collect();
+        let started = Instant::now();
+        let found = probe_all(&paths, probe, &PROBING, Duration::from_millis(100));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let nodes: Vec<_> = found.iter().map(|a| a.node.as_str()).collect();
+        assert_eq!(nodes, ["/dev/cec0"]);
+        // Still stuck: skipped rather than given a second thread.
+        assert!(
+            PROBING
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .contains(Path::new("/dev/cec1"))
+        );
+        let again = probe_all(&paths, probe, &PROBING, Duration::from_millis(100));
+        assert_eq!(again.len(), 1);
+        *RELEASE.lock().unwrap() = true;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while PROBING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|s| !s.is_empty())
+        {
+            assert!(Instant::now() < deadline, "the stuck probe never finished");
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            probe_all(&paths, probe, &PROBING, Duration::from_secs(1)).len(),
+            2
         );
     }
 
