@@ -296,7 +296,7 @@ dependencies = [
 [[package]]
 name = "necpd"
 version = "0.1.0"
-source = "git+https://github.com/Screenly-Labs/necpd?rev=ec3375f509329e8715b17f84e57db0f5b010fce2#ec3375f509329e8715b17f84e57db0f5b010fce2"
+source = "git+https://github.com/Screenly-Labs/necpd?rev=c7ee51440aa1dfe28fa9b5fa3cd15ed50a7c78eb#c7ee51440aa1dfe28fa9b5fa3cd15ed50a7c78eb"
 dependencies = [
  "rustix",
  "thiserror",
