@@ -105,7 +105,13 @@ Restart the viewer after changing these.
 
 ## Display health
 
-The **System Info** page shows a **Display health** card. The report refreshes every five minutes. Anything the display flags (a failed fan, an over-temperature warning, a power supply fault) is marked with a warning sign.
+The **System Info** page shows a **Display health** card. The report refreshes every five minutes. A reading that needs attention is labeled **Warning** or **Failure**:
+
+- **Temperature:** a sensor at 60 °C or above is a warning, and at 70 °C or above it is a failure. If the display reports an over-temperature fault in its own self-diagnosis, that is shown even when the readings look normal.
+- **Fans:** a fan the display reports as failed, or a fan fault in its self-diagnosis, is a failure.
+- **Self-diagnosis:** any other fault the display reports, such as a power supply problem, is a failure.
+
+If the display doesn't report temperature at all, the card says so.
 
 The same report is available from the API:
 
