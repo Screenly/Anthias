@@ -89,17 +89,16 @@ Reboot. Anthias logs a warning in the `anthias-viewer` log if it finds a Compute
 
 ## How Anthias picks CEC or Sharp/NEC
 
-When the viewer starts, it picks one way of controlling the display:
+In the default `auto` mode, the viewer checks for a Sharp/NEC display at startup. If the display answers, Anthias uses Sharp/NEC control. Otherwise, it uses HDMI-CEC.
 
-1. If a Sharp/NEC display answers, Anthias uses it. It only looks on a Compute Module, so a regular Raspberry Pi never has its serial port touched.
-2. Otherwise, Anthias uses HDMI-CEC, as before.
+When `nec_display_target` is empty, Anthias looks for the internal UART only on a Raspberry Pi Compute Module. This applies in both `auto` and forced `nec` mode. On other hardware, set an explicit serial or LAN target to use Sharp/NEC control.
 
 You can override this in `~/.anthias/anthias.conf`, under `[main]`:
 
 | Setting | Default | Meaning |
 | ------- | ------- | ------- |
 | `display_control` | `auto` | `auto`, `cec` or `nec` |
-| `nec_display_target` | empty | Empty finds the Compute Module's link. Otherwise a serial device, such as `/dev/ttyUSB0`, or a LAN address, such as `tcp://192.0.2.10` (port 7142 is the default) |
+| `nec_display_target` | empty | Leave empty to detect the internal UART on a Compute Module, or specify a serial device such as `/dev/ttyUSB0`, or a LAN address such as `tcp://192.0.2.10` (port 7142 is the default) |
 | `nec_monitor_id` | `1` | The display's Monitor ID: 1-100, `all`, or a group letter A-J |
 
 Restart the viewer after changing these.
