@@ -66,6 +66,7 @@ def test_absolute_path_that_exists_is_kept(
     home: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
     mounted = tmp_path_factory.mktemp('usb') / 'media'
+    mounted.mkdir()
     _write_conf(home, assetdir=str(mounted))
 
     settings = AnthiasSettings()
@@ -85,3 +86,27 @@ def test_absolute_path_inside_home_is_kept_and_saved_relative(
 
     settings.save()
     assert _saved(home).get('main', 'assetdir') == 'screenly_assets'
+
+
+def test_missing_asset_dir_falls_back_even_if_its_parent_exists(
+    home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    # /home/pi can exist while /home/pi/screenly_assets does not; the
+    # uploads go into the asset dir itself, so that is what must exist.
+    parent = tmp_path_factory.mktemp('pi')
+    _write_conf(home, assetdir=str(parent / 'screenly_assets'))
+
+    with mock.patch.object(settings_module.logger, 'warning'):
+        settings = AnthiasSettings()
+
+    assert settings['assetdir'] == str(home / 'anthias_assets')
+
+
+def test_database_in_an_existing_dir_is_kept(
+    home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    # The database file itself may not exist yet; its directory must.
+    db_dir = tmp_path_factory.mktemp('db')
+    _write_conf(home, database=str(db_dir / 'anthias.db'))
+
+    assert AnthiasSettings()['database'] == str(db_dir / 'anthias.db')

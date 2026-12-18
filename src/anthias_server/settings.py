@@ -201,14 +201,21 @@ class AnthiasSettings(UserDict[str, Any]):
         or a backup restored from one) can name a directory that does
         not exist here. Uploads then failed with FileNotFoundError on
         ``/home/pi/screenly_assets/...`` (Sentry ANTHIAS-2H). Such a
-        path falls back to the default under this home; an absolute
-        path that exists here (a mounted drive, say) is kept.
+        path falls back to the default under this home: for the asset
+        dir when the directory itself is missing, for the database when
+        its directory is. An absolute path that exists here (a mounted
+        drive, say) is kept.
         """
         resolved = str(path.join(self.home, value))
+        # The asset dir must exist itself (uploads are written into it);
+        # the database file may not exist yet, but its directory must.
+        must_exist = (
+            resolved if field == 'assetdir' else path.dirname(resolved)
+        )
         if (
             path.isabs(value)
             and not _is_within(resolved, self.home)
-            and not path.exists(path.dirname(resolved))
+            and not path.exists(must_exist)
         ):
             fallback = str(path.join(self.home, default))
             logger.warning(
