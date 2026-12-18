@@ -50,7 +50,7 @@ See the [CM4 manual][cm4] (figures 4.1-1 and 4.1-2) for the physical switch and 
 ### Flash the eMMC and install Anthias
 
 1. Follow the [Raspberry Pi USB boot instructions][usbboot] for your host to expose the module's eMMC as a drive. If the host offers to format it, dismiss that prompt.
-2. In Raspberry Pi Imager, choose **Raspberry Pi OS Lite (64-bit)** for your module. Select the exposed eMMC by its size, confirm the target, and let Imager finish writing and verifying it. Use Imager's customisation to configure an account and SSH if you will install Anthias remotely.
+2. In Raspberry Pi Imager, choose **Raspberry Pi OS Lite (64-bit)** for your module. Select the exposed eMMC by its size, confirm the target, and let Imager finish writing and verifying it. Use Imager's OS customization settings to configure an account and SSH if you will install Anthias remotely.
 3. Eject the eMMC. On **CM3/CM3+**, disconnect the USB cable, disable **USB Boot Mode** if it is still enabled, then turn the module off and on from **Power Supply**. On **CM4**, switch the display's AC power off, disconnect the cable, move the switch away from Micro-B to normal boot, then restore power.
 4. Select the **Compute Module** input, boot Raspberry Pi OS, and follow the [Anthias scripted install guide](/docs/install/#advanced-scripted-install-on-raspberry-pi-os-lite-or-debian). For native display control, use an Anthias version that includes Sharp/NEC support.
 
