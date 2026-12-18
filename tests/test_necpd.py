@@ -11,6 +11,7 @@ exactly as on a device, minus the hardware.
 import json
 import socket
 import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 from unittest import mock
@@ -55,10 +56,14 @@ class FakeDisplay:
     """
 
     def __init__(
-        self, replies: dict[tuple[bytes, bytes], tuple[bytes, bytes]]
+        self,
+        replies: dict[tuple[bytes, bytes], tuple[bytes, bytes]],
+        delay: float = 0.0,
     ):
         self.replies = replies
+        self.delay = delay
         self.requests: list[tuple[bytes, bytes]] = []
+        self.first_request = threading.Event()
         self.sock = socket.socket()
         self.sock.bind(('127.0.0.1', 0))
         self.sock.listen()
@@ -94,6 +99,9 @@ class FakeDisplay:
                 kind = frame[4:5]
                 payload = frame[8:-2]
                 self.requests.append((kind, payload))
+                self.first_request.set()
+                if self.delay:
+                    time.sleep(self.delay)
                 reply = self.replies.get((kind, payload))
                 if reply is None and kind == b'C':
                     # An opcode the model lacks: result 01, as displays
@@ -261,6 +269,25 @@ def test_native_unsupported_opcode(display: FakeDisplay) -> None:
         native.set_parameter(display.target, 0x1234, 1)
 
 
+def test_native_cancelled_diagnostics_sends_nothing(
+    display: FakeDisplay,
+) -> None:
+    token = native.CancelToken()
+    assert token.cancelled is False
+    token.cancel()
+    assert token.cancelled is True
+    with pytest.raises(native.NecCancelledError):
+        native.diagnostics(display.target, cancel=token)
+    assert display.requests == []
+
+
+def test_native_diagnostics_with_an_unraised_token(
+    display: FakeDisplay,
+) -> None:
+    report = native.diagnostics(display.target, cancel=native.CancelToken())
+    assert report['model'] == 'MA551'
+
+
 def test_native_validates_monitor_id_before_opening_transport() -> None:
     with pytest.raises(ValueError, match='monitor ID'):
         native.power_status('/dev/does-not-exist-necpd', monitor_id='101')
@@ -366,6 +393,73 @@ def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
         necpd.power_status()
 
 
+def test_power_requests_preempt_a_running_snapshot(
+    conf: dict[str, Any],
+) -> None:
+    """A power request cancels the snapshot holding the wire and gets it
+    within about one command round-trip, instead of waiting out the
+    whole snapshot (or giving up as busy after ``_LOCK_WAIT_S``)."""
+    delay = 0.2
+    fake = FakeDisplay(HEALTHY, delay=delay)
+    conf['nec_display_target'] = fake.target
+    outcome: dict[str, Any] = {}
+
+    def snapshot() -> None:
+        try:
+            outcome['report'] = necpd.diagnostics()
+        except Exception as exc:
+            outcome['error'] = exc
+
+    worker = threading.Thread(target=snapshot)
+    try:
+        with mock.patch.object(necpd, 'detect', return_value={}):
+            worker.start()
+            assert fake.first_request.wait(5)
+            started = time.monotonic()
+            assert necpd.set_power(False) == (1, 1)
+            took = time.monotonic() - started
+            worker.join(5)
+    finally:
+        fake.close()
+    assert not worker.is_alive()
+    assert isinstance(outcome.get('error'), necpd.NecPreemptedError)
+    # The snapshot alone is 20-odd commands, several seconds at this
+    # delay; the power request waited for one in flight, plus its own.
+    assert took < 4 * delay + 1
+    assert (b'A', b'C203D60004') in fake.requests
+    assert necpd._snapshot_cancel is None
+
+
+def test_a_power_request_cancels_a_snapshot_still_waiting_for_the_wire(
+    conf: dict[str, Any], display: FakeDisplay
+) -> None:
+    conf['nec_display_target'] = display.target
+    outcome: dict[str, Any] = {}
+
+    def snapshot() -> None:
+        try:
+            necpd.diagnostics()
+        except Exception as exc:
+            outcome['error'] = exc
+
+    worker = threading.Thread(target=snapshot)
+    with necpd._exclusive():
+        worker.start()
+        deadline = time.monotonic() + 5
+        while necpd._snapshot_cancel is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        necpd._preempt_diagnostics()
+    worker.join(5)
+    assert isinstance(outcome.get('error'), necpd.NecPreemptedError)
+    assert display.requests == []
+
+
+def test_preempting_without_a_snapshot_is_a_no_op() -> None:
+    assert necpd._snapshot_cancel is None
+    necpd._preempt_diagnostics()
+
+
 def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:
     conf['nec_display_target'] = '/dev/ttyS0'
     conf['nec_monitor_id'] = ' 7 '
@@ -459,6 +553,11 @@ def test_backends_share_one_interface() -> None:
     ):
         assert backend.errors()
         assert backend.busy_errors()
+        assert set(backend.preempted_errors()) <= set(backend.errors())
+    assert display_backend.CecBackend().preempted_errors() == ()
+    assert display_backend.NecBackend().preempted_errors() == (
+        necpd.NecPreemptedError,
+    )
 
 
 def test_cec_backend_delegates() -> None:
@@ -593,6 +692,25 @@ def test_viewer_diagnostics(nec_active: display_backend.NecBackend) -> None:
         viewer._reply_display_diagnostics(None)
     sender.send.assert_called_once_with(
         'corr', {'backend': 'nec', 'data': {'power': 'on'}}
+    )
+
+
+def test_viewer_diagnostics_preempted(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(
+            necpd,
+            'diagnostics',
+            side_effect=necpd.NecPreemptedError('power request'),
+        ),
+    ):
+        viewer._reply_display_diagnostics('corr')
+    sender.send.assert_called_once_with(
+        'corr', {'backend': 'nec', 'preempted': True}
     )
 
 
@@ -804,6 +922,33 @@ def test_refresh_records_why_there_is_no_report(
         report = diagnostics.refresh_display_diagnostics()
     assert report is not None
     assert report['error'] == error
+
+
+@pytest.mark.parametrize(
+    'cached',
+    [{'backend': 'nec', 'data': {'power': 'on'}, 'updated_at': 'then'}, None],
+)
+def test_refresh_keeps_the_last_report_when_preempted(
+    cached: dict[str, Any] | None,
+) -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    client.get.return_value = json.dumps(cached) if cached else None
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(
+            cec_client,
+            'diagnostics',
+            return_value={'backend': 'nec', 'preempted': True},
+        ),
+    ):
+        assert diagnostics.refresh_display_diagnostics() == cached
+    client.set.assert_not_called()
+    client.delete.assert_not_called()
 
 
 def test_refresh_clears_the_report_on_other_backends() -> None:

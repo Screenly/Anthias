@@ -233,7 +233,8 @@ def diagnostics() -> dict[str, Any]:
     """Ask the viewer for the active backend's health report.
 
     ``{'backend': 'nec', 'data': {...}}`` on success; ``error`` replaces
-    ``data`` when the backend could not be read.
+    ``data`` when the backend could not be read, and ``preempted: True``
+    when a power request cancelled the snapshot.
     """
     return _ask('display_diagnostics', DIAGNOSTICS_TIMEOUT_MS)
 

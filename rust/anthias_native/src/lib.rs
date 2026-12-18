@@ -451,7 +451,7 @@ mod anthias_native {
 
         use anthias_display::{DisplayControl, PowerStatus};
         use necpd::diagnostics::{Value, snapshot};
-        use necpd::{Error, Monitor, OpcodeValue, PowerState, Transport};
+        use necpd::{CancelToken, Error, Monitor, OpcodeValue, PowerState, Transport};
         use pyo3::create_exception;
         use pyo3::exceptions::{PyException, PyValueError};
         use pyo3::prelude::*;
@@ -475,6 +475,35 @@ mod anthias_native {
             NecError,
             "The display does not support the command."
         );
+        create_exception!(
+            anthias_native.necpd,
+            NecCancelledError,
+            NecError,
+            "The operation was cancelled before it finished."
+        );
+
+        /// A flag another thread can raise to stop a running
+        /// ``diagnostics`` call before its next command
+        /// (``necpd::CancelToken``). One per call.
+        #[pyclass(name = "CancelToken", frozen)]
+        struct PyCancelToken(CancelToken);
+
+        #[pymethods]
+        impl PyCancelToken {
+            #[new]
+            fn new() -> Self {
+                Self(CancelToken::new())
+            }
+
+            fn cancel(&self) {
+                self.0.cancel();
+            }
+
+            #[getter]
+            fn cancelled(&self) -> bool {
+                self.0.is_cancelled()
+            }
+        }
 
         #[pymodule_init]
         fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -487,7 +516,8 @@ mod anthias_native {
             m.add(
                 "NecNotSupportedError",
                 py.get_type::<NecNotSupportedError>(),
-            )
+            )?;
+            m.add("NecCancelledError", py.get_type::<NecCancelledError>())
         }
 
         fn to_py(err: Error) -> PyErr {
@@ -496,6 +526,7 @@ mod anthias_native {
                 Error::NotSupported | Error::NullMessage => {
                     NecNotSupportedError::new_err(err.to_string())
                 }
+                Error::Cancelled => NecCancelledError::new_err(err.to_string()),
                 Error::InvalidArgument(what) => PyValueError::new_err(what),
                 other => NecError::new_err(other.to_string()),
             }
@@ -634,15 +665,22 @@ mod anthias_native {
         }
 
         /// Everything the display reports (``necpd::diagnostics``).
+        /// Raising ``cancel`` stops it before its next command with
+        /// ``NecCancelledError``.
         #[pyfunction]
-        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000, cancel=None))]
         fn diagnostics<'py>(
             py: Python<'py>,
             target: &str,
             monitor_id: &str,
             timeout_ms: u64,
+            cancel: Option<&Bound<'py, PyCancelToken>>,
         ) -> PyResult<Bound<'py, PyAny>> {
-            let snapshot = with_monitor(py, target, monitor_id, timeout_ms, snapshot)?;
+            let token = cancel.map(|t| t.get().0.clone());
+            let snapshot = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+                m.set_cancel_token(token);
+                snapshot(m)
+            })?;
             value_to_py(py, &snapshot)
         }
 

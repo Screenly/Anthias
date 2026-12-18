@@ -183,6 +183,9 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
     the cached report is cleared and ``None`` returned, so a device that
     moved from a Sharp/NEC display to a TV does not keep showing the old
     one. The viewer bounds the work (``cec_client.DIAGNOSTICS_TIMEOUT_MS``).
+    A snapshot a power request cancelled keeps the previous report: the
+    display is fine, and a power command is not a reason to blank its
+    health.
     """
     r = utils.connect_to_redis()
     backend = display_control_backend()
@@ -201,6 +204,9 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
         if reply.get('backend') != backend:
             r.delete(DISPLAY_DIAGNOSTICS_KEY)
             return None
+        if reply.get('preempted'):
+            cached = get_display_diagnostics()
+            return cached if 'updated_at' in cached else None
         if 'data' in reply:
             report['data'] = reply['data']
         else:

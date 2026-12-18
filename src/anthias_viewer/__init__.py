@@ -927,6 +927,9 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
     payload: dict[str, Any] = {'backend': backend.name}
     try:
         payload['data'] = backend.diagnostics()
+    except backend.preempted_errors():
+        logger.info('%s diagnostics yielded to a power request', backend.name)
+        payload['preempted'] = True
     except backend.errors() as exc:
         logger.warning('%s diagnostics failed: %s', backend.name, exc)
         payload['error'] = str(exc)

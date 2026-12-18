@@ -12,7 +12,8 @@ not hosting the Pi can be driven too.
 The protocol lives in Rust (``Screenly-Labs/necpd``, exposed as
 ``anthias_native.necpd``); this module is the Anthias side of it: which
 display to talk to, the lock that keeps two commands off the wire at
-once, and the translation into the ``PowerStatus`` vocabulary the CEC
+once, power requests taking priority over a diagnostics snapshot (they
+cancel it before its next command), and the translation into the ``PowerStatus`` vocabulary the CEC
 backend already uses. Like CEC, it runs in the viewer, the one
 container that can open the UART on every deployment (see
 ``cec_client``).
@@ -54,6 +55,12 @@ _LOCK_WAIT_S = 5
 
 _lock = threading.Lock()
 
+#: The running diagnostics snapshot's cancel token, if any. Guarded by
+#: ``_snapshot_lock``, never by ``_lock``, so a power request can reach
+#: it while the snapshot holds the wire.
+_snapshot_cancel: Any = None
+_snapshot_lock = threading.Lock()
+
 
 class NecBusyError(Exception):
     """Another command was on the wire; nothing was sent."""
@@ -65,6 +72,10 @@ class NecUnavailableError(Exception):
 
 class NecConfigurationError(Exception):
     """Invalid Sharp/NEC configuration."""
+
+
+class NecPreemptedError(Exception):
+    """A power request cancelled the diagnostics snapshot."""
 
 
 def _native() -> ModuleType:
@@ -89,6 +100,7 @@ def errors() -> tuple[type[BaseException], ...]:
         NecUnavailableError,
         NecBusyError,
         NecConfigurationError,
+        NecPreemptedError,
     )
     try:
         return (*base, _native().NecError)
@@ -169,10 +181,24 @@ def probe() -> bool:
     return True
 
 
+def _preempt_diagnostics() -> None:
+    """Stop a running diagnostics snapshot before its next command.
+
+    Power requests come from people and schedules and must not wait out
+    a health poll that can take far longer than ``_LOCK_WAIT_S``. The
+    snapshot finishes the command already on the wire and then lets go
+    of the lock, within about one command round-trip.
+    """
+    with _snapshot_lock:
+        if _snapshot_cancel is not None:
+            _snapshot_cancel.cancel()
+
+
 def power_status() -> PowerStatus:
     """The display's power state."""
     from anthias_native import necpd as native
 
+    _preempt_diagnostics()
     raw = _run(
         lambda where, mid: native.display_power_status(
             where, monitor_id=mid, timeout_ms=TIMEOUT_MS
@@ -189,6 +215,7 @@ def set_power(on: bool) -> tuple[int, int]:
     """
     from anthias_native import necpd as native
 
+    _preempt_diagnostics()
     return _run(
         lambda where, mid: native.display_set_power(
             where, on, monitor_id=mid, timeout_ms=TIMEOUT_MS
@@ -201,13 +228,31 @@ def diagnostics() -> dict[str, Any]:
 
     See ``necpd::diagnostics`` for the fields. A field the
     display does not support is reported with an ``error`` rather than
-    failing the whole snapshot.
+    failing the whole snapshot. Raises ``NecPreemptedError`` when a
+    power request cancelled it (``_preempt_diagnostics``); the token is
+    registered before the wire lock is taken, so a power request that
+    arrives while the snapshot is still waiting for the lock cancels it
+    too, before anything is sent.
     """
-    snapshot = _run(
-        lambda where, mid: _native().diagnostics(
-            where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+    global _snapshot_cancel
+    native = _native()
+    token = native.CancelToken()
+    with _snapshot_lock:
+        _snapshot_cancel = token
+    try:
+        snapshot = _run(
+            lambda where, mid: native.diagnostics(
+                where, monitor_id=mid, timeout_ms=TIMEOUT_MS, cancel=token
+            )
         )
-    )
+    except native.NecCancelledError as exc:
+        raise NecPreemptedError(
+            'diagnostics cancelled for a power request'
+        ) from exc
+    finally:
+        with _snapshot_lock:
+            if _snapshot_cancel is token:
+                _snapshot_cancel = None
     result = dict(snapshot)
     result['detection'] = detect()
     return result

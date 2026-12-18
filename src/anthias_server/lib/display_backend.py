@@ -55,6 +55,13 @@ class DisplayBackend(Protocol):
         """Exceptions meaning "nothing was sent, try again"."""
         ...
 
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        """Exceptions meaning a power request cancelled ``diagnostics``.
+
+        Not a failure: the display is fine, so the last report stands.
+        """
+        ...
+
     def power_status(self) -> PowerStatus: ...
 
     def set_power(self, on: bool) -> tuple[int, int]:
@@ -72,6 +79,9 @@ class CecBackend:
 
     def busy_errors(self) -> tuple[type[BaseException], ...]:
         return (cec.CecBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
 
     def power_status(self) -> PowerStatus:
         return cec.power_status()
@@ -102,6 +112,9 @@ class NecBackend:
 
     def busy_errors(self) -> tuple[type[BaseException], ...]:
         return (necpd.NecBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return (necpd.NecPreemptedError,)
 
     def power_status(self) -> PowerStatus:
         return necpd.power_status()
