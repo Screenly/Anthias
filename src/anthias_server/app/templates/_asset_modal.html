@@ -32,7 +32,7 @@
         {% comment %} WAI-ARIA tabs: one tab stop for the whole strip, arrow
            keys move between tabs and select as they go. The list items
            are presentation so the tablist owns the tabs directly. {% endcomment %}
-        <ul class="app-tabs mb-4" id="add-asset-nav-tabs"
+        <ul class="app-tabs" id="add-asset-nav-tabs"
           role="tablist" aria-label="Asset source"
           @keydown.right.prevent="tab = {uri: 'file', file: 'apps', apps: 'uri'}[tab]; $nextTick(() => $el.querySelector('[aria-selected=true]').focus())"
           @keydown.left.prevent="tab = {uri: 'apps', file: 'uri', apps: 'file'}[tab]; $nextTick(() => $el.querySelector('[aria-selected=true]').focus())">
@@ -290,7 +290,7 @@
             {# Manifest-driven settings render here (empty for no-config apps). #}
             <div class="app-cfg-fields" x-ref="configHost"></div>
 
-            <p class="app-cfg-nosettings muted-label m-0" x-show="!hasConfig">
+            <p class="app-cfg-nosettings muted-label" x-show="!hasConfig">
               This app has no settings — it's ready to add.
             </p>
           </div>
@@ -586,7 +586,7 @@
                       placeholder="0">
                     <label for="edit-refresh-interval">Auto-refresh interval (seconds)</label>
                   </div>
-                  <p class="modal-section__hint mt-2 mb-0">
+                  <p class="modal-section__hint">
                     Reload the page on this cadence so dashboards stay current. Empty or 0 disables.
                   </p>
                   {% comment %}
@@ -606,7 +606,7 @@
                       :value="(editAsset.metadata && editAsset.metadata.headers) ? Object.entries(editAsset.metadata.headers).map(function (e) { return e[0] + ': ' + e[1] }).join('\n') : ''"></textarea>
                     <label for="edit-custom-headers">Custom HTTP headers</label>
                   </div>
-                  <p class="modal-section__hint mt-2 mb-0">
+                  <p class="modal-section__hint">
                     One <code>Name: Value</code> per line, sent only with requests to the asset's own origin (same scheme, host, and port). Leave empty for none.
                   </p>
                   {% comment %}
@@ -630,7 +630,7 @@
                         :value="(editAsset.metadata && editAsset.metadata.idle_timeout_s) || {{ idle_timeout_s_default }}">
                       <label for="edit-idle-timeout">Reset after idle (seconds)</label>
                     </div>
-                    <p class="modal-section__hint mt-2 mb-0">
+                    <p class="modal-section__hint">
                       Lets people use the page on a touchscreen. While someone is using it the playlist waits; after this many seconds without a touch the page starts over and the playlist moves on.
                     </p>
                     {% comment %}
@@ -647,7 +647,7 @@
                         <input type="checkbox" class="app-check-input" id="edit-touch-home" name="touch_home" value="true" :checked="editAsset.touch_home === true">
                         <label class="app-check-label ml-2" for="edit-touch-home">Start here on touch</label>
                       </div>
-                      <p class="modal-section__hint mt-2 mb-0">
+                      <p class="modal-section__hint">
                         A touch on any other asset jumps straight to this page. Only one asset can have this; switching it on here switches it off for the other.
                       </p>
                       <div class="app-floating app-floating--lifted mt-3">
@@ -657,7 +657,7 @@
                           :value="(editAsset.metadata && editAsset.metadata.allowed_sites) ? editAsset.metadata.allowed_sites.join('\n') : ''"></textarea>
                         <label for="edit-allowed-sites">Allowed sites</label>
                       </div>
-                      <p class="modal-section__hint mt-2 mb-0">
+                      <p class="modal-section__hint">
                         The page can always open other pages on its own site. To let it open other sites too, list them here, one per line: a host such as <code>booking.example.com</code>, <code>*.example.com</code> for a site and all its subdomains, or <code>https://pay.example.com</code> to pin the scheme. Everything else is blocked.
                       </p>
                     </div>

@@ -1,0 +1,61 @@
+/* ----------------------------------------------------------------------
+ * Surface (card) component
+ *
+ * `.surface` declares a *context*, not just a background — it exposes
+ * --surface-* CSS custom properties (text colour, muted text, scrim
+ * for hover tints, divider colour, anchor colour) that every child
+ * component reads. `.surface--active` overrides the context tokens to
+ * flip contrast for the dark gradient variant — children don't need
+ * per-component overrides to know "I'm on a dark surface now".
+ * ---------------------------------------------------------------------- */
+.surface {
+  --surface-bg: var(--color-surface);
+  --surface-text: var(--color-fg);
+  --surface-text-muted: var(--color-fg-muted);
+  --surface-text-faint: var(--color-fg-muted);
+  --surface-divider: var(--color-border);
+  --surface-scrim-2: var(--color-scrim-2);
+  --surface-scrim-5: var(--color-scrim-5);
+  --surface-scrim-8: var(--color-scrim-8);
+  --surface-scrim-10: var(--color-scrim-10);
+  --surface-anchor: var(--color-link);
+  --surface-anchor-hover: var(--color-link-hover);
+  background: var(--surface-bg);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: calc(var(--spacing) * 8);
+  color: var(--surface-text);
+}
+
+.surface--active {
+  --surface-bg: linear-gradient(180deg, var(--color-feature-from) 0%, var(--color-feature-to) 100%);
+  --surface-text: var(--color-on-feature);
+  --surface-text-muted: var(--color-on-feature-muted);
+  --surface-text-faint: var(--color-on-feature-faint);
+  --surface-divider: var(--color-feature-divider);
+  --surface-scrim-2: var(--color-paper-4);
+  --surface-scrim-5: var(--color-paper-8);
+  --surface-scrim-8: var(--color-paper-10);
+  --surface-scrim-10: var(--color-paper-15);
+  --surface-anchor: var(--color-accent);
+  --surface-anchor-hover: var(--color-accent);
+}
+
+.surface__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+  margin-bottom: calc(var(--spacing) * 4);
+}
+.surface__header h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.surface__header .surface__count {
+  font-size: 0.75rem;
+  color: var(--surface-text-muted);
+  font-variant-numeric: tabular-nums;
+}

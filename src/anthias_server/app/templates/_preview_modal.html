@@ -36,7 +36,7 @@
         <iframe
           class="preview-media preview-media--frame"
           {% comment %}Shielded from a file drag in flight — see
-             .preview-media--frame in _styles.scss.{% endcomment %}
+             .preview-media--frame in css/components/modal.css.{% endcomment %}
           :class="pageDragActive && 'is-drag-shielded'"
           :src="previewAsset.uri"
           :title="`Preview of ${previewAsset.name || previewAsset.uri}`"

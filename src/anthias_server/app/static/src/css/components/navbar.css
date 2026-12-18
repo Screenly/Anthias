@@ -1,0 +1,86 @@
+/* ----------------------------------------------------------------------
+ * Navbar (component partial reuses these classes)
+ * ---------------------------------------------------------------------- */
+.app-nav {
+  height: var(--nav-height);
+  padding: 0;
+  background: var(--color-chrome) !important;
+  backdrop-filter: blur(10px) saturate(140%);
+  border-bottom: 1px solid var(--color-paper-6);
+  /* Below the lg breakpoint (1024px, matching Tailwind's `lg:`) the
+   * menu is gated by the hamburger toggle. Without intervention the
+   * open menu spills past the 4.5rem navbar bg and overlays the
+   * page-header text — see issue #2826. Anchor the open menu as an
+   * absolute dropdown panel below the brand row so it carries its
+   * own background and the body's padding-top reservation stays
+   * accurate. The Tailwind `.fixed` utility on the <nav> already
+   * provides the positioned ancestor — don't add a competing
+   * position here, since this rule is non-layered and would beat
+   * `@layer utilities { .fixed }` in the cascade. */
+}
+@media (max-width: 1023px) {
+  .app-nav #navbarNav {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4) calc(var(--spacing) * 3);
+    background: var(--color-chrome-scrim);
+    backdrop-filter: blur(10px) saturate(140%);
+    border-bottom: 1px solid var(--color-paper-6);
+    box-shadow: var(--shadow-md);
+  }
+  .app-nav .app-nav-items {
+    gap: 0;
+  }
+  .app-nav .app-tab-link {
+    width: 100%;
+    padding: 0.65rem 0.75rem !important;
+  }
+}
+.app-nav .app-nav-brand {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+}
+.app-nav .app-nav-brand img {
+  height: 28px;
+}
+.app-nav .app-tab-link {
+  color: var(--color-on-chrome-muted) !important;
+  padding: 0.45rem 0.85rem !important;
+  border-radius: var(--radius-md);
+  font-weight: 500;
+  font-size: 0.95rem;
+  transition: color var(--t-fast), background var(--t-fast);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.app-nav .app-tab-link i {
+  font-size: 0.95em;
+  opacity: 0.85;
+}
+.app-nav .app-tab-link:hover {
+  color: var(--color-on-chrome) !important;
+  background: var(--color-paper-6);
+}
+.app-nav .app-tab-link.active {
+  color: var(--color-on-chrome) !important;
+  background: var(--color-paper-10);
+}
+.app-nav .divider-vertical {
+  width: 1px;
+  height: 1.5rem;
+  background: var(--color-paper-12);
+  margin: 0 calc(var(--spacing) * 2);
+}
+.app-nav .app-nav-toggler {
+  border: 1px solid var(--color-paper-15);
+  color: var(--color-on-chrome);
+  padding: 0.4rem 0.55rem;
+}
+.app-nav .app-nav-toggler:focus {
+  box-shadow: var(--focus-ring);
+}

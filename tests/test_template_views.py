@@ -3943,7 +3943,7 @@ def test_safe_local_asset_path_rejects_symlink_escape(
 
 # ---------------------------------------------------------------------------
 # Bootstrap-removal guard — fail loudly if anyone reintroduces a
-# Bootstrap dependency. The component classes in _styles.scss are now
+# Bootstrap dependency. The component classes in css/components/ are now
 # fully namespaced under `.app-*` (.app-btn, .app-form-control, etc.),
 # so a stray Bootstrap class in a template no longer styles to anything
 # — these tests catch the silently-broken markup before it ships.
@@ -4143,14 +4143,14 @@ def test_every_app_class_in_templates_is_styled() -> None:
     import re
     from pathlib import Path
 
-    root = Path(__file__).resolve().parent.parent
-    scss = (
-        root / 'src/anthias_server/app/static/sass/_styles.scss'
-    ).read_text()
+    from tests.test_design_tokens import component_css
 
-    # Resolve `&` against the enclosing selector, because most component
-    # children are written nested: `.app-card { &__name { … } }` defines
-    # .app-card__name, which a literal search would never see.
+    root = Path(__file__).resolve().parent.parent
+    scss = component_css()
+
+    # Resolve `&` against the enclosing selector, so a component child
+    # written nested (`.app-card { &__name { … } }`) still counts as
+    # defining .app-card__name.
     defined: set[str] = set()
     stack: list[list[str]] = []
     class_re = re.compile(r'\.(app-[a-z0-9_-]+)')
@@ -4232,7 +4232,7 @@ def test_every_app_class_in_templates_is_styled() -> None:
                 if not styled:
                     missing.append(f'{path.name}: {tok}')
     assert not missing, (
-        'Templates use .app-* classes that _styles.scss never defines, '
+        'Templates use .app-* classes that css/components/ never defines, '
         'so these elements render unstyled:\n  ' + '\n  '.join(missing)
     )
 

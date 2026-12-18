@@ -13,18 +13,25 @@
  *                  motion. Not a lesser tier: they live there only
  *                  because v4 has no @theme namespace to hold them.
  *
- * Two stylesheets are built, and both are linked by all four document
- * roots (base.html, login.html, _error.html, splash-page.html):
+ * One stylesheet is built, dist/css/tailwind.css, and all the document
+ * roots link it. It holds, in cascade-layer order:
  *
- *   dist/css/tailwind.css   this file — tokens, preflight, utilities
- *   dist/css/anthias.css    sass/_styles.scss — the .app-* components
+ *   theme       the tokens below
+ *   base        Tailwind's preflight, then css/elements.css (bare tags)
+ *   vendor      flatpickr and leaflet, inlined
+ *   components  css/components/*.css, the token-driven classes
+ *               (.app-btn, .surface, .modal-card, .stat-card, ...)
+ *   utilities   Tailwind utilities, generated from the templates
  *
- * anthias.css loads SECOND and both are unlayered, so a declaration
- * there beats the same name here. That is why _styles.scss declares no
- * tokens at all, enforced by tests/test_design_tokens.py.
+ * A utility always beats a component class, and a component class
+ * always beats vendor CSS, whatever their specificity. The components
+ * used to be a second, unlayered sheet compiled by sass, where the
+ * opposite held; tests/test_design_tokens.py keeps tokens declared only
+ * in the three files above.
  *
- * Tabler Icons stays a separate <link>: it references its font files
- * with relative URLs that would not resolve from our bundle.
+ * Tabler Icons is a second, optional sheet (src/tabler-icons.css),
+ * linked after this one by every page that draws a glyph. The splash
+ * draws none and skips it. It joins the `vendor` layer declared here.
  */
 
 /* `source(none)` disables Tailwind's automatic scan of the working
@@ -45,12 +52,12 @@
  * @source globs below is invalid CSS even though Tailwind resolves it
  * happily. Keep this block contiguous and keep @source under it.
  *
- * Order within the block does not carry meaning. Every file imported
- * here declares custom properties on :root or a [data-theme] selector,
- * and none of them declares a name another one does, so nothing here
- * depends on who lands last:
+ * The layer statement comes first so it, and not the first @import to
+ * name a layer, fixes the layer order. Within a layer, order is source
+ * order:
  *
- *   flatpickr, leaflet  vendor CSS, inlined rather than fetched
+ *   flatpickr, leaflet  vendor CSS, inlined rather than fetched, in
+ *                       their own layer so components can restyle them
  *   palette.css         primitives, plain properties and NOT @theme, so
  *                       they cannot become utility classes: a component
  *                       naming `bg-plum-700` has hardcoded a colour and
@@ -58,13 +65,46 @@
  *   theme-dark.css      the dark overrides, which win on specificity
  *                       (:root[data-theme] is 0,2,0) rather than order
  *   base.css            tokens with no @theme namespace to live in
+ *   fonts.css           the vendored Plus Jakarta Sans faces
+ *   elements.css        bare-tag defaults, after preflight in `base`
+ *   components/*.css    one file per component family. Order matters
+ *                       here: files were split from one sheet, and a
+ *                       later rule still wins a specificity tie
  */
+@layer theme, base, vendor, components, utilities;
 @import "tailwindcss" source(none);
-@import "flatpickr/dist/flatpickr.css";
-@import "leaflet/dist/leaflet.css";
+@import "flatpickr/dist/flatpickr.css" layer(vendor);
+@import "leaflet/dist/leaflet.css" layer(vendor);
 @import "./css/palette.css";
 @import "./css/theme-dark.css";
 @import "./css/base.css";
+@import "./css/fonts.css";
+@import "./css/elements.css" layer(base);
+/* Components, in cascade order: a later file wins a tie with an earlier
+ * one, so append new files rather than sorting this list. */
+@import "./css/components/typography.css" layer(components);
+@import "./css/components/surface.css" layer(components);
+@import "./css/components/buttons.css" layer(components);
+@import "./css/components/asset-table.css" layer(components);
+@import "./css/components/schedule-chip.css" layer(components);
+@import "./css/components/switch.css" layer(components);
+@import "./css/components/action-group.css" layer(components);
+@import "./css/components/empty-state.css" layer(components);
+@import "./css/components/modal.css" layer(components);
+@import "./css/components/forms.css" layer(components);
+@import "./css/components/system-info.css" layer(components);
+@import "./css/components/settings.css" layer(components);
+@import "./css/components/navbar.css" layer(components);
+@import "./css/components/footer.css" layer(components);
+@import "./css/components/splash.css" layer(components);
+@import "./css/components/login.css" layer(components);
+@import "./css/components/upload.css" layer(components);
+@import "./css/components/toast.css" layer(components);
+@import "./css/components/progress.css" layer(components);
+@import "./css/components/layout.css" layer(components);
+@import "./css/components/bulk-actions.css" layer(components);
+@import "./css/components/apps.css" layer(components);
+@import "./css/components/management.css" layer(components);
 
 /* Native checkbox, radio and select widgets ignore almost every
  * property until this plugin swaps them for styleable elements. It was
@@ -153,6 +193,9 @@
   --color-chrome: rgb(15 0 25 / 0.8);
   --color-chrome-soft: rgb(15 0 25 / 0.5);
   --color-chrome-scrim: rgb(15 0 25 / 0.97);
+  /* Behind an open modal: the same ink, at a weight that dims the page
+   * without hiding it. */
+  --color-overlay: rgb(15 0 25 / 0.55);
   --color-on-chrome: #ffffff;
   --color-on-chrome-muted: var(--color-paper-65);
   --color-on-chrome-faint: var(--color-paper-55);

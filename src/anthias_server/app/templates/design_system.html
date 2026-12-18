@@ -18,7 +18,6 @@
   <title>Design system · Anthias</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
-  <link href="{% static 'dist/css/anthias.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
   <style>
     /* Page-local scaffolding. Not part of the design system: this is
@@ -290,13 +289,11 @@
     <h2>Breakpoints</h2>
     <p class="ds-lede">
       Written once, in <code>@theme</code>. Markup uses <code>lg:</code>
-      and CSS that Tailwind compiles (<code>base.css</code>,
-      <code>theme-dark.css</code>) uses <code>@variant lg</code>; both
-      resolve here. The component sheet is different:
-      <code>_styles.scss</code> is compiled by sass and never passes
-      through Tailwind, so <code>@variant</code> is not available to it
-      and it writes plain media queries against these same pixel values.
-      A few component rules there use off-scale widths (420, 540, 720,
+      and CSS that Tailwind compiles uses <code>@variant lg</code>; both
+      resolve here. The component files under <code>css/components/</code>
+      still write plain media queries against these same values, carried
+      over from when they were a separate sass sheet; <code>@variant</code>
+      works there now. A few component rules use off-scale widths (420, 540, 720,
       880, 1100) for the case where a component runs out of room rather
       than the page.
     </p>

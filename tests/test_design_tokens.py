@@ -26,8 +26,20 @@ STATIC = REPO / 'src/anthias_server/app/static/src'
 ENTRY = STATIC / 'tailwind.css'
 PALETTE = STATIC / 'css/palette.css'
 DARK = STATIC / 'css/theme-dark.css'
-SASS = REPO / 'src/anthias_server/app/static/sass'
+COMPONENTS = STATIC / 'css/components'
+ELEMENTS = STATIC / 'css/elements.css'
 TEMPLATES = REPO / 'src/anthias_server/app/templates'
+
+
+def component_sheets() -> list[Path]:
+    """The files imported into @layer components and @layer base."""
+    return [ELEMENTS, *sorted(COMPONENTS.glob('*.css'))]
+
+
+def component_css() -> str:
+    """Every component rule, as one string, for name lookups."""
+    return '\n'.join(sheet.read_text() for sheet in component_sheets())
+
 
 # WCAG AA for normal text. Lighthouse reports a failure below this.
 #
@@ -336,10 +348,7 @@ BOOTSTRAP_BREAKPOINTS = ('576px', '992px', '1200px', '1400px')
 
 
 def _stylesheets() -> list[Path]:
-    sheets = sorted(STATIC.rglob('*.css'))
-    if SASS.is_dir():
-        sheets += sorted(SASS.rglob('*.scss'))
-    return sheets
+    return sorted(STATIC.rglob('*.css'))
 
 
 def test_no_bootstrap_palette_values_in_stylesheets() -> None:
@@ -392,7 +401,7 @@ def test_no_bootstrap_grid_breakpoints_in_stylesheets() -> None:
 
 
 # Namespaces that belong to the token layer. A declaration of one of
-# these inside the SCSS is a second source of truth for a name @theme
+# these inside a component file is a second source of truth for a name @theme
 # already owns.
 TOKEN_PREFIXES = (
     '--color-',
@@ -419,31 +428,31 @@ COMPONENT_LOCAL = (
 # on one line is the same reintroduction as a multi-line block. A var()
 # READ never matches, because the name is followed by `)` or `,`, never
 # by a colon.
-_SCSS_DECL = re.compile(r'(--[a-z0-9-]+)\s*:')
+_TOKEN_DECL = re.compile(r'(--[a-z0-9-]+)\s*:')
 
 
-def test_scss_declares_no_design_tokens() -> None:
-    """The SCSS may READ tokens; it may not DECLARE them.
+def test_components_declare_no_design_tokens() -> None:
+    """Component CSS may READ tokens; it may not DECLARE them.
 
     This guards the failure that the "single authority" refactor did not
-    actually close on its first pass. _styles.scss kept its own :root
-    block declaring 39 names that @theme also declared, and because
-    anthias.css loads after tailwind.css and both were unlayered, the
-    SCSS won all 39 - @theme won none. Every consequence was silent:
-    --radius-sm rendered 4px while @theme said 0.25rem, and the contrast
-    test above scored @theme values the browser never painted.
+    actually close on its first pass. The old sass component sheet kept
+    its own :root block declaring 39 names that @theme also declared,
+    and because it loaded after tailwind.css, it won all 39 - @theme won
+    none. Every consequence was silent: --radius-sm rendered 4px while
+    @theme said 0.25rem, and the contrast test above scored @theme
+    values the browser never painted.
 
-    Nothing about that is visible in a diff of either file alone, which
-    is why it needs a test rather than a convention.
+    The components now live in @layer components, which still sits
+    above @layer theme, so a declaration there would still win. Nothing
+    about that is visible in a diff of either file alone, which is why
+    it needs a test rather than a convention.
     """
     offenders = []
-    for sheet in _stylesheets():
-        if sheet.suffix != '.scss':
-            continue
+    for sheet in component_sheets():
         for lineno, line in enumerate(sheet.read_text().splitlines(), 1):
-            if line.lstrip().startswith(('//', '*', '/*')):
+            if line.lstrip().startswith(('*', '/*')):
                 continue
-            for match in _SCSS_DECL.finditer(line):
+            for match in _TOKEN_DECL.finditer(line):
                 name = match[1]
                 if name in COMPONENT_LOCAL:
                     continue
@@ -452,12 +461,66 @@ def test_scss_declares_no_design_tokens() -> None:
                         f'  {sheet.relative_to(REPO)}:{lineno} {name}'
                     )
     assert not offenders, (
-        'Design tokens declared in SCSS. anthias.css loads after '
-        'tailwind.css, so these silently override @theme and nothing '
-        'renders the value the token layer says it does. Declare the '
-        'token in tailwind.css (@theme), palette.css (primitive) or '
-        'base.css (no @theme namespace), and read it here with var():\n'
-        + '\n'.join(offenders)
+        'Design tokens declared in component CSS. @layer components '
+        'beats @layer theme, so these silently override @theme and '
+        'nothing renders the value the token layer says it does. '
+        'Declare the token in tailwind.css (@theme), palette.css '
+        '(primitive) or base.css (no @theme namespace), and read it '
+        'here with var():\n' + '\n'.join(offenders)
+    )
+
+
+_COLOUR_LITERAL = re.compile(
+    r'#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\('
+)
+
+
+def test_component_css_has_no_colour_literals() -> None:
+    """Component CSS names colours through tokens, never as literals.
+
+    A literal does not follow the theme, and it is a second copy of a
+    value the palette already owns. Primitives (var(--color-plum-500))
+    are allowed here, for the brand furniture that stays the same in
+    both themes; a raw #7c30cd is not. data: URIs are exempt, because an
+    SVG inside one cannot read a custom property.
+    """
+    offenders = []
+    for sheet in component_sheets():
+        text = re.sub(
+            r'/\*.*?\*/',
+            lambda m: re.sub(r'[^\n]', ' ', m[0]),
+            sheet.read_text(),
+            flags=re.DOTALL,
+        )
+        text = re.sub(r'url\("data:[^"]*"\)', 'url()', text)
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for match in _COLOUR_LITERAL.finditer(line):
+                offenders.append(
+                    f'  {sheet.relative_to(REPO)}:{lineno} {match[0]}'
+                )
+    assert not offenders, (
+        'Colour literals in component CSS. Use a role from @theme in '
+        'tailwind.css, or a primitive from palette.css for colour that '
+        'must not change with the theme:\n' + '\n'.join(offenders)
+    )
+
+
+def test_templates_style_nothing_with_colour_literals() -> None:
+    """No hard-coded colour in a template's style attribute or block."""
+    offenders = []
+    for path in sorted(TEMPLATES.rglob('*.html')):
+        text = path.read_text()
+        styles = re.finditer(
+            r'\bstyle="([^"]*)"|<style[^>]*>(.*?)</style>', text, re.DOTALL
+        )
+        for style in styles:
+            body = style[1] if style[1] is not None else style[2]
+            for match in _COLOUR_LITERAL.finditer(body):
+                lineno = text.count('\n', 0, style.start()) + 1
+                offenders.append(f'  {path.name}:{lineno} {match[0]}')
+    assert not offenders, (
+        'Colour literals in template styles. Use a utility such as '
+        'bg-surface, or var(--color-*):\n' + '\n'.join(offenders)
     )
 
 
@@ -541,7 +604,10 @@ _BG = re.compile(r'\bbackground(?:-color)?\s*:\s*var\((--[a-z0-9-]+)\)')
 _FG = re.compile(r'(?<![-\w])color\s*:\s*var\((--[a-z0-9-]+)\)')
 
 
-def _blocks(scss: str) -> list[tuple[str, str, int]]:
+_STATE = re.compile(r'(?::[\w-]+(?:\([^)]*\))?)+$')
+
+
+def _blocks(css: str) -> list[tuple[str, str, int]]:
     """Every rule block as (effective color, background, line).
 
     Resolved when the block CLOSES, not as declarations stream past:
@@ -549,28 +615,50 @@ def _blocks(scss: str) -> list[tuple[str, str, int]]:
     and a single pass would judge the fill before knowing what text
     sits on it. That ordering is exactly how .app-btn-danger looked.
 
-    `color` is inherited into nested blocks, so a `&:hover` that sets
-    only a background is still checked against its parent's colour.
+    A state rule inherits the colour of the rule it is a state of, so
+    `.app-btn-danger:hover` setting only a background is still checked
+    against the colour `.app-btn-danger` sets. The same goes for a rule
+    nested in an at-rule, such as a media query that restyles `.x`.
     """
-    scss = re.sub(r'/\*.*?\*/', ' ', scss, flags=re.DOTALL)
-    scss = re.sub(r'//[^\n]*', ' ', scss)
+    css = re.sub(r'/\*.*?\*/', ' ', css, flags=re.DOTALL)
     out: list[tuple[str, str, int]] = []
-    # One frame per open block, kept as two parallel stacks: the colour
-    # in effect, and the backgrounds seen so far in that block.
+    # Colour declared by each selector so far, for the state lookup.
+    known: dict[str, str] = {}
+    # One frame per open block: its selectors, the colour in effect, and
+    # the backgrounds seen so far in that block.
+    selectors: list[list[str]] = [[]]
     colours: list[str] = ['']
     backgrounds: list[list[tuple[str, int]]] = [[]]
     buf = ''
     line = 1
-    for char in scss:
+    for char in css:
         if char == '\n':
             line += 1
         if char == '{':
-            colours.append(colours[-1])
+            prelude = buf.strip()
+            sels = (
+                []
+                if prelude.startswith('@')
+                else [s.strip() for s in prelude.split(',') if s.strip()]
+            )
+            inherited = colours[-1] or next(
+                (
+                    known[_STATE.sub('', s)]
+                    for s in sels
+                    if _STATE.sub('', s) in known
+                ),
+                '',
+            )
+            selectors.append(sels)
+            colours.append(inherited)
             backgrounds.append([])
             buf = ''
         elif char == '}':
             if len(colours) > 1:
                 colour = colours.pop()
+                for sel in selectors.pop():
+                    if colour:
+                        known.setdefault(sel, colour)
                 out += [(colour, bg, at) for bg, at in backgrounds.pop()]
             buf = ''
         elif char == ';':
@@ -593,17 +681,18 @@ def test_ink_tokens_are_not_used_as_fills() -> None:
     with no text on it — the load-average bar, a legend swatch, the map
     pin — correctly uses the ink role and correctly lightens in dark.
     """
-    scss = (SASS / '_styles.scss').read_text()
     offenders = []
-    for fg, bg, line in _blocks(scss):
-        expected = INK_ON_FILL.get(fg)
-        # The whole family is allowed: -fill, -fill-hover, -fill-active
-        # are one ramp, and the next test holds every rung to AA.
-        if expected and not bg.startswith(expected):
-            offenders.append(
-                f'  _styles.scss:{line} color {fg} on background {bg}, '
-                f'expected {expected}*'
-            )
+    for sheet in component_sheets():
+        for fg, bg, line in _blocks(sheet.read_text()):
+            expected = INK_ON_FILL.get(fg)
+            # The whole family is allowed: -fill, -fill-hover,
+            # -fill-active are one ramp, and the next test holds every
+            # rung to AA.
+            if expected and not bg.startswith(expected):
+                offenders.append(
+                    f'  {sheet.name}:{line} color {fg} on background '
+                    f'{bg}, expected {expected}*'
+                )
     assert not offenders, (
         'A foreground role is painted on a background that is not its '
         'guaranteed partner, so contrast is whatever the two happen to '

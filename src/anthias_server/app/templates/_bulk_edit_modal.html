@@ -42,7 +42,7 @@
         {% csrf_token %}
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <div class="modal-card__body">
-          <p class="modal-section__hint mt-0">
+          <p class="modal-section__hint">
             Tick a field to change it on every selected asset. Unticked
             fields are left as they are.
           </p>
@@ -76,7 +76,7 @@
                 <input type="number" class="app-input" id="bulk-duration" name="duration" min="0" step="1" required :disabled="!applyDuration">
                 <label for="bulk-duration">Duration (seconds)</label>
               </div>
-              <p class="modal-section__hint mt-2 mb-0">
+              <p class="modal-section__hint">
                 Video assets keep their measured length — duration only
                 applies to images and web pages.
               </p>
@@ -100,7 +100,7 @@
                   <label for="bulk-play-to">Play until</label>
                 </div>
               </div>
-              <p class="modal-section__hint mt-2 mb-0">
+              <p class="modal-section__hint">
                 Leave both empty to clear the time window (play all day).
               </p>
             </div>

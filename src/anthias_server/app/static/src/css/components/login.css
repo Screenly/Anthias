@@ -1,0 +1,129 @@
+/* ----------------------------------------------------------------------
+ * Login / pre-auth — same gradient background as the splash so the
+ *      pre-dashboard surface feels like one product, then a light card
+ *      with the existing app-floating inputs.
+ * ---------------------------------------------------------------------- */
+/* Templates that paint a full-bleed pre-auth/error layout opt into this
+ * body class so the global 4.5rem navbar offset doesn't shift the card
+ * down (and so `main`'s default block margins don't open a gap above
+ * the gradient). */
+body.auth-body {
+  padding-top: 0;
+  background-color: var(--color-canvas-deep);
+}
+
+/* The `main { min-height: auto; padding: 0 }` reset that used to live
+ * inside the block above was neutralising the global `main` rule, but
+ * `body.auth-body main` (0,1,2) also outranked `.auth-shell` (0,1,0) —
+ * so the shell's `min-height: 100vh` never applied and the login and
+ * error cards have been top-aligned rather than vertically centred.
+ *
+ * The reset is unnecessary: `.auth-shell` already outranks the bare
+ * `main` selector (0,0,1) on its own, so it can just own its box. */
+.auth-page {
+  min-height: 100vh;
+  font-family: var(--font-sans, "Plus Jakarta Sans", system-ui, sans-serif);
+  color: var(--color-fg);
+  background-color: var(--color-canvas-deep);
+  background-image: radial-gradient(at 20% 10%, color-mix(in srgb, var(--color-plum-500) 45%, transparent), transparent 55%), radial-gradient(at 85% 90%, color-mix(in srgb, var(--color-plum-600) 40%, transparent), transparent 55%), linear-gradient(160deg, var(--color-canvas) 0%, var(--color-canvas-deep) 100%);
+}
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+.auth-card {
+  width: min(28rem, 100%);
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 4);
+}
+.auth-card__brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: calc(var(--spacing) * 2);
+}
+
+.auth-logo {
+  height: 2.5rem;
+  width: auto;
+}
+
+.auth-headline {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--color-fg);
+}
+
+.auth-subhead {
+  margin: calc(var(--spacing) * 2 * -1) 0 0 0;
+  font-size: 0.95rem;
+  text-align: center;
+  color: var(--color-fg-muted);
+}
+
+.auth-alert {
+  margin: 0;
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  list-style: disc inside;
+  border: 1px solid var(--color-red-100);
+  background: var(--color-red-50);
+  color: var(--color-red-900);
+  border-radius: var(--radius-md);
+  font-size: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 1);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 3);
+}
+
+.auth-submit {
+  margin-top: calc(var(--spacing) * 2);
+  width: 100%;
+  justify-content: center;
+}
+
+.error-card {
+  text-align: center;
+  align-items: center;
+}
+.error-card__icon {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-link-wash);
+  color: var(--color-link);
+  font-size: 2rem;
+  line-height: 1;
+}
+.error-card__icon .ti {
+  display: inline-flex;
+}
+.error-card__code {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-fg-muted);
+}

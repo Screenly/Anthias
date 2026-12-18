@@ -1,0 +1,45 @@
+/* ----------------------------------------------------------------------
+ * Empty state
+ * ---------------------------------------------------------------------- */
+.empty-state {
+  text-align: center;
+  padding: calc(var(--spacing) * 12) calc(var(--spacing) * 4);
+  color: var(--surface-text-muted);
+}
+.empty-state .empty-state__icon {
+  font-size: 2rem;
+  opacity: 0.45;
+  margin-bottom: calc(var(--spacing) * 2);
+}
+.empty-state .empty-state__title {
+  font-weight: 600;
+  margin-bottom: calc(var(--spacing) * 1);
+}
+.empty-state .empty-state__description {
+  font-size: 0.9rem;
+  margin: 0 0 calc(var(--spacing) * 3);
+}
+.empty-state {
+  /* The call-to-action is an action (opens the Add modal), not
+   * navigation, so it's a <button> styled as a link. */
+}
+.empty-state a,
+.empty-state .empty-state__action {
+  font: inherit;
+  font-weight: 600;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--surface-anchor);
+}
+.empty-state a:hover,
+.empty-state .empty-state__action:hover {
+  color: var(--surface-anchor-hover);
+}
+.empty-state a:focus-visible,
+.empty-state .empty-state__action:focus-visible {
+  outline: none;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--focus-ring);
+}

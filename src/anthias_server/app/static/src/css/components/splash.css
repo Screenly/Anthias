@@ -1,0 +1,222 @@
+/* ----------------------------------------------------------------------
+ * Splash page — full-bleed gradient + elevated card with a QR slot.
+ *     Kept conservative for the device webview: no backdrop-filter (Qt5
+ *     on Pi 1-4 is on an older Chromium and silently no-ops it), no
+ *     CSS variables that don't already exist in :root.
+ * ----------------------------------------------------------------------
+ * `.splash-page` is the <body> element. The global body rule above adds
+ * 4.5rem of top padding for the navbar that this page does not have —
+ * strip it here so the gradient + card actually centre.
+ *
+ * Don't lock scrolling: the splash is opened from phones (QR scan) as
+ * well as the device webview. On a small screen with larger system
+ * text, several IP pills + the QR can spill past the viewport, and
+ * `overflow: hidden` would make that content unreachable. */
+.splash-page {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans, "Plus Jakarta Sans", system-ui, sans-serif);
+  color: var(--color-on-canvas);
+  background-color: var(--color-canvas-deep);
+  background-image: radial-gradient(at 20% 10%, color-mix(in srgb, var(--color-plum-500) 45%, transparent), transparent 55%), radial-gradient(at 85% 90%, color-mix(in srgb, var(--color-plum-600) 40%, transparent), transparent 55%), linear-gradient(160deg, var(--color-canvas) 0%, var(--color-canvas-deep) 100%);
+}
+
+.splash-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+
+.splash-card {
+  width: min(64rem, 100%);
+  background: var(--color-paper-4);
+  border: 1px solid var(--color-paper-8);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  padding: clamp(1.5rem, 4vw, 3rem);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(1.25rem, 3vw, 2.5rem);
+  align-items: center;
+}
+.splash-card__brand {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: center;
+}
+.splash-card__body {
+  min-width: 0;
+}
+.splash-card__qr {
+  justify-self: center;
+  background: var(--color-paper);
+  border-radius: var(--radius-lg);
+  padding: calc(var(--spacing) * 4);
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+@media (min-width: 768px) {
+  .splash-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .splash-card__brand {
+    grid-column: 1/-1;
+  }
+}
+
+.splash-logo {
+  height: clamp(2.5rem, 6vh, 4.5rem);
+  width: auto;
+  max-width: 100%;
+}
+
+.splash-status {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  margin: 0 0 calc(var(--spacing) * 4) 0;
+  padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-on-canvas-muted);
+  background: var(--color-paper-6);
+  border: 1px solid var(--color-paper-10);
+  border-radius: var(--radius-pill);
+}
+.splash-status__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-on-canvas-muted);
+  flex-shrink: 0;
+}
+.splash-status__dot--pulse {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-sun-400) 55%, transparent);
+  animation: splash-pulse 1.6s ease-out infinite;
+}
+.splash-status__dot--ok {
+  background: var(--color-success-bright);
+  box-shadow: 0 0 0 4px var(--color-success-ring);
+}
+
+@keyframes splash-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-sun-400) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-sun-400) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-sun-400) 0%, transparent);
+  }
+}
+.splash-headline {
+  margin: 0 0 calc(var(--spacing) * 2) 0;
+  font-size: clamp(1.5rem, 2.4vw + 1rem, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--color-on-canvas);
+}
+
+.splash-subhead {
+  margin: 0 0 calc(var(--spacing) * 6) 0;
+  font-size: clamp(0.95rem, 0.5vw + 0.85rem, 1.125rem);
+  color: var(--color-on-canvas-muted);
+  max-width: 36rem;
+}
+
+.splash-ip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+}
+
+.splash-ip-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-on-canvas);
+  background: var(--color-paper-8);
+  border: 1px solid var(--color-paper-16);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
+}
+.splash-ip-pill:hover {
+  background: var(--color-paper-14);
+  border-color: var(--color-paper-28);
+  color: var(--color-on-canvas);
+  text-decoration: none;
+}
+.splash-ip-pill:active {
+  transform: translateY(1px);
+}
+
+.splash-qr {
+  /* Set width AND height to the same clamp() so the slot is square
+   * without depending on `aspect-ratio` (Chromium 88+, not available
+   * in the Qt5 webview that runs on Pi 1-4). The child SVG fills the
+   * slot, so a missing aspect-ratio implementation would otherwise
+   * collapse this to height: 0. */
+  width: clamp(8rem, 18vw, 12rem);
+  height: clamp(8rem, 18vw, 12rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.splash-qr svg,
+.splash-qr img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.splash-qr__caption {
+  margin: calc(var(--spacing) * 3) 0 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-fg);
+}
+
+/* The WiFi-setup variant of the splash (templates/hotspot.html). Same
+ * shell, same card, same QR slot — the only new thing is a labelled
+ * credential list, because an SSID and a passphrase have to be
+ * readable off a screen from across a room, which the IP pills'
+ * single-line treatment doesn't do. */
+.splash-cred-list {
+  display: grid;
+  gap: calc(var(--spacing) * 3);
+  margin: 0;
+}
+
+.splash-cred {
+  display: grid;
+  gap: calc(var(--spacing) * 1);
+}
+.splash-cred__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-on-canvas-muted);
+}
+.splash-cred__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* Deliberately large: this is read off a display, not a laptop. */
+  font-size: clamp(1.1rem, 1.4vw + 0.8rem, 1.75rem);
+  font-weight: 700;
+  /* An SSID or passphrase can be long and has no spaces to break on. */
+  overflow-wrap: anywhere;
+  color: var(--color-on-canvas);
+}

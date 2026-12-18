@@ -30,8 +30,6 @@ COPY package.json \
     /app/
 RUN bun install --frozen-lockfile
 
-COPY ./src/anthias_server/app/static/sass/*.scss \
-    /app/src/anthias_server/app/static/sass/
 COPY ./src/anthias_server/app/static/src/ \
     /app/src/anthias_server/app/static/src/
 # Tailwind v4 reads `@source` directives from tailwind.css, which

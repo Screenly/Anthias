@@ -1,0 +1,75 @@
+/* ----------------------------------------------------------------------
+ * Skip link
+ * ---------------------------------------------------------------------- */
+.skip-link {
+  position: fixed;
+  top: calc(var(--spacing) * 2);
+  left: calc(var(--spacing) * 2);
+  z-index: var(--z-skip-link);
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ----------------------------------------------------------------------
+ * Typography helpers
+ * ---------------------------------------------------------------------- */
+.page-header {
+  font-size: 1.875rem; /* 30px */
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--color-on-canvas);
+  /* 30px swallows two lines of vertical space on a narrow phone for
+   * a single-word title. Drop to 24px below the sm breakpoint so the
+   * header bar (title + lede + actions) fits the same vertical
+   * footprint as one asset card underneath. */
+}
+@media (max-width: 640px) {
+  .page-header {
+    font-size: 1.5rem;
+  }
+}
+
+.page-header-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--spacing) * 4);
+  margin-bottom: calc(var(--spacing) * 8);
+}
+.page-header-bar .page-header-bar__title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.page-header-bar .page-header-bar__lede {
+  margin: calc(var(--spacing) * 1) 0 0;
+  color: var(--color-on-canvas-muted);
+  font-size: 0.95rem;
+}
+.page-header-bar .page-header-bar__actions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.muted-label {
+  font-size: 0.8125rem;
+  color: var(--color-fg-muted);
+}

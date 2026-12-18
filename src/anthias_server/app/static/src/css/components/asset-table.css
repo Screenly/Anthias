@@ -1,0 +1,311 @@
+/* ----------------------------------------------------------------------
+ * Asset table
+ * ---------------------------------------------------------------------- */
+.asset-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.asset-table thead th {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 3);
+  border-bottom: 1px solid var(--surface-divider);
+  background: transparent;
+  color: var(--surface-text-muted);
+  white-space: nowrap;
+}
+.asset-table tbody td {
+  padding: calc(var(--spacing) * 4) calc(var(--spacing) * 3);
+  border-bottom: 1px solid var(--surface-divider);
+  vertical-align: middle;
+  color: var(--surface-text);
+}
+.asset-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.asset-table tbody tr:hover td {
+  background: var(--surface-scrim-2);
+}
+.asset-table tbody tr.is-dragging td {
+  background: var(--surface-scrim-5);
+  opacity: 0.85;
+}
+.asset-table {
+  /* Below 640px (covers iPhone 13 at 390px and smaller phones),
+   * the 5-column layout with table-layout: fixed crushes the
+   * schedule-window text and the action-icons row. Switch to a
+   * stacked card per row: thead hidden, each cell labelled inline
+   * via attr(data-label), home rows use a 2-col grid for the
+   * duration/toggle/actions strip below the schedule window. */
+}
+@media (max-width: 640px) {
+  .asset-table {
+    table-layout: auto;
+    /* Visually hide thead instead of `display: none` so screen
+     * readers still pick up the column headers — `display: none`
+     * would drop them from the accessibility tree along with the
+     * <th scope="col"> associations. The clip/absolute technique is
+     * the WAI-ARIA visually-hidden recipe. */
+  }
+  .asset-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .asset-table tbody tr {
+    display: block;
+    padding: calc(var(--spacing) * 3) 0;
+    border-bottom: 1px solid var(--surface-divider);
+  }
+  .asset-table tbody tr:last-child {
+    border-bottom: none;
+  }
+  .asset-table tbody td,
+  .asset-table tbody th {
+    display: block;
+    padding: calc(var(--spacing) * 1) 0;
+    border: 0;
+    text-align: left;
+  }
+  .asset-table tbody td::before,
+  .asset-table tbody th::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--surface-text-muted);
+    margin-bottom: 2px;
+  }
+  .asset-table tbody td,
+  .asset-table tbody th {
+    /* Hide the synthetic label on cells that don't carry one
+     * (integrations table uses <th scope="row"> instead) and on
+     * cells flagged with data-no-label, e.g. the home asset name
+     * cell where the title is its own visible label. */
+  }
+  .asset-table tbody td:not([data-label])::before, .asset-table tbody td[data-no-label]::before,
+  .asset-table tbody th:not([data-label])::before,
+  .asset-table tbody th[data-no-label]::before {
+    display: none;
+  }
+  .asset-table {
+    /* Home rows: 2-column grid. The select checkbox (child 1) is
+     * lifted out of flow into the top-left corner; name (child 2)
+     * spans both columns, schedule + duration share row 2, toggle +
+     * actions share row 3. Right-aligned cells align their labels to
+     * match. */
+  }
+  .asset-table tbody tr[data-asset-id] {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+    position: relative;
+    padding-left: 1.9rem;
+  }
+  .asset-table tbody tr[data-asset-id] td.asset-select-col {
+    position: absolute;
+    left: 0;
+    top: calc(var(--spacing) * 3);
+    padding: 0;
+  }
+  .asset-table tbody tr[data-asset-id] td.asset-select-col::before {
+    display: none;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(2) {
+    grid-column: 1/-1;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(3) {
+    grid-column: 1/2;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(4) {
+    grid-column: 2/3;
+    text-align: right;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(4)::before {
+    text-align: right;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(5) {
+    grid-column: 1/2;
+    align-self: center;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(6) {
+    grid-column: 2/3;
+    align-self: center;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(6)::before {
+    text-align: right;
+  }
+  .asset-table tbody tr[data-asset-id] .action-group {
+    justify-content: flex-end;
+  }
+  .asset-table tbody tr:hover td {
+    background: transparent;
+  }
+}
+
+/* Bulk-selection chrome (#3046): the leading checkbox column, the
+ * per-section select-all in the surface header, and the selected-row
+ * highlight. The checkbox itself reuses .app-check-input from the
+ * forms section; .asset-select is just the clickable hit-area wrapper. */
+.asset-select-col {
+  width: 2.75rem;
+  text-align: center;
+}
+
+/* The actions column is sized from what it holds, not as a share of
+ * the table. `table-layout: fixed` does not grow a column that is too
+ * narrow for its content — it lets the content overflow — so the old
+ * `width: 14%` put the four icon buttons past the table's right edge
+ * at every viewport: 14% tops out at ~167px (the container caps at
+ * --container-page) against the ~185px the buttons and the cell's
+ * side padding actually need. The last button's hover background made
+ * the overflow visible, and below ~1120px it cleared the .surface
+ * card entirely and drew on the page background. */
+.asset-actions-col {
+  width: calc(4 * var(--btn-icon-size) + 3 * var(--action-group-gap) + var(--spacing) * 6);
+}
+
+.asset-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin: 0;
+}
+.asset-select .app-check-input {
+  margin: 0;
+  cursor: pointer;
+}
+
+.surface__header-left {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  min-width: 0;
+}
+
+.asset-table tbody tr.is-selected td {
+  background: var(--color-accent-wash);
+}
+
+.asset-table tbody tr.is-selected:hover td {
+  background: var(--color-accent-wash);
+}
+
+.asset-cell-name {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  min-width: 0;
+  /* A real <button> so it is a tab stop: arrow keys move the row (see
+   * bindActiveRowsKeyboard in home.ts), which is the only way to reorder
+   * without a pointer. 1.5rem square meets the WCAG 2.5.8 target size. */
+}
+.asset-cell-name .drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: grab;
+  opacity: 0.6;
+  transition: opacity var(--t-fast);
+}
+.asset-cell-name .drag-handle:hover, .asset-cell-name .drag-handle:focus-visible {
+  opacity: 1;
+}
+.asset-cell-name .drag-handle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.asset-cell-name .drag-handle:active {
+  cursor: grabbing;
+}
+.asset-cell-name {
+  /* The move menu the grip opens on click. A popover renders in the top
+   * layer, so it escapes the table's overflow and the card's stacking;
+   * home.ts places it beside the grip, since the UA default centres it. */
+}
+.asset-cell-name .reorder-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: var(--menu-min-width);
+  padding: calc(var(--spacing) * 1);
+  border: 1px solid var(--color-control-edge);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-lg);
+}
+.asset-cell-name .reorder-menu__item {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 calc(var(--spacing) * 3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.asset-cell-name .reorder-menu__item:hover:not(:disabled) {
+  background: var(--color-scrim-5);
+}
+.asset-cell-name .reorder-menu__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.asset-cell-name .reorder-menu__item:disabled {
+  color: var(--color-fg-faint);
+  cursor: not-allowed;
+}
+.asset-cell-name .asset-cell-name__icon {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-scrim-5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.95rem;
+  color: var(--surface-text-muted);
+}
+.asset-cell-name .asset-cell-name__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.asset-cell-name .asset-cell-name__primary {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

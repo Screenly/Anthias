@@ -207,7 +207,7 @@
             </div>
           </div>
 
-          <p class="settings-section__lede mb-3">
+          <p class="settings-section__lede">
             Active days. An overnight schedule belongs to the day it starts —
             18:00 to 06:00 on Friday runs into Saturday morning.
           </p>
@@ -364,7 +364,7 @@
       id="web-certificate-form"
     >
       {% csrf_token %}
-      <p class="settings-section__lede m-0">
+      <p class="settings-section__lede">
         PEM files. The certificate may already include its chain; otherwise add the chain separately, leaf issuer first. The key must not be passphrase-protected.
       </p>
       <label for="certificate">Certificate</label>
@@ -456,7 +456,7 @@
         @change="restoreFile = $event.target.files.length ? $event.target.files[0].name : ''"
       >
       <p class="backup__restore-title"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Restore <strong x-text="restoreFile"></strong>?</p>
-      <p class="settings-section__lede m-0">This replaces this device's settings, schedule and content with the ones in the backup.</p>
+      <p class="settings-section__lede">This replaces this device's settings, schedule and content with the ones in the backup.</p>
       <div class="app-floating">
         <input type="password" class="app-input" id="recover_keys_password" name="keys_password" placeholder=" " autocomplete="off">
         <label for="recover_keys_password">Keys password (only if the backup includes device keys)</label>

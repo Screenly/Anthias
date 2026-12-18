@@ -1,0 +1,21 @@
+/* Plus Jakarta Sans, vendored from @fontsource/plus-jakarta-sans. The
+ * build:fonts script copies the two weights into /static/dist/fonts/.
+ *
+ * Tabler Icons is not here. Its stylesheet finds its font files with
+ * relative URLs, which only resolve from /static/dist/css/, so it stays
+ * a separate <link> (see the header of tailwind.css). */
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/static/dist/fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/static/dist/fonts/plus-jakarta-sans-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

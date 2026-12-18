@@ -1,0 +1,305 @@
+/* ----------------------------------------------------------------------
+ * Modal
+ * ---------------------------------------------------------------------- */
+.modal-overlay {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  position: fixed;
+  inset: 0;
+  padding: calc(var(--spacing) * 6);
+  overflow-y: auto;
+  background: var(--color-overlay);
+  backdrop-filter: blur(6px) saturate(120%);
+  z-index: var(--z-modal);
+}
+
+/* An overlay opened from inside another modal: preview, bulk delete,
+ * delete confirm. A modifier rather than a `z-(--z-modal-nested)`
+ * utility in the markup, because that utility would tie with
+ * .modal-overlay on specificity (0,1,0) and lose on order — anthias.css
+ * loads after tailwind.css. The old inline style="z-index: 1060" only
+ * worked because inline beats every stylesheet. */
+.modal-overlay--nested {
+  z-index: var(--z-modal-nested);
+}
+
+.modal-card {
+  background: var(--color-surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 720px;
+  margin: auto;
+  /* Cap the card to the viewport (minus the overlay's space-5 padding
+   * top + bottom) and scroll inside it, so a tall modal — the
+   * bulk-edit form with every group expanded, or the Edit modal with
+   * the failure alert + Advanced open — never pushes its footer below
+   * the fold. The header/footer pin via position: sticky so the title
+   * and the Save/Apply buttons stay reachable while the body scrolls.
+   * (overflow-y: auto still clips children to the rounded corners.) */
+  max-height: calc(100vh - var(--spacing) * 6 * 2);
+  overflow-y: auto;
+  color: var(--color-fg);
+  animation: modal-in 220ms var(--ease-standard) both;
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.modal-card--sm {
+  max-width: 480px;
+}
+
+.modal-card__header {
+  padding: calc(var(--spacing) * 6) calc(var(--spacing) * 8);
+  border-bottom: 1px solid var(--color-border);
+  /* Pin to the top of the scrolling card so the title + close button
+   * stay put while a tall body scrolls underneath. Opaque background
+   * so scrolled content doesn't bleed through. */
+  position: sticky;
+  top: 0;
+  z-index: var(--z-raised);
+  background: var(--color-surface);
+  display: flex;
+  /* Top-aligned across every modal: only the preview modal can carry
+   * a long title (the asset name), but `flex-start` is also fine for
+   * the short titles used by Add / Edit / Delete / Reboot / Shutdown
+   * since each fits one line. With `flex: 1` + `min-width: 0` the
+   * title wraps inside its column instead of dragging the close
+   * button down. */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+}
+.modal-card__header h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.modal-card__close {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  border: none;
+  background: var(--color-scrim-5);
+  color: var(--color-fg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.modal-card__close:hover {
+  background: var(--color-scrim-10);
+  color: var(--color-fg);
+}
+.modal-card__close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Modal-scoped tab styling — dark-on-white with an underline indicator
+ * for the active tab. Overrides the default `.app-tabs` so the wider
+ * inactive-tab muting reads cleanly inside the asset modal. */
+.modal-card .app-tabs {
+  border-bottom: 1px solid var(--color-border);
+}
+.modal-card .app-tabs .app-tab-link {
+  color: var(--color-fg-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.55rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: color var(--t-fast), border-color var(--t-fast);
+}
+.modal-card .app-tabs .app-tab-link:hover {
+  color: var(--color-fg);
+  border-bottom-color: var(--color-border);
+}
+.modal-card .app-tabs .app-tab-link.active {
+  color: var(--color-fg);
+  background: transparent;
+  border-bottom-color: var(--color-fg);
+}
+
+.modal-card__body {
+  padding: calc(var(--spacing) * 8);
+}
+
+.modal-card__footer {
+  padding: calc(var(--spacing) * 4) calc(var(--spacing) * 8);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-soft);
+  /* Pin to the bottom of the scrolling card so Save / Apply / Cancel
+   * stay reachable no matter how tall the body grows. */
+  position: sticky;
+  bottom: 0;
+  z-index: var(--z-raised);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--spacing) * 2);
+  /* Wrap is set on every modal footer but only kicks in when the row
+   * can't fit. The preview modal is the one that actually exercises
+   * it (link + blurb + Done at 390px); other modals' two-button
+   * footers stay on a single row. */
+  flex-wrap: wrap;
+}
+
+/* Edit-asset form sections. Two semantic blocks share the same
+ * title/hint typography: Availability (always visible) and Advanced
+ * (collapsible). The collapsible variant turns the heading into a
+ * button with a rotating chevron; auto-open is wired in the template
+ * when the asset has any non-default value in the Advanced block. */
+.modal-section {
+  margin-bottom: calc(var(--spacing) * 6);
+}
+.modal-section:last-child {
+  margin-bottom: 0;
+}
+
+.modal-section__title {
+  display: block;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-fg);
+}
+
+.modal-section__hint {
+  margin: calc(var(--spacing) * 1) 0 calc(var(--spacing) * 3);
+  color: var(--color-fg-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.modal-section--collapsible {
+  border-top: 1px solid var(--color-border);
+  padding-top: calc(var(--spacing) * 3);
+}
+
+.modal-section__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: calc(var(--spacing) * 1) 0;
+  cursor: pointer;
+  color: var(--color-fg);
+  text-align: left;
+}
+.modal-section__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+.modal-section__chevron {
+  font-size: 1.1rem;
+  color: var(--color-fg-muted);
+  transition: transform var(--t-fast);
+}
+.modal-section--collapsible.is-open .modal-section__chevron {
+  transform: rotate(180deg);
+}
+
+.modal-section__body {
+  padding-top: calc(var(--spacing) * 3);
+}
+
+.modal-section__divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: calc(var(--spacing) * 4) 0;
+}
+
+/* Flatpickr in modal — keep the popup above the modal overlay's
+ * stacking context (--z-modal, and --z-modal-nested above it) so the
+ * calendar / time wheels render on top of the modal-card body. The
+ * default flatpickr z-index is 99999 in its own stylesheet, but our
+ * import order can lose to local rules — pin it explicitly here. */
+.flatpickr-calendar.open {
+  z-index: var(--z-datepicker);
+}
+
+/* Preview modal — wider card, dark stage so transparent images stay
+ * readable and videos sit on a neutral surround. */
+.modal-card--preview {
+  max-width: 960px;
+}
+
+.modal-card__body--preview {
+  padding: 0;
+  background: var(--color-canvas-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  max-height: calc(100vh - 12rem);
+}
+
+.preview-media {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 12rem);
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  background: var(--color-ink);
+  outline: none;
+}
+
+.preview-media--frame {
+  width: 100%;
+  height: 70vh;
+  max-height: calc(100vh - 12rem);
+  border: 0;
+  background: var(--color-surface);
+  /* A drag that crosses into an iframe belongs to the frame: drag
+   * events do not cross a browsing-context boundary, so the page-wide
+   * drop handlers in home.ts never see it and the frame falls back to
+   * the browser default — it navigates away from the preview to the
+   * dropped file. Taking the frame out of hit-testing for the length
+   * of the drag hands those events back to the page underneath, which
+   * refuses the drop without navigating anything.
+   *
+   * Only while a drag is in flight; the frame has to stay interactive
+   * the rest of the time. Arming it costs nothing in practice: the
+   * frame never touches the viewport edge (the nested overlay's
+   * padding and the card header sit between), so a drag arriving from
+   * the desktop crosses the page's own document first and sets
+   * pageDragActive on the way in.
+   *
+   * Known residual, accepted deliberately: drag events are sampled, so
+   * a fast enough flick can land its first sampled position inside the
+   * frame and skip the parent entirely. The frame then takes the drop
+   * and navigates itself — it is sandboxed without allow-top-navigation,
+   * so the page behind it is untouched and closing the preview restores
+   * it. Closing that last gap means either giving up preview
+   * interactivity outright or a click-to-interact shim with its own
+   * pointer plumbing, both of which cost more than the glitch does. */
+}
+.preview-media--frame.is-drag-shielded {
+  pointer-events: none;
+}

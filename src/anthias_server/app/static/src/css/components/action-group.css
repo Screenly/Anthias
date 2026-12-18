@@ -1,0 +1,137 @@
+/* ----------------------------------------------------------------------
+ * Action group (icon buttons) and processing label
+ * ---------------------------------------------------------------------- */
+.action-group {
+  display: inline-flex;
+  gap: var(--action-group-gap);
+}
+
+.processing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--surface-scrim-5);
+  color: var(--surface-text-muted);
+}
+
+/* Shown in place of the active toggle when the upload-time
+ * normalisation pipeline failed (corrupt HEIC, ffmpeg error,
+ * unsupported video codec, ...). Same shape as .processing-pill so
+ * the column layout doesn't shift between in-progress / failed /
+ * done states; warn-coloured so a row that needs operator
+ * attention is visible at a glance. Rendered as a <button> — click
+ * opens the Edit Asset modal which surfaces the full
+ * metadata.error_message + any attached ffmpeg recipe. */
+.error-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.15rem 0.55rem;
+  border: none;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: var(--color-warning-wash);
+  color: var(--color-warning-on-wash);
+  cursor: pointer;
+  transition: background 120ms ease, transform 120ms ease;
+}
+.error-pill:hover, .error-pill:focus-visible {
+  background: color-mix(in oklab, var(--color-warning-wash) 80%, var(--color-ink));
+  outline: none;
+}
+.error-pill {
+  /* A darker wash alone is not a focus indicator anyone can find. */
+}
+.error-pill:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.error-pill:active {
+  transform: scale(0.97);
+}
+
+/* Banner shown at the top of the Edit Asset modal when the row
+ * carries metadata.error_message. Replaces the silent title-tooltip
+ * pattern with something the operator can read, copy from, and
+ * dismiss by editing the row. */
+.modal-alert {
+  border: 1px solid var(--color-warning-on-wash);
+  border-radius: var(--radius-md, 0.5rem);
+  padding: 0.85rem 1rem;
+  background: var(--color-warning-wash);
+  color: var(--color-warning-on-wash);
+}
+.modal-alert .modal-alert__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.modal-alert .modal-alert__icon {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+.modal-alert .modal-alert__title {
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.3;
+}
+.modal-alert .modal-alert__body {
+  margin: 0.15rem 0 0;
+  line-height: 1.4;
+}
+.modal-alert .modal-alert__recipe {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+.modal-alert .modal-alert__code {
+  flex: 1;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  background: var(--color-ink-6);
+  border-radius: var(--radius-sm, 0.35rem);
+  font-family: var(--font-mono, ui-monospace, "SF Mono", monospace);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: inherit;
+  overflow-x: auto;
+  white-space: pre;
+}
+.modal-alert .modal-alert__copy {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+.modal-alert {
+  /* GUI alternative to the ffmpeg recipe: numbered HandBrake steps for
+   * operators who'd rather not use a terminal. */
+}
+.modal-alert .modal-alert__handbrake {
+  margin-top: 0.7rem;
+}
+.modal-alert .modal-alert__handbrake-lead {
+  margin: 0 0 0.35rem;
+  line-height: 1.4;
+}
+.modal-alert .modal-alert__handbrake-lead a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.modal-alert .modal-alert__steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  line-height: 1.4;
+}
+.modal-alert .modal-alert__steps li {
+  margin-bottom: 0.25rem;
+}
+.modal-alert .modal-alert__steps li:last-child {
+  margin-bottom: 0;
+}

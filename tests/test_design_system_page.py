@@ -25,7 +25,7 @@ from django.test import Client, override_settings
 from django.urls import clear_url_caches, reverse
 
 from anthias_server.app import design_system
-from tests.test_design_tokens import SASS, theme_block
+from tests.test_design_tokens import component_css, theme_block
 
 URLS_MODULE = 'anthias_server.app.urls'
 
@@ -193,11 +193,11 @@ def test_documented_breakpoint_pixels_match_the_rem_values() -> None:
 
 def test_documented_button_variants_exist() -> None:
     """Every documented variant is a class the stylesheet defines."""
-    scss = (SASS / '_styles.scss').read_text()
+    css = component_css()
     missing = [
         cls
         for cls, _ in design_system.BUTTON_VARIANTS
-        if not re.search(rf'\.{re.escape(cls)}\b', scss)
+        if not re.search(rf'\.{re.escape(cls)}\b', css)
     ]
     assert not missing, f'Button variants documented but not styled: {missing}'
 
