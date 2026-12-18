@@ -207,15 +207,16 @@ class AnthiasSettings(UserDict[str, Any]):
         drive, say) is kept.
         """
         resolved = str(path.join(self.home, value))
-        # The asset dir must exist itself (uploads are written into it);
-        # the database file may not exist yet, but its directory must.
+        # The asset dir must be a directory itself (uploads are written
+        # into it); the database file may not exist yet, but its
+        # directory must. A regular file at either path won't do.
         must_exist = (
             resolved if field == 'assetdir' else path.dirname(resolved)
         )
         if (
             path.isabs(value)
             and not _is_within(resolved, self.home)
-            and not path.exists(must_exist)
+            and not path.isdir(must_exist)
         ):
             fallback = str(path.join(self.home, default))
             logger.warning(

@@ -110,3 +110,29 @@ def test_database_in_an_existing_dir_is_kept(
     _write_conf(home, database=str(db_dir / 'anthias.db'))
 
     assert AnthiasSettings()['database'] == str(db_dir / 'anthias.db')
+
+
+def test_asset_dir_that_is_a_file_falls_back(
+    home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    not_a_dir = tmp_path_factory.mktemp('other') / 'screenly_assets'
+    not_a_dir.write_text('')
+    _write_conf(home, assetdir=str(not_a_dir))
+
+    with mock.patch.object(settings_module.logger, 'warning'):
+        settings = AnthiasSettings()
+
+    assert settings['assetdir'] == str(home / 'anthias_assets')
+
+
+def test_database_whose_parent_is_a_file_falls_back(
+    home: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    not_a_dir = tmp_path_factory.mktemp('other') / '.anthias'
+    not_a_dir.write_text('')
+    _write_conf(home, database=str(not_a_dir / 'anthias.db'))
+
+    with mock.patch.object(settings_module.logger, 'warning'):
+        settings = AnthiasSettings()
+
+    assert settings['database'] == str(home / '.anthias' / 'anthias.db')
