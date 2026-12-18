@@ -436,12 +436,14 @@ def _display_health() -> dict[str, Any]:
         if isinstance(firmware, list) and firmware:
             add('Firmware', ', '.join(str(f) for f in firmware))
         diag = data.get('self_diagnosis')
-        if isinstance(diag, list) and diag:
-            healthy = all(d.get('ok') for d in diag if isinstance(d, dict))
+        diag_level = display_stats.diagnosis_level(data)
+        if isinstance(diag, list) and diag_level is not None:
             add(
                 'Self-diagnosis',
-                '; '.join(str(d.get('text')) for d in diag),
-                'ok' if healthy else 'fail',
+                '; '.join(
+                    str(d.get('text')) for d in diag if isinstance(d, dict)
+                ),
+                diag_level,
             )
         _temperature_rows(data, rows)
         fan_fault = display_stats.diagnosed_level(

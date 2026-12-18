@@ -1289,6 +1289,31 @@ def test_a_user_set_temperature_alarm_is_a_warning() -> None:
         }
     )
     assert rows['Temperature sensor 1'] == ('40.0 °C', 'warn')
+    # The self-diagnosis row agrees with the temperature row.
+    assert rows['Self-diagnosis'] == ('x', 'warn')
+
+
+@pytest.mark.parametrize(
+    ('codes', 'level'),
+    [
+        ([(0x00, True)], 'ok'),
+        ([(0xA2, False)], 'warn'),
+        ([(0xA2, False), (0x80, False)], 'fail'),
+        ([(0x72, False)], 'fail'),
+    ],
+)
+def test_self_diagnosis_row_level(
+    codes: list[tuple[int, bool]], level: str
+) -> None:
+    rows = _health_rows(
+        {
+            'self_diagnosis': [
+                {'code': code, 'text': f'{code:#x}', 'ok': ok}
+                for code, ok in codes
+            ]
+        }
+    )
+    assert rows['Self-diagnosis'][1] == level
 
 
 def test_the_displays_own_fan_fault_wins() -> None:

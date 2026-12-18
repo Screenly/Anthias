@@ -236,6 +236,25 @@ def diagnosed_level(
     return level
 
 
+def diagnosis_level(report: dict[str, Any]) -> str | None:
+    """The level of the display's whole self-diagnosis: ``ok`` when it
+    reports nothing wrong, otherwise the worst entry, where a known
+    temperature or fan code has its own level and any other fault is
+    ``fail``. ``None`` when there is no self-diagnosis."""
+    diagnosis = report.get('self_diagnosis')
+    if not isinstance(diagnosis, list) or not diagnosis:
+        return None
+    known = {**DIAGNOSTIC_TEMPERATURE_LEVELS, **DIAGNOSTIC_FAN_LEVELS}
+    levels = ['ok']
+    for entry in diagnosis:
+        if isinstance(entry, dict) and entry.get('ok') is not True:
+            code = entry.get('code')
+            levels.append(
+                known.get(code, 'fail') if isinstance(code, int) else 'fail'
+            )
+    return max(levels, key=LEVELS.index)
+
+
 def temperature_readings(report: dict[str, Any]) -> list[tuple[Any, float]]:
     """``[(sensor, celsius), ...]`` for the sensors that answered."""
     temps = report.get('temperatures')
