@@ -450,10 +450,19 @@ mod anthias_native {
                 .map(anthias_display::PowerStatus::name)
         }
 
+        /// ``(acknowledged, attempted)``, or ``None`` when another
+        /// process holds the CEC bus (nothing was sent). Raises
+        /// ``TimeoutError`` when an adapter stalled and the rest were
+        /// skipped, so the command is retried rather than recorded.
         #[pyfunction]
-        fn set_power(py: Python<'_>, on: bool) -> Option<(usize, usize)> {
-            py.detach(|| cec::Cec::new(report_failure).set_power(on))
-                .ok()
+        fn set_power(py: Python<'_>, on: bool) -> PyResult<Option<(usize, usize)>> {
+            match py.detach(|| cec::Cec::new(report_failure).set_power(on)) {
+                Ok(result) => Ok(Some(result)),
+                Err(cec::CecError::Busy) => Ok(None),
+                Err(stalled @ cec::CecError::Stalled { .. }) => {
+                    Err(PyTimeoutError::new_err(stalled.to_string()))
+                }
+            }
         }
     }
 

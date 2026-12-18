@@ -20,6 +20,44 @@ static BUS: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 #[derive(Debug)]
 pub struct Busy;
 
+/// Why a CEC operation did not complete.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CecError {
+    /// Another process holds the bus: nothing was sent.
+    Busy,
+    /// An adapter's ioctl timed out, which wedges the adapter for the
+    /// rest of the operation, so the remaining adapters were skipped.
+    /// A power command is not complete and must be retried.
+    Stalled {
+        node: String,
+        acknowledged: usize,
+        skipped: usize,
+    },
+}
+
+impl From<Busy> for CecError {
+    fn from(_: Busy) -> Self {
+        Self::Busy
+    }
+}
+
+impl std::fmt::Display for CecError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Busy => f.write_str("CEC bus busy; command not sent"),
+            Self::Stalled {
+                node,
+                acknowledged,
+                skipped,
+            } => write!(
+                f,
+                "CEC transmit on {node} timed out ({acknowledged} display(s) \
+                 acknowledged, {skipped} not reached)"
+            ),
+        }
+    }
+}
+
 type Transmit = fn(&Arc<BusGuard>, &str, u8, u8) -> io::Result<Transmission>;
 type ReportFailure = fn(&str, &str, &io::Error);
 
@@ -197,9 +235,9 @@ fn aggregate(results: impl IntoIterator<Item = PowerStatus>) -> PowerStatus {
 }
 
 impl DisplayControl for Cec {
-    type Error = Busy;
+    type Error = CecError;
 
-    fn power_status(&mut self) -> Result<PowerStatus, Busy> {
+    fn power_status(&mut self) -> Result<PowerStatus, CecError> {
         let adapters = (self.adapters)();
         if adapters.is_empty() {
             return Ok(PowerStatus::NoAdapter);
@@ -223,7 +261,7 @@ impl DisplayControl for Cec {
         Ok(aggregate(states))
     }
 
-    fn set_power(&mut self, on: bool) -> Result<(usize, usize), Busy> {
+    fn set_power(&mut self, on: bool) -> Result<(usize, usize), CecError> {
         let live: Vec<_> = (self.adapters)()
             .into_iter()
             .filter(|a| a.has_link() && a.can_transmit())
@@ -233,13 +271,18 @@ impl DisplayControl for Cec {
         }
         let bus = BusGuard::acquire()?;
         let mut acknowledged = 0;
-        for adapter in &live {
+        for (index, adapter) in live.iter().enumerate() {
             let (acked, stalled) = self.command(&bus, adapter, on);
             acknowledged += usize::from(acked);
             if stalled {
-                // The rest were not attempted, which the caller sees as
-                // fewer acknowledgements than displays.
-                break;
+                // Not a result to report as delivered: the scheduler
+                // would latch it and leave the skipped displays in the
+                // wrong state until the next transition.
+                return Err(CecError::Stalled {
+                    node: adapter.node.clone(),
+                    acknowledged,
+                    skipped: live.len() - index - 1,
+                });
             }
         }
         Ok((acknowledged, live.len()))
@@ -330,8 +373,50 @@ mod tests {
                 assert_eq!(error.kind(), io::ErrorKind::TimedOut);
             },
         };
-        assert_eq!(cec.set_power(true).unwrap(), (0, 2));
+        assert_eq!(
+            cec.set_power(true).unwrap_err(),
+            CecError::Stalled {
+                node: "stalled".into(),
+                acknowledged: 0,
+                skipped: 1,
+            }
+        );
         assert_eq!(cec.power_status().unwrap(), PowerStatus::Error);
+    }
+
+    #[test]
+    fn a_stall_after_an_acknowledgement_still_fails_the_command() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || {
+                vec![
+                    adapter("first", 0x1000),
+                    adapter("stalled", 0x2000),
+                    adapter("skipped", 0x3000),
+                ]
+            },
+            transmit: |_, node, _, _| match node {
+                "first" => Ok(Transmission {
+                    acknowledged: true,
+                    status: PowerStatus::Unknown,
+                }),
+                "stalled" => Err(io::ErrorKind::TimedOut.into()),
+                other => panic!("{other} started after a stall"),
+            },
+            report_failure: |_, _, _| {},
+        };
+        let err = cec.set_power(false).unwrap_err();
+        assert_eq!(
+            err,
+            CecError::Stalled {
+                node: "stalled".into(),
+                acknowledged: 1,
+                skipped: 1,
+            }
+        );
+        assert!(err.to_string().contains("1 not reached"));
     }
 
     #[test]
@@ -345,8 +430,8 @@ mod tests {
             transmit: |_, _, _, _| panic!("nothing is sent while the bus is held"),
             report_failure: |_, _, _| {},
         };
-        assert!(cec.power_status().is_err());
-        assert!(cec.set_power(true).is_err());
+        assert_eq!(cec.power_status().unwrap_err(), CecError::Busy);
+        assert_eq!(cec.set_power(true).unwrap_err(), CecError::Busy);
         drop(held);
     }
 

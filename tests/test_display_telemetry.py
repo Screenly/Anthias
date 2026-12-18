@@ -660,3 +660,31 @@ def test_stats_failures_never_reach_display_control(
         display_telemetry.record_selection({'backend': 'cec'})
         display_telemetry.report(necpd.NecBusyError('busy'), operation='x')
     assert events == []
+
+
+def test_a_stalled_cec_command_is_an_error_reply_not_a_result(
+    events: list[dict[str, Any]],
+) -> None:
+    """The scheduler latches any (acknowledged, attempted) reply, so a
+    stalled transmit must come back as an error for it to retry."""
+    from anthias_native import cec as native_cec
+
+    import anthias_viewer as viewer
+
+    stalled = TimeoutError(
+        'CEC transmit on /dev/cec0 timed out (0 display(s) acknowledged, '
+        '1 not reached)'
+    )
+    with (
+        mock.patch.object(
+            display_backend, '_active', display_backend.CecBackend()
+        ),
+        mock.patch.object(native_cec, 'set_power', side_effect=stalled),
+        mock.patch.object(viewer, 'reply_sender') as sender,
+    ):
+        viewer._reply_cec_set_power('corr', on=False)
+    reply = sender.send.call_args.args[1]
+    assert reply['error'].startswith('CEC transmit on /dev/cec0 timed out')
+    assert reply['attempted'] == 0
+    # A timeout is an expected state: a breadcrumb, not an event.
+    assert events == []

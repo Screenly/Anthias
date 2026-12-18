@@ -106,6 +106,10 @@ def report_adapter_failure(operation: str, node: str, exc: OSError) -> None:
 
 
 def set_power(on: bool) -> tuple[int, int]:
+    """``(acknowledged, attempted)``. Raises ``CecBusyError`` when
+    nothing was sent and ``TimeoutError`` when an adapter stalled and
+    the others were skipped; either way the command is retried rather
+    than recorded as done."""
     from anthias_native import cec as native
 
     result = native.set_power(on)
