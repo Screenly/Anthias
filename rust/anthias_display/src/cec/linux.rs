@@ -95,18 +95,30 @@ fn clear(fd: &File) {
 }
 
 fn claim(fd: &File) -> io::Result<u8> {
+    claim_with(
+        |claim| request::<SET_ADDRESSES, 92>(fd, &mut address_request(claim)),
+        || {
+            let mut addresses = [0; 92];
+            request::<GET_ADDRESSES, 92>(fd, &mut addresses).ok()?;
+            ((addresses[4] != 0 || addresses[5] != 0) && addresses[7] != 0 && addresses[0] != 0xff)
+                .then_some(addresses[0])
+        },
+        Duration::from_secs(2),
+    )
+}
+
+fn claim_with(
+    mut configure: impl FnMut(bool) -> io::Result<()>,
+    mut current_address: impl FnMut() -> Option<u8>,
+    timeout: Duration,
+) -> io::Result<u8> {
     // An earlier process can leave an address configured and cause EBUSY.
-    clear(fd);
-    request::<SET_ADDRESSES, 92>(fd, &mut address_request(true))?;
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let _ = configure(false);
+    configure(true)?;
+    let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        let mut addresses = [0; 92];
-        if request::<GET_ADDRESSES, 92>(fd, &mut addresses).is_ok()
-            && (addresses[4] != 0 || addresses[5] != 0)
-            && addresses[7] != 0
-            && addresses[0] != 0xff
-        {
-            return Ok(addresses[0]);
+        if let Some(address) = current_address() {
+            return Ok(address);
         }
         thread::sleep(Duration::from_millis(20));
     }
@@ -161,6 +173,50 @@ pub(super) fn transmit(node: &str, opcode: u8, reply: u8) -> io::Result<Message>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ioctl_numbers_match_supported_linux_targets() {
+        assert_eq!(
+            [
+                CAPS,
+                PHYSICAL_ADDRESS,
+                GET_ADDRESSES,
+                SET_ADDRESSES,
+                TRANSMIT,
+                CONNECTOR_INFO
+            ],
+            [
+                0xc04c_6100,
+                0x8002_6101,
+                0x805c_6103,
+                0xc05c_6104,
+                0xc038_6105,
+                0x8044_610a
+            ],
+        );
+    }
+
+    #[test]
+    fn clears_stale_registration_before_claiming() {
+        let mut calls = Vec::new();
+        let address = claim_with(
+            |claim| {
+                calls.push(claim);
+                Ok(())
+            },
+            || Some(4),
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        assert_eq!(calls, [false, true]);
+        assert_eq!(address, 4);
+    }
+
+    #[test]
+    fn there_is_no_unregistered_fallback_on_timeout() {
+        let error = claim_with(|_| Ok(()), || None, Duration::from_millis(10)).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
 
     #[test]
     fn claims_a_playback_device() {

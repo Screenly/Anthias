@@ -407,15 +407,38 @@ mod anthias_native {
             })
         }
 
+        fn report_failure(operation: &str, node: &str, error: &std::io::Error) {
+            Python::attach(|py| {
+                let result = (|| -> PyResult<()> {
+                    py.import("logging")?
+                        .call_method1("getLogger", ("anthias_server.lib.cec",))?
+                        .call_method1(
+                            "warning",
+                            (
+                                "CEC power %s failed on %s: %s",
+                                operation,
+                                node,
+                                error.to_string(),
+                            ),
+                        )?;
+                    Ok(())
+                })();
+                if let Err(error) = result {
+                    error.write_unraisable(py, None);
+                }
+            });
+        }
+
         #[pyfunction]
         fn power_status(py: Python<'_>) -> &'static str {
-            py.detach(|| cec::Cec.power_status())
+            py.detach(|| cec::Cec::new(report_failure).power_status())
                 .map_or("error", anthias_display::PowerStatus::name)
         }
 
         #[pyfunction]
         fn set_power(py: Python<'_>, on: bool) -> Option<(usize, usize)> {
-            py.detach(|| cec::Cec.set_power(on)).ok()
+            py.detach(|| cec::Cec::new(report_failure).set_power(on))
+                .ok()
         }
     }
 

@@ -184,6 +184,26 @@ def test_native_get_and_set_parameter(display: FakeDisplay) -> None:
     )
 
 
+def test_native_snapshot_reports_unsupported_health_readings() -> None:
+    replies = HEALTHY | dict(
+        [_get(0x0279, 0, result=1), _get(0x027B, 0, result=1)]
+    )
+    fake = FakeDisplay(replies)
+    try:
+        report = native.diagnostics(fake.target)
+    finally:
+        fake.close()
+    for field in (
+        'temperatures',
+        'fans',
+        'power_on_hours',
+        'total_operating_hours',
+    ):
+        assert report[field] == {
+            'error': 'command not supported by this display'
+        }
+
+
 def test_native_diagnostics_reports_what_the_display_supports(
     display: FakeDisplay,
 ) -> None:
@@ -571,6 +591,40 @@ def _redis(values: dict[str, Any]) -> mock.MagicMock:
     return client
 
 
+def test_diagnostics_runs_off_the_subscriber_with_one_snapshot_at_a_time() -> (
+    None
+):
+    import anthias_viewer as viewer
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def collect(correlation_id: str) -> None:
+        assert correlation_id == 'first'
+        started.set()
+        release.wait(timeout=2)
+
+    with (
+        mock.patch.object(
+            viewer, '_reply_display_diagnostics', side_effect=collect
+        ),
+        mock.patch.object(viewer.reply_sender, 'send') as send,
+    ):
+        try:
+            viewer.commands['display_diagnostics']('first')
+            assert started.wait(timeout=1)
+            viewer.commands['display_diagnostics']('second')
+            assert send.call_args.args[0] == 'second'
+            assert (
+                send.call_args.args[1]['error']
+                == 'diagnostics already running'
+            )
+        finally:
+            release.set()
+            assert viewer._display_diagnostics_lock.acquire(timeout=1)
+            viewer._display_diagnostics_lock.release()
+
+
 @pytest.mark.parametrize(
     ('values', 'expected'),
     [
@@ -680,25 +734,53 @@ def test_refresh_clears_the_report_on_other_backends() -> None:
 
 
 @pytest.mark.parametrize(
-    ('cached', 'expected'),
+    ('cached', 'backend', 'expected_data'),
     [
-        (json.dumps({'backend': 'nec', 'data': {'power': 'on'}}), 'nec'),
-        (None, 'cec'),
-        ('not json', 'cec'),
+        ({'backend': 'nec', 'data': {'power': 'on'}}, 'nec', {'power': 'on'}),
+        ({'backend': 'nec', 'data': {'power': 'on'}}, 'cec', None),
+        ({'backend': 'cec', 'data': {'power': 'on'}}, 'nec', None),
+        (None, 'nec', None),
+        ('not json', 'nec', None),
     ],
 )
-def test_get_display_diagnostics(cached: Any, expected: str) -> None:
+def test_get_display_diagnostics(
+    cached: Any, backend: str, expected_data: Any
+) -> None:
     from anthias_server.lib import diagnostics
 
     client = mock.MagicMock()
-    client.get.return_value = cached
+    client.get.return_value = (
+        json.dumps(cached) if isinstance(cached, dict) else cached
+    )
     with (
         mock.patch(
             'anthias_common.utils.connect_to_redis', return_value=client
         ),
-        mock.patch.object(cec_client, 'backend', return_value='cec'),
+        mock.patch.object(cec_client, 'backend', return_value=backend),
     ):
-        assert diagnostics.get_display_diagnostics()['backend'] == expected
+        assert diagnostics.get_display_diagnostics() == {
+            'backend': backend,
+            'data': expected_data,
+        }
+
+
+def test_refresh_rejects_a_reply_from_a_different_backend() -> None:
+    from anthias_server.lib import diagnostics
+
+    client = mock.MagicMock()
+    with (
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(
+            cec_client,
+            'diagnostics',
+            return_value={'backend': 'cec', 'data': {'power': 'on'}},
+        ),
+    ):
+        assert diagnostics.refresh_display_diagnostics() is None
+    client.set.assert_not_called()
 
 
 def test_celery_task_refreshes_and_survives_the_soft_limit() -> None:

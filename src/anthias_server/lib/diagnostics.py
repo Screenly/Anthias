@@ -111,12 +111,7 @@ def set_display_power(on: bool) -> tuple[bool, str]:
             f'Display turn-{verb} failed: no CEC link on any HDMI port.'
         )
     if not acknowledged:
-        # Transmitted fine, nothing acknowledged. Overwhelmingly this
-        # means the attached display simply has no CEC support.
-        return False, (
-            f'Display turn-{verb} was not acknowledged — no CEC-capable '
-            f'display responded.'
-        )
+        return False, f'Display turn-{verb} was not acknowledged.'
     if acknowledged < attempted:
         return True, (
             f'Display turn-{verb} sent to {acknowledged} of {attempted} '
@@ -180,6 +175,8 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
     except cec_client.ViewerUnavailableError as exc:
         report['error'] = str(exc)
     else:
+        if reply.get('backend') != backend:
+            return None
         if 'data' in reply:
             report['data'] = reply['data']
         else:
@@ -201,6 +198,9 @@ def get_display_diagnostics() -> dict[str, Any]:
     backend, or the first refresh is still due) only ``backend`` and
     ``data: None`` are returned.
     """
+    backend = display_control_backend()
+    if backend != 'nec':
+        return {'backend': backend, 'data': None}
     raw = utils.connect_to_redis().get(DISPLAY_DIAGNOSTICS_KEY)
     if raw:
         try:
@@ -208,9 +208,9 @@ def get_display_diagnostics() -> dict[str, Any]:
         except ValueError:
             logger.warning('Ignoring a malformed display diagnostics report')
         else:
-            if isinstance(report, dict):
+            if isinstance(report, dict) and report.get('backend') == backend:
                 return report
-    return {'backend': display_control_backend(), 'data': None}
+    return {'backend': backend, 'data': None}
 
 
 def get_uptime() -> float:

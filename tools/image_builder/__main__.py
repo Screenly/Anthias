@@ -76,8 +76,8 @@ def build_image(
     #
     # `cec-utils` and `libcec7` used to live here for the libcec-based
     # display-power feature. Both are gone: CEC now talks to the kernel
-    # uABI (`/dev/cec*`) from pure stdlib, so there is no native library
-    # to dlopen and no `cec-client` to shell out to.
+    # uABI (`/dev/cec*`) through the anthias_native extension, so it
+    # needs neither libcec nor the `cec-client` executable.
     base_apt_dependencies = [
         'curl',
         'ffmpeg',

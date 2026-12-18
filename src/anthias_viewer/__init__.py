@@ -19,7 +19,7 @@ from signal import (
     pidfd_send_signal,
     signal,
 )
-from threading import Lock
+from threading import Lock, Thread
 from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -931,6 +931,45 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
     reply_sender.send(correlation_id, payload)
 
 
+_display_diagnostics_lock = Lock()
+
+
+def _start_display_diagnostics(correlation_id: str | None) -> None:
+    """Keep display polling off the command subscriber and allow one snapshot."""
+    if not correlation_id:
+        return
+    if not _display_diagnostics_lock.acquire(blocking=False):
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': 'diagnostics already running',
+            },
+        )
+        return
+
+    def collect() -> None:
+        try:
+            _reply_display_diagnostics(correlation_id)
+        except Exception:
+            logger.exception('Could not collect or send display diagnostics')
+        finally:
+            _display_diagnostics_lock.release()
+
+    try:
+        Thread(target=collect, name='display-diagnostics', daemon=True).start()
+    except RuntimeError:
+        _display_diagnostics_lock.release()
+        logger.exception('Could not start display diagnostics worker')
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': 'could not start diagnostics',
+            },
+        )
+
+
 def blank_display() -> None:
     """Handle the ``blank`` command: darken the screen and pause playback.
 
@@ -1039,7 +1078,7 @@ commands: dict[str, Callable[[str | None], Any]] = {
     'display_power_status': lambda corr: _reply_cec_status(corr),
     'display_on': lambda corr: _reply_cec_set_power(corr, True),
     'display_off': lambda corr: _reply_cec_set_power(corr, False),
-    'display_diagnostics': lambda corr: _reply_display_diagnostics(corr),
+    'display_diagnostics': _start_display_diagnostics,
 }
 
 

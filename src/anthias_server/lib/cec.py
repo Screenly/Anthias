@@ -47,7 +47,7 @@ class CecBusyError(CecError):
     """
 
 
-CEC_ERRORS = (OSError, CecError)
+CEC_ERRORS = (OSError, ImportError, CecError)
 
 
 @dataclass(frozen=True)

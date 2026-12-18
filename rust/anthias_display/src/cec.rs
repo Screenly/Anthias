@@ -1,7 +1,7 @@
 //! HDMI-CEC power control fans out across all live kernel adapters.
 
 use std::io;
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -20,7 +20,50 @@ static BUS: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
 #[derive(Debug)]
 pub struct Busy;
 
-pub struct Cec;
+type Transmit = fn(&Arc<BusGuard>, &str, u8, u8) -> io::Result<Transmission>;
+type ReportFailure = fn(&str, &str, &io::Error);
+
+pub struct Cec {
+    adapters: fn() -> Vec<Adapter>,
+    transmit: Transmit,
+    report_failure: ReportFailure,
+}
+
+struct Transmission {
+    acknowledged: bool,
+    status: PowerStatus,
+}
+
+impl Cec {
+    #[must_use]
+    pub fn new(report_failure: ReportFailure) -> Self {
+        Self {
+            adapters,
+            transmit,
+            report_failure,
+        }
+    }
+
+    fn query(&self, bus: &Arc<BusGuard>, adapter: &Adapter) -> PowerStatus {
+        match (self.transmit)(bus, &adapter.node, 0x8f, 0x90) {
+            Ok(message) => message.status,
+            Err(err) => {
+                (self.report_failure)("query", &adapter.node, &err);
+                PowerStatus::Error
+            }
+        }
+    }
+
+    fn command(&self, bus: &Arc<BusGuard>, adapter: &Adapter, on: bool) -> bool {
+        match (self.transmit)(bus, &adapter.node, if on { 0x04 } else { 0x36 }, 0) {
+            Ok(message) => message.acknowledged,
+            Err(err) => {
+                (self.report_failure)("command", &adapter.node, &err);
+                false
+            }
+        }
+    }
+}
 
 #[derive(Debug)]
 pub struct Adapter {
@@ -56,7 +99,7 @@ pub fn adapters() -> Vec<Adapter> {
 struct BusGuard;
 
 impl BusGuard {
-    fn acquire() -> Result<Self, Busy> {
+    fn acquire() -> Result<Arc<Self>, Busy> {
         let (lock, ready) = &BUS;
         let held = lock
             .lock()
@@ -68,7 +111,7 @@ impl BusGuard {
             return Err(Busy);
         }
         *held = true;
-        Ok(Self)
+        Ok(Arc::new(Self))
     }
 }
 
@@ -83,15 +126,19 @@ impl Drop for BusGuard {
 }
 
 fn bounded<T: Send + 'static>(
+    bus: &Arc<BusGuard>,
     op: impl FnOnce() -> io::Result<T> + Send + 'static,
     timeout: Duration,
 ) -> io::Result<T> {
     let (tx, rx) = std::sync::mpsc::channel();
-    // Each worker owns its fd. A wedged ioctl can outlive the caller's deadline.
+    // The worker owns its fd and keeps the bus reserved even if the caller times out.
+    let bus = Arc::clone(bus);
     thread::Builder::new()
         .name("cec-ioctl".into())
         .spawn(move || {
-            let _ = tx.send(op());
+            let result = op();
+            drop(bus);
+            let _ = tx.send(result);
         })?;
     match rx.recv_timeout(timeout) {
         Ok(result) => result,
@@ -104,12 +151,29 @@ fn bounded<T: Send + 'static>(
 }
 
 #[cfg(target_os = "linux")]
-fn transmit(node: &str, opcode: u8, reply: u8) -> io::Result<linux::Message> {
+fn transmit(bus: &Arc<BusGuard>, node: &str, opcode: u8, reply: u8) -> io::Result<Transmission> {
     let node = node.to_owned();
     bounded(
-        move || linux::transmit(&node, opcode, reply),
+        bus,
+        move || {
+            let message = linux::transmit(&node, opcode, reply)?;
+            Ok(Transmission {
+                acknowledged: message.acknowledged(),
+                status: message.power_status(),
+            })
+        },
         OPERATION_TIMEOUT,
     )
+}
+
+#[cfg(not(target_os = "linux"))]
+fn transmit(
+    _bus: &Arc<BusGuard>,
+    _node: &str,
+    _opcode: u8,
+    _reply: u8,
+) -> io::Result<Transmission> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 fn aggregate(results: impl IntoIterator<Item = PowerStatus>) -> PowerStatus {
@@ -131,7 +195,7 @@ impl DisplayControl for Cec {
     type Error = Busy;
 
     fn power_status(&mut self) -> Result<PowerStatus, Busy> {
-        let adapters = adapters();
+        let adapters = (self.adapters)();
         if adapters.is_empty() {
             return Ok(PowerStatus::NoAdapter);
         }
@@ -142,55 +206,28 @@ impl DisplayControl for Cec {
         if live.is_empty() {
             return Ok(PowerStatus::NoLink);
         }
-        let Ok(_bus) = BusGuard::acquire() else {
+        let Ok(bus) = BusGuard::acquire() else {
             return Ok(PowerStatus::Error);
         };
-        Ok(aggregate(live.iter().map(query)))
+        Ok(aggregate(
+            live.iter().map(|adapter| self.query(&bus, adapter)),
+        ))
     }
 
     fn set_power(&mut self, on: bool) -> Result<(usize, usize), Busy> {
-        let live: Vec<_> = adapters()
+        let live: Vec<_> = (self.adapters)()
             .into_iter()
             .filter(|a| a.has_link() && a.can_transmit())
             .collect();
         if live.is_empty() {
             return Ok((0, 0));
         }
-        let _bus = BusGuard::acquire()?;
-        Ok((live.iter().filter(|a| command(a, on)).count(), live.len()))
+        let bus = BusGuard::acquire()?;
+        Ok((
+            live.iter().filter(|a| self.command(&bus, a, on)).count(),
+            live.len(),
+        ))
     }
-}
-
-#[cfg(target_os = "linux")]
-fn query(adapter: &Adapter) -> PowerStatus {
-    match transmit(&adapter.node, 0x8f, 0x90) {
-        Ok(message) => message.power_status(),
-        Err(err) => {
-            eprintln!("CEC power query failed on {}: {err}", adapter.node);
-            PowerStatus::Error
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn query(_adapter: &Adapter) -> PowerStatus {
-    PowerStatus::NoAdapter
-}
-
-#[cfg(target_os = "linux")]
-fn command(adapter: &Adapter, on: bool) -> bool {
-    match transmit(&adapter.node, if on { 0x04 } else { 0x36 }, 0) {
-        Ok(message) => message.acknowledged(),
-        Err(err) => {
-            eprintln!("CEC power command failed on {}: {err}", adapter.node);
-            false
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn command(_adapter: &Adapter, _on: bool) -> bool {
-    false
 }
 
 #[cfg(test)]
@@ -213,10 +250,54 @@ mod tests {
         }
     }
 
+    fn adapter(node: &str, physical_address: u16) -> Adapter {
+        Adapter {
+            node: node.into(),
+            driver: String::new(),
+            name: String::new(),
+            capabilities: 4,
+            physical_address,
+            drm_card: None,
+            drm_connector_id: None,
+        }
+    }
+
+    #[test]
+    fn a_failed_port_does_not_stop_fan_out() {
+        let mut cec = Cec {
+            adapters: || {
+                vec![
+                    adapter("broken", 0x1000),
+                    adapter("working", 0x2000),
+                    adapter("offline", 0xffff),
+                ]
+            },
+            transmit: |_, node, opcode, reply| {
+                assert_eq!(opcode, if reply == 0 { 0x36 } else { 0x8f });
+                match node {
+                    "broken" => Err(io::ErrorKind::PermissionDenied.into()),
+                    "working" => Ok(Transmission {
+                        acknowledged: true,
+                        status: PowerStatus::On,
+                    }),
+                    other => panic!("unexpected adapter: {other}"),
+                }
+            },
+            report_failure: |_, node, error| {
+                assert_eq!(node, "broken");
+                assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            },
+        };
+        assert_eq!(cec.set_power(false).unwrap(), (1, 2));
+        assert_eq!(cec.power_status().unwrap(), PowerStatus::On);
+    }
+
     #[test]
     fn bounds_driver_calls_and_preserves_errors() {
+        let bus = BusGuard::acquire().unwrap();
         let (release, block) = std::sync::mpsc::channel::<()>();
         let error = bounded(
+            &bus,
             move || {
                 let _ = block.recv();
                 Ok(())
@@ -225,9 +306,20 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        drop(bus);
+        assert!(*BUS.0.lock().unwrap());
+        let mut cec = Cec {
+            adapters: || vec![adapter("offline", 0xffff)],
+            transmit: |_, _, _, _| panic!("offline adapter cannot transmit"),
+            report_failure: |_, _, _| {},
+        };
+        assert_eq!(cec.set_power(true).unwrap(), (0, 0));
+        assert_eq!(cec.power_status().unwrap(), PowerStatus::NoLink);
         let _ = release.send(());
+        let bus = BusGuard::acquire().unwrap();
 
         let error = bounded(
+            &bus,
             || Err::<(), _>(io::ErrorKind::PermissionDenied.into()),
             Duration::from_secs(1),
         )

@@ -685,6 +685,9 @@ impl<T: Transport> Monitor<T> {
             return Ok(hours);
         }
         let v = self.get_parameter(opcodes::OPERATING_TIME_ON_30_MIN_READ_ONLY)?;
+        if !v.supported() {
+            return Err(Error::NotSupported);
+        }
         Ok(f64::from(v.current_value) / 2.0)
     }
 
@@ -694,6 +697,9 @@ impl<T: Transport> Monitor<T> {
             return Ok(hours);
         }
         let v = self.get_parameter(opcodes::TOTAL_OPERATING_TIME_30_MIN_READ_ONLY)?;
+        if !v.supported() {
+            return Err(Error::NotSupported);
+        }
         Ok(f64::from(v.current_value) / 2.0)
     }
 
@@ -709,6 +715,9 @@ impl<T: Transport> Monitor<T> {
         for sensor in 1..=select.max_value {
             self.set_parameter(opcodes::SELECT_TEMPERATURE_SENSOR, sensor)?;
             let v = self.get_parameter(opcodes::READ_TEMPERATURE_SENSOR_READ_ONLY)?;
+            if !v.supported() {
+                return Err(Error::NotSupported);
+            }
             // Units of 0.5 °C. The SDK reads the value unsigned; it is
             // treated as two's complement here so a reading below 0 °C
             // is not reported as ~32700 °C.
@@ -731,9 +740,11 @@ impl<T: Transport> Monitor<T> {
         let mut out = Vec::new();
         for fan in 1..=select.max_value {
             self.set_parameter(opcodes::FAN__FAN_SELECT, fan)?;
-            let value = self
-                .get_parameter(opcodes::FAN__FAN_STATUS_READ_ONLY)?
-                .current_value;
+            let status = self.get_parameter(opcodes::FAN__FAN_STATUS_READ_ONLY)?;
+            if !status.supported() {
+                return Err(Error::NotSupported);
+            }
+            let value = status.current_value;
             let text = u8::try_from(value)
                 .ok()
                 .and_then(|v| opcodes::lookup(opcodes::FAN_STATUS, v))
@@ -1038,6 +1049,33 @@ mod tests {
         let f = m.get_fan_statuses().unwrap().unwrap();
         assert_eq!((f[0].text, f[1].text), ("On", "Error"));
         assert!(f[1].is_error());
+    }
+
+    #[test]
+    fn unsupported_health_opcodes_are_not_readings() {
+        let mut m = monitor(
+            Fake::new()
+                .get(b"11FE", b"0111FE0000000000")
+                .get(b"00FF", b"0100FF0000000000")
+                .get(b"11FA", b"0111FA0000000000")
+                .get(b"00FA", b"0100FA0000000000")
+                .get(b"0278", b"0002780000010001")
+                .set(b"02780001", b"0002780000010001")
+                .get(b"0279", b"0102790000000000")
+                .get(b"027A", b"00027A0000010001")
+                .set(b"027A0001", b"00027A0000010001")
+                .get(b"027B", b"01027B0000000000"),
+        );
+        assert!(matches!(m.get_power_on_hours(), Err(Error::NotSupported)));
+        assert!(matches!(
+            m.get_total_operating_hours(),
+            Err(Error::NotSupported)
+        ));
+        assert!(matches!(
+            m.get_temperature_sensor_values(),
+            Err(Error::NotSupported)
+        ));
+        assert!(matches!(m.get_fan_statuses(), Err(Error::NotSupported)));
     }
 
     #[test]
