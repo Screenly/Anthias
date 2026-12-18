@@ -4,7 +4,7 @@ members = ["anthias_display", "anthias_host_agent", "anthias_native"]
 exclude = ["fuzz"]
 
 [workspace.dependencies]
-necpd = { version = "2026.12.1", git = "https://github.com/Screenly-Labs/necpd", rev = "296e62238003ac18b483a3fb185c52b6f663ef55", default-features = false }
+necpd = { version = "2026.12.1", git = "https://github.com/Screenly-Labs/necpd", tag = "v2026.12.1", default-features = false }
 
 [workspace.package]
 edition = "2024"
