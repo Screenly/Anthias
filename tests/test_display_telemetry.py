@@ -446,6 +446,30 @@ def test_a_failed_selection_refuses_commands_instead_of_using_cec(
     assert len(events) == 1
 
 
+def test_no_cec_adapter_publishes_none_but_still_blanks_locally(
+    events: list[dict[str, Any]],
+) -> None:
+    import anthias_viewer as viewer
+
+    cec_backend = display_backend.CecBackend()
+    with (
+        mock.patch.object(display_backend, '_active', cec_backend),
+        mock.patch.object(display_backend, 'select', return_value=cec_backend),
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=[]),
+        mock.patch.object(display_backend, 'publish') as publish,
+        mock.patch.object(cec, 'set_power', return_value=(0, 0)),
+        mock.patch.object(viewer, 'reply_sender') as sender,
+    ):
+        viewer._select_display_backend()
+        assert display_backend.active().name == 'cec'
+        viewer._reply_cec_set_power('power', on=False)
+    publish.assert_called_once_with('none')
+    reply = sender.send.call_args.args[1]
+    assert 'error' not in reply
+    assert (reply['acknowledged'], reply['attempted']) == (0, 0)
+    assert events == []
+
+
 def test_a_failing_selection_log_keeps_the_published_backend() -> None:
     import anthias_viewer as viewer
 

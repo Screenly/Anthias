@@ -4477,6 +4477,11 @@ def _select_display_backend_once() -> None:
         name = backend.name
         adapters = len(cec.CecAdapter.enumerate()) if name == 'cec' else 0
         if name == 'cec' and not adapters:
+            # Publish ``none`` so the UI and REST hide CEC controls, but
+            # keep CecBackend active: with no adapters it answers power
+            # commands with (0, 0), so the scheduler still blanks the
+            # screen locally. UnavailableBackend would make every
+            # scheduled change on a plain monitor fail and retry.
             name = 'none'
         display_backend.publish(name)
     except Exception as exc:
