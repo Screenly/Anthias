@@ -37,10 +37,24 @@ fn protocol_error(message: &str) -> io::Error {
 
 impl Connection {
     pub fn connect(address: SocketAddr) -> io::Result<Self> {
-        let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)?;
+        Self::connect_with_timeouts(address, CONNECT_TIMEOUT, COMMAND_TIMEOUT)
+    }
+
+    /// For a caller that can't wait the default timeouts out: the Sentry
+    /// throttle, which runs inline before an event is sent.
+    pub fn connect_with_timeout(address: SocketAddr, timeout: Duration) -> io::Result<Self> {
+        Self::connect_with_timeouts(address, timeout, timeout)
+    }
+
+    fn connect_with_timeouts(
+        address: SocketAddr,
+        connect_timeout: Duration,
+        command_timeout: Duration,
+    ) -> io::Result<Self> {
+        let stream = TcpStream::connect_timeout(&address, connect_timeout)?;
         stream.set_nodelay(true)?;
-        stream.set_read_timeout(Some(COMMAND_TIMEOUT))?;
-        stream.set_write_timeout(Some(COMMAND_TIMEOUT))?;
+        stream.set_read_timeout(Some(command_timeout))?;
+        stream.set_write_timeout(Some(command_timeout))?;
         let writer = stream.try_clone()?;
         Ok(Self {
             reader: BufReader::new(stream),

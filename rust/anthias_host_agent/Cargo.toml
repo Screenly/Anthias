@@ -13,8 +13,16 @@ name = "anthias-host-agent"
 path = "src/main.rs"
 
 [dependencies]
-rustix = { version = "1.1.6", default-features = false, features = ["std", "net", "fs"] }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "net", "fs", "system"] }
+# Panics and error! lines go to Sentry (src/reporting.rs). No transport
+# feature: events go out through curl, as the Internet probe does, so the
+# agent still links no TLS stack and honours /etc/anthias/proxy.env.
+sentry = { version = "0.49.6", default-features = false, features = ["panic"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# with_captured_events, for the breadcrumb test.
+sentry = { version = "0.49.6", default-features = false, features = ["test"] }

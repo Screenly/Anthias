@@ -12,6 +12,7 @@ mod ifaddrs;
 mod journal;
 mod py;
 mod redis;
+mod reporting;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::{Command, ExitCode, Stdio};
@@ -43,9 +44,25 @@ macro_rules! info {
     ($($arg:tt)*) => { eprintln!("INFO: {}", format_args!($($arg)*)) };
 }
 
+/// Logged, and kept as a breadcrumb for the next Sentry event.
 #[macro_export]
 macro_rules! warn {
-    ($($arg:tt)*) => { eprintln!("WARNING: {}", format_args!($($arg)*)) };
+    ($($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        eprintln!("WARNING: {message}");
+        $crate::reporting::breadcrumb(&message);
+    }};
+}
+
+/// Logged, and reported to Sentry as an event. For failures someone has to
+/// act on, not for the transient ones the agent retries past.
+#[macro_export]
+macro_rules! error {
+    ($($arg:tt)*) => {{
+        let message = format!($($arg)*);
+        eprintln!("ERROR: {message}");
+        $crate::reporting::capture_error(&message);
+    }};
 }
 
 /// A parsed `hostcmd` message (`parse_host_command`).
@@ -107,7 +124,7 @@ fn ip_addresses() -> Vec<String> {
         Ok(interfaces) => interfaces,
         Err(error) => {
             // Never fatal: report no addresses and let the next request retry.
-            warn!("Unable to read host interface addresses over rtnetlink: {error}");
+            error!("Unable to read host interface addresses over rtnetlink: {error}");
             return Vec::new();
         }
     };
@@ -221,8 +238,12 @@ fn deliver_journal_reply(request_id: &str, reply: &str) {
 fn run_power_command(name: &str, argv: &[&str]) {
     info!("Executing host command {name}");
     match Command::new(argv[0]).args(&argv[1..]).status() {
-        Ok(status) => info!("Host command {name} ({argv:?}) returned {status}"),
-        Err(error) => warn!("Host command {name} ({argv:?}) failed to start: {error}"),
+        // A reboot that returns at all has usually been refused (sudo
+        // wanting a password, a missing sudoers rule): the operator
+        // pressed the button and nothing happened.
+        Ok(status) if status.success() => info!("Host command {name} ({argv:?}) returned {status}"),
+        Ok(status) => error!("Host command {name} ({argv:?}) returned {status}"),
+        Err(error) => error!("Host command {name} ({argv:?}) failed to start: {error}"),
     }
 }
 
@@ -303,12 +324,13 @@ fn publish_host_facts() -> std::io::Result<()> {
         "host:total_mem_kb",
         &total_mem_kb.map(|v| v.to_string()).unwrap_or_default(),
     )?;
-    match total_mem_kb {
-        Some(value) => info!("Published host total_mem_kb={value} to redis"),
-        None => warn!(
+    if let Some(value) = total_mem_kb {
+        info!("Published host total_mem_kb={value} to redis");
+    } else {
+        warn!(
             "Could not read MemTotal from /proc/meminfo; low-RAM detection will fall back to \
              \"unknown\" and not enforce the resolution cap."
-        ),
+        );
     }
 
     rdb.set("host_agent_ready", "true")
@@ -343,6 +365,8 @@ fn main() -> ExitCode {
 
     // When the Redis connection drops (the container restarted), start over:
     // subscribe again and republish the facts, which a fresh Redis has lost.
+    let _sentry = reporting::init(REDIS_ADDRESS);
+
     loop {
         info!("Connecting to redis...");
         let Some(mut subscription) = subscribe_with_retry() else {

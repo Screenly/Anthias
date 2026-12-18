@@ -1,3 +1,5 @@
+import tomllib
+from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader
@@ -73,6 +75,22 @@ def get_docker_tag(git_branch: str, board: str, platform: str) -> str:
         return f'latest-{board}'
     else:
         return f'{git_branch}-{board}'
+
+
+def get_anthias_release() -> str:
+    """The CalVer in pyproject.toml, unpadded (``2026.09.0`` -> ``2026.9.0``).
+
+    The same string ``anthias_common.version.get_anthias_release`` gives the
+    containers. The host agent is a plain binary with no pyproject.toml
+    beside it, so its Sentry release is baked in at build time from this.
+    """
+    pyproject = Path(__file__).resolve().parents[2] / 'pyproject.toml'
+    with pyproject.open('rb') as f:
+        version = str(tomllib.load(f)['project']['version'])
+    parts = version.split('.')
+    if all(part.isdigit() for part in parts):
+        return '.'.join(str(int(part)) for part in parts)
+    return version
 
 
 def generate_dockerfile(service: str, context: dict[str, Any]) -> None:
