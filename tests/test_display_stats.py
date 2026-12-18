@@ -64,6 +64,26 @@ class FakeHashRedis:
         self.ttls[key] = ttl
         return True
 
+    def eval(self, script: str, numkeys: int, *args: Any) -> int:
+        """The two Lua scripts ``display_stats`` runs, step for step
+        (Redis runs a script atomically)."""
+        keys, argv = args[:numkeys], [str(a) for a in args[numkeys:]]
+        (key,) = keys
+        target = self.hashes.setdefault(key, {})
+        if script == display_stats.RAISE_LEVEL_SCRIPT:
+            field, rank, ttl = argv
+            current = target.get(field)
+            if current is None or int(current) < int(rank):
+                target[field] = rank
+            self.ttls[key] = int(ttl)
+        elif script == display_stats.CLEAR_IF_UNCHANGED_SCRIPT:
+            for field, value in zip(argv[::2], argv[1::2], strict=True):
+                if target.get(field) == value:
+                    del target[field]
+        else:
+            raise AssertionError(f'unexpected script: {script!r}')
+        return 0
+
 
 @pytest.fixture
 def r() -> FakeHashRedis:
@@ -94,6 +114,23 @@ def test_consume_keeps_what_arrived_after_the_snapshot(
     after = display_stats.snapshot(r)
     assert after[display_stats.POWER_OK] == 1
     assert display_stats.TEMP_WORST not in after
+
+
+def test_a_level_recorded_after_the_snapshot_survives_consume(
+    r: FakeHashRedis,
+) -> None:
+    display_stats.record_worst(r, display_stats.TEMP_WORST, 'ok')
+    display_stats.record_worst(r, display_stats.FAN_WORST, 'ok')
+    sent = display_stats.snapshot(r)
+    # The next poll sees a hot sensor while the telemetry POST is out.
+    display_stats.record_worst(r, display_stats.TEMP_WORST, 'fail')
+    display_stats.consume(r, sent)
+    after = display_stats.snapshot(r)
+    assert display_stats.level_name(after[display_stats.TEMP_WORST]) == (
+        'fail'
+    )
+    # The fan level did not change, so it was reported and cleared.
+    assert display_stats.FAN_WORST not in after
 
 
 def test_the_worst_level_wins(r: FakeHashRedis) -> None:

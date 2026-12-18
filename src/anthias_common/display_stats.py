@@ -150,19 +150,40 @@ def record(r: Any, field: str, amount: int = 1) -> None:
     pipe.execute()
 
 
+# Raise a worst-level field to ARGV[2] unless it is already at least
+# that, in one step, so two writers can't lower each other's level.
+RAISE_LEVEL_SCRIPT = """
+local current = tonumber(redis.call('HGET', KEYS[1], ARGV[1]))
+if current == nil or current < tonumber(ARGV[2]) then
+  redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+end
+redis.call('EXPIRE', KEYS[1], ARGV[3])
+return 0
+"""
+
+# Clear each (field, value) pair in ARGV only while the field still
+# holds the value that was reported; a level recorded since then stays
+# for the next report.
+CLEAR_IF_UNCHANGED_SCRIPT = """
+for i = 1, #ARGV, 2 do
+  if redis.call('HGET', KEYS[1], ARGV[i]) == ARGV[i + 1] then
+    redis.call('HDEL', KEYS[1], ARGV[i])
+  end
+end
+return 0
+"""
+
+
 def record_worst(r: Any, field: str, level: str) -> None:
     """Keep the worst ``level`` (``ok`` < ``warn`` < ``fail``) seen."""
-    rank = LEVELS.index(level)
-    current = r.hget(STATS_KEY, field)
-    try:
-        if current is not None and int(current) >= rank:
-            return
-    except (TypeError, ValueError):
-        pass
-    pipe = r.pipeline()
-    pipe.hset(STATS_KEY, field, rank)
-    pipe.expire(STATS_KEY, STATS_TTL_S)
-    pipe.execute()
+    r.eval(
+        RAISE_LEVEL_SCRIPT,
+        1,
+        STATS_KEY,
+        field,
+        LEVELS.index(level),
+        STATS_TTL_S,
+    )
 
 
 def health_levels(report: dict[str, Any]) -> dict[str, str]:
@@ -209,16 +230,19 @@ def snapshot(r: Any) -> dict[str, int]:
 
 def consume(r: Any, sent: dict[str, int]) -> None:
     """Subtract the counters that were reported and clear the worst
-    levels. Increments made since the snapshot stay for the next
-    report."""
+    levels that were reported. Increments made since the snapshot, and
+    a level recorded since then, stay for the next report."""
     pipe = r.pipeline()
     for name, value in sent.items():
         if name in COUNTERS and value:
             pipe.hincrby(STATS_KEY, name, -value)
-    worst = [name for name in WORST_FIELDS if name in sent]
-    if worst:
-        pipe.hdel(STATS_KEY, *worst)
     pipe.execute()
+    pairs: list[object] = []
+    for name in WORST_FIELDS:
+        if name in sent:
+            pairs += [name, str(sent[name])]
+    if pairs:
+        r.eval(CLEAR_IF_UNCHANGED_SCRIPT, 1, STATS_KEY, *pairs)
 
 
 def level_name(rank: int | None) -> str:
