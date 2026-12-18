@@ -616,7 +616,15 @@ def _upgrade_restored_database() -> None:
         # so migrate (and everything after) opens a fresh handle on the
         # restored database rather than migrating a stale one.
         connections.close_all()
-        call_command('migrate', interactive=False, verbosity=0)
+        # ``fake_initial`` for the same reason bin/start_server.sh passes
+        # ``--fake-initial``: a backup from before Django managed the
+        # schema already has ``assets`` but no migration records, so a
+        # plain migrate stops at "table assets already exists" and the
+        # restored database is left without every later table until the
+        # next restart.
+        call_command(
+            'migrate', interactive=False, verbosity=0, fake_initial=True
+        )
     except Exception:
         logger.exception(
             'Post-restore database migration failed; the next startup '
