@@ -96,6 +96,9 @@ BACKEND_KEY = 'display_control:backend'
 #: A Sharp/NEC snapshot is ~40 commands at 9600 baud. Each normally
 #: answers in tens of milliseconds; a display that stops answering
 #: halfway costs one command timeout, as the snapshot stops there.
+#: Covers the wire-lock wait plus the snapshot deadline
+#: (``necpd._LOCK_WAIT_S + necpd.SNAPSHOT_TIMEOUT_S``), and stays below
+#: ``settings.REPLY_TTL_S`` so the reply outlives the wait.
 DIAGNOSTICS_TIMEOUT_MS = 60_000
 
 

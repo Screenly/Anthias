@@ -181,3 +181,10 @@ def publish(name: str) -> None:
     from anthias_common.utils import connect_to_redis
 
     connect_to_redis().set(BACKEND_KEY, name)
+
+
+def withdraw() -> None:
+    """Forget the published backend until the viewer picks one again."""
+    from anthias_common.utils import connect_to_redis
+
+    connect_to_redis().delete(BACKEND_KEY)

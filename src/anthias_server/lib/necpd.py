@@ -30,6 +30,7 @@ Configuration (``anthias.conf``, ``[main]``):
 """
 
 import logging
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -53,12 +54,19 @@ MAX_OPERATION_S = 2 * TIMEOUT_MS / 1000 + 1 + 5
 
 _LOCK_WAIT_S = 5
 
+#: ``necpd::diagnostics::SNAPSHOT_TIMEOUT``: how long a snapshot may
+#: run once the transport is open. ``cec_client.DIAGNOSTICS_TIMEOUT_MS``
+#: must cover it plus ``_LOCK_WAIT_S``.
+SNAPSHOT_TIMEOUT_S = 45
+
 _lock = threading.Lock()
 
-#: The running diagnostics snapshot's cancel token, if any. Guarded by
-#: ``_snapshot_lock``, never by ``_lock``, so a power request can reach
-#: it while the snapshot holds the wire.
-_snapshot_cancel: Any = None
+#: Cancel tokens of every diagnostics snapshot running or waiting for
+#: the wire. Guarded by ``_snapshot_lock``, never by ``_lock``, so a
+#: power request can reach them while a snapshot holds the wire. A set,
+#: not one slot: a second snapshot registering must not hide the first,
+#: which may be the one holding the wire.
+_snapshot_cancels: set[Any] = set()
 _snapshot_lock = threading.Lock()
 
 
@@ -89,10 +97,12 @@ def _native() -> ModuleType:
 def errors() -> tuple[type[BaseException], ...]:
     """Exceptions a display operation can raise.
 
-    Built without requiring the extension: callers evaluate this in an
+    Built without importing the extension: callers evaluate this in an
     ``except`` clause, so an extension that fails to load must surface
     as an ordinary, handled ``ImportError`` (or a loader ``OSError``)
     rather than escape from the handler and leave the caller waiting.
+    The native ``NecError`` is only included once the extension is
+    loaded, which is the only way one can have been raised.
     """
     base: tuple[type[BaseException], ...] = (
         OSError,
@@ -102,10 +112,14 @@ def errors() -> tuple[type[BaseException], ...]:
         NecConfigurationError,
         NecPreemptedError,
     )
-    try:
-        return (*base, _native().NecError)
-    except ImportError:
-        return base
+    native_error = getattr(
+        sys.modules.get('anthias_native.necpd'), 'NecError', None
+    )
+    if isinstance(native_error, type) and issubclass(
+        native_error, BaseException
+    ):
+        return (*base, native_error)
+    return base
 
 
 @contextmanager
@@ -190,8 +204,8 @@ def _preempt_diagnostics() -> None:
     of the lock, within about one command round-trip.
     """
     with _snapshot_lock:
-        if _snapshot_cancel is not None:
-            _snapshot_cancel.cancel()
+        for token in _snapshot_cancels:
+            token.cancel()
 
 
 def power_status() -> PowerStatus:
@@ -234,11 +248,10 @@ def diagnostics() -> dict[str, Any]:
     arrives while the snapshot is still waiting for the lock cancels it
     too, before anything is sent.
     """
-    global _snapshot_cancel
     native = _native()
     token = native.CancelToken()
     with _snapshot_lock:
-        _snapshot_cancel = token
+        _snapshot_cancels.add(token)
     try:
         snapshot = _run(
             lambda where, mid: native.diagnostics(
@@ -251,8 +264,7 @@ def diagnostics() -> dict[str, Any]:
         ) from exc
     finally:
         with _snapshot_lock:
-            if _snapshot_cancel is token:
-                _snapshot_cancel = None
+            _snapshot_cancels.discard(token)
     result = dict(snapshot)
     result['detection'] = detect()
     return result

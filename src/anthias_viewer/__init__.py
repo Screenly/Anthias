@@ -19,7 +19,7 @@ from signal import (
     pidfd_send_signal,
     signal,
 )
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -863,6 +863,16 @@ def send_current_asset_id_to_server(correlation_id: str | None) -> None:
     )
 
 
+#: Set by ``main()`` before the command subscriber starts and cleared
+#: once ``_select_display_backend()`` has finished. In between, the
+#: active backend is still the CEC default, so display commands are
+#: refused (``_DISPLAY_CONTROL_STARTING``) rather than run through what
+#: may be the wrong backend.
+_display_backend_selecting = Event()
+
+_DISPLAY_CONTROL_STARTING = 'display control is starting'
+
+
 def _reply_cec_status(correlation_id: str | None) -> None:
     """Answer a ``display_power_status`` request.
 
@@ -876,6 +886,15 @@ def _reply_cec_status(correlation_id: str | None) -> None:
         logger.warning(
             'display_power_status received without a correlation ID; '
             'dropping reply.'
+        )
+        return
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {
+                'status': str(cec.PowerStatus.ERROR),
+                'error': _DISPLAY_CONTROL_STARTING,
+            },
         )
         return
     backend = display_backend.active()
@@ -901,6 +920,12 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
             'dropping reply.'
         )
         return
+    if _display_backend_selecting.is_set():
+        # Nothing was sent: ``busy`` makes the scheduler retry.
+        reply_sender.send(
+            correlation_id, {'busy': True, 'acknowledged': 0, 'attempted': 0}
+        )
+        return
     backend = display_backend.active()
     payload: dict[str, Any]
     try:
@@ -924,6 +949,12 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
         )
         return
     backend = display_backend.active()
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {'backend': backend.name, 'error': _DISPLAY_CONTROL_STARTING},
+        )
+        return
     payload: dict[str, Any] = {'backend': backend.name}
     try:
         payload['data'] = backend.diagnostics()
@@ -4384,8 +4415,30 @@ def _select_display_backend() -> None:
 
     Runs after the CEC enumeration so ``none`` can be published when
     neither is usable. Never raises: display control is a peripheral
-    feature and the display pipeline matters more.
+    feature and the display pipeline matters more. Lets display
+    commands through once it is done, whatever it chose.
     """
+    try:
+        _select_display_backend_once()
+    finally:
+        _display_backend_selecting.clear()
+
+
+def _withdraw_display_backend() -> None:
+    """Drop the previous run's published backend before commands arrive.
+
+    Until ``_select_display_backend()`` publishes this run's choice, the
+    server must not act on the last one (a stale ``nec`` would route
+    power commands through the CEC default). A missing key reads as
+    "not reported yet". Never raises.
+    """
+    try:
+        display_backend.withdraw()
+    except Exception:
+        logger.warning('Could not withdraw the display backend', exc_info=True)
+
+
+def _select_display_backend_once() -> None:
     try:
         backend = display_backend.select()
         name = backend.name
@@ -4406,6 +4459,11 @@ def main() -> None:
     global scheduler
 
     setup()
+
+    # Display commands wait for this run's backend; see
+    # _display_backend_selecting.
+    _display_backend_selecting.set()
+    _withdraw_display_backend()
 
     subscriber = ViewerSubscriber(
         r, commands, on_subscribed=_catch_up_settings

@@ -427,37 +427,64 @@ def test_power_requests_preempt_a_running_snapshot(
     # delay; the power request waited for one in flight, plus its own.
     assert took < 4 * delay + 1
     assert (b'A', b'C203D60004') in fake.requests
-    assert necpd._snapshot_cancel is None
+    assert necpd._snapshot_cancels == set()
 
 
-def test_a_power_request_cancels_a_snapshot_still_waiting_for_the_wire(
-    conf: dict[str, Any], display: FakeDisplay
+@pytest.mark.parametrize('snapshots', [1, 2])
+def test_a_power_request_cancels_every_snapshot_waiting_for_the_wire(
+    conf: dict[str, Any], display: FakeDisplay, snapshots: int
 ) -> None:
+    """Overlapping snapshots each register a token; preempting cancels
+    all of them, not just the newest."""
     conf['nec_display_target'] = display.target
-    outcome: dict[str, Any] = {}
+    errors: list[BaseException] = []
 
     def snapshot() -> None:
         try:
             necpd.diagnostics()
         except Exception as exc:
-            outcome['error'] = exc
+            errors.append(exc)
 
-    worker = threading.Thread(target=snapshot)
+    workers = [threading.Thread(target=snapshot) for _ in range(snapshots)]
     with necpd._exclusive():
-        worker.start()
+        for worker in workers:
+            worker.start()
         deadline = time.monotonic() + 5
-        while necpd._snapshot_cancel is None:
+        while len(necpd._snapshot_cancels) < snapshots:
             assert time.monotonic() < deadline
             time.sleep(0.01)
         necpd._preempt_diagnostics()
-    worker.join(5)
-    assert isinstance(outcome.get('error'), necpd.NecPreemptedError)
+    for worker in workers:
+        worker.join(5)
+    assert len(errors) == snapshots
+    assert all(isinstance(e, necpd.NecPreemptedError) for e in errors)
     assert display.requests == []
+    assert necpd._snapshot_cancels == set()
 
 
 def test_preempting_without_a_snapshot_is_a_no_op() -> None:
-    assert necpd._snapshot_cancel is None
+    assert necpd._snapshot_cancels == set()
     necpd._preempt_diagnostics()
+
+
+def test_errors_never_import_the_extension() -> None:
+    """An extension whose shared library fails to load (``OSError``)
+    must not escape from the ``except necpd.errors()`` clause."""
+    broken = OSError('cannot open shared object file')
+    with (
+        mock.patch.object(necpd, '_native', side_effect=broken),
+        mock.patch.dict('sys.modules', {'anthias_native.necpd': None}),
+    ):
+        caught = necpd.errors()
+        assert OSError in caught
+        assert ImportError in caught
+        assert native.NecError not in caught
+        try:
+            necpd.power_status()
+        except necpd.errors() as exc:
+            handled: BaseException = exc
+        assert handled is broken
+    assert native.NecError in necpd.errors()
 
 
 def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:
@@ -731,6 +758,98 @@ def test_viewer_diagnostics_error(
     )
 
 
+def test_viewer_refuses_display_commands_while_selecting(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    import anthias_viewer as viewer
+
+    viewer._display_backend_selecting.set()
+    try:
+        with (
+            mock.patch.object(viewer, 'reply_sender') as sender,
+            mock.patch.object(necpd, 'power_status') as status,
+            mock.patch.object(necpd, 'set_power') as power,
+            mock.patch.object(necpd, 'diagnostics') as snapshot,
+        ):
+            viewer._reply_cec_status('status')
+            viewer._reply_cec_set_power('power', on=True)
+            viewer._reply_display_diagnostics('diag')
+    finally:
+        viewer._display_backend_selecting.clear()
+    status.assert_not_called()
+    power.assert_not_called()
+    snapshot.assert_not_called()
+    starting = viewer._DISPLAY_CONTROL_STARTING
+    assert sender.send.call_args_list == [
+        mock.call('status', {'status': 'error', 'error': starting}),
+        mock.call('power', {'busy': True, 'acknowledged': 0, 'attempted': 0}),
+        mock.call('diag', {'backend': 'nec', 'error': starting}),
+    ]
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_viewer_selection_opens_display_commands(fails: bool) -> None:
+    import anthias_viewer as viewer
+
+    viewer._display_backend_selecting.set()
+    with (
+        mock.patch.object(
+            display_backend,
+            'select',
+            side_effect=RuntimeError('x') if fails else None,
+            return_value=display_backend.NecBackend(),
+        ),
+        mock.patch(
+            'anthias_common.utils.connect_to_redis',
+            side_effect=RuntimeError('no redis') if fails else None,
+            return_value=mock.MagicMock(),
+        ),
+    ):
+        viewer._select_display_backend()
+    assert not viewer._display_backend_selecting.is_set()
+
+
+def test_viewer_withdraws_the_backend_before_subscribing() -> None:
+    """main() drops the previous run's backend and gates display
+    commands before the subscriber can deliver any."""
+    import anthias_viewer as viewer
+
+    order: list[str] = []
+    client = mock.MagicMock()
+    client.delete.side_effect = lambda key: order.append(f'delete {key}')
+
+    class Subscriber:
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+        def start(self) -> None:
+            assert viewer._display_backend_selecting.is_set()
+            order.append('subscribe')
+            raise SystemExit
+
+    with (
+        mock.patch.object(viewer, 'setup'),
+        mock.patch.object(viewer, 'ViewerSubscriber', Subscriber),
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+        pytest.raises(SystemExit),
+    ):
+        viewer.main()
+    viewer._display_backend_selecting.clear()
+    assert order == [f'delete {display_backend.BACKEND_KEY}', 'subscribe']
+
+
+def test_withdrawing_the_backend_never_raises() -> None:
+    import anthias_viewer as viewer
+
+    with mock.patch(
+        'anthias_common.utils.connect_to_redis',
+        side_effect=RuntimeError('no redis'),
+    ):
+        viewer._withdraw_display_backend()
+
+
 def test_viewer_invalidates_the_backend_after_selection_fails() -> None:
     import anthias_viewer as viewer
 
@@ -859,6 +978,16 @@ def test_available_counts_a_sharp_nec_display(
 
 def test_reply_budget_covers_the_nec_worst_case() -> None:
     assert cec_client.REPLY_TIMEOUT_MS > necpd.MAX_OPERATION_S * 1000
+
+
+def test_diagnostics_reply_outlives_the_wait_which_covers_the_snapshot() -> (
+    None
+):
+    from anthias_server import settings as settings_module
+
+    snapshot_s = necpd._LOCK_WAIT_S + necpd.SNAPSHOT_TIMEOUT_S
+    wait_s = cec_client.DIAGNOSTICS_TIMEOUT_MS / 1000
+    assert snapshot_s < wait_s < settings_module.REPLY_TTL_S
 
 
 def test_client_diagnostics_asks_the_viewer() -> None:
