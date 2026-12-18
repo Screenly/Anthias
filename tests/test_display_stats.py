@@ -248,3 +248,46 @@ def test_consume_is_one_transaction() -> None:
     )
     pipe.execute.assert_called_once_with()
     r.eval.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ('report', 'levels'),
+    [
+        # The display's own fault wins over a reading that looks fine.
+        (
+            {
+                'self_diagnosis': [{'code': 0xA0, 'ok': False}],
+                'temperatures': [{'celsius': 40.0}],
+            },
+            {'temp_worst': 'fail'},
+        ),
+        (
+            {'self_diagnosis': [{'code': 0xA2, 'ok': False}]},
+            {'temp_worst': 'warn'},
+        ),
+        # A reading past the thresholds still counts when the display
+        # reports nothing.
+        (
+            {
+                'self_diagnosis': [{'code': 0x00, 'ok': True}],
+                'temperatures': [{'celsius': 71.0}],
+            },
+            {'temp_worst': 'fail'},
+        ),
+        (
+            {
+                'self_diagnosis': [{'code': 0x81, 'ok': False}],
+                'fans': [{'ok': True}],
+            },
+            {'fan_worst': 'fail'},
+        ),
+        (
+            {'self_diagnosis': {'error': 'not supported'}},
+            {},
+        ),
+    ],
+)
+def test_self_diagnosis_raises_health_levels(
+    report: dict[str, Any], levels: dict[str, str]
+) -> None:
+    assert display_stats.health_levels(report) == levels

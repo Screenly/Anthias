@@ -52,10 +52,28 @@ FAN_WORST = 'fan_worst'
 WORST_FIELDS = (TEMP_WORST, FAN_WORST)
 LEVELS = ('ok', 'warn', 'fail')
 
-# Celsius thresholds for the hottest sensor. Sharp/NEC panels run their
-# sensors in the 30s-40s; the displays protect themselves in the 70s.
+# Celsius thresholds for a Sharp/NEC temperature sensor. The panels run
+# their sensors in the 30s-40s; the displays protect themselves in the
+# 70s. necpd reports raw readings only, so these are the one source of
+# truth: the System Info card, the Sentry tags and the GA4 health
+# bucket all go through ``temperature_level`` / ``health_levels``.
 TEMP_WARN_C = 60.0
 TEMP_FAIL_C = 70.0
+
+# Self-diagnosis codes (necpd ``DIAGNOSTIC_ERROR_CODES``) in which the
+# display itself reports a temperature or fan fault. When the display
+# says so, that wins over a reading that looks fine to us.
+DIAGNOSTIC_TEMPERATURE_LEVELS = {
+    0xA0: 'fail',  # Temperature abnormality - shutdown
+    0xA1: 'fail',  # Temperature abnormality - half brightness
+    0xA2: 'warn',  # A sensor reached the user-set temperature
+}
+DIAGNOSTIC_FAN_LEVELS = {
+    0x80: 'fail',  # Cooling fan-1 abnormality
+    0x81: 'fail',  # Cooling fan-2 abnormality
+    0x82: 'fail',  # Cooling fan-3 abnormality
+    0x83: 'fail',  # Compute Module cooling fan abnormality
+}
 
 # ``display_info`` fields: what the viewer selected, then what the
 # Sharp/NEC display reported about itself.
@@ -186,29 +204,76 @@ def record_worst(r: Any, field: str, level: str) -> None:
     )
 
 
+def worse(a: str | None, b: str | None) -> str | None:
+    """The worse of two levels (``None`` means no reading)."""
+    if a is None or b is None:
+        return a or b
+    return a if LEVELS.index(a) >= LEVELS.index(b) else b
+
+
+def temperature_level(celsius: float) -> str:
+    """``ok``/``warn``/``fail`` for one sensor reading."""
+    if celsius >= TEMP_FAIL_C:
+        return 'fail'
+    if celsius >= TEMP_WARN_C:
+        return 'warn'
+    return 'ok'
+
+
+def diagnosed_level(
+    report: dict[str, Any], codes: dict[int, str]
+) -> str | None:
+    """The worst level the display's own self-diagnosis reports among
+    ``codes``, or ``None`` if it reports none of them."""
+    level = None
+    diagnosis = report.get('self_diagnosis')
+    if not isinstance(diagnosis, list):
+        return None
+    for entry in diagnosis:
+        code = entry.get('code') if isinstance(entry, dict) else None
+        if isinstance(code, int) and code in codes:
+            level = worse(level, codes[code])
+    return level
+
+
+def temperature_readings(report: dict[str, Any]) -> list[tuple[Any, float]]:
+    """``[(sensor, celsius), ...]`` for the sensors that answered."""
+    temps = report.get('temperatures')
+    if not isinstance(temps, list):
+        return []
+    return [
+        (t.get('sensor'), float(t['celsius']))
+        for t in temps
+        if isinstance(t, dict)
+        and isinstance(t.get('celsius'), int | float)
+        and not isinstance(t.get('celsius'), bool)
+    ]
+
+
 def health_levels(report: dict[str, Any]) -> dict[str, str]:
     """``{temp_worst: level, fan_worst: level}`` from a Sharp/NEC
-    snapshot, for whichever of the two it carried."""
+    snapshot, for whichever of the two it carried.
+
+    A fault the display reports in its self-diagnosis raises the level
+    even when the readings look fine; a reading past our thresholds
+    still counts when the display reports nothing (many models don't
+    self-diagnose temperature at all)."""
     out: dict[str, str] = {}
-    temps = [
-        float(t['celsius'])
-        for t in report.get('temperatures') or []
-        if isinstance(t, dict) and isinstance(t.get('celsius'), int | float)
-    ]
-    if temps:
-        hottest = max(temps)
-        out[TEMP_WORST] = (
-            'fail'
-            if hottest >= TEMP_FAIL_C
-            else 'warn'
-            if hottest >= TEMP_WARN_C
-            else 'ok'
-        )
-    fans = [f for f in report.get('fans') or [] if isinstance(f, dict)]
-    if fans:
-        out[FAN_WORST] = (
-            'ok' if all(f.get('ok') is True for f in fans) else 'fail'
-        )
+    temp = None
+    for _, celsius in temperature_readings(report):
+        temp = worse(temp, temperature_level(celsius))
+    temp = worse(temp, diagnosed_level(report, DIAGNOSTIC_TEMPERATURE_LEVELS))
+    if temp is not None:
+        out[TEMP_WORST] = temp
+    fan = None
+    fans = report.get('fans')
+    if isinstance(fans, list):
+        for f in fans:
+            if isinstance(f, dict):
+                fan = worse(fan, 'ok' if f.get('ok') is True else 'fail')
+    fan = worse(fan, diagnosed_level(report, DIAGNOSTIC_FAN_LEVELS))
+    if fan is not None:
+        out[FAN_WORST] = fan
     return out
 
 

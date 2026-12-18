@@ -688,3 +688,23 @@ def test_a_stalled_cec_command_is_an_error_reply_not_a_result(
     assert reply['attempted'] == 0
     # A timeout is an expected state: a breadcrumb, not an event.
     assert events == []
+
+
+def test_events_carry_the_latest_display_health(
+    events: list[dict[str, Any]], conf: dict[str, Any]
+) -> None:
+    display_telemetry.record_identity(
+        {
+            'model': 'MA552',
+            'temperatures': [{'sensor': 1, 'celsius': 64.0}],
+            'fans': [{'fan': 1, 'ok': True}],
+        }
+    )
+    tags = display_telemetry.context('diagnostics', backend='nec')
+    assert tags['display_temp_status'] == 'warn'
+    assert tags['display_fan_status'] == 'ok'
+    # A later snapshot without readings drops the stale levels.
+    display_telemetry.record_identity({'model': 'MA552'})
+    tags = display_telemetry.context('diagnostics', backend='nec')
+    assert 'display_temp_status' not in tags
+    assert 'display_fan_status' not in tags

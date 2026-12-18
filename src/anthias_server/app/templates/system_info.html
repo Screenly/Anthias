@@ -443,9 +443,9 @@
       <div class="stat-card stat-card--span-2">
         {% if display_health.rows %}
         <dl class="readout">
-          {% for label, value, healthy in display_health.rows %}
+          {% for label, value, level in display_health.rows %}
           <dt class="readout__key">{{ label }}</dt>
-          <dd class="readout__value">{% if not healthy %}<i class="ti ti-alert-triangle mr-1"></i>{% endif %}{{ value }}</dd>
+          <dd class="readout__value" data-health="{{ level }}">{{ value }}{% if level == 'warn' %} <span class="status-verdict status-verdict--warn"><i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>{{ display_health.level_labels.warn }}</span>{% elif level == 'fail' %} <span class="status-verdict status-verdict--critical"><i class="ti ti-alert-octagon mr-1" aria-hidden="true"></i>{{ display_health.level_labels.fail }}</span>{% endif %}</dd>
           {% endfor %}
         </dl>
         {% elif display_health.error %}

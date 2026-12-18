@@ -5452,3 +5452,60 @@ def test_first_time_auth_setup_writes_the_operator_once(
     operator = User.objects.get(username='alice')
     assert operator.check_password('Correct-Horse-9')
     assert operator.is_staff and operator.is_superuser and operator.is_active
+
+
+def _system_info_with_display(data: dict[str, Any], client: Client) -> str:
+    report = {
+        'backend': 'nec',
+        'updated_at': '2026-12-18T00:00:00+00:00',
+        'data': {'power': 'on', 'model': 'MA552', **data},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        response = client.get(reverse('anthias_app:system_info'))
+    assert response.status_code == 200
+    body = response.content.decode()
+    start = body.index('Display health')
+    return body[start : body.index('</section>', start)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('celsius', 'level', 'text', 'css'),
+    [
+        (41.5, 'ok', None, None),
+        (63.0, 'warn', 'Warning', 'status-verdict--warn'),
+        (74.0, 'fail', 'Failure', 'status-verdict--critical'),
+    ],
+)
+def test_display_health_card_marks_temperature_levels(
+    client: Client,
+    celsius: float,
+    level: str,
+    text: str | None,
+    css: str | None,
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': celsius}]}, client
+    )
+    assert f'data-health="{level}">{celsius} °C' in card
+    if text is None or css is None:
+        assert 'status-verdict' not in card
+    else:
+        # Text as well as color: the state never rests on color alone.
+        assert text in card
+        assert css in card
+
+
+@pytest.mark.django_db
+def test_display_health_card_states_unsupported_temperature(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': {'error': 'command not supported by this display'}},
+        client,
+    )
+    assert 'data-health="unsupported">Not reported by this display' in card
+    assert 'status-verdict' not in card

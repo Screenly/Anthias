@@ -20,6 +20,7 @@ from django.template.defaultfilters import filesizeformat
 from anthias_common import (
     board,
     device_helper,
+    display_stats,
     storage_health,
     undervoltage,
 )
@@ -389,13 +390,26 @@ _DISPLAY_BACKEND_LABELS = {
 }
 
 
+#: Text shown next to a row the display or Anthias flags, so the state
+#: never depends on color alone.
+_HEALTH_LABELS = {'warn': 'Warning', 'fail': 'Failure'}
+
+
 def _display_health() -> dict[str, Any]:
     """Rows for the System Info "Display health" card.
 
     Built here rather than in the template so the template stays a
-    plain loop. A field the display did not support is left out rather
-    than shown as an error: older Sharp/NEC firmware lacks several, and
-    a wall of "not supported" would bury the readings that matter.
+    plain loop. Each row is ``(label, value, level)`` with ``level`` one
+    of ``ok``, ``warn``, ``fail`` or ``unsupported``. A field the display
+    did not support is left out rather than shown as an error: older
+    Sharp/NEC firmware lacks several, and a wall of "not supported"
+    would bury the readings that matter. Temperature is the exception:
+    it is the one reading people come to this card for, so its absence
+    is stated.
+
+    Temperature and fan levels come from ``display_stats`` (thresholds
+    and the display's own self-diagnosis codes), the same rule the
+    Sentry tags and the GA4 health bucket use.
     """
     try:
         report = diagnostics.get_display_diagnostics()
@@ -404,15 +418,15 @@ def _display_health() -> dict[str, Any]:
         report = {'backend': 'none', 'data': None}
     backend = str(report.get('backend') or 'none')
     data = report.get('data') or {}
-    rows: list[tuple[str, str, bool]] = []
+    rows: list[tuple[str, str, str]] = []
 
     def ok(value: Any) -> bool:
         return not (isinstance(value, dict) and 'error' in value)
 
-    def add(label: str, value: Any, healthy: bool = True) -> None:
+    def add(label: str, value: Any, level: str = 'ok') -> None:
         if value is None or value == '' or not ok(value):
             return
-        rows.append((label, str(value), healthy))
+        rows.append((label, str(value), level))
 
     if isinstance(data, dict) and data:
         add('Power', data.get('power'))
@@ -427,16 +441,23 @@ def _display_health() -> dict[str, Any]:
             add(
                 'Self-diagnosis',
                 '; '.join(str(d.get('text')) for d in diag),
-                healthy,
+                'ok' if healthy else 'fail',
             )
-        temps = data.get('temperatures')
-        if isinstance(temps, list):
-            for t in temps:
-                add(f'Temperature sensor {t["sensor"]}', f'{t["celsius"]} °C')
+        _temperature_rows(data, rows)
+        fan_fault = display_stats.diagnosed_level(
+            data, display_stats.DIAGNOSTIC_FAN_LEVELS
+        )
         fans = data.get('fans')
         if isinstance(fans, list):
             for f in fans:
-                add(f'Fan {f["fan"]}', f['status'], bool(f.get('ok')))
+                if not isinstance(f, dict):
+                    continue
+                level = 'ok' if f.get('ok') is True else 'fail'
+                add(
+                    f'Fan {f.get("fan")}',
+                    f.get('status'),
+                    display_stats.worse(level, fan_fault) or level,
+                )
         for key, label in (
             ('power_on_hours', 'Power-on hours'),
             ('total_operating_hours', 'Operating hours'),
@@ -450,9 +471,41 @@ def _display_health() -> dict[str, Any]:
         'backend': backend,
         'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
         'rows': rows,
+        'level_labels': _HEALTH_LABELS,
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }
+
+
+def _temperature_rows(
+    data: dict[str, Any], rows: list[tuple[str, str, str]]
+) -> None:
+    """One row per sensor, at its threshold level raised to any fault
+    the display reports itself; or one row saying the display does not
+    report temperature (``unsupported``)."""
+    fault = display_stats.diagnosed_level(
+        data, display_stats.DIAGNOSTIC_TEMPERATURE_LEVELS
+    )
+    readings = display_stats.temperature_readings(data)
+    for sensor, celsius in readings:
+        level = display_stats.worse(
+            display_stats.temperature_level(celsius), fault
+        )
+        rows.append(
+            (
+                f'Temperature sensor {sensor}',
+                f'{celsius} °C',
+                level or 'ok',
+            )
+        )
+    if readings:
+        return
+    if fault is not None:
+        rows.append(('Temperature', 'Reported by the display', fault))
+    elif 'temperatures' in data:
+        rows.append(
+            ('Temperature', 'Not reported by this display', 'unsupported')
+        )
 
 
 def system_info() -> dict[str, Any]:

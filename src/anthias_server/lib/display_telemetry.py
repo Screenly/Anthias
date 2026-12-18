@@ -29,7 +29,9 @@ Every event carries ``display_backend``, ``compute_module``
 ``none``), ``necpd_version``, ``display_operation``, and when known the
 command in flight (``display_command``), ``nec_monitor_id``,
 ``nec_target`` (a serial path as is; a LAN host replaced by
-``<redacted>``), ``display_model`` and ``display_firmware``.
+``<redacted>``), ``display_model``, ``display_firmware``, and the
+latest snapshot's ``display_temp_status`` / ``display_fan_status``
+(``ok``/``warn``/``fail``, by ``display_stats.health_levels``).
 
 The same calls also keep the daily GA4 figures
 (``anthias_common.display_stats``): what was selected, the model and
@@ -246,6 +248,15 @@ def _record_identity(report: dict[str, Any]) -> None:
             identity['display_firmware'] = ','.join(versions)
     with _lock:
         _identity.update(identity)
+        # The latest snapshot's health, by the same rule as the System
+        # Info card and the GA4 bucket (display_stats.health_levels).
+        _identity.pop('display_temp_status', None)
+        _identity.pop('display_fan_status', None)
+        levels = display_stats.health_levels(report)
+        if display_stats.TEMP_WORST in levels:
+            _identity['display_temp_status'] = levels[display_stats.TEMP_WORST]
+        if display_stats.FAN_WORST in levels:
+            _identity['display_fan_status'] = levels[display_stats.FAN_WORST]
     if identity:
         _stats(
             display_stats.set_identity,

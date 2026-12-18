@@ -1205,15 +1205,100 @@ def test_display_health_rows() -> None:
         return_value=report,
     ):
         health = page_context._display_health()
-    rows = {label: (value, ok) for label, value, ok in health['rows']}
+    rows = {label: (value, level) for label, value, level in health['rows']}
     assert health['backend_label'] == 'Sharp/NEC control'
-    assert rows['Model'] == ('MA551', True)
+    assert rows['Model'] == ('MA551', 'ok')
     assert 'Serial number' not in rows
-    assert rows['Self-diagnosis'] == ('Cooling fan-1 abnormality', False)
-    assert rows['Temperature sensor 1'] == ('35.5 °C', True)
-    assert rows['Fan 1'] == ('Error', False)
-    assert rows['Power-on hours'] == ('1,234.5', True)
+    assert rows['Self-diagnosis'] == ('Cooling fan-1 abnormality', 'fail')
+    assert rows['Temperature sensor 1'] == ('35.5 °C', 'ok')
+    assert rows['Fan 1'] == ('Error', 'fail')
+    assert rows['Power-on hours'] == ('1,234.5', 'ok')
     assert 'Operating hours' not in rows
+
+
+def _health_rows(data: dict[str, Any]) -> dict[str, tuple[str, str]]:
+    from anthias_server.app import page_context
+
+    report = {'backend': 'nec', 'data': {'power': 'on', **data}}
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        health = page_context._display_health()
+    return {label: (value, level) for label, value, level in health['rows']}
+
+
+@pytest.mark.parametrize(
+    ('celsius', 'level'),
+    [
+        (41.5, 'ok'),
+        (59.9, 'ok'),
+        (60, 'warn'),
+        (69.5, 'warn'),
+        (70, 'fail'),
+        (82.0, 'fail'),
+    ],
+)
+def test_temperature_rows_use_the_shared_thresholds(
+    celsius: float, level: str
+) -> None:
+    from anthias_common import display_stats
+
+    data = {'temperatures': [{'sensor': 2, 'celsius': celsius}]}
+    rows = _health_rows(data)
+    assert rows['Temperature sensor 2'] == (f'{float(celsius)} °C', level)
+    # The card, the GA4 bucket and the Sentry tag share one rule.
+    assert display_stats.health_levels(data)['temp_worst'] == level
+
+
+@pytest.mark.parametrize(
+    'temperatures',
+    [{'error': 'command not supported by this display'}, []],
+)
+def test_unsupported_temperature_is_stated(temperatures: Any) -> None:
+    rows = _health_rows({'temperatures': temperatures})
+    assert rows['Temperature'] == (
+        'Not reported by this display',
+        'unsupported',
+    )
+
+
+def test_the_displays_own_temperature_fault_wins() -> None:
+    data = {
+        'self_diagnosis': [
+            {
+                'code': 0xA1,
+                'text': 'Temperature abnormality - half brightness',
+                'ok': False,
+            }
+        ],
+        'temperatures': [{'sensor': 1, 'celsius': 45.0}],
+    }
+    rows = _health_rows(data)
+    assert rows['Temperature sensor 1'] == ('45.0 °C', 'fail')
+    # Without a reading, the fault still shows.
+    rows = _health_rows({**data, 'temperatures': {'error': 'no reply'}})
+    assert rows['Temperature'] == ('Reported by the display', 'fail')
+
+
+def test_a_user_set_temperature_alarm_is_a_warning() -> None:
+    rows = _health_rows(
+        {
+            'self_diagnosis': [{'code': 0xA2, 'text': 'x', 'ok': False}],
+            'temperatures': [{'sensor': 1, 'celsius': 40.0}],
+        }
+    )
+    assert rows['Temperature sensor 1'] == ('40.0 °C', 'warn')
+
+
+def test_the_displays_own_fan_fault_wins() -> None:
+    rows = _health_rows(
+        {
+            'self_diagnosis': [{'code': 0x83, 'text': 'x', 'ok': False}],
+            'fans': [{'fan': 1, 'status': 'On', 'ok': True}],
+        }
+    )
+    assert rows['Fan 1'] == ('On', 'fail')
 
 
 def test_display_health_never_breaks_the_page() -> None:
