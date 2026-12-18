@@ -69,12 +69,14 @@ Also check **Power Setting → Auto Shutdown** in the Compute Module menu. If it
 
 ### 2. On the Compute Module
 
-After installing Anthias, edit the boot configuration (`/boot/firmware/config.txt`, or `/boot/config.txt` on older systems). The installer can replace the boot configuration when rerun.
+After installing Anthias, edit the boot configuration (`/boot/firmware/config.txt`, or `/boot/config.txt` on older systems).
 
 - **Compute Module 4:** add `enable_uart=1`.
 - **Compute Module 3:** add `enable_uart=1`, `dtoverlay=uart1` and `core_freq=250`.
 
 Then remove `console=serial0,115200` (or `console=ttyS0,…` / `console=ttyAMA0,…`) from `cmdline.txt`, keeping the file on one line. If boot messages go to the display, the menu can flicker or settings can change on their own.
+
+> Before rerunning the Anthias installer, including for an upgrade, disable **Monitor Control** on the display. The installer rewrites both files and restores `console=serial0,115200`. Reapply the UART settings in `config.txt`, remove the serial console argument from `cmdline.txt`, and reboot before enabling **Monitor Control** again.
 
 Reboot. Anthias logs a warning in the `anthias-viewer` log if it finds a Compute Module but no usable link, or if the boot console is still on it.
 
