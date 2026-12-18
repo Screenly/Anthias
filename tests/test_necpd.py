@@ -528,6 +528,26 @@ def test_viewer_power_status_error(
     )
 
 
+def test_viewer_power_status_reports_a_missing_extension(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    """A native wheel that fails to load is a handled error, so the
+    server gets a reply instead of waiting out its timeout."""
+    import anthias_viewer as viewer
+
+    missing = ImportError('cannot load anthias_native')
+    with (
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(necpd, '_native', side_effect=missing),
+        mock.patch.object(necpd, 'power_status', side_effect=missing),
+    ):
+        assert ImportError in necpd.errors()
+        viewer._reply_cec_status('corr')
+    sender.send.assert_called_once_with(
+        'corr', {'status': 'error', 'error': 'cannot load anthias_native'}
+    )
+
+
 @pytest.mark.parametrize(
     ('effect', 'payload'),
     [

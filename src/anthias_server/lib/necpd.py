@@ -76,14 +76,24 @@ def _native() -> ModuleType:
 
 
 def errors() -> tuple[type[BaseException], ...]:
-    """Exceptions a display operation can raise."""
-    return (
+    """Exceptions a display operation can raise.
+
+    Built without requiring the extension: callers evaluate this in an
+    ``except`` clause, so an extension that fails to load must surface
+    as an ordinary, handled ``ImportError`` (or a loader ``OSError``)
+    rather than escape from the handler and leave the caller waiting.
+    """
+    base: tuple[type[BaseException], ...] = (
         OSError,
+        ImportError,
         NecUnavailableError,
         NecBusyError,
         NecConfigurationError,
-        _native().NecError,
     )
+    try:
+        return (*base, _native().NecError)
+    except ImportError:
+        return base
 
 
 @contextmanager
