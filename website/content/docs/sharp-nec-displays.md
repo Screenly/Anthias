@@ -146,5 +146,4 @@ $ docker exec -it anthias-anthias-viewer-1 \
 `status`, `on` and `off` work too. For every other command NEC's protocol
 offers (inputs, picture and audio settings, schedules, the real-time
 clock, the watchdog timer, proof of play, tile matrix, remote control
-keys), the Rust crate `rust/anthias_necpd` has a `necpd` command-line
-tool. See its source for the full list.
+keys), see the [necpd command-line tool](https://github.com/Screenly-Labs/necpd).

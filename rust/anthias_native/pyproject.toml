@@ -26,7 +26,4 @@ cache-keys = [
     { file = "src/**/*.rs" },
     { file = "../anthias_display/Cargo.toml" },
     { file = "../anthias_display/src/**/*.rs" },
-    { file = "../anthias_necpd/Cargo.toml" },
-    { file = "../anthias_necpd/src/**/*.rs" },
-    { file = "../anthias_necpd/data/*" },
 ]

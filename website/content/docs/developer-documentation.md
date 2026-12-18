@@ -239,13 +239,10 @@ module is still the public interface and calls into Rust, with Python fallbacks 
   regardless of `ANTHIAS_NATIVE_DISABLE`.
 - `necpd`: Sharp/NEC display control and diagnostics
   (`src/anthias_server/lib/necpd.py`, used by the viewer through
-  `lib/display_backend.py`). The protocol itself lives in its own crate,
-  `rust/anthias_necpd`: framing, serial and TCP transports, every command
-  of NEC's Python SDK, Compute Module UART detection, a health snapshot,
-  and a `necpd` command-line tool (`cargo run -p anthias_necpd --bin
-  necpd -- --help`). This one is new code with no Python fallback, so
-  `ANTHIAS_NATIVE_DISABLE` does not apply to it. The viewer image carries
-  the wheel for it.
+  `lib/display_backend.py`). The [necpd](https://github.com/Screenly-Labs/necpd) crate provides the
+  protocol, serial and TCP transports, Compute Module UART detection,
+  diagnostics and a CLI. The viewer image carries the native wheel and
+  uses it regardless of `ANTHIAS_NATIVE_DISABLE`.
 
 The restore is where a device reads a file a user uploaded, so it is the part
 that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`

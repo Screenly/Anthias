@@ -32,6 +32,8 @@ allow = [
     "IJG",
 ]
 confidence-threshold = 0.93
+# The extracted NEC crate retains the license of the in-tree implementation.
+exceptions = [{ crate = "necpd", allow = ["GPL-2.0-only"] }]
 
 # Our own crates are unpublished and carry Anthias' licence.
 [licenses.private]
@@ -44,3 +46,4 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/Screenly-Labs/necpd"]

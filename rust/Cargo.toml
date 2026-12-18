@@ -1,7 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["anthias_display", "anthias_host_agent", "anthias_native", "anthias_necpd"]
+members = ["anthias_display", "anthias_host_agent", "anthias_native"]
 exclude = ["fuzz"]
+
+[workspace.dependencies]
+necpd = { version = "0.1.0", git = "https://github.com/Screenly-Labs/necpd", rev = "ec3375f509329e8715b17f84e57db0f5b010fce2", default-features = false }
 
 [workspace.package]
 edition = "2024"

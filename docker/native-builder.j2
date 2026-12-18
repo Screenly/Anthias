@@ -26,7 +26,13 @@ COPY --from=native-uv /uv /usr/local/bin/
 ENV RUSTUP_TOOLCHAIN={{ rust_version }} \
     UV_TOOL_DIR=/opt/uv-tools \
     UV_TOOL_BIN_DIR=/usr/local/bin \
-    UV_PYTHON_INSTALL_DIR=/opt/uv-python
+    UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+    CARGO_NET_GIT_FETCH_WITH_CLI=true
+
+{# Both Docker and Balena fetch the pinned public NEC crate in this stage. #}
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates git && \
+    rm -rf /var/lib/apt/lists/*
 
 {% if disable_cache_mounts %}
 RUN \

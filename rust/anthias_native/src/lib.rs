@@ -442,7 +442,7 @@ mod anthias_native {
         }
     }
 
-    /// Sharp/NEC display control and diagnostics (`rust/anthias_necpd`,
+    /// Sharp/NEC display control and diagnostics (Screenly-Labs/necpd,
     /// used by `anthias_server.lib.necpd`). Every call opens the target,
     /// does its work and closes it again, with the GIL released.
     #[pymodule]
@@ -450,8 +450,8 @@ mod anthias_native {
         use std::time::Duration;
 
         use anthias_display::{DisplayControl, PowerStatus};
-        use anthias_necpd::diagnostics::{Value, snapshot};
-        use anthias_necpd::{Error, Monitor, OpcodeValue, PowerState, Transport};
+        use necpd::diagnostics::{Value, snapshot};
+        use necpd::{Error, Monitor, OpcodeValue, PowerState, Transport};
         use pyo3::create_exception;
         use pyo3::exceptions::{PyException, PyValueError};
         use pyo3::prelude::*;
@@ -506,7 +506,7 @@ mod anthias_native {
             target: &str,
             monitor_id: &str,
             timeout_ms: u64,
-            op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> anthias_necpd::Result<R> + Send,
+            op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> necpd::Result<R> + Send,
         ) -> PyResult<R> {
             py.detach(|| {
                 let mut m = Monitor::open_for_monitor(
@@ -558,13 +558,12 @@ mod anthias_native {
         /// ``warnings``.
         #[pyfunction]
         fn detect(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
-            let d = py.detach(anthias_necpd::detect::detect);
+            let d = py.detach(necpd::detect::detect);
             let out = PyDict::new(py);
             out.set_item("model", d.model)?;
             out.set_item(
                 "compute_module",
-                d.compute_module
-                    .map(anthias_necpd::detect::ComputeModule::name),
+                d.compute_module.map(necpd::detect::ComputeModule::name),
             )?;
             out.set_item(
                 "serial_port",
@@ -634,7 +633,7 @@ mod anthias_native {
             with_monitor(py, target, monitor_id, timeout_ms, |m| m.set_power(on))
         }
 
-        /// Everything the display reports (``anthias_necpd::diagnostics``).
+        /// Everything the display reports (``necpd::diagnostics``).
         #[pyfunction]
         #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
         fn diagnostics<'py>(

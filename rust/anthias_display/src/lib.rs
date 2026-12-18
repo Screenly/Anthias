@@ -2,7 +2,7 @@
 
 pub mod cec;
 
-use anthias_necpd::{Monitor, PowerState, Transport};
+use necpd::{Monitor, PowerState, Transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerStatus {
@@ -58,7 +58,7 @@ pub trait DisplayControl {
 }
 
 impl<T: Transport> DisplayControl for Monitor<T> {
-    type Error = anthias_necpd::Error;
+    type Error = necpd::Error;
 
     fn power_status(&mut self) -> Result<PowerStatus, Self::Error> {
         self.power_status_read().map(PowerStatus::from)

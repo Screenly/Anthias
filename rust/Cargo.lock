@@ -30,7 +30,7 @@ dependencies = [
 name = "anthias_display"
 version = "0.1.0"
 dependencies = [
- "anthias_necpd",
+ "necpd",
  "rustix",
 ]
 
@@ -48,23 +48,15 @@ name = "anthias_native"
 version = "0.1.0"
 dependencies = [
  "anthias_display",
- "anthias_necpd",
  "fast_image_resize",
  "flate2",
  "image",
  "image-webp",
  "jpeg-decoder",
  "jpeg-encoder",
+ "necpd",
  "png",
  "pyo3",
- "rustix",
- "tempfile",
-]
-
-[[package]]
-name = "anthias_necpd"
-version = "0.1.0"
-dependencies = [
  "rustix",
  "tempfile",
 ]
@@ -541,6 +533,15 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "necpd"
+version = "0.1.0"
+source = "git+https://github.com/Screenly-Labs/necpd?rev=ec3375f509329e8715b17f84e57db0f5b010fce2#ec3375f509329e8715b17f84e57db0f5b010fce2"
+dependencies = [
+ "rustix",
+ "thiserror",
 ]
 
 [[package]]

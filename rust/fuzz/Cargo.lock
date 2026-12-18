@@ -12,7 +12,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "anthias_display"
 version = "0.1.0"
 dependencies = [
- "anthias_necpd",
+ "necpd",
  "rustix",
 ]
 
@@ -21,13 +21,13 @@ name = "anthias_native"
 version = "0.1.0"
 dependencies = [
  "anthias_display",
- "anthias_necpd",
  "fast_image_resize",
  "flate2",
  "image",
  "image-webp",
  "jpeg-decoder",
  "jpeg-encoder",
+ "necpd",
  "png",
  "rustix",
 ]
@@ -38,13 +38,6 @@ version = "0.0.0"
 dependencies = [
  "anthias_native",
  "libfuzzer-sys",
-]
-
-[[package]]
-name = "anthias_necpd"
-version = "0.1.0"
-dependencies = [
- "rustix",
 ]
 
 [[package]]
@@ -298,6 +291,15 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "necpd"
+version = "0.1.0"
+source = "git+https://github.com/Screenly-Labs/necpd?rev=ec3375f509329e8715b17f84e57db0f5b010fce2#ec3375f509329e8715b17f84e57db0f5b010fce2"
+dependencies = [
+ "rustix",
+ "thiserror",
 ]
 
 [[package]]

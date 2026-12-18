@@ -13,8 +13,8 @@ name = "anthias_native"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-anthias_display = { path = "../anthias_display" }
-anthias_necpd = { path = "../anthias_necpd" }
+anthias_display = { version = "0.1.0", path = "../anthias_display" }
+necpd = { workspace = true, features = ["serial", "tcp", "rpi"] }
 # `std` brings the runtime CPU feature detection its x86 SIMD paths need.
 fast_image_resize = { version = "6", default-features = false, features = ["std"] }
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }

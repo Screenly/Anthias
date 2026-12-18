@@ -9,7 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-anthias_necpd = { path = "../anthias_necpd" }
+necpd.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = "1.1.6"

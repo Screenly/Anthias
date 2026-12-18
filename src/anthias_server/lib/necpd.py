@@ -9,7 +9,7 @@ power and every other setting. The same protocol runs on the display's
 RS-232C port and its LAN control port (TCP 7142), so a display that is
 not hosting the Pi can be driven too.
 
-The protocol lives in Rust (``rust/anthias_necpd``, exposed as
+The protocol lives in Rust (``Screenly-Labs/necpd``, exposed as
 ``anthias_native.necpd``); this module is the Anthias side of it: which
 display to talk to, the lock that keeps two commands off the wire at
 once, and the translation into the ``PowerStatus`` vocabulary the CEC
@@ -189,7 +189,7 @@ def set_power(on: bool) -> tuple[int, int]:
 def diagnostics() -> dict[str, Any]:
     """Everything the display reports about itself, plus detection.
 
-    See ``anthias_necpd::diagnostics`` for the fields. A field the
+    See ``necpd::diagnostics`` for the fields. A field the
     display does not support is reported with an ``error`` rather than
     failing the whole snapshot.
     """
