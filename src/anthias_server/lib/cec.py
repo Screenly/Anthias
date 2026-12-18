@@ -1,11 +1,14 @@
 """Python bindings for native HDMI-CEC display control."""
 
+import logging
 from dataclasses import dataclass
 from enum import StrEnum
 
 # The Redis client imports this without loading the viewer's native wheel.
 # tests/test_cec.py checks it against the Rust backend's timeout budget.
 MAX_OPERATION_S = 12.0
+
+logger = logging.getLogger(__name__)
 
 
 class PowerStatus(StrEnum):
@@ -83,7 +86,23 @@ def available() -> bool:
 def power_status() -> PowerStatus:
     from anthias_native import cec as native
 
-    return PowerStatus(native.power_status())
+    status = native.power_status()
+    if status is None:
+        raise CecBusyError('CEC bus busy; query not sent')
+    return PowerStatus(status)
+
+
+def report_adapter_failure(operation: str, node: str, exc: OSError) -> None:
+    """Called by the native module when one adapter's ioctl fails.
+
+    The operation still completes on the other adapters, so this only
+    records the failure: a log line for the device's own logs, and a
+    Sentry event or breadcrumb (``display_telemetry``).
+    """
+    from anthias_server.lib import display_telemetry
+
+    logger.warning('CEC power %s failed on %s: %s', operation, node, exc)
+    display_telemetry.report_cec_adapter_failure(operation, node, exc)
 
 
 def set_power(on: bool) -> tuple[int, int]:

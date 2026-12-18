@@ -559,13 +559,18 @@ def test_select(
 def test_auto_probes_a_configured_target_on_any_board(
     conf: dict[str, Any],
 ) -> None:
+    """A configured target is probed whatever the board: detection is
+    read only for the selection summary, and a non-Compute Module board
+    does not gate it."""
     conf['nec_display_target'] = 'tcp://192.0.2.10'
     with (
-        mock.patch.object(necpd, 'detect') as detected,
-        mock.patch.object(necpd, 'probe', return_value=True),
+        mock.patch.object(
+            necpd, 'detect', return_value={'compute_module': None}
+        ),
+        mock.patch.object(necpd, 'probe', return_value=True) as probed,
     ):
         assert display_backend.select().name == 'nec'
-    detected.assert_not_called()
+    probed.assert_called_once()
 
 
 def test_auto_survives_a_detection_failure(conf: dict[str, Any]) -> None:

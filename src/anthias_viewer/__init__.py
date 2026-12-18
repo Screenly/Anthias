@@ -33,7 +33,12 @@ import sh as sh
 from anthias_common import smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
-from anthias_server.lib import cec, cec_client, display_backend
+from anthias_server.lib import (
+    cec,
+    cec_client,
+    display_backend,
+    display_telemetry,
+)
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
 from anthias_viewer import media_player as _media_player_module
 from anthias_viewer.constants import BLACK_SCREEN as BLACK_SCREEN
@@ -902,6 +907,9 @@ def _reply_cec_status(correlation_id: str | None) -> None:
         status = backend.power_status()
     except backend.errors() as exc:
         logger.warning('%s power query failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='power_status', backend=backend.name
+        )
         payload = {'status': str(cec.PowerStatus.ERROR), 'error': str(exc)}
     else:
         payload = {'status': str(status)}
@@ -931,10 +939,16 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
     try:
         acknowledged, attempted = backend.set_power(on)
         payload = {'acknowledged': acknowledged, 'attempted': attempted}
-    except backend.busy_errors():
+    except backend.busy_errors() as exc:
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
     except backend.errors() as exc:
         logger.warning('%s power command failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
         payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
     reply_sender.send(correlation_id, payload)
 
@@ -958,11 +972,17 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
     payload: dict[str, Any] = {'backend': backend.name}
     try:
         payload['data'] = backend.diagnostics()
-    except backend.preempted_errors():
+    except backend.preempted_errors() as exc:
         logger.info('%s diagnostics yielded to a power request', backend.name)
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
         payload['preempted'] = True
     except backend.errors() as exc:
         logger.warning('%s diagnostics failed: %s', backend.name, exc)
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
         payload['error'] = str(exc)
     reply_sender.send(correlation_id, payload)
 
@@ -4442,11 +4462,16 @@ def _select_display_backend_once() -> None:
     try:
         backend = display_backend.select()
         name = backend.name
-        if name == 'cec' and not cec.CecAdapter.enumerate():
+        adapters = len(cec.CecAdapter.enumerate()) if name == 'cec' else 0
+        if name == 'cec' and not adapters:
             name = 'none'
         display_backend.publish(name)
-    except Exception:
+        display_backend.log_selection(name, adapters)
+    except Exception as exc:
         logger.warning('Could not select a display backend', exc_info=True)
+        display_telemetry.report(
+            exc, operation='select_backend', expected=False
+        )
         try:
             display_backend.publish('none')
         except Exception:

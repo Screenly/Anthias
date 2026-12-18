@@ -45,6 +45,15 @@ mod anthias_native {
 
     #[pymodule_init]
     fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+        // Forward `log` records from the Rust crates (necpd's retries,
+        // a snapshot stopping early) to Python logging, where Sentry's
+        // logging integration keeps them as breadcrumbs. Info and up
+        // only: the per-frame trace records would cost a GIL round
+        // trip each. A logger installed earlier (another extension in
+        // the same process) is left alone.
+        let logger = pyo3_log::Logger::new(m.py(), pyo3_log::Caching::LoggersAndLevels)?
+            .filter(log::LevelFilter::Info);
+        drop(logger.install());
         m.add("__version__", env!("CARGO_PKG_VERSION"))
     }
 
@@ -374,6 +383,7 @@ mod anthias_native {
     #[pymodule]
     mod cec {
         use anthias_display::{DisplayControl, cec};
+        use pyo3::exceptions::{PyOSError, PyTimeoutError};
         use pyo3::prelude::*;
 
         type AdapterInfo = (String, String, String, u32, u16, Option<u32>, Option<u32>);
@@ -407,20 +417,22 @@ mod anthias_native {
             })
         }
 
+        /// Hand one adapter's failure to
+        /// ``anthias_server.lib.cec.report_adapter_failure`` as an
+        /// ``OSError`` (errno kept), which decides between a Sentry
+        /// event and a breadcrumb.
         fn report_failure(operation: &str, node: &str, error: &std::io::Error) {
             Python::attach(|py| {
                 let result = (|| -> PyResult<()> {
-                    py.import("logging")?
-                        .call_method1("getLogger", ("anthias_server.lib.cec",))?
-                        .call_method1(
-                            "warning",
-                            (
-                                "CEC power %s failed on %s: %s",
-                                operation,
-                                node,
-                                error.to_string(),
-                            ),
-                        )?;
+                    let err = match error.raw_os_error() {
+                        Some(errno) => PyOSError::new_err((errno, error.to_string())),
+                        None if error.kind() == std::io::ErrorKind::TimedOut => {
+                            PyTimeoutError::new_err(error.to_string())
+                        }
+                        None => PyOSError::new_err(error.to_string()),
+                    };
+                    py.import("anthias_server.lib.cec")?
+                        .call_method1("report_adapter_failure", (operation, node, err.value(py)))?;
                     Ok(())
                 })();
                 if let Err(error) = result {
@@ -429,10 +441,13 @@ mod anthias_native {
             });
         }
 
+        /// ``None`` when another process holds the CEC bus (nothing was
+        /// sent); ``cec.power_status`` raises ``CecBusyError`` for it.
         #[pyfunction]
-        fn power_status(py: Python<'_>) -> &'static str {
+        fn power_status(py: Python<'_>) -> Option<&'static str> {
             py.detach(|| cec::Cec::new(report_failure).power_status())
-                .map_or("error", anthias_display::PowerStatus::name)
+                .ok()
+                .map(anthias_display::PowerStatus::name)
         }
 
         #[pyfunction]
@@ -447,13 +462,14 @@ mod anthias_native {
     /// does its work and closes it again, with the GIL released.
     #[pymodule]
     mod necpd {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
         use std::time::Duration;
 
         use anthias_display::{DisplayControl, PowerStatus};
         use necpd::diagnostics::{Value, snapshot};
         use necpd::{CancelToken, Error, Monitor, OpcodeValue, PowerState, Transport};
         use pyo3::create_exception;
-        use pyo3::exceptions::{PyException, PyValueError};
+        use pyo3::exceptions::{PyException, PyOSError, PyValueError};
         use pyo3::prelude::*;
         use pyo3::types::{PyDict, PyList};
 
@@ -480,6 +496,27 @@ mod anthias_native {
             NecCancelledError,
             NecError,
             "The operation was cancelled before it finished."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecTransportError,
+            NecError,
+            "The port or socket could not be opened, read or written. The \
+             underlying OSError (with its errno) is the __cause__."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecProtocolError,
+            NecError,
+            "The display's reply was malformed, failed its check character, \
+             or was not the one the command expects."
+        );
+        create_exception!(
+            anthias_native.necpd,
+            NecPanicError,
+            NecError,
+            "The native code panicked (a bug). The panic was contained; the \
+             process is unharmed."
         );
 
         /// A flag another thread can raise to stop a running
@@ -517,37 +554,99 @@ mod anthias_native {
                 "NecNotSupportedError",
                 py.get_type::<NecNotSupportedError>(),
             )?;
-            m.add("NecCancelledError", py.get_type::<NecCancelledError>())
+            m.add("NecCancelledError", py.get_type::<NecCancelledError>())?;
+            m.add("NecTransportError", py.get_type::<NecTransportError>())?;
+            m.add("NecProtocolError", py.get_type::<NecProtocolError>())?;
+            m.add("NecPanicError", py.get_type::<NecPanicError>())?;
+            m.add("NECPD_VERSION", necpd::VERSION)
         }
 
-        fn to_py(err: Error) -> PyErr {
-            match err {
-                Error::Timeout => NecTimeoutError::new_err(err.to_string()),
-                Error::NotSupported | Error::NullMessage => {
-                    NecNotSupportedError::new_err(err.to_string())
+        /// Why a call failed: a protocol error with the command that was
+        /// on the wire (``None`` while opening the target), or a panic.
+        enum Failure {
+            Nec(Error, Option<String>),
+            Panic(String),
+        }
+
+        fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+            payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "panic with a non-string payload".to_owned())
+        }
+
+        /// The typed Python exception for `failure`, with ``operation``
+        /// and ``command`` attributes for crash reports and, for an I/O
+        /// error, the ``OSError`` (errno kept) as its ``__cause__``.
+        fn to_py(py: Python<'_>, operation: &str, failure: Failure) -> PyErr {
+            let (err, command, cause) = match failure {
+                Failure::Panic(message) => (
+                    NecPanicError::new_err(format!("{operation} panicked: {message}")),
+                    None,
+                    None,
+                ),
+                Failure::Nec(error, command) => {
+                    let message = error.to_string();
+                    let (err, cause) = match error {
+                        Error::Timeout => (NecTimeoutError::new_err(message), None),
+                        Error::NotSupported | Error::NullMessage => {
+                            (NecNotSupportedError::new_err(message), None)
+                        }
+                        Error::Cancelled => (NecCancelledError::new_err(message), None),
+                        Error::InvalidArgument(what) => return PyValueError::new_err(what),
+                        Error::Io(io) => {
+                            let cause = match io.raw_os_error() {
+                                Some(errno) => PyOSError::new_err((errno, io.to_string())),
+                                None => PyOSError::new_err(io.to_string()),
+                            };
+                            (NecTransportError::new_err(message), Some(cause))
+                        }
+                        Error::TransportUnavailable(_) => {
+                            (NecTransportError::new_err(message), None)
+                        }
+                        Error::UnexpectedReply(_) | Error::CommandStatus(_) => {
+                            (NecProtocolError::new_err(message), None)
+                        }
+                    };
+                    (err, command, cause)
                 }
-                Error::Cancelled => NecCancelledError::new_err(err.to_string()),
-                Error::InvalidArgument(what) => PyValueError::new_err(what),
-                other => NecError::new_err(other.to_string()),
+            };
+            let value = err.value(py);
+            // Attribute failures cannot happen on a fresh exception
+            // instance; if one did, the exception still says what failed.
+            drop(value.setattr("operation", operation));
+            drop(value.setattr("command", command));
+            if cause.is_some() {
+                err.set_cause(py, cause);
             }
+            err
         }
 
+        /// Open the target, run `op` with the GIL released, and close it
+        /// again. A panic anywhere in that is contained and raised as
+        /// ``NecPanicError`` instead of tearing through the interpreter.
         fn with_monitor<R: Send>(
             py: Python<'_>,
+            operation: &'static str,
             target: &str,
             monitor_id: &str,
             timeout_ms: u64,
             op: impl FnOnce(&mut Monitor<Box<dyn Transport>>) -> necpd::Result<R> + Send,
         ) -> PyResult<R> {
             py.detach(|| {
-                let mut m = Monitor::open_for_monitor(
-                    target,
-                    Duration::from_millis(timeout_ms),
-                    monitor_id,
-                )?;
-                op(&mut m)
+                catch_unwind(AssertUnwindSafe(|| {
+                    let mut m = Monitor::open_for_monitor(
+                        target,
+                        Duration::from_millis(timeout_ms),
+                        monitor_id,
+                    )
+                    .map_err(|e| Failure::Nec(e, None))?;
+                    op(&mut m).map_err(|e| Failure::Nec(e, m.last_command().map(str::to_owned)))
+                }))
+                .unwrap_or_else(|payload| Err(Failure::Panic(panic_message(&*payload))))
             })
-            .map_err(to_py)
+            .map_err(|failure| to_py(py, operation, failure))
         }
 
         fn value_to_py<'py>(py: Python<'py>, value: &Value) -> PyResult<Bound<'py, PyAny>> {
@@ -589,7 +688,9 @@ mod anthias_native {
         /// ``warnings``.
         #[pyfunction]
         fn detect(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
-            let d = py.detach(necpd::detect::detect);
+            let d = py
+                .detach(|| catch_unwind(necpd::detect::detect))
+                .map_err(|payload| to_py(py, "detect", Failure::Panic(panic_message(&*payload))))?;
             let out = PyDict::new(py);
             out.set_item("model", d.model)?;
             out.set_item(
@@ -615,7 +716,7 @@ mod anthias_native {
             monitor_id: &str,
             timeout_ms: u64,
         ) -> PyResult<&'static str> {
-            with_monitor(py, target, monitor_id, timeout_ms, |m| {
+            with_monitor(py, "power_status", target, monitor_id, timeout_ms, |m| {
                 m.power_status_read().map(PowerState::name)
             })
         }
@@ -632,7 +733,7 @@ mod anthias_native {
             timeout_ms: u64,
         ) -> PyResult<&'static str> {
             let state = if on { PowerState::On } else { PowerState::Off };
-            with_monitor(py, target, monitor_id, timeout_ms, |m| {
+            with_monitor(py, "set_power", target, monitor_id, timeout_ms, |m| {
                 m.power_status_set(state).map(PowerState::name)
             })
         }
@@ -646,9 +747,14 @@ mod anthias_native {
             monitor_id: &str,
             timeout_ms: u64,
         ) -> PyResult<&'static str> {
-            with_monitor(py, target, monitor_id, timeout_ms, |m| {
-                m.power_status().map(PowerStatus::name)
-            })
+            with_monitor(
+                py,
+                "display_power_status",
+                target,
+                monitor_id,
+                timeout_ms,
+                |m| m.power_status().map(PowerStatus::name),
+            )
         }
 
         /// Power control with the shared acknowledged/attempted result.
@@ -661,7 +767,14 @@ mod anthias_native {
             monitor_id: &str,
             timeout_ms: u64,
         ) -> PyResult<(usize, usize)> {
-            with_monitor(py, target, monitor_id, timeout_ms, |m| m.set_power(on))
+            with_monitor(
+                py,
+                "display_set_power",
+                target,
+                monitor_id,
+                timeout_ms,
+                |m| m.set_power(on),
+            )
         }
 
         /// Everything the display reports (``necpd::diagnostics``).
@@ -677,7 +790,7 @@ mod anthias_native {
             cancel: Option<&Bound<'py, PyCancelToken>>,
         ) -> PyResult<Bound<'py, PyAny>> {
             let token = cancel.map(|t| t.get().0.clone());
-            let snapshot = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+            let snapshot = with_monitor(py, "diagnostics", target, monitor_id, timeout_ms, |m| {
                 m.set_cancel_token(token);
                 snapshot(m)
             })?;
@@ -695,7 +808,7 @@ mod anthias_native {
             monitor_id: &str,
             timeout_ms: u64,
         ) -> PyResult<Bound<'py, PyDict>> {
-            let v = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+            let v = with_monitor(py, "get_parameter", target, monitor_id, timeout_ms, |m| {
                 m.get_parameter(opcode)
             })?;
             opcode_value(py, v)
@@ -712,7 +825,7 @@ mod anthias_native {
             monitor_id: &str,
             timeout_ms: u64,
         ) -> PyResult<Bound<'py, PyDict>> {
-            let v = with_monitor(py, target, monitor_id, timeout_ms, |m| {
+            let v = with_monitor(py, "set_parameter", target, monitor_id, timeout_ms, |m| {
                 m.set_parameter(opcode, value)
             })?;
             opcode_value(py, v)

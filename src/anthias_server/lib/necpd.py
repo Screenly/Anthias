@@ -164,6 +164,11 @@ def _monitor_id() -> str:
     return str(_settings()['nec_monitor_id'] or '1').strip() or '1'
 
 
+def monitor_id() -> str:
+    """The configured Monitor ID (``nec_monitor_id``), for reports."""
+    return _monitor_id()
+
+
 def _run[T](fn: Callable[[str, str], T]) -> T:
     where = target()
     if not where:
@@ -190,7 +195,13 @@ def probe() -> bool:
             )
         )
     except Exception as exc:
+        from anthias_server.lib import display_telemetry
+
         logger.info('No Sharp/NEC display answered: %s', exc)
+        # A silent or absent display is the normal answer on most
+        # devices (a breadcrumb); a port that will not open, a garbled
+        # reply or a missing extension is reported.
+        display_telemetry.report(exc, operation='probe', backend='nec')
         return False
     return True
 
@@ -265,7 +276,12 @@ def diagnostics() -> dict[str, Any]:
     finally:
         with _snapshot_lock:
             _snapshot_cancels.discard(token)
+    from anthias_server.lib import display_telemetry
+
     result = dict(snapshot)
+    display_telemetry.record_identity(result)
+    if 'incomplete' in result:
+        display_telemetry.report_incomplete_snapshot(str(result['incomplete']))
     result['detection'] = detect()
     return result
 

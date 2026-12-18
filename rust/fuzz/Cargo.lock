@@ -264,6 +264,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
+name = "log"
+version = "0.4.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
 name = "miniz_oxide"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -295,9 +301,10 @@ dependencies = [
 
 [[package]]
 name = "necpd"
-version = "2026.12.1"
-source = "git+https://github.com/Screenly-Labs/necpd?tag=v2026.12.1#5f36b5a9cefb452897a10a9fb2ed7702f1ff3e01"
+version = "2026.12.2"
+source = "git+https://github.com/Screenly-Labs/necpd?tag=v2026.12.2#f61faf4dce91b2fca8b82185e29014b337214037"
 dependencies = [
+ "log",
  "rustix",
  "thiserror",
 ]

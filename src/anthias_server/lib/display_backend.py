@@ -144,17 +144,27 @@ def _mode() -> str:
     return mode
 
 
-def _nec_found() -> bool:
-    """``auto``: whether to use Sharp/NEC on this device."""
-    from anthias_server.settings import settings
+#: What ``select()`` saw, for ``log_selection()``.
+_detection: dict[str, Any] = {}
+_mode_used = 'auto'
+_configured_target = ''
 
-    configured = str(settings['nec_display_target'] or '').strip()
+
+def _detect() -> dict[str, Any]:
+    """``necpd.detect()``, or ``{}`` (reported) when it fails."""
+    from anthias_server.lib import display_telemetry
+
+    try:
+        return necpd.detect()
+    except Exception as exc:
+        logger.warning('Sharp/NEC detection failed', exc_info=True)
+        display_telemetry.report(exc, operation='detect', backend='nec')
+        return {}
+
+
+def _nec_found(configured: str, found: dict[str, Any]) -> bool:
+    """``auto``: whether to use Sharp/NEC on this device."""
     if not configured:
-        try:
-            found = necpd.detect()
-        except Exception:
-            logger.warning('Sharp/NEC detection failed', exc_info=True)
-            return False
         for warning in found.get('warnings') or []:
             logger.warning('Sharp/NEC: %s', warning)
         # Only a Compute Module sits inside a Sharp/NEC display; on any
@@ -166,14 +176,56 @@ def _nec_found() -> bool:
 
 def select() -> DisplayBackend:
     """Choose the backend for this device. Called once by the viewer."""
-    global _active
+    global _active, _detection, _mode_used, _configured_target
+    from anthias_server.settings import settings
+
     mode = _mode()
-    if mode == 'nec' or (mode == 'auto' and _nec_found()):
+    configured = str(settings['nec_display_target'] or '').strip()
+    found = _detect()
+    _detection, _mode_used, _configured_target = found, mode, configured
+    if mode == 'nec' or (mode == 'auto' and _nec_found(configured, found)):
         _active = NecBackend()
     else:
         _active = CecBackend()
     logger.info('Display control: %s (display_control=%s)', _active.name, mode)
     return _active
+
+
+def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
+    """Log one line summarizing the backend choice, for field triage.
+
+    Support can read it from a user's viewer logs (``Display control
+    selected: backend=nec mode=auto compute_module=CM4 ...``); the same
+    summary tags every later Sentry event from the viewer
+    (``display_telemetry.record_selection``). Returns the summary.
+    """
+    from anthias_server.lib import display_telemetry
+
+    detection = _detection
+    target = _configured_target or str(detection.get('serial_port') or '')
+    summary: dict[str, Any] = {
+        'backend': published,
+        'mode': _mode_used,
+        'board': detection.get('model') or 'unknown',
+        'compute_module': detection.get('compute_module') or '',
+        'uart': detection.get('serial_port') or '',
+        'uart_method': detection.get('method') or '',
+        'nec_target': display_telemetry.redact_target(target),
+        'nec_target_source': 'configured'
+        if _configured_target
+        else 'detected',
+        'nec_monitor_id': necpd.monitor_id() if published == 'nec' else '',
+        'cec_adapters': cec_adapters,
+        'necpd_version': display_telemetry.necpd_version(),
+        'warnings': list(detection.get('warnings') or []),
+    }
+    logger.info(
+        'Display control selected: %s',
+        ' '.join(f'{key}={value!r}' for key, value in summary.items()),
+        extra={'display_selection': summary},
+    )
+    display_telemetry.record_selection({**summary, 'nec_target': target})
+    return summary
 
 
 def publish(name: str) -> None:
