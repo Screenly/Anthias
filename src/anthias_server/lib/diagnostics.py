@@ -63,6 +63,19 @@ _STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
     cec.PowerStatus.ERROR: _CEC_ERROR,
 }
 
+#: The same readings for a Sharp/NEC display. That backend is new, so
+#: no client depends on its strings; naming CEC for a display reached
+#: over its serial port or LAN would send support down the wrong path.
+_NEC_ERROR = 'Sharp/NEC error'
+_NEC_NO_DISPLAY = 'No Sharp/NEC display detected'
+_NEC_STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
+    **_STATUS_TO_LEGACY,
+    cec.PowerStatus.NO_ADAPTER: _NEC_NO_DISPLAY,
+    cec.PowerStatus.NO_LINK: _NEC_NO_DISPLAY,
+    cec.PowerStatus.NO_PEER: _NEC_NO_DISPLAY,
+    cec.PowerStatus.ERROR: _NEC_ERROR,
+}
+
 
 def get_display_power() -> str | bool:
     """Power state of the attached display(s), aggregated over every port.
@@ -77,6 +90,11 @@ def get_display_power() -> str | bool:
     testbed fleet, and a transmit to an unresponsive monitor NACKs in
     well under a second.
     """
+    # The CEC strings are a published API value and stay as they were;
+    # only a device the viewer reports as Sharp/NEC gets its own.
+    nec = cec_client.backend() == 'nec'
+    table = _NEC_STATUS_TO_LEGACY if nec else _STATUS_TO_LEGACY
+    error = _NEC_ERROR if nec else _CEC_ERROR
     try:
         status = cec_client.power_status()
     except cec_client.ViewerUnavailableError as exc:
@@ -84,8 +102,8 @@ def get_display_power() -> str | bool:
         # nothing about the display. Reported as an error rather than
         # "no display", because this one really is a fault.
         logger.warning('Display power query failed: %s', exc)
-        return _CEC_ERROR
-    return _STATUS_TO_LEGACY.get(status, _CEC_ERROR)
+        return error
+    return table.get(status, error)
 
 
 def set_display_power(on: bool) -> tuple[bool, str]:

@@ -176,6 +176,44 @@ def test_get_display_power_maps_status_to_legacy_value(
         assert diagnostics.get_display_power() == expected
 
 
+@pytest.mark.parametrize(
+    ('status', 'expected'),
+    [
+        (cec.PowerStatus.ON, True),
+        (cec.PowerStatus.STANDBY, False),
+        (cec.PowerStatus.NO_PEER, 'No Sharp/NEC display detected'),
+        (cec.PowerStatus.UNKNOWN, 'Mixed'),
+        (cec.PowerStatus.ERROR, 'Sharp/NEC error'),
+    ],
+)
+def test_a_nec_backend_reports_nec_readings(
+    status: 'cec.PowerStatus', expected: Any
+) -> None:
+    with (
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(cec_client, 'power_status', return_value=status),
+    ):
+        assert diagnostics.get_display_power() == expected
+
+
+@pytest.mark.parametrize(
+    ('published', 'expected'),
+    [('nec', 'Sharp/NEC error'), ('cec', 'CEC error'), (None, 'CEC error')],
+)
+def test_an_unanswered_query_names_the_active_backend(
+    published: str | None, expected: str
+) -> None:
+    with (
+        mock.patch.object(cec_client, 'backend', return_value=published),
+        mock.patch.object(
+            cec_client,
+            'power_status',
+            side_effect=cec_client.ViewerUnavailableError('no reply'),
+        ),
+    ):
+        assert diagnostics.get_display_power() == expected
+
+
 def test_get_display_power_no_peer_is_not_reported_as_an_error() -> None:
     """A plain monitor with no CEC support is the common case, not a
     fault. Reporting it as 'CEC error' is what made GH #3267

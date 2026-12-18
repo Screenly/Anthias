@@ -151,6 +151,8 @@ feature survive a viewer restart: without it, a viewer that restarted at
   | `No CEC adapter` | The board exposes no CEC hardware at all |
   | `Not available` | Same, short-circuited before the query was sent |
   | `CEC error` | The query could not be completed. The only reading that means something is wrong |
+  | `No Sharp/NEC display detected` | Sharp/NEC control is in use, but the display did not answer |
+  | `Sharp/NEC error` | Sharp/NEC control is in use and the query could not be completed |
 
 ## Related documentation
 
