@@ -69,6 +69,9 @@ def test_available_reads_the_published_fact(
     [
         ('nec', None, True),
         ('cec', '1', True),
+        # The backend key wins over a stale flag in both directions.
+        ('cec', '0', True),
+        ('cec', None, True),
         ('none', '1', False),
         (None, '1', True),
         (None, None, False),
