@@ -57,6 +57,7 @@ from anthias_server.django_project.settings import is_valid_time_zone
 from anthias_server.lib import (
     api_tokens,
     backup_helper,
+    cec,
     diagnostics,
     management,
 )
@@ -2658,6 +2659,49 @@ def settings_display_power(request: HttpRequest, state: str) -> HttpResponse:
     ok, msg = diagnostics.set_display_power(on=(state == 'on'))
     (messages.success if ok else messages.error)(request, msg)
     return redirect(reverse('anthias_app:settings'))
+
+
+def _settings_display_key(
+    request: HttpRequest, actions: dict[str, cec.RemoteKey], action: str
+) -> HttpResponse:
+    key = actions.get(action)
+    if key is None:
+        messages.error(request, 'Invalid action.')
+    elif not diagnostics.cec_available():
+        messages.error(request, diagnostics.no_display_control_message())
+    elif diagnostics.display_control_backend() == 'nec':
+        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
+    else:
+        ok, msg = diagnostics.press_display_key(key)
+        (messages.success if ok else messages.error)(request, msg)
+    return redirect(reverse('anthias_app:settings'))
+
+
+@authorized
+@require_http_methods(['POST'])
+def settings_display_input(request: HttpRequest) -> HttpResponse:
+    if not diagnostics.cec_available():
+        messages.error(request, diagnostics.no_display_control_message())
+    elif diagnostics.display_control_backend() == 'nec':
+        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
+    else:
+        ok, msg = diagnostics.switch_display_input()
+        (messages.success if ok else messages.error)(request, msg)
+    return redirect(reverse('anthias_app:settings'))
+
+
+@authorized
+@require_http_methods(['POST'])
+def settings_display_volume(request: HttpRequest, action: str) -> HttpResponse:
+    return _settings_display_key(request, cec.VOLUME_ACTIONS, action)
+
+
+@authorized
+@require_http_methods(['POST'])
+def settings_display_channel(
+    request: HttpRequest, action: str
+) -> HttpResponse:
+    return _settings_display_key(request, cec.CHANNEL_ACTIONS, action)
 
 
 @authorized

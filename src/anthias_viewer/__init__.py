@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from errno import ENOSYS
+from functools import partial
 from glob import glob
 from os import getenv, path
 from signal import (
@@ -956,6 +957,72 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
     reply_sender.send(correlation_id, payload)
 
 
+def _reply_display_command(
+    correlation_id: str | None,
+    operation: str,
+    run: Callable[[display_backend.DisplayBackend], tuple[int, int]],
+) -> None:
+    """Answer a display command that is not power: a remote key
+    (``display_key_<key>``) or ``display_input``.
+
+    Same reply shape as ``display_on``/``display_off``. ``unsupported``
+    marks a backend that cannot do it, so the server can say so rather
+    than report a fault.
+    """
+    if not correlation_id:
+        logger.warning(
+            'display %s command received without a correlation ID; '
+            'dropping reply.',
+            operation,
+        )
+        return
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id, {'busy': True, 'acknowledged': 0, 'attempted': 0}
+        )
+        return
+    backend = display_backend.active()
+    payload: dict[str, Any]
+    try:
+        acknowledged, attempted = run(backend)
+        payload = {'acknowledged': acknowledged, 'attempted': attempted}
+    except display_backend.UnsupportedOperationError as exc:
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            'error': str(exc),
+            'unsupported': True,
+        }
+    except backend.busy_errors() as exc:
+        display_telemetry.report(
+            exc, operation=operation, backend=backend.name
+        )
+        payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
+    except backend.errors() as exc:
+        logger.warning('%s %s failed: %s', backend.name, operation, exc)
+        display_telemetry.report(
+            exc, operation=operation, backend=backend.name
+        )
+        payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
+    reply_sender.send(correlation_id, payload)
+
+
+def _reply_display_key(correlation_id: str | None, key: cec.RemoteKey) -> None:
+    """Answer a ``display_key_<key>`` request (volume or channel)."""
+    _reply_display_command(
+        correlation_id, 'press_key', lambda backend: backend.press_key(key)
+    )
+
+
+def _reply_display_input(correlation_id: str | None) -> None:
+    """Answer ``display_input``: switch the display to Anthias."""
+    _reply_display_command(
+        correlation_id,
+        'switch_input',
+        lambda backend: backend.switch_input(),
+    )
+
+
 def _reply_display_diagnostics(correlation_id: str | None) -> None:
     """Answer a ``display_diagnostics`` request with the active
     backend's health report (``display_backend.DisplayBackend``)."""
@@ -1147,6 +1214,11 @@ commands: dict[str, Callable[[str | None], Any]] = {
     'display_power_status': lambda corr: _reply_cec_status(corr),
     'display_on': lambda corr: _reply_cec_set_power(corr, True),
     'display_off': lambda corr: _reply_cec_set_power(corr, False),
+    'display_input': _reply_display_input,
+    **{
+        f'display_key_{key}': partial(_reply_display_key, key=key)
+        for key in cec.RemoteKey
+    },
     'display_diagnostics': _start_display_diagnostics,
 }
 

@@ -74,6 +74,21 @@ urlpatterns = [
         name='settings_shutdown',
     ),
     path(
+        'settings/display/input/',
+        views.settings_display_input,
+        name='settings_display_input',
+    ),
+    path(
+        'settings/display/channel/<str:action>/',
+        views.settings_display_channel,
+        name='settings_display_channel',
+    ),
+    path(
+        'settings/display/volume/<str:action>/',
+        views.settings_display_volume,
+        name='settings_display_volume',
+    ),
+    path(
         'settings/display/<str:state>/',
         views.settings_display_power,
         name='settings_display_power',

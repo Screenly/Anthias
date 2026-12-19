@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -140,6 +141,79 @@ def set_display_power(on: bool) -> tuple[bool, str]:
         )
     plural = 'display' if attempted == 1 else 'displays'
     return True, f'Display turn-{verb} command sent to {attempted} {plural}.'
+
+
+NO_REMOTE_KEYS_MESSAGE = (
+    'Input switching, volume and channel keys are only available over '
+    'HDMI-CEC, not for Sharp/NEC displays.'
+)
+
+#: Toast wording per key: ``(label, what happened)``.
+_KEY_WORDING = {
+    cec.RemoteKey.VOLUME_UP: ('Volume up', 'turned up'),
+    cec.RemoteKey.VOLUME_DOWN: ('Volume down', 'turned down'),
+    cec.RemoteKey.MUTE: ('Mute', 'toggled mute'),
+    cec.RemoteKey.CHANNEL_UP: ('Channel up', 'changed channel'),
+    cec.RemoteKey.CHANNEL_DOWN: ('Channel down', 'changed channel'),
+}
+
+
+def press_display_key(key: cec.RemoteKey) -> tuple[bool, str]:
+    """Press a volume or channel key over CEC on every display with a
+    live link.
+
+    Volume keys go to a soundbar or AV receiver when one answers on the
+    HDMI-CEC bus, otherwise to the TV; channel keys go to the TV.
+    Returns ``(ok, message)`` like :func:`set_display_power`. CEC
+    reports neither the volume nor the channel back, so success means
+    the key was acknowledged, not that anything changed: some TVs
+    ignore these keys from a playback device, and a channel key only
+    does something while the TV shows its own tuner.
+    """
+    label, done = _KEY_WORDING[cec.RemoteKey(key)]
+    return _command_outcome(label, done, lambda: cec_client.press_key(key))
+
+
+def switch_display_input() -> tuple[bool, str]:
+    """Turn the display(s) on and switch them to the Anthias input
+    (HDMI-CEC One Touch Play).
+
+    Returns ``(ok, message)`` like :func:`set_display_power`. Success
+    means the TV acknowledged the wake-up and no device rejected the
+    ``<Active Source>`` broadcast; CEC does not confirm the switch, and
+    some TVs ignore it (see the PR notes on hardware validation).
+    """
+    return _command_outcome(
+        'Switch to Anthias', 'switched input', cec_client.switch_input
+    )
+
+
+def _command_outcome(
+    label: str, done: str, command: Callable[[], tuple[int, int]]
+) -> tuple[bool, str]:
+    try:
+        acknowledged, attempted = command()
+    except cec_client.UnsupportedOperationError as exc:
+        return False, f'{label} failed: {exc}.'
+    except (
+        cec_client.ViewerUnavailableError,
+        cec_client.DisplayCommandError,
+    ) as exc:
+        return False, f'{label} failed: {exc}'
+    if not attempted:
+        return False, f'{label} failed: no CEC link on any HDMI port.'
+    if not acknowledged:
+        return False, f'{label} was not acknowledged.'
+    if acknowledged < attempted:
+        return True, (
+            f'{label} sent to {acknowledged} of {attempted} displays; '
+            f'the rest did not respond.'
+        )
+    return True, f'{label}: {done} on {_displays(attempted)}.'
+
+
+def _displays(count: int) -> str:
+    return '1 display' if count == 1 else f'{count} displays'
 
 
 def cec_available() -> bool:

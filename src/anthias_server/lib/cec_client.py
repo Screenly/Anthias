@@ -52,7 +52,7 @@ import redis.exceptions
 from anthias_common.errors import ReplyTimeoutError
 from anthias_common.utils import connect_to_redis
 from anthias_server.lib import cec, necpd
-from anthias_server.lib.cec import PowerStatus
+from anthias_server.lib.cec import PowerStatus, RemoteKey
 from anthias_server.settings import ReplyCollector, ViewerPublisher
 
 logger = logging.getLogger(__name__)
@@ -109,6 +109,11 @@ class ViewerUnavailableError(Exception):
     that latch state must retry rather than record a command as
     delivered.
     """
+
+
+class UnsupportedOperationError(Exception):
+    """The active display backend cannot do this (remote keys, input
+    switching)."""
 
 
 class DisplayCommandError(Exception):
@@ -227,7 +232,33 @@ def set_power(on: bool) -> tuple[int, int]:
     reported an error.
     """
     command = 'display_on' if on else 'display_off'
-    reply = _ask(command, COMMAND_TIMEOUT_MS)
+    return _command_result(_ask(command, COMMAND_TIMEOUT_MS))
+
+
+def press_key(key: RemoteKey) -> tuple[int, int]:
+    """Ask the viewer to press a remote key on every live adapter.
+
+    Returns and raises like ``set_power``, plus ``UnsupportedOperationError``
+    when the backend has no remote keys.
+    """
+    reply = _ask(f'display_key_{RemoteKey(key)}', COMMAND_TIMEOUT_MS)
+    if reply.get('unsupported'):
+        raise UnsupportedOperationError(str(reply.get('error') or ''))
+    return _command_result(reply)
+
+
+def switch_input() -> tuple[int, int]:
+    """Ask the viewer to switch every display to this device's input.
+
+    Returns and raises like ``press_key``.
+    """
+    reply = _ask('display_input', COMMAND_TIMEOUT_MS)
+    if reply.get('unsupported'):
+        raise UnsupportedOperationError(str(reply.get('error') or ''))
+    return _command_result(reply)
+
+
+def _command_result(reply: dict[str, Any]) -> tuple[int, int]:
     if reply.get('busy'):
         # The viewer had another CEC operation in flight and skipped
         # this one. Nothing was transmitted.

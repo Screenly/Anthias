@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use rustix::ioctl::{self, Opcode, Updater};
 
-use super::{Adapter, PowerStatus};
+use super::{Adapter, Frame, OSD_NAME, PowerStatus};
 
 const CAPS: Opcode = ioctl::opcode::read_write::<[u8; 76]>(b'a', 0);
 const PHYSICAL_ADDRESS: Opcode = ioctl::opcode::read::<[u8; 2]>(b'a', 1);
@@ -151,7 +151,7 @@ fn address_request(claim: bool) -> [u8; 92] {
     if claim {
         addresses[6] = 5; // CEC 1.4
         addresses[7] = 1; // One logical address.
-        addresses[16..23].copy_from_slice(b"Anthias");
+        addresses[16..16 + OSD_NAME.len()].copy_from_slice(OSD_NAME);
         // The three fields use different enums. Claim playback so the TV
         // does not treat Anthias as an audio system and mute its speakers.
         addresses[31] = 4; // Primary device type: playback.
@@ -199,19 +199,31 @@ fn claim_with(
     ))
 }
 
+#[derive(Debug)]
 pub(super) struct Message([u8; 56]);
 
+/// Operand bytes that fit in a `cec_msg` after the header and opcode.
+const MAX_OPERANDS: usize = 14;
+
 impl Message {
-    fn new(initiator: u8, opcode: u8, reply: u8) -> Self {
+    /// `struct cec_msg`: `len` at 16, `timeout` 20, `msg[16]` at 32
+    /// (header, opcode, operands), `reply` 48, `rx_status` 49,
+    /// `tx_status` 50.
+    fn new(initiator: u8, frame: &Frame) -> io::Result<Self> {
+        if frame.operands.len() > MAX_OPERANDS || frame.destination > 0xf {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut buf = [0; 56];
-        buf[16..20].copy_from_slice(&2_u32.to_ne_bytes());
-        if reply != 0 {
+        let length = 2 + frame.operands.len();
+        buf[16..20].copy_from_slice(&u32::try_from(length).unwrap().to_ne_bytes());
+        if frame.reply != 0 {
             buf[20..24].copy_from_slice(&1000_u32.to_ne_bytes());
         }
-        buf[32] = initiator << 4; // Destination 0 is the TV.
-        buf[33] = opcode;
-        buf[48] = reply;
-        Self(buf)
+        buf[32] = initiator << 4 | frame.destination;
+        buf[33] = frame.opcode;
+        buf[34..32 + length].copy_from_slice(&frame.operands);
+        buf[48] = frame.reply;
+        Ok(Self(buf))
     }
 
     pub(super) fn acknowledged(&self) -> bool {
@@ -232,13 +244,41 @@ impl Message {
     }
 }
 
-pub(super) fn transmit(node: &str, opcode: u8, reply: u8) -> io::Result<Message> {
+/// Sends `frames` in order under one claim. Stops at the first failed
+/// transmit. Its error is returned when nothing was sent, and always
+/// for a timeout: a stalled transmit fails the whole command, as it
+/// does for power, rather than counting as a refused frame. Any other
+/// later failure keeps the results of the frames already sent.
+pub(super) fn transmit(node: &str, frames: &[Frame]) -> io::Result<Vec<Message>> {
     let fd = OpenOptions::new().read(true).write(true).open(node)?;
     let initiator = claim(&fd)?;
-    let mut message = Message::new(initiator, opcode, reply);
-    let result = request::<TRANSMIT, 56>(&fd, &mut message.0);
+    let result = send_all(initiator, frames, |message| {
+        request::<TRANSMIT, 56>(&fd, &mut message.0)
+    });
     clear(&fd);
-    result.map(|()| message)
+    result
+}
+
+fn send_all(
+    initiator: u8,
+    frames: &[Frame],
+    mut transmit_one: impl FnMut(&mut Message) -> io::Result<()>,
+) -> io::Result<Vec<Message>> {
+    let mut sent = Vec::with_capacity(frames.len());
+    for frame in frames {
+        let outcome = Message::new(initiator, frame).and_then(|mut message| {
+            transmit_one(&mut message)?;
+            Ok(message)
+        });
+        match outcome {
+            Ok(message) => sent.push(message),
+            Err(err) if sent.is_empty() || err.kind() == io::ErrorKind::TimedOut => {
+                return Err(err);
+            }
+            Err(_) => break,
+        }
+    }
+    Ok(sent)
 }
 
 #[cfg(test)]
@@ -358,13 +398,25 @@ mod tests {
         let bytes = address_request(true);
         assert_eq!(&bytes[..8], &[255, 255, 255, 255, 0, 0, 5, 1]);
         assert_eq!(&bytes[16..23], b"Anthias");
+        assert_eq!(bytes[23], 0);
         assert_eq!([bytes[31], bytes[35], bytes[39]], [4, 3, 16]);
         assert_eq!(address_request(false)[7], 0);
     }
 
     #[test]
     fn builds_directed_requests_and_decodes_power_replies() {
-        let mut message = Message::new(4, 0x8f, 0x90);
+        let frame = Frame {
+            destination: 0,
+            opcode: 0x8f,
+            operands: Vec::new(),
+            reply: 0x90,
+        };
+        let mut message = Message::new(4, &frame).unwrap();
+        assert_eq!(u32::from_ne_bytes(message.0[16..20].try_into().unwrap()), 2);
+        assert_eq!(
+            u32::from_ne_bytes(message.0[20..24].try_into().unwrap()),
+            1000
+        );
         assert_eq!(&message.0[32..34], &[0x40, 0x8f]);
         assert_eq!(message.0[48], 0x90);
         assert_eq!(message.power_status(), PowerStatus::NoPeer);
@@ -383,5 +435,82 @@ mod tests {
         }
         message.0[50] = 0x24; // NACK / maximum retries.
         assert_eq!(message.power_status(), PowerStatus::NoPeer);
+    }
+
+    fn frame(destination: u8, opcode: u8, operands: &[u8]) -> Frame {
+        Frame {
+            destination,
+            opcode,
+            operands: operands.to_vec(),
+            reply: 0,
+        }
+    }
+
+    #[test]
+    fn builds_messages_with_operands() {
+        let message = Message::new(4, &frame(0, 0x47, b"Anthias")).unwrap();
+        assert_eq!(u32::from_ne_bytes(message.0[16..20].try_into().unwrap()), 9);
+        assert_eq!(u32::from_ne_bytes(message.0[20..24].try_into().unwrap()), 0);
+        assert_eq!(&message.0[32..41], b"\x40\x47Anthias");
+        assert_eq!(message.0[41], 0);
+        assert_eq!(message.0[48], 0);
+
+        let message = Message::new(4, &frame(5, 0x44, &[0x41])).unwrap();
+        assert_eq!(&message.0[32..35], &[0x45, 0x44, 0x41]);
+
+        // <Active Source> is broadcast with the physical address 2.1.0.0.
+        let message = Message::new(4, &frame(0xf, 0x82, &[0x21, 0x00])).unwrap();
+        assert_eq!(&message.0[32..36], &[0x4f, 0x82, 0x21, 0x00]);
+        assert_eq!(u32::from_ne_bytes(message.0[16..20].try_into().unwrap()), 4);
+    }
+
+    #[test]
+    fn rejects_oversized_or_misaddressed_frames() {
+        for bad in [frame(0, 0x47, &[b'x'; 15]), frame(16, 0x04, &[])] {
+            let err = Message::new(4, &bad).err().unwrap();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        }
+        assert!(Message::new(4, &frame(0, 0x47, &[b'x'; 14])).is_ok());
+    }
+
+    #[test]
+    fn a_later_failure_keeps_what_was_sent() {
+        let frames = [
+            frame(0, 0x04, &[]),
+            frame(0, 0x47, b"Anthias"),
+            frame(0, 0x36, &[]),
+        ];
+        let mut calls = 0;
+        let sent = send_all(4, &frames, |message| {
+            calls += 1;
+            if message.0[33] == 0x47 {
+                return Err(io::ErrorKind::Other.into());
+            }
+            message.0[50] = 1;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(calls, 2, "frames after a failure are not sent");
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].acknowledged());
+
+        let err = send_all(4, &frames, |_| Err(io::ErrorKind::TimedOut.into())).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_later_timeout_fails_the_whole_command() {
+        // An acknowledged key press whose release timed out must not be
+        // reported as delivered.
+        let frames = [frame(5, 0x44, &[0x41]), frame(5, 0x45, &[])];
+        let err = send_all(4, &frames, |message| {
+            if message.0[33] == 0x45 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            message.0[50] = 1;
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
     }
 }
