@@ -172,16 +172,16 @@
 
     - question: My x86 mini-PC doesn't support HDMI CEC, can I still turn the screen on and off?
       answer: |
-        Yes, if your display supports CEC, by adding a USB HDMI CEC adaptor. Raspberry Pi and many Android and other ARM boards have CEC built in, but most x86 PCs (Intel NUCs, mini-PCs and similar) do not: their graphics hardware simply does not connect the CEC pin on the HDMI port.
+        Yes, if your display supports CEC, by adding an HDMI CEC adaptor. Raspberry Pi and many Android and other ARM boards have CEC built in, but most x86 PCs (Intel NUCs, mini-PCs and similar) do not: their graphics hardware simply does not connect the CEC pin on the HDMI port.
 
-        A USB HDMI CEC adaptor fills that gap. It is a small HDMI passthrough box: plug the PC's HDMI cable into one side, run a second HDMI cable from the other side to the display, and connect its USB cable to the PC. Video passes straight through, and the adaptor adds the CEC signal. You can find them on Amazon and similar retailers by searching for "USB HDMI CEC adapter".
+        An HDMI CEC adaptor fills that gap. It looks like a small HDMI passthrough adapter that sits between the PC and the display: video passes straight through, and the adaptor adds the CEC signal so the PC can switch the display on and off. You can find them on Amazon and similar retailers by searching for "HDMI CEC adapter". Not every adaptor sold that way works with a PC, so check the second point below before you buy.
 
-        ![HDMI CEC passthrough adaptor with a USB data port and HDMI connections for the PC and TV.](/img/hdmi-cec-adaptor.svg)
+        ![Compact inline HDMI adaptor with a ribbed black grip and gold HDMI plug.](/img/hdmi-cec-adaptor.svg)
 
         Before you buy one, check two things:
 
         * **Your display supports CEC.** Most TVs and signage displays do (sometimes under a brand name such as Anynet+ or SimpLink, and occasionally switched off by default). Most desktop monitors do not, and an adaptor cannot add CEC to a display that lacks it. On those, Anthias blanks the screen instead.
-        * **Linux recognises the adaptor.** Anthias talks to CEC through the standard Linux CEC interface, so any adaptor that shows up as a `/dev/cec*` device works. After plugging it in, run `ls /dev/cec*` on the device to confirm.
+        * **Linux recognises the adaptor.** Anthias talks to CEC through the standard Linux CEC interface, so the adaptor only works if it shows up as a `/dev/cec*` device. Look for one listed as supported on Linux, and after plugging it in, run `ls /dev/cec*` on the device to confirm. If nothing appears, Anthias cannot use it.
 
     - question: Does Anthias work on Rock Pi, Orange Pi, Banana Pi, and other non-Pi single-board computers?
       answer: |
