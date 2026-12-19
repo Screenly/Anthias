@@ -13,10 +13,7 @@ The same commands work over a display's RS-232C port or its LAN control port, so
 
 ## Supported displays
 
-| Compute Module | NEC interface board | Display models listed by Sharp/NEC |
-| --- | --- | --- |
-| CM4 with eMMC | DS1-IF20CE or DS1-IF21CE | M431, M491, M551, M651, MA431, MA491, MA551, ME431, ME501, ME551, ME651, P435, P495, P555 |
-| CM3 / CM3+ with eMMC | DS1-IF10CE | C651Q, C751Q, C861Q, C981Q, P404, P484, P554, P654Q, P754Q, V404, V404-T, V484, V484-T, V554, V554-T, V554Q, V654Q, V754Q, V864Q, V984Q, UN462A, UN462VA, UN492S, UN492VS, UN552, UN552A, UN552S, UN552V, UN552VS, UX552, UX552S |
+[Find your display model and required interface board](/get-started/#sharp-nec-displays) in Supported hardware. The list includes firmware requirements for specific features.
 
 Check the Requirements section of the [CM3 manual][cm3] (page 9) or [CM4 manual][cm4] (pages 10–11) for hardware and firmware details. The built-in slot requires a matching interface board and a module with eMMC. Sharp/NEC excludes CM4 Lite from this slot. If the board and module are separate, use the manufacturer's installation instructions for your display before continuing.
 
