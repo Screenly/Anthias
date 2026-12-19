@@ -174,7 +174,7 @@
       answer: |
         Yes, if your display supports CEC, by adding an HDMI CEC adaptor. Raspberry Pi and many Android and other ARM boards have CEC built in, but most x86 PCs (Intel NUCs, mini-PCs and similar) do not: their graphics hardware simply does not connect the CEC pin on the HDMI port.
 
-        An HDMI CEC adaptor fills that gap. It looks like a small HDMI passthrough adapter that sits between the PC and the display: video passes straight through, and the adaptor adds the CEC signal so the PC can switch the display on and off. You can find them on Amazon and similar retailers by searching for "HDMI CEC adapter". Not every adaptor sold that way works with a PC, so check the second point below before you buy.
+        An HDMI CEC adaptor fills that gap. It is a small HDMI male-to-female passthrough adapter: plug it straight into the player's HDMI port, then plug your existing HDMI cable to the display into the other end. Video passes straight through, and the adaptor adds the CEC signal so the player can switch the display on and off. You can find them on Amazon and similar retailers by searching for "HDMI CEC adapter". Not every adaptor sold that way works with a PC, so check the second point below before you buy.
 
         ![Compact inline HDMI adaptor with a ribbed black grip and gold HDMI plug.](/img/hdmi-cec-adaptor.svg)
 
