@@ -207,19 +207,19 @@
             </div>
           </div>
 
-          <p class="settings-section__lede mb-3">
+          <p class="settings-section__lede">
             Active days. An overnight schedule belongs to the day it starts —
             18:00 to 06:00 on Friday runs into Saturday morning.
           </p>
           {% comment %}
-            Same .weekday-picker pill chips the asset modal and bulk-edit
+            Same .app-choice pill chips the asset modal and bulk-edit
             modal use for choosing days, so the two places in the product
             that pick weekdays look and behave identically.
           {% endcomment %}
-          <div class="weekday-picker">
+          <div class="app-choice" role="group" aria-label="Days">
             {% for value, label in weekday_options %}
-            <label class="weekday">
-              <input
+            <label class="app-choice__option">
+              <input class="app-choice__input"
                 type="checkbox"
                 name="display_power_days"
                 value="{{ value }}"
@@ -326,7 +326,7 @@
     <div class="settings-section__row" id="web-certificate-details">
       <div>
         <strong>{{ web_tls.certificate.sans.0|default:web_tls.certificate.subject }}</strong>
-        {% if web_tls.certificate.self_signed %}<span class="settings-section__badge settings-section__badge--muted">Self-signed</span>{% endif %}
+        {% if web_tls.certificate.self_signed %}<span class="app-badge settings-section__badge">Self-signed</span>{% endif %}
         <p class="settings-section__lede">
           Names: {{ web_tls.certificate.sans|join:", "|default:"none" }}<br>
           Subject: {{ web_tls.certificate.subject }}<br>
@@ -364,7 +364,7 @@
       id="web-certificate-form"
     >
       {% csrf_token %}
-      <p class="settings-section__lede m-0">
+      <p class="settings-section__lede">
         PEM files. The certificate may already include its chain; otherwise add the chain separately, leaf issuer first. The key must not be passphrase-protected.
       </p>
       <label for="certificate">Certificate</label>
@@ -407,16 +407,16 @@
     like pfSense's / OPNsense's encrypted configuration backups. The
     fields belong to the two forms above through their form= attribute.
     {% endcomment %}
-    <div class="flex justify-between items-center gap-4 py-2 border-t border-divider">
-      <div class="min-w-0">
-        <label class="block font-semibold text-sm" for="include_keys">Include this device's keys</label>
-        <p class="text-xs text-fg-muted mt-1 mb-0">
+    <div class="app-setting-row">
+      <div class="app-setting-row__text">
+        <label class="app-setting-row__label" for="include_keys">Include this device's keys</label>
+        <p class="app-setting-row__hint">
           Its certificate{% if controller_mode %}, the multi-screen CA{% endif %} and the key that protects stored tokens, encrypted with a password you choose.
           Restoring them on new hardware keeps {% if controller_mode %}your screens connected without joining again{% else %}this device's identity{% endif %}.
           Keep that backup safe: it can stand in for this device.
         </p>
       </div>
-      <div class="app-check app-switch m-0 flex-none">
+      <div class="app-check app-switch app-setting-row__control">
         <input type="checkbox" class="app-check-input" id="include_keys" name="include_keys" value="true" form="backup-form" x-model="keys">
       </div>
     </div>
@@ -427,7 +427,7 @@
         <label for="keys_current_password">Your current sign-in password</label>
       </div>
       {% else %}
-      <p class="text-xs text-fg-muted m-0" id="keys-auth-off">Turn on authentication to export the device keys.</p>
+      <p class="muted-label m-0" id="keys-auth-off">Turn on authentication to export the device keys.</p>
       {% endif %}
       <div class="app-floating">
         <input type="password" class="app-input" id="keys_password" name="keys_password" form="backup-form" placeholder=" " autocomplete="new-password" minlength="8" :required="keys">
@@ -456,7 +456,7 @@
         @change="restoreFile = $event.target.files.length ? $event.target.files[0].name : ''"
       >
       <p class="backup__restore-title"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Restore <strong x-text="restoreFile"></strong>?</p>
-      <p class="settings-section__lede m-0">This replaces this device's settings, schedule and content with the ones in the backup.</p>
+      <p class="settings-section__lede">This replaces this device's settings, schedule and content with the ones in the backup.</p>
       <div class="app-floating">
         <input type="password" class="app-input" id="recover_keys_password" name="keys_password" placeholder=" " autocomplete="off">
         <label for="recover_keys_password">Keys password (only if the backup includes device keys)</label>
@@ -499,7 +499,7 @@
       <div class="modal-card modal-card--sm" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="power-modal-title">
         <div class="modal-card__header">
           <h2 id="power-modal-title" x-text="pending === 'reboot' ? 'Reboot device?' : 'Shut down device?'">Reboot device?</h2>
-          <button type="button" class="modal-card__close" @click="pending = null" aria-label="Close">
+          <button type="button" class="app-btn-close app-btn-close--boxed" @click="pending = null" aria-label="Close">
             <i class="ti ti-x"></i>
           </button>
         </div>
@@ -528,7 +528,7 @@
   <section class="settings-section mt-4">
     <header>
       <div>
-        <h2>Display power <span class="settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <h2>Display power <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
           Turn a compatible display on or off using HDMI-CEC or Sharp/NEC
           display control. The outcome will appear as a toast.

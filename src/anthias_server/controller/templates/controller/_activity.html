@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize %}{% load badges %}
 {% comment %}
   The controller's activity log (latest entries first). Polls on its
   own, slower than the screens list.
@@ -18,7 +18,7 @@
   <ol class="screens-activity">
     {% for entry in audit_entries %}
     <li class="screens-activity__item">
-      <span class="screens__outcome screens__outcome--{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
+      <span class="app-badge screens-activity__outcome {{ entry.display_outcome|badge_tone:'outcome' }}" data-state="{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
       <div class="screens-activity__body">
         <p class="screens-activity__what">
           <strong>{{ entry.action }}</strong>{% if entry.node_name %} · {{ entry.node_name }}{% endif %}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate every favicon / apple-touch-icon / mstile asset from the
+# Regenerate every favicon / apple-touch-icon asset from the
 # canonical Anthias mark in website/assets/images/logo.svg. Each PNG
 # is rendered with rsvg-convert at the icon's natural aspect ratio,
 # then centered onto a transparent square canvas via ImageMagick so
@@ -37,10 +37,6 @@ square 128 128 "${DST}/favicon-128.png"
 for s in 57 60 72 76 114 120 144 152; do
     square "$s" "$s" "${DST}/apple-touch-icon-${s}x${s}.png"
 done
-
-# Microsoft tile icons (310x150 is intentionally rectangular)
-for s in 70 144 150 310; do square "$s" "$s" "${DST}/mstile-${s}x${s}.png"; done
-square 310 150 "${DST}/mstile-310x150.png"
 
 # Multi-size favicon.ico (16, 32, 48 — Windows/legacy bookmark bars).
 TMP_ICO_DIR="$(mktemp -d)"

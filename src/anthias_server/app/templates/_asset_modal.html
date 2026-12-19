@@ -16,7 +16,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="asset-modal-title">
     <div class="modal-card__header">
       <h2 id="asset-modal-title" x-text="mode === 'edit' ? 'Edit asset' : 'Add asset'">Add asset</h2>
-      <button type="button" class="modal-card__close" @click="closeModal()" aria-label="Close">
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeModal()" aria-label="Close">
         <i class="ti ti-x"></i>
       </button>
     </div>
@@ -32,7 +32,7 @@
         {% comment %} WAI-ARIA tabs: one tab stop for the whole strip, arrow
            keys move between tabs and select as they go. The list items
            are presentation so the tablist owns the tabs directly. {% endcomment %}
-        <ul class="app-tabs mb-4" id="add-asset-nav-tabs"
+        <ul class="app-tabs" id="add-asset-nav-tabs"
           role="tablist" aria-label="Asset source"
           @keydown.right.prevent="tab = {uri: 'file', file: 'apps', apps: 'uri'}[tab]; $nextTick(() => $el.querySelector('[aria-selected=true]').focus())"
           @keydown.left.prevent="tab = {uri: 'apps', file: 'uri', apps: 'file'}[tab]; $nextTick(() => $el.querySelector('[aria-selected=true]').focus())">
@@ -217,7 +217,7 @@
                       x-text="app.manifest.summary || app.manifest.description"></span>
                     <span class="app-card__tags" x-show="app.manifest.tags && app.manifest.tags.length">
                       <template x-for="tag in (app.manifest.tags || []).slice(0, 3)" :key="tag">
-                        <span class="app-card__tag" x-text="tag"></span>
+                        <span class="app-badge" x-text="tag"></span>
                       </template>
                     </span>
                   </span>
@@ -257,7 +257,7 @@
           <input type="hidden" name="refresh_interval_s" :value="refreshIntervalS">
 
           <div class="modal-card__body" style="padding-top: calc(var(--spacing) * 2)">
-            <button type="button" class="app-cfg-back" @click="back()">
+            <button type="button" class="app-btn app-btn-link app-cfg-back" @click="back()">
               <i class="ti ti-arrow-left"></i><span>All apps</span>
             </button>
 
@@ -290,7 +290,7 @@
             {# Manifest-driven settings render here (empty for no-config apps). #}
             <div class="app-cfg-fields" x-ref="configHost"></div>
 
-            <p class="app-cfg-nosettings muted-label m-0" x-show="!hasConfig">
+            <p class="app-cfg-nosettings muted-label" x-show="!hasConfig">
               This app has no settings — it's ready to add.
             </p>
           </div>
@@ -362,7 +362,7 @@
           <div
             x-show="editAsset.metadata && editAsset.metadata.error_message"
             x-cloak
-            class="modal-alert modal-alert--warning mb-4"
+            class="app-alert app-alert--warning modal-alert mb-4"
             x-data="{
               copied: false,
               copyRecipe($refs) {
@@ -388,13 +388,10 @@
               }
             }"
           >
-            <div class="modal-alert__head">
-              <i class="ti ti-alert-triangle modal-alert__icon" aria-hidden="true"></i>
-              <div>
-                <p class="modal-alert__title">Processing failed</p>
-                <p class="modal-alert__body" x-text="editAsset.metadata.error_message"></p>
-              </div>
-            </div>
+            <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+            <p class="app-alert__title">Processing failed</p>
+            <p class="app-alert__text" x-text="editAsset.metadata.error_message"></p>
             <template x-if="editAsset.metadata && editAsset.metadata.error_recipe">
               <div class="modal-alert__recipe">
                 {% comment %} user-select: all lets the operator double-click → Ctrl/Cmd-C
@@ -435,6 +432,7 @@
                 </ol>
               </div>
             </template>
+            </div>
           </div>
 
           <div class="app-floating mb-3">
@@ -522,10 +520,10 @@
               <p class="modal-section__hint">
                 Restrict playback to specific weekdays and hours within the availability window. Leave times empty to play all day.
               </p>
-              <div class="weekday-picker mb-3">
+              <div class="app-choice mb-3" role="group" aria-label="Days">
                 <template x-for="d in [{n:1,l:'Mon'},{n:2,l:'Tue'},{n:3,l:'Wed'},{n:4,l:'Thu'},{n:5,l:'Fri'},{n:6,l:'Sat'},{n:7,l:'Sun'}]" :key="d.n">
-                  <label class="weekday">
-                    <input type="checkbox" name="play_days"
+                  <label class="app-choice__option">
+                    <input class="app-choice__input" type="checkbox" name="play_days"
                       :value="d.n"
                       :checked="(editAsset.play_days_list || []).includes(d.n)">
                     <span x-text="d.l"></span>
@@ -586,7 +584,7 @@
                       placeholder="0">
                     <label for="edit-refresh-interval">Auto-refresh interval (seconds)</label>
                   </div>
-                  <p class="modal-section__hint mt-2 mb-0">
+                  <p class="modal-section__hint">
                     Reload the page on this cadence so dashboards stay current. Empty or 0 disables.
                   </p>
                   {% comment %}
@@ -606,7 +604,7 @@
                       :value="(editAsset.metadata && editAsset.metadata.headers) ? Object.entries(editAsset.metadata.headers).map(function (e) { return e[0] + ': ' + e[1] }).join('\n') : ''"></textarea>
                     <label for="edit-custom-headers">Custom HTTP headers</label>
                   </div>
-                  <p class="modal-section__hint mt-2 mb-0">
+                  <p class="modal-section__hint">
                     One <code>Name: Value</code> per line, sent only with requests to the asset's own origin (same scheme, host, and port). Leave empty for none.
                   </p>
                   {% comment %}
@@ -630,7 +628,7 @@
                         :value="(editAsset.metadata && editAsset.metadata.idle_timeout_s) || {{ idle_timeout_s_default }}">
                       <label for="edit-idle-timeout">Reset after idle (seconds)</label>
                     </div>
-                    <p class="modal-section__hint mt-2 mb-0">
+                    <p class="modal-section__hint">
                       Lets people use the page on a touchscreen. While someone is using it the playlist waits; after this many seconds without a touch the page starts over and the playlist moves on.
                     </p>
                     {% comment %}
@@ -647,7 +645,7 @@
                         <input type="checkbox" class="app-check-input" id="edit-touch-home" name="touch_home" value="true" :checked="editAsset.touch_home === true">
                         <label class="app-check-label ml-2" for="edit-touch-home">Start here on touch</label>
                       </div>
-                      <p class="modal-section__hint mt-2 mb-0">
+                      <p class="modal-section__hint">
                         A touch on any other asset jumps straight to this page. Only one asset can have this; switching it on here switches it off for the other.
                       </p>
                       <div class="app-floating app-floating--lifted mt-3">
@@ -657,7 +655,7 @@
                           :value="(editAsset.metadata && editAsset.metadata.allowed_sites) ? editAsset.metadata.allowed_sites.join('\n') : ''"></textarea>
                         <label for="edit-allowed-sites">Allowed sites</label>
                       </div>
-                      <p class="modal-section__hint mt-2 mb-0">
+                      <p class="modal-section__hint">
                         The page can always open other pages on its own site. To let it open other sites too, list them here, one per line: a host such as <code>booking.example.com</code>, <code>*.example.com</code> for a site and all its subdomains, or <code>https://pay.example.com</code> to pin the scheme. Everything else is blocked.
                       </p>
                     </div>

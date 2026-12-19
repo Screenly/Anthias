@@ -1,0 +1,34 @@
+/* ----------------------------------------------------------------------
+ * Footer
+ * ---------------------------------------------------------------------- */
+#footer {
+  margin-top: calc(var(--spacing) * 16);
+  background: var(--color-chrome-soft);
+  border-top: 1px solid var(--color-paper-6);
+  color: var(--color-on-chrome-muted);
+}
+#footer .links a {
+  color: var(--color-on-chrome-muted);
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-decoration: none;
+  transition: color var(--t-fast);
+}
+#footer .links a:hover {
+  color: var(--color-on-chrome);
+}
+#footer a.brand {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+#footer a.brand:hover {
+  color: var(--color-on-chrome);
+}
+#footer .copy {
+  margin-top: calc(var(--spacing) * 6);
+  border-top: 1px solid var(--color-paper-5);
+  color: var(--color-on-chrome-faint);
+  font-size: 0.7rem;
+}

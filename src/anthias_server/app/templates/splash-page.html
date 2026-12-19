@@ -12,6 +12,7 @@
       viewport and shrink the IP pills + QR.
     {% endcomment %}
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    {% include '_theme_head.html' %}
     <title>Welcome to Anthias</title>
     {% comment %}
       This page used to skip the Tailwind bundle to save a stylesheet
@@ -21,16 +22,22 @@
       layer left the splash unable to follow the theme, so it carried
       its own hardcoded colours instead.
 
-      Linking both is the honest trade and not a free one: it is 133 KB
-      and two fetches where it was 86 KB and one. Collapsing them into a
-      single tree-shaken bundle would win that back, but that is a build
-      change and not this one.
+      Since the components moved into the Tailwind bundle there is one
+      stylesheet again, about 120 KB, so the page no longer pays for a
+      second fetch.
 
       Tabler icons stays out: the splash renders no glyphs, and that
       bundle carries font files.
     {% endcomment %}
-    <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
-    <link href="{% static 'dist/css/anthias.css' %}" rel="stylesheet"/>
+    {% comment %}
+      The device's own webview renders this page, and on Pi 1-3 that is
+      QtWebEngine 5.15 (Chromium 87), which predates cascade layers and
+      would drop every layered rule of tailwind.css. The legacy build is
+      the same bundle flattened into cascade order and lowered for
+      Chromium 87 (bin/build-legacy-css.ts). It renders the same in
+      current browsers, so there is no user-agent switch.
+    {% endcomment %}
+    <link href="{% static 'dist/css/tailwind.legacy.css' %}" rel="stylesheet"/>
     <link rel="icon" href="/static/favicons/favicon.ico"/>
     <script src="{% static 'dist/js/splash.js' %}" defer></script>
 </head>
@@ -42,8 +49,8 @@
     </div>
 
     <div class="splash-card__body">
-      <p id="splash-status-detecting" class="splash-status">
-        <span class="splash-status__dot splash-status__dot--pulse" aria-hidden="true"></span>
+      <p id="splash-status-detecting" class="app-badge app-badge--on-dark splash-status">
+        <span class="app-badge__dot app-badge__dot--pulse" aria-hidden="true"></span>
         <span id="splash-status-detecting-text">Detecting network&hellip;</span>
       </p>
       {% comment %}
@@ -58,8 +65,8 @@
         setup instructions will appear here shortly. You can also plug in
         an Ethernet cable.
       </p>
-      <p id="splash-status-ready" class="splash-status" hidden>
-        <span class="splash-status__dot splash-status__dot--ok" aria-hidden="true"></span>
+      <p id="splash-status-ready" class="app-badge app-badge--on-dark splash-status" hidden>
+        <span class="app-badge__dot app-badge__dot--ok" aria-hidden="true"></span>
         <span>Ready to manage</span>
       </p>
 

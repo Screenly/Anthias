@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize %}{% load badges %}
 {% comment %}
   Join requests and the screens list. Polls itself every 5 s so publish
   progress and online/offline changes show up without a reload, except
@@ -93,22 +93,22 @@
             <strong>This screen</strong>
             <div class="muted-label">Controller · the source of every publish</div>
           </td>
-          <td><span class="screens__status screens__status--online">Online</span></td>
-          <td><span class="screens__publish">Source</span></td>
+          <td><span class="app-badge app-badge--success" data-state="online">Online</span></td>
+          <td><span class="app-badge">Source</span></td>
           <td class="text-right">
             <div class="screens__row-actions">
               <details class="screens__menu" x-data @keydown.escape="if ($el.open) { $el.open = false; $el.querySelector('summary').focus() }" @click.outside="$el.open = false">
                 <summary class="app-btn app-btn-outline-dark screens__menu-toggle" aria-label="Actions for this screen">
                   <i class="ti ti-dots" aria-hidden="true"></i><span class="screens__menu-label">More</span>
                 </summary>
-                <div class="screens__menu-list" role="group" aria-label="Actions for this screen">
+                <div class="app-menu screens__menu-list" role="group" aria-label="Actions for this screen">
                   {% for command, label, icon in command_buttons %}
                   <form method="post" action="{% url 'controller:screens_command' %}" class="m-0"
                     {% if command == 'reboot' %}onsubmit="return confirm('Reboot this screen (the controller)?');"{% endif %}>
                     {% csrf_token %}
                     <input type="hidden" name="target" value="self">
                     <input type="hidden" name="command" value="{{ command }}">
-                    <button type="submit" class="screens__menu-item{% if command == 'reboot' %} screens__menu-item--danger{% endif %}"><i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></button>
+                    <button type="submit" class="app-menu__item{% if command == 'reboot' %} app-menu__item--danger{% endif %}"><i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></button>
                   </form>
                   {% endfor %}
                 </div>
@@ -126,7 +126,7 @@
             <div class="screens__fp" title="{{ node.fingerprint }}">Certificate {{ node.fingerprint|slice:":16" }}…</div>
           </td>
           <td>
-            <span class="screens__status screens__status--{{ node.status }}">{{ node.get_status_display }}</span>
+            <span class="app-badge {{ node.status|badge_tone:'screen' }}" data-state="{{ node.status }}">{{ node.get_status_display }}</span>
             {% if node.status == 'online' %}
               {% if node.health_parts %}<div class="muted-label screens__health">{% for part in node.health_parts %}<span class="screens__stat">{{ part }}</span> {% endfor %}</div>{% endif %}
             {% else %}
@@ -134,11 +134,11 @@
               {% if node.status_detail %}<div class="muted-label screens__detail">{{ node.status_detail|truncatechars:160 }}</div>{% endif %}
             {% endif %}
             {% for label in node.health_problems %}
-            <span class="screens__warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i>{{ label }}</span>
+            <span class="app-badge app-badge--warning screens__warn" role="status"><i class="ti ti-alert-triangle" aria-hidden="true"></i>{{ label }}</span>
             {% endfor %}
           </td>
           <td>
-            <span class="screens__publish screens__publish--{{ node.publish_state|default:'never' }}"{% if node.publish_detail %} title="{{ node.publish_detail }}"{% endif %}>{{ node.get_publish_state_display }}</span>
+            <span class="app-badge {{ node.publish_state|badge_tone:'publish' }}" data-state="{{ node.publish_state|default:'never' }}"{% if node.publish_detail %} title="{{ node.publish_detail }}"{% endif %}>{{ node.get_publish_state_display }}</span>
             {% if node.published_at %}<div class="muted-label">{{ node.published_at|naturaltime|capfirst }}</div>{% endif %}
             {% if node.publish_state == 'failed' and node.publish_detail %}<div class="muted-label screens__detail">{{ node.publish_detail|truncatechars:240 }}</div>{% endif %}
           </td>
@@ -156,7 +156,7 @@
                 <summary class="app-btn app-btn-outline-dark screens__menu-toggle" aria-label="More actions for {{ node.name }}">
                   <i class="ti ti-dots" aria-hidden="true"></i><span class="screens__menu-label">More</span>
                 </summary>
-                <div class="screens__menu-list" role="group" aria-label="More actions for {{ node.name }}">
+                <div class="app-menu screens__menu-list" role="group" aria-label="More actions for {{ node.name }}">
                   {% if node.status != 'unauthorized' %}
                   {% for command, label, icon in command_buttons %}
                   <form method="post" action="{% url 'controller:screens_command' %}" class="m-0"
@@ -164,15 +164,15 @@
                     {% csrf_token %}
                     <input type="hidden" name="target" value="{{ node.pk }}">
                     <input type="hidden" name="command" value="{{ command }}">
-                    <button type="submit" class="screens__menu-item{% if command == 'reboot' %} screens__menu-item--danger{% endif %}"><i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></button>
+                    <button type="submit" class="app-menu__item{% if command == 'reboot' %} app-menu__item--danger{% endif %}"><i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span></button>
                   </form>
                   {% endfor %}
-                  <hr class="screens__menu-sep">
+                  <hr class="app-menu__sep">
                   {% endif %}
                   <form method="post" action="{% url 'controller:screens_remove' node.pk %}" class="m-0"
                     onsubmit="return confirm('Remove {{ node.name|escapejs }}? Its access is revoked and it keeps playing what it has.');">
                     {% csrf_token %}
-                    <button type="submit" class="screens__menu-item screens__menu-item--danger" id="btn-remove-{{ node.pk }}"><i class="ti ti-trash" aria-hidden="true"></i><span>Remove</span></button>
+                    <button type="submit" class="app-menu__item app-menu__item--danger" id="btn-remove-{{ node.pk }}"><i class="ti ti-trash" aria-hidden="true"></i><span>Remove</span></button>
                   </form>
                 </div>
               </details>

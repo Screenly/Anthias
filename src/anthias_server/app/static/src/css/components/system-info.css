@@ -1,0 +1,724 @@
+/* ----------------------------------------------------------------------
+ * Stat card (system info)
+ * ---------------------------------------------------------------------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--spacing) * 4);
+}
+@media (max-width: 1100px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 540px) {
+  .stat-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stat-card {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  padding: calc(var(--spacing) * 6);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-fg);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  /* Equal-height cards within a row of the stat-grid so a 1-line
+   * value next to a 3-line memory donut doesn't jump heights. */
+  height: 100%;
+}
+.stat-card .stat-card__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-fg-muted);
+  margin: 0;
+}
+/* Two-line layout: label on top, value-block flex-grows so cards
+ * with extra content (donut + legend, loadavg bars) bottom-align
+ * their footer meta the same way as compact text cards. */
+.stat-card .stat-card__value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  margin-top: auto;
+  /* Unclassed only: the update pill is an <a> in here too, and
+   * inheriting the card's ink put its label at 1.1:1 on the yellow in
+   * dark mode. The underline is what marks the value as a link once
+   * it shares the text colour. */
+}
+.stat-card .stat-card__value a:not([class]) {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.stat-card .stat-card__value a:not([class]):hover {
+  text-decoration: underline;
+}
+/* Variant for monospace identifier values (MAC, version) so the
+ * typography reads as 'identifier' instead of 'headline number'. */
+.stat-card .stat-card__value--mono {
+  font-size: 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.stat-card .stat-card__meta {
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+  margin-top: 0;
+}
+.stat-card .stat-card__meta a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+.stat-card .stat-card__meta a:hover {
+  text-decoration: underline;
+}
+/* Variant for advisory/warning text inside a stat card. Used by the
+ * low-RAM badge on Memory, and only there: the Power supply and
+ * Storage cards carry their severity on a coloured verdict and an
+ * icon instead, so tinting their body copy as well said the same
+ * thing a third time and cost legibility. The badge has no verdict
+ * above it, so its icon, its bold lead-in and this tint are the
+ * whole signal.
+ *
+ * The -on-wash ink, NOT --color-warning. The fill colour is
+ * #f59e0b, which on a white .stat-card measures 2.15:1 — under half
+ * the 4.5:1 AA needs for body text, and visibly unreadable at this
+ * size. The token next to it exists precisely for text and measures
+ * 9.15:1. Same hue family, same signal, legible.
+ *
+ * Measured on a live device, not eyeballed: the amber paragraph on
+ * the Storage card was the worst thing on the page. */
+.stat-card .stat-card__meta--warn {
+  color: var(--color-warning-on-wash);
+  margin-top: 0.5rem;
+  line-height: 1.5;
+}
+
+.stat-card--span-2 {
+  grid-column: span 2;
+}
+@media (max-width: 540px) {
+  .stat-card--span-2 {
+    grid-column: span 1;
+  }
+}
+
+/* Status line for the diagnostic cards (Power supply, Memory card).
+ * Sized off .stat-card__value so it keeps the card rhythm, but
+ * recoloured by severity. These are the cards whose headline value is
+ * a verdict rather than a measurement. Uses the -text-on-wash tokens
+ * rather than the base fill colours: these sit on a white .stat-card,
+ * where --color-danger lands at ~4:1 and --color-success at ~1.6:1. */
+.status-verdict {
+  display: inline-flex;
+  align-items: center;
+}
+.status-verdict--critical {
+  color: var(--color-danger-on-wash);
+}
+.status-verdict--warn {
+  color: var(--color-warning-on-wash);
+}
+.status-verdict--ok {
+  color: var(--color-success-on-wash);
+}
+
+/* The evidence block on a diagnostic card. Not a disclosure and not
+ * muted: this is System Info, a page whose whole job is showing
+ * exactly this, so hiding it behind a click and greying it out
+ * inverted the emphasis — the prose got the weight and the numbers
+ * someone came for got buried. It is simply present, in ordinary
+ * text. */
+.stat-card__details {
+  margin-top: calc(var(--spacing) * 3);
+  font-size: 0.78rem;
+  color: var(--color-fg);
+}
+.stat-card__details p {
+  margin: calc(var(--spacing) * 2) 0 0;
+  line-height: 1.5;
+}
+.stat-card__details code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* 1em, not 0.95em. A monospace face set fractionally smaller than
+   * the prose around it reads as a typo rather than a distinction,
+   * and inline code appeared often enough in the storage detail to
+   * make the whole paragraph look like mixed type. The family
+   * already carries the distinction. */
+  font-size: 1em;
+}
+
+/* Key/value readout inside a .stat-card__details. Replaces what was a
+ * paragraph of prose with monospace fragments embedded in it: at this
+ * size the mixed families and the wrapping made a support engineer
+ * hunt for the one number they came for. A two-column list puts every
+ * label in the same place and every value on the same left edge, so
+ * the block is scanned rather than read.
+ *
+ * This is the one place in the card allowed to look technical, and
+ * it is shown outright rather than behind a toggle: System Info
+ * exists to display it, and its audience is whoever is reading a
+ * screenshot during a support call. */
+.readout {
+  display: grid;
+  /* Labels size to the longest one and then stop, so the values all
+   * share a left edge instead of stepping raggedly per row. */
+  grid-template-columns: minmax(6.5rem, max-content) 1fr;
+  gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
+  margin: calc(var(--spacing) * 2) 0 0;
+}
+.readout__key {
+  color: var(--color-fg-muted);
+  /* The label column is deliberately NOT bolded or capitalised: it
+   * is scaffolding, and the value is the thing being looked up. */
+  font-weight: 400;
+}
+.readout__value {
+  color: var(--color-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Long values (a mount path, a SMART summary) wrap inside their
+   * own column rather than pushing the grid wider. */
+  overflow-wrap: anywhere;
+}
+/* No severity variant on the text itself: tinting the value would
+ * put a coloured typeface under body-sized text where it reads
+ * worst. Rows that carry a state (Display health) say it with a
+ * state badge (.app-badge) beside the value and an accent on the key instead;
+ * see .readout--graded below. */
+/* Below the narrow breakpoint the two columns would leave the value
+ * column too tight to read, so stack them. */
+@media (max-width: 420px) {
+  .readout {
+    grid-template-columns: 1fr;
+    gap: 0 0;
+  }
+  .readout .readout__key {
+    margin-top: calc(var(--spacing) * 2);
+  }
+}
+
+/* A readout whose rows carry a state: the Sharp/NEC Display health card
+ * (temperatures, fans, self-diagnosis). Every key gets the same inset
+ * so the labels keep one left edge; a graded row then colours the bar
+ * in that inset. The bar is decoration: the pill next to the value
+ * carries the state in text, an icon and a colour pair from the wash /
+ * on-wash tokens, which test_design_tokens holds to WCAG AA in both
+ * themes (unsupported uses --color-fg-muted on --color-surface-tint,
+ * audited the same way). */
+.readout--graded .readout__key {
+  padding-left: 0.5rem;
+  border-left: 0.1875rem solid transparent;
+}
+.readout--graded .readout__key--ok {
+  border-left-color: var(--color-success-edge);
+}
+.readout--graded .readout__key--warn {
+  border-left-color: var(--color-warning-edge);
+}
+.readout--graded .readout__key--fail {
+  border-left-color: var(--color-danger-edge);
+}
+.readout--graded .readout__key--unsupported {
+  border-left-color: var(--color-border);
+}
+
+/* State badges (.app-badge) beside a readout value. The value is
+ * monospace; the state is a word, not data, so it stays in the UI face. */
+.readout__value .app-badge {
+  margin-left: 0.4rem;
+  vertical-align: 0.05em;
+}
+
+/* The thresholds under the Display health card, with the same pills as
+ * a key. Lines wrap between pills, never inside one. */
+.health-legend {
+  margin-top: calc(var(--spacing) * 3);
+  font-size: 0.78rem;
+  line-height: 2;
+  color: var(--color-fg-muted);
+}
+.health-legend .app-badge {
+  margin: 0 0.15rem;
+}
+
+/* Trailing caveat under a readout — the one sentence that qualifies a
+ * number rather than being one.
+ * Scoped under .stat-card__details deliberately. The generic
+ * `.stat-card__details p` rule is (0,1,1) and a bare `.readout__note`
+ * is (0,1,0), so the margin here silently lost and the note sat at
+ * --space-2. Same specificity trap that made an earlier
+ * `.device-alerts > * + *` rule dead code; matching the descendant
+ * shape is what makes it actually apply. */
+.stat-card__details .readout__note {
+  margin: calc(var(--spacing) * 3) 0 0;
+  line-height: 1.5;
+  /* The one genuinely secondary line in the block: it explains a
+   * number rather than being one, so it is the only thing the muted
+   * ink is used for here. */
+  color: var(--color-fg-muted);
+}
+
+/* ----------------------------------------------------------------------
+/* No gap rule here on purpose. `> * + *` and `.device-alert` have
+ * identical specificity (0,1,0) and .device-alert is declared
+ * later, so its own margin-top wins and any value set here would be
+ * dead code describing spacing that never happened. The banners
+ * keep their own margin, which also means a single one renders
+ * identically to how the under-voltage banner did before it had
+ * company. */
+
+/* Built on --color-surface like every .stat-card, so it reads as part
+ * of the product rather than as a foreign alert widget dropped onto
+ * the purple ground. All the alarm is carried by one element: a solid
+ * severity rail down the leading edge, picked up by the icon chip and
+ * the title. Everything else stays the standard card treatment;
+ * spending the boldness in one place is what keeps a permanent banner
+ * legible instead of exhausting. */
+.device-alert {
+  /* Severity is switched once here and consumed by the parts below,
+   * matching the --chip-* local-custom-property pattern used by the
+   * schedule chips rather than restating colours per element. */
+  --alert-accent: var(--color-danger);
+  --alert-wash: var(--color-danger-wash);
+  --alert-edge: var(--color-danger-edge);
+  --alert-ink: var(--color-danger-on-wash);
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 4);
+  margin-top: calc(var(--spacing) * 6);
+  padding: calc(var(--spacing) * 4) calc(var(--spacing) * 6);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  border: 1px solid var(--alert-edge);
+  border-left: 0.375rem solid var(--alert-accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  /* Amber for a condition that has proven itself but isn't failing
+   * this second: power that dipped and recovered, a card carrying old
+   * errors that still writes fine. Using the same red for both would
+   * flatten a distinction the operator can act on differently.
+   * Accent for state the operator should know about but that is not
+   * a fault: this screen being managed by a controller. */
+}
+.device-alert--info {
+  --alert-accent: var(--color-accent);
+  --alert-wash: var(--color-accent-wash);
+  --alert-edge: var(--color-accent-edge);
+  --alert-ink: var(--color-accent-ink);
+}
+.device-alert--warning {
+  --alert-accent: var(--color-warning);
+  --alert-wash: var(--color-warning-wash);
+  --alert-edge: var(--color-warning-edge);
+  --alert-ink: var(--color-warning-on-wash);
+}
+.device-alert__icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  font-size: 1.375rem;
+  background: var(--alert-wash);
+  color: var(--alert-ink);
+}
+.device-alert__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.device-alert__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--alert-ink);
+}
+/* Body copy stays --color-fg, not the severity ink: tinting a
+ * whole paragraph red costs legibility and buys no extra signal
+ * once the rail, chip and title have carried it. */
+.device-alert__lede {
+  margin: calc(var(--spacing) * 2) 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.device-alert__advice-label {
+  margin: calc(var(--spacing) * 4) 0 calc(var(--spacing) * 2);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em; /* matches .stat-card__label */
+  color: var(--color-fg-muted);
+}
+.device-alert__advice {
+  margin: 0;
+  padding-left: 1.1rem;
+  list-style: disc;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--color-fg);
+  /* Slightly more air between items than the usual list rhythm:
+   * the first item carries a bolded recommendation and needs to
+   * separate cleanly from the secondary checks below it. */
+}
+.device-alert__advice li + li {
+  margin-top: calc(var(--spacing) * 2);
+}
+.device-alert__advice::marker {
+  color: var(--alert-accent);
+}
+/* The one recommendation that actually resolves this, lifted out
+ * of the body colour so it survives a skim. */
+.device-alert__advice strong {
+  color: var(--alert-ink);
+}
+.device-alert__link {
+  flex: 0 0 auto;
+  /* Top-aligned, not centred. `align-self: center` put it at the
+   * vertical midpoint of a banner whose height varies with the copy,
+   * so it floated beside an arbitrary bullet with no relationship to
+   * anything. Sitting on the title's optical line makes it read as
+   * the action belonging to that heading. The small offset accounts
+   * for the button's own padding so the two cap-heights align rather
+   * than the two boxes. */
+  align-self: flex-start;
+  margin-top: -0.0625rem;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  /* Matches the lede and the advice list. The banner was running
+   * four prose sizes (title 1.0625, body 0.9375, this 0.875, label
+   * 0.7); one body size for everything that is a sentence leaves the
+   * title and the eyebrow as the only deliberate steps. */
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--alert-ink);
+  text-decoration: none;
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--alert-edge);
+  transition: background var(--t-fast);
+}
+.device-alert__link:hover {
+  background: var(--alert-wash);
+}
+.device-alert__link:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+/* Stack below the lg breakpoint the navbar already uses. The advice
+ * list is the payload, so it keeps full width and the Details
+ * affordance drops beneath it, indented to the body's text column
+ * rather than squeezing the copy into a narrow gutter. */
+@media (max-width: 720px) {
+  .device-alert {
+    flex-wrap: wrap;
+    padding: calc(var(--spacing) * 4);
+  }
+  .device-alert .device-alert__link {
+    align-self: flex-start;
+    margin-left: calc(2.5rem + var(--spacing) * 4);
+  }
+}
+
+/* Version line on System Info — calver `v2026.5.0` is the headline
+ * number; the git-meta `(08c26f3, vanilla-django)` sits underneath
+ * in a smaller muted font so it doesn't compete with the release
+ * number. Optional "Update available" pill stacks below both.
+ * Replaces the prior Update-available nav-tab so the announcement
+ * lives next to the thing it's announcing about. */
+.version-line {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--spacing) * 1);
+}
+
+.version-line__head {
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+
+.version-line__meta {
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* Section grouping on System Info — three named blocks (Resources /
+ * Display / Anthias) so the eye lands on a heading instead of a wall
+ * of stat-cards. Header eyebrow + lede mirrors the settings sections. */
+.info-section {
+  margin-bottom: calc(var(--spacing) * 12);
+}
+.info-section:last-child {
+  margin-bottom: 0;
+}
+
+.info-section__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: calc(var(--spacing) * 4);
+}
+.info-section__header h2 {
+  margin: 0;
+  color: var(--color-on-canvas);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+}
+.info-section__header h2 i {
+  color: var(--color-on-canvas-muted);
+  font-size: 0.95em;
+}
+
+.info-section__lede {
+  margin: 0;
+  color: var(--color-on-canvas-muted);
+  font-size: 0.875rem;
+}
+
+/* Load-average card on System Info. Three rows (1m / 5m / 15m), each
+ * a label + bar + numeric. Bar fill colour is driven by severity
+ * ('ok' green, 'warn' amber, 'high' red) so a saturated CPU pops.
+ * The trend block on the right reads off whether 1m has climbed or
+ * cooled off vs 15m so the operator can spot rising load at a glance. */
+.loadavg-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: calc(var(--spacing) * 6);
+  align-items: center;
+  margin-top: calc(var(--spacing) * 2);
+}
+@media (max-width: 540px) {
+  .loadavg-card {
+    grid-template-columns: 1fr;
+    gap: calc(var(--spacing) * 3);
+  }
+}
+
+.loadavg-rows {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  min-width: 0;
+}
+
+.loadavg-row {
+  display: grid;
+  grid-template-columns: 3rem 1fr 3.5rem;
+  gap: calc(var(--spacing) * 3);
+  align-items: center;
+  font-size: 0.875rem;
+}
+
+.loadavg-row__label {
+  font-weight: 600;
+  color: var(--color-fg-muted);
+}
+
+.loadavg-row__bar {
+  position: relative;
+  height: 0.55rem;
+  background: var(--color-scrim-6);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.loadavg-row__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+  transition: width 200ms var(--ease-standard);
+}
+
+.loadavg-row--warn .loadavg-row__fill {
+  background: var(--color-warning);
+}
+
+.loadavg-row--high .loadavg-row__fill {
+  background: var(--color-danger);
+}
+
+.loadavg-row__value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+  color: var(--color-fg);
+}
+
+.loadavg-trend {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  background: var(--color-scrim-4);
+  border-radius: var(--radius-md);
+  min-width: 12rem;
+}
+.loadavg-trend i {
+  font-size: 1.6rem;
+  flex: none;
+  color: var(--color-fg-muted);
+}
+
+.loadavg-trend--up i {
+  color: var(--color-danger);
+}
+
+.loadavg-trend--down i {
+  color: var(--color-success-ink);
+}
+
+.loadavg-trend__primary {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.loadavg-trend__secondary {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--color-fg-muted);
+}
+
+/* Resource donut + legend (memory and disk on System Info). Slice
+ * percentages are seeded inline as --slice-1 / --slice-2 (slice 3
+ * fills to 100%), so the same component renders both a 3-slice
+ * memory pie (used / cache / free) and a 2-slice disk pie (used /
+ * free) by setting --slice-2: 0. */
+.resource-card {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: calc(var(--spacing) * 6);
+  align-items: center;
+  margin-top: calc(var(--spacing) * 2);
+  /* Drop to a stacked layout on narrow viewports / when the host
+   * card is span-1 in a 4-col grid — donut + legend can't share a
+   * row at < 30rem of inner width without crowding. */
+}
+@media (max-width: 880px) {
+  .resource-card {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: calc(var(--spacing) * 4);
+  }
+}
+
+.resource-pie {
+  width: 11rem;
+  height: 11rem;
+  border-radius: 50%;
+  background: conic-gradient(var(--slice-1-color, var(--color-link)) 0% calc(var(--slice-1) * 1%), var(--slice-2-color, var(--color-warning)) calc(var(--slice-1) * 1%) calc((var(--slice-1) + var(--slice-2)) * 1%), var(--slice-3-color, var(--color-success)) calc((var(--slice-1) + var(--slice-2)) * 1%) 100%);
+  position: relative;
+  flex: none;
+  box-shadow: inset 0 0 0 1px var(--color-scrim-6), var(--shadow-sm);
+}
+
+/* Disk deliberately carries no slice-colour overrides: it shares the
+ * memory pie's scheme so "used" means the same colour on both charts.
+ * It previously painted slice 1 with --color-danger so a near-full drive
+ * read as a warning, but that made the same quantity red here and blue
+ * there, and the storage-health panel directly below already raises an
+ * actual alert when the drive needs attention. */
+.resource-pie__inner {
+  position: absolute;
+  inset: 18%;
+  border-radius: 50%;
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 calc(var(--spacing) * 2);
+}
+
+.resource-pie__total {
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-fg);
+  line-height: 1;
+}
+
+.resource-pie__unit {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-fg-muted);
+  margin-top: 0.35rem;
+}
+
+.resource-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.resource-legend__row {
+  display: grid;
+  grid-template-columns: 0.85rem 1fr auto;
+  gap: calc(var(--spacing) * 2);
+  align-items: center;
+}
+
+.resource-legend__swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 0.25rem;
+  background: var(--color-fg-muted);
+  flex: none;
+}
+
+.resource-legend__name {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+
+.resource-legend__value {
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.resource-legend__row--slice-1 .resource-legend__swatch {
+  background: var(--color-link);
+}
+
+.resource-legend__row--slice-2 .resource-legend__swatch {
+  background: var(--color-warning);
+}
+
+.resource-legend__row--slice-3 .resource-legend__swatch {
+  background: var(--color-success);
+}
+
+.resource-legend__row--ghost .resource-legend__swatch {
+  background: transparent;
+  border: 1.5px dashed var(--color-scrim-25);
+}
+
+.resource-legend__row--ghost .resource-legend__name {
+  color: var(--color-fg-muted);
+  font-weight: 500;
+}

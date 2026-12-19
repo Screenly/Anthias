@@ -123,3 +123,7 @@ def test_login_post_invalid_creds_keeps_next(operator: User) -> None:
     body = response.content.decode()
     assert 'value="/settings/"' in body
     assert 'Invalid username or password' in body
+    # The error is the design-system danger alert, which follows the
+    # theme (the old auth-alert used fixed reds and stayed light in dark).
+    alert = body.split('app-alert app-alert--danger', 1)[1].split('</div>')[0]
+    assert 'Invalid username or password' in alert

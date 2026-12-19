@@ -10,7 +10,7 @@
   <div class="modal-card modal-card--preview" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="preview-modal-title">
     <div class="modal-card__header">
       <h2 id="preview-modal-title" x-text="previewAsset && previewAsset.name ? previewAsset.name : 'Preview'">Preview</h2>
-      <button type="button" class="modal-card__close" @click="closePreview()" aria-label="Close">
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closePreview()" aria-label="Close">
         <i class="ti ti-x"></i>
       </button>
     </div>
@@ -36,7 +36,7 @@
         <iframe
           class="preview-media preview-media--frame"
           {% comment %}Shielded from a file drag in flight — see
-             .preview-media--frame in _styles.scss.{% endcomment %}
+             .preview-media--frame in css/components/modal.css.{% endcomment %}
           :class="pageDragActive && 'is-drag-shielded'"
           :src="previewAsset.uri"
           :title="`Preview of ${previewAsset.name || previewAsset.uri}`"

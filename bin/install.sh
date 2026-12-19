@@ -118,7 +118,7 @@ TITLE_TEXT=$(cat <<EOF
 EOF
 )
 
-# Anthias brand styling. The CSS palette (sass/_variables.scss) is built
+# Anthias brand styling. The CSS palette (static/src/css/palette.css) is built
 # from purples (#270035–#8819C7) and yellows (#FFD800–#FFF963); whiptail's
 # NEWT_COLORS only accepts the 16 named ANSI colors, so we map purple to
 # magenta/brightmagenta and the accent to yellow. The ANSI escapes below

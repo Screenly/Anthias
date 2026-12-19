@@ -1,0 +1,92 @@
+/* ----------------------------------------------------------------------
+ * Layout primitives: the page container, tabs and the nav pieces the
+ * templates share.
+ * ---------------------------------------------------------------------- */
+/* --- Layout app-container ---
+ *
+ * One fluid container, not a stepped ladder. The five tiers this
+ * replaced (576/768/992/1200/1400 -> 540/720/960/1140/1320) were
+ * Bootstrap 5's grid breakpoints, carried over verbatim, and were the
+ * only reason those five widths existed anywhere in the codebase. A
+ * stepped container also jumps visibly as you resize, which a fluid one
+ * does not.
+ *
+ * Widest tier retained as the cap so large screens are unaffected;
+ * intermediate viewports get wider. Padding scales with the viewport so
+ * the extra width does not run the content to the edges. */
+.app-container {
+  width: 100%;
+  margin-inline: auto;
+  max-width: var(--container-page);
+  padding-inline: clamp(var(--spacing) * 4, 4vw, var(--spacing) * 8);
+}
+
+/* --- Tabs (asset modal) --- */
+.app-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.app-tab-item {
+  display: flex;
+}
+
+.app-tab-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.85rem;
+  background: transparent;
+  border: none;
+  color: var(--color-fg);
+  text-decoration: none;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.app-tab-link:hover {
+  background: var(--color-scrim-4);
+}
+
+.app-nav-toggler {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--color-paper-15);
+  color: var(--color-on-chrome);
+  padding: 0.4rem 0.55rem;
+  border-radius: var(--radius-md);
+  font-size: 1.1rem;
+  line-height: 1;
+  /* 1024px matches Tailwind's `lg:hidden` on the toggler markup —
+   * keeping both in sync avoids a dead-zone (992–1023px) where the
+   * toggler hides but the menu's lg:block hasn't kicked in yet. */
+}
+@media (min-width: 1024px) {
+  .app-nav-toggler {
+    display: none;
+  }
+}
+
+.app-nav-items {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 1024px) {
+  .app-nav-items {
+    flex-direction: row;
+  }
+}
+
+.app-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

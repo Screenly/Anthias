@@ -13,19 +13,19 @@
   </header>
 
   {% if not api_tokens_enabled %}
-  <p class="api-tokens__notice" role="status">
-    <i class="ti ti-lock-open" aria-hidden="true"></i>
-    <span>Authentication is disabled, so the API is open to anyone on the network and tokens have no effect. Turn on authentication above to create and use tokens.{% if api_tokens %} Existing tokens are inactive until you do.{% endif %}</span>
+  <p class="app-alert app-alert--warning api-tokens__notice" role="status">
+    <i class="ti ti-lock-open app-alert__icon" aria-hidden="true"></i>
+    <span class="app-alert__body">Authentication is disabled, so the API is open to anyone on the network and tokens have no effect. Turn on authentication above to create and use tokens.{% if api_tokens %} Existing tokens are inactive until you do.{% endif %}</span>
   </p>
   {% endif %}
 
   {% if api_token_error %}
-  <p class="api-tokens__error" role="alert">{{ api_token_error }}</p>
+  <p class="app-alert app-alert--danger api-tokens__notice" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">{{ api_token_error }}</span></p>
   {% endif %}
 
   {% if new_api_token %}
   <div
-    class="api-tokens__new"
+    class="app-panel api-tokens__new"
     x-data="{
       copied: false,
       copy() {

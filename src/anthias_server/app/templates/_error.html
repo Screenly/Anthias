@@ -4,8 +4,9 @@
   base.html pulls vendor.js, which unconditionally opens a /ws
   connection with automatic reconnect. On public 404s, that turns
   crawler/bot traffic into long-lived WebSocket sessions, which is
-  the wrong shape of load for an error page. That stays true: no JS
-  here.
+  the wrong shape of load for an error page. That stays true: the only
+  script is the theme boot (_theme_head.html), which opens no
+  connection.
 
   The stylesheet list, however, now matches every other root. This page
   used to skip tailwind.css on the grounds that it used no utilities,
@@ -17,19 +18,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <meta name="robots" content="noindex"/>
   <title>{% block title %}Error — Anthias{% endblock %}</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
-  <link href="{% static 'dist/css/anthias.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
 </head>
 <body class="auth-body">
 <div class="auth-page">
+  {% include '_theme_toggle.html' with theme_toggle_class='auth-page__theme' %}
   <main class="auth-shell">
     <div class="auth-card error-card">
       <div class="auth-card__brand">
-        <img src="{% static 'img/dark.svg' %}" alt="Anthias" class="auth-logo"/>
+        {% include '_wordmark.html' %}
       </div>
 
       <div class="error-card__icon" aria-hidden="true">

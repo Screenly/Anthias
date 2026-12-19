@@ -38,7 +38,7 @@
         <label for="import_token">API token</label>
         <button
           type="button"
-          class="app-btn-icon"
+          class="app-btn app-btn-icon"
           @click="showToken = !showToken"
           :aria-label="showToken ? 'Hide token' : 'Show token'"
           :aria-pressed="showToken"
@@ -50,12 +50,12 @@
       <div
         x-show="tokenError"
         x-cloak
-        class="text-danger"
+        class="app-alert app-alert--danger"
         role="alert"
         aria-live="assertive"
       >
-        <i class="ti ti-alert-triangle"></i>
-        <span x-text="tokenError"></span>
+        <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+        <span class="app-alert__body" x-text="tokenError"></span>
       </div>
       <div class="flex justify-between">
         <a href="{% url 'anthias_app:settings' %}" class="app-btn app-btn-link">
@@ -113,8 +113,8 @@
         <button type="button" class="app-btn app-btn-link" @click="selectAll(false)">Select none</button>
       </div>
 
-      <label class="flex items-center mb-3" style="gap: 0.5rem;">
-        <input type="checkbox" x-model="enableImported">
+      <label class="app-check mb-3">
+        <input type="checkbox" class="app-check-input" x-model="enableImported">
         <span>Enable imported assets so they play immediately</span>
       </label>
 
@@ -132,7 +132,7 @@
             <tr :style="item.importable ? '' : 'opacity: 0.55;'">
               <td>
                 <input
-                  type="checkbox"
+                  type="checkbox" class="app-check-input"
                   :id="`m-${item.remote_id}`"
                   x-model="selected[item.remote_id]"
                   :disabled="!item.importable"
@@ -177,10 +177,10 @@
     <header class="surface__header">
       <h2 x-show="step === 'running'"><i class="ti ti-download mr-2"></i>Importing…</h2>
       <h2 x-show="step === 'done' && failureCount() === 0">
-        <i class="ti ti-circle-check mr-2 text-success-on-wash"></i>Import complete
+        <i class="ti ti-circle-check mr-2 app-text-success"></i>Import complete
       </h2>
       <h2 x-show="step === 'done' && failureCount() > 0">
-        <i class="ti ti-alert-triangle mr-2 text-warning-on-wash"></i>Import finished with errors
+        <i class="ti ti-alert-triangle mr-2 app-text-warning"></i>Import finished with errors
       </h2>
       <p class="muted-label m-0">
         <span x-text="completedCount()"></span> of <span x-text="results.length"></span> done
@@ -189,7 +189,7 @@
           <span>&middot; <span x-text="skippedResultCount() + ' skipped'"></span></span>
         </template>
         <template x-if="failureCount()">
-          <span>&middot; <span class="text-danger" x-text="failureCount() + ' failed'"></span></span>
+          <span>&middot; <span class="app-text-danger" x-text="failureCount() + ' failed'"></span></span>
         </template>
       </p>
     </header>
@@ -214,19 +214,19 @@
             <tr>
               <td>
                 <template x-if="row.status === 'pending'">
-                  <span class="muted-label">Queued</span>
+                  <span class="app-badge">Queued</span>
                 </template>
                 <template x-if="row.status === 'running'">
-                  <span><i class="ti ti-loader animate-spin"></i> Importing…</span>
+                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>Importing…</span>
                 </template>
                 <template x-if="row.status === 'success'">
-                  <span class="text-success-on-wash"><i class="ti ti-check"></i> Imported</span>
+                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>Imported</span>
                 </template>
                 <template x-if="row.status === 'skipped'">
-                  <span class="muted-label"><i class="ti ti-minus"></i> Skipped</span>
+                  <span class="app-badge"><i class="ti ti-minus" aria-hidden="true"></i>Skipped</span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="text-danger"><i class="ti ti-x"></i> Failed</span>
+                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>Failed</span>
                 </template>
               </td>
               <td x-text="row.name || row.remote_id"></td>
@@ -235,7 +235,7 @@
                   <span class="muted-label" x-text="row.detail"></span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="text-danger" x-text="row.detail"></span>
+                  <span class="app-text-danger" x-text="row.detail"></span>
                 </template>
               </td>
             </tr>

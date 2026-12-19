@@ -1,0 +1,75 @@
+/* Element defaults: the rules that style a bare tag rather than a class.
+ *
+ * Imported into @layer base, after Tailwind's preflight, so these win
+ * over preflight and lose to every component and utility class. */
+
+/* The hidden attribute always hides, even on an element whose class sets
+ * a display (the splash status pills). Preflight already says this, but
+ * behind :where(), which Chromium 87 (the Pi 1-3 webview, see
+ * bin/build-legacy-css.ts) cannot parse, so the whole rule is dropped
+ * there and hidden pills show. The plain selector works everywhere. */
+[hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+/* Default anchor styling; overridden in dark contexts (.surface--active,
+ * app-nav, footer) where the link colour switches to white-ish. */
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+a:hover {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
+/* A link inside running text is underlined at rest. Link purple sits at
+ * only 2.3:1 against --color-fg, so colour alone does not mark it out
+ * from the words around it (WCAG 1.4.1). Classed anchors are buttons,
+ * nav items and pills that carry their own affordance. */
+:where(p, li, dd) a:not([class]) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* ::selection lives in css/base.css. The -moz- prefixed twin has no
+ * standard alias to pair with, so it stays here and mirrors it. */
+::-moz-selection {
+  color: var(--color-accent-text);
+  background: var(--color-accent);
+}
+
+/* The skip link's target takes focus programmatically only; it is not a
+ * control, so it draws no ring. */
+main:focus {
+  outline: none;
+}
+
+html {
+  position: relative;
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--color-canvas);
+  margin: 0;
+  padding-top: var(--nav-height);
+  font-family: "Plus Jakarta Sans", Helvetica, Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  /* Plus Jakarta Sans has a 0.17em space (most text faces use about
+   * 0.25em). In small muted text that ran words together: "seen 20
+   * seconds ago" read as one word. This brings it to about 0.25em. */
+  word-spacing: 0.08em;
+  color: var(--color-on-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  display: block;
+  min-height: var(--content-min-height);
+  padding: calc(var(--spacing) * 8) 0 calc(var(--spacing) * 12);
+}
+
+label {
+  text-align: left;
+}

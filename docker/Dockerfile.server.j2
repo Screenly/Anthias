@@ -30,8 +30,6 @@ COPY package.json \
     /app/
 RUN bun install --frozen-lockfile
 
-COPY ./src/anthias_server/app/static/sass/*.scss \
-    /app/src/anthias_server/app/static/sass/
 COPY ./src/anthias_server/app/static/src/ \
     /app/src/anthias_server/app/static/src/
 # Tailwind v4 reads `@source` directives from tailwind.css, which
@@ -42,6 +40,8 @@ COPY ./src/anthias_server/app/static/src/ \
 # Copy the templates in before running the build.
 COPY ./src/anthias_server/app/templates/ \
     /app/src/anthias_server/app/templates/
+# build:css:legacy flattens the layered bundle for the Qt5 webview.
+COPY ./bin/build-legacy-css.ts ./bin/legacy-css.ts /app/bin/
 RUN bun run build
 
 {% endif %}

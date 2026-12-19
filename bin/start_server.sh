@@ -123,7 +123,7 @@ if [[ "$ENVIRONMENT" == "development" ]]; then
     bun install --ignore-scripts && bun run build
     echo "Starting uvicorn (development, --reload)..."
     # uvicorn's --reload watches *.py only by default. Add Django
-    # templates and built CSS so a template / SCSS edit on the host
+    # templates and built CSS so a template / CSS edit on the host
     # propagates to the running worker without a manual restart.
     exec uvicorn anthias_server.django_project.asgi:application \
         --host "$UVICORN_BIND_HOST" \

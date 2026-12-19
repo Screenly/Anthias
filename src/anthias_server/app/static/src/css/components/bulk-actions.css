@@ -1,0 +1,137 @@
+/* ----------------------------------------------------------------------
+ * Bulk asset actions (#3046)
+ * ----------------------------------------------------------------------
+ * Floating bar pinned to the bottom of the viewport while a selection
+ * is active. Sits below the modal overlays (z 1050+) so the bulk-edit
+ * and bulk-delete dialogs render over it. The inner card carries the
+ * dark elevated look the navbar/footer use so it stands clear of the
+ * page surfaces. */
+.bulk-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--spacing) * 6);
+  z-index: var(--z-bulk-bar);
+  display: flex;
+  justify-content: center;
+  padding-inline: calc(var(--spacing) * 4);
+  pointer-events: none;
+}
+
+.bulk-bar__inner {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 4);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 720px;
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  background: var(--color-feature-from);
+  color: var(--color-on-feature);
+  border: 1px solid var(--color-feature-divider);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-lg);
+}
+
+.bulk-bar__count {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+.bulk-bar__count i {
+  font-size: 1.1rem;
+  opacity: 0.85;
+}
+.bulk-bar__count strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.bulk-bar__actions {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  flex-wrap: wrap;
+}
+
+.bulk-bar__clear {
+  color: var(--color-on-feature);
+  background: transparent;
+  border-color: var(--color-feature-divider);
+  /* Set the utility "clear" apart from the destructive Delete it sits
+   * beside in the action row. */
+  margin-left: calc(var(--spacing) * 2);
+}
+
+@media (max-width: 640px) {
+  .bulk-bar__inner {
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: var(--radius-lg);
+    /* Anchor the clear (×) to the top-right corner so it doesn't wrap
+     * onto a second row right next to the red Delete (mis-tap risk). */
+    position: relative;
+  }
+  .bulk-bar__actions {
+    justify-content: center;
+  }
+  .bulk-bar__clear {
+    position: absolute;
+    top: calc(var(--spacing) * 3);
+    right: calc(var(--spacing) * 3);
+    margin-left: 0;
+  }
+}
+/* Bulk-edit modal: each schedule field group is a card whose body is
+ * only revealed once its "Change …" toggle is on. The is-on class
+ * lifts the card so the active groups read as the ones being written. */
+.bulk-field {
+  margin-bottom: calc(var(--spacing) * 3);
+}
+
+.bulk-field__toggle {
+  cursor: pointer;
+}
+
+/* Reserve room at the bottom of the page while a selection is active so
+ * the fixed bulk bar never covers the last rows or their action
+ * buttons (it floats over them otherwise, blocking clicks on the very
+ * assets a bulk selection targets). Bound to `selectedIds.length` in
+ * home.html. The bar is taller when stacked on phones, hence the bump. */
+.app-container.has-bulk-selection {
+  padding-bottom: 7rem;
+}
+@media (max-width: 640px) {
+  .app-container.has-bulk-selection {
+    padding-bottom: 11rem;
+  }
+}
+
+/* Selection checkboxes on the dark Enabled surface. The default
+ * white-fill, faint-border checkbox and its purple checked/indeterminate
+ * fill nearly vanish against the purple gradient — lift the border and
+ * give the box a translucent-white ground so it reads as a control and
+ * its state is legible. Scoped to .asset-select so the per-row activity
+ * switch (also an .app-check-input) keeps its own track styling. */
+.surface--active .asset-select .app-check-input {
+  border-color: var(--color-paper-50);
+  background-color: var(--color-paper-10);
+}
+.surface--active .asset-select .app-check-input:checked, .surface--active .asset-select .app-check-input:indeterminate {
+  border-color: var(--color-paper-75);
+}
+
+/* Stack the ffmpeg recipe's copy button under the (horizontally
+ * scrolling) command on narrow widths, instead of squeezing the code to
+ * a thin strip beside it. */
+@media (max-width: 480px) {
+  .modal-alert__recipe {
+    flex-direction: column;
+  }
+  .modal-alert__copy {
+    align-self: stretch;
+  }
+}

@@ -58,7 +58,7 @@
           >
             <i class="ti ti-devices"></i>
             <span>Screens</span>
-            {% if pending_joins %}<span class="app-tab-badge" title="{{ pending_joins }} waiting for approval">{{ pending_joins }}<span class="sr-only"> waiting for approval</span></span>{% endif %}
+            {% if pending_joins %}<span class="app-badge app-badge--accent" title="{{ pending_joins }} waiting for approval">{{ pending_joins }}<span class="sr-only"> waiting for approval</span></span>{% endif %}
           </a>
         </li>
         {% endif %}
@@ -75,7 +75,7 @@
           </a>
         </li>
 
-        <li class="app-tab-item hidden lg:block" aria-hidden="true">
+        <li class="app-tab-item hidden lg:flex" aria-hidden="true">
           <span class="divider-vertical"></span>
         </li>
 
@@ -89,6 +89,10 @@
             <i class="ti ti-activity"></i>
             <span>System info</span>
           </a>
+        </li>
+
+        <li class="app-tab-item app-nav-theme">
+          {% include '_theme_toggle.html' %}
         </li>
       </ul>
     </div>
