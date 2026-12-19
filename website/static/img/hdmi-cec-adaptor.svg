@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="532" height="300" viewBox="0 0 532 300" role="img" aria-labelledby="title desc">
+<title id="title">USB to HDMI CEC adaptor</title>
+<desc id="desc">A compact HDMI passthrough box with a USB data port on the left, an HDMI input facing forward and a TV output on the far side.</desc>
+<defs>
+  <linearGradient id="case">
+    <stop stop-color="#425168"/><stop offset=".28" stop-color="#202937"/>
+    <stop offset=".32" stop-color="#49596d"/><stop offset=".95" stop-color="#293443"/><stop offset="1" stop-color="#121926"/>
+  </linearGradient>
+  <linearGradient id="lid" x2=".7" y2="1">
+    <stop stop-color="#697b90"/><stop offset="1" stop-color="#344052"/>
+  </linearGradient>
+  <linearGradient id="metal" x2=".25" y2="1">
+    <stop stop-color="#fff"/><stop offset=".5" stop-color="#9faec1"/><stop offset="1" stop-color="#eef5ff"/>
+  </linearGradient>
+  <path id="edge" d="M49 107 Q48 111 56 115 L346 185 Q361 189 372 180 L482 97"/>
+</defs>
+<path fill="#020816" opacity=".25" d="M38 192Q18 187 36 173L158 83L505 166L374 272Q363 281 343 276Z"/>
+<path fill="url(#case)" stroke="#8190a4" stroke-width="2" d="M49 107L49 172Q44 186 59 190L344 259Q362 263 375 252L481 171Q482 165 482 151V96Z"/>
+<use href="#edge" transform="translate(0 39)" stroke="#101725" stroke-width="3" fill="none"/>
+<g transform="matrix(1 .24 -.72 .55 170 16)" font-family="DejaVu Sans, sans-serif" font-weight="bold" text-anchor="middle">
+  <rect width="320" height="180" rx="18" fill="url(#lid)" stroke="#a9b9cb" stroke-width="2.5"/>
+  <rect x="15" y="15" width="290" height="150" rx="10" fill="#273548" stroke="#192331" stroke-width="3"/>
+  <path d="M148 35L160 22L172 35M148 158L160 145L172 158M42 80L30 92L42 104" fill="none" stroke="#62e6d2" stroke-width="5" stroke-linejoin="round"/>
+  <g fill="#e5f1ff" font-size="21">
+    <text x="160" y="58">TV</text>
+    <text x="160" y="139">PC</text>
+    <text transform="translate(65 92) rotate(-90)">USB</text>
+    <text x="173" y="104" font-size="33" fill="#fff">HDMI CEC</text>
+  </g>
+</g>
+<g transform="matrix(1 .24 0 1 201 154)">
+  <path d="M-56 16H56V40L47 44L42 51H-42L-47 44L-56 40Z" fill="#080e18" stroke="url(#metal)" stroke-width="5" stroke-linejoin="round"/>
+  <rect x="-42" y="28" width="84" height="10" rx="2" fill="#495568"/>
+  <path d="M-37 30H38" stroke="#ffd186" stroke-width="4" stroke-dasharray="3 5"/>
+</g>
+<g transform="matrix(.72 -.55 0 1 105 125)">
+  <path d="M-27 19H27V31L21 42H-21L-27 31Z" fill="#070c14" stroke="url(#metal)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M-16 28H16" stroke="#748398" stroke-width="6"/>
+  <path d="M-14 30H15" stroke="#ffd186" stroke-width="3" stroke-dasharray="3 3"/>
+</g>
+</svg>
