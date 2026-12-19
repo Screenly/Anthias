@@ -512,23 +512,64 @@ def test_component_css_has_no_colour_literals() -> None:
     )
 
 
+_TEMPLATE_COMMENT = re.compile(
+    r'{%\s*comment\s*%}.*?{%\s*endcomment\s*%}|{#.*?#}|<!--.*?-->',
+    re.DOTALL,
+)
+_STYLE_BLOCK = re.compile(r'<style[^>]*>(.*?)</style>', re.DOTALL)
+_TAG = re.compile(r'<[a-zA-Z][^<>]*>')
+_ATTR_VALUE = re.compile(r'[\w:.@-]+\s*=\s*(?:"([^"]*)"|\'([^\']*)\')')
+
+
+def _template_colour_contexts(text: str) -> list[tuple[int, str]]:
+    """(offset, value) for every <style> block and every attribute value.
+
+    Attributes cover style="", inline-SVG fill/stroke, and <meta> content
+    such as theme-color or msapplication-TileColor, which once carried a
+    #FFFFFF that a style-only scan could not see. Template comments are
+    blanked first, keeping offsets, so prose may quote a hex value.
+    """
+    text = _TEMPLATE_COMMENT.sub(lambda m: ' ' * len(m[0]), text)
+    found = [(m.start(1), m[1]) for m in _STYLE_BLOCK.finditer(text)]
+    for tag in _TAG.finditer(text):
+        for attr in _ATTR_VALUE.finditer(tag[0]):
+            value = attr[1] if attr[1] is not None else attr[2]
+            found.append((tag.start(), value))
+    return found
+
+
 def test_templates_style_nothing_with_colour_literals() -> None:
-    """No hard-coded colour in a template's style attribute or block."""
+    """No hard-coded colour anywhere in a template's markup.
+
+    Style blocks and every attribute value are scanned: style="",
+    SVG fill/stroke, <meta> colours. A literal there does not follow the
+    theme and duplicates a palette value.
+    """
     offenders = []
     for path in sorted(TEMPLATES.rglob('*.html')):
         text = path.read_text()
-        styles = re.finditer(
-            r'\bstyle="([^"]*)"|<style[^>]*>(.*?)</style>', text, re.DOTALL
-        )
-        for style in styles:
-            body = style[1] if style[1] is not None else style[2]
-            for match in _COLOUR_LITERAL.finditer(body):
-                lineno = text.count('\n', 0, style.start()) + 1
+        for offset, value in _template_colour_contexts(text):
+            for match in _COLOUR_LITERAL.finditer(value):
+                lineno = text.count('\n', 0, offset) + 1
                 offenders.append(f'  {path.name}:{lineno} {match[0]}')
     assert not offenders, (
-        'Colour literals in template styles. Use a utility such as '
-        'bg-surface, or var(--color-*):\n' + '\n'.join(offenders)
+        'Colour literals in template markup. Use a utility such as '
+        'bg-surface, var(--color-*), or currentColor:\n' + '\n'.join(offenders)
     )
+
+
+def test_template_colour_scan_sees_attributes() -> None:
+    """The scan reaches the places a style-only check misses."""
+    sample = (
+        '<meta content="#FFFFFF" name="msapplication-TileColor"/>'
+        "<path fill='#555555'/>"
+        '<div style="color: rgb(0 0 0)"></div>'
+        '<style>.x { color: #123456 }</style>'
+        '{# a #abcdef in a comment is fine #}'
+    )
+    values = ' '.join(v for _, v in _template_colour_contexts(sample))
+    hits = _COLOUR_LITERAL.findall(values)
+    assert sorted(hits) == ['#123456', '#555555', '#FFFFFF', 'rgb(']
 
 
 _SOURCE = re.compile(r'@source\s+"([^"]+)"')
@@ -728,3 +769,27 @@ def test_every_fill_in_a_ramp_carries_its_ink(theme: str) -> None:
         f'Fill rungs below {AA}:1 in the {theme} theme:\n'
         + '\n'.join(failures)
     )
+
+
+def test_dark_theme_is_preview_only() -> None:
+    """Dark mode has no user-facing switch; only /_design/ sets it.
+
+    theme-dark.css is reachable through the data-theme attribute alone,
+    and today only the dev catalogue and bin/shoot_pages.py write it.
+    If this fails, someone is shipping dark mode: make it apply before
+    first paint in every root template, with a test that emulates the
+    preference instead of injecting the attribute, then retire this.
+    """
+    setters = sorted(
+        path.name
+        for path in TEMPLATES.rglob('*.html')
+        if 'data-theme' in _TEMPLATE_COMMENT.sub('', path.read_text())
+    )
+    assert setters == ['design_system.html']
+    media = [
+        path.name
+        for path in sorted((ENTRY.parent).rglob('*.css'))
+        if 'prefers-color-scheme'
+        in re.sub(r'/\*.*?\*/', '', path.read_text(), flags=re.DOTALL)
+    ]
+    assert not media

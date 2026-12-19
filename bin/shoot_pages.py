@@ -164,8 +164,10 @@ def _capture(
                     viewport={'width': width, 'height': height},
                     device_scale_factor=2,
                 )
-                # Set before navigation so the boot script, once it
-                # exists, reads it on first paint.
+                # Dark mode is preview-only: no page sets data-theme
+                # itself, so the theme is injected after load below. The
+                # stored preference is set in advance for a boot script
+                # that does not exist yet.
                 context.add_init_script(
                     'try { localStorage.setItem('
                     f"'anthias.appearance', '{theme}'); }} "

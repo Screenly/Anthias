@@ -377,10 +377,11 @@
 }
 
 /* Theme variant. Tailwind's default `dark` is
- * @media (prefers-color-scheme: dark), which would disagree with an
- * explicit operator choice. Point it at the attribute the boot script
- * writes instead; that script always resolves "system" to a concrete
- * value before first paint, so the attribute is the single truth.
+ * @media (prefers-color-scheme: dark). Point it at the data-theme
+ * attribute instead, the same switch theme-dark.css uses, so a future
+ * explicit operator choice can't disagree with the OS. Dark mode is
+ * preview-only for now: no user path sets the attribute (see
+ * theme-dark.css).
  *
  * Prefer a role token over this variant. Because the roles above are
  * redefined per theme, `bg-surface` is already correct in both and needs
