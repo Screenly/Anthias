@@ -39,7 +39,7 @@
 .app-select {
   appearance: none;
   padding-right: 2.5rem;
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%235e5868' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  background-image: var(--control-chevron);
   background-repeat: no-repeat;
   background-position: right 0.85rem center;
   background-size: 14px;
@@ -137,7 +137,7 @@
 .app-check-input:checked {
   background-color: var(--color-link);
   border-color: var(--color-link);
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m4 8.5 3 3 5-7'/%3e%3c/svg%3e");
+  background-image: var(--control-tick);
   background-size: 0.85rem 0.85rem;
   background-position: center;
   background-repeat: no-repeat;
@@ -147,7 +147,7 @@
 .app-check-input:indeterminate {
   background-color: var(--color-link);
   border-color: var(--color-link);
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-width='3' d='M4 8h8'/%3e%3c/svg%3e");
+  background-image: var(--control-dash);
   background-size: 0.85rem 0.85rem;
   background-position: center;
   background-repeat: no-repeat;
@@ -166,13 +166,13 @@
   width: 2.25rem;
   height: 1.25rem;
   border-radius: var(--radius-pill);
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%235e5868'/%3e%3c/svg%3e");
+  background-image: var(--control-knob);
   background-repeat: no-repeat;
   background-position: left 0.15rem center;
   background-size: 0.85rem;
 }
 .app-switch .app-check-input:checked {
-  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
+  background-image: var(--control-knob-on);
   background-position: right 0.15rem center;
 }
 

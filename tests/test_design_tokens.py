@@ -308,6 +308,58 @@ def test_control_edges_meet_wcag_non_text_contrast(theme: str) -> None:
     )
 
 
+BASE = STATIC / 'css/base.css'
+
+# Form-control indicator images (base.css, overridden in theme-dark.css)
+# and the fill each one is drawn on.
+CONTROL_INDICATORS = (
+    ('--control-chevron', '--color-surface'),
+    ('--control-knob', '--color-surface'),
+    ('--control-tick', '--color-link'),
+    ('--control-dash', '--color-link'),
+    ('--control-knob-on', '--color-link'),
+)
+_SVG_INK = re.compile(r"(?:stroke|fill)='%23([0-9a-fA-F]{3,6})'")
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_control_indicators_meet_wcag_non_text_contrast(theme: str) -> None:
+    """The chevron, tick, dash and knob are data: URI SVGs.
+
+    They can't read a custom property, so each theme supplies its own
+    images. Measure the ink baked into each against the fill it sits
+    on, so a theme can't ship a white tick on a light fill again.
+    """
+    tokens = _light_tokens() if theme == 'light' else _dark_tokens()
+    images = _declarations(BASE.read_text())
+    if theme == 'dark':
+        images.update(_declarations(DARK.read_text()))
+    failures = []
+    for image, fill in CONTROL_INDICATORS:
+        inks = _SVG_INK.findall(images[image])
+        assert inks, f'{image} draws no inked stroke or fill'
+        background = _parse_colour(_resolve(fill, tokens))
+        for ink in inks:
+            ratio = _ratio(_parse_colour(f'#{ink}'), background)
+            if ratio < NON_TEXT_AA:
+                failures.append(
+                    f'  {image} #{ink} on {fill}: {ratio:.2f}:1 '
+                    f'(needs {NON_TEXT_AA}:1)'
+                )
+    assert not failures, (
+        f'{theme} theme: form control indicators fail WCAG 1.4.11:\n'
+        + '\n'.join(failures)
+    )
+
+
+def _ratio(
+    fg: tuple[float, float, float, float],
+    bg: tuple[float, float, float, float],
+) -> float:
+    high, low = sorted((_luminance(fg), _luminance(bg)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_focus_ring_is_visible_on_every_plane(theme: str) -> None:
     tokens = _light_tokens() if theme == 'light' else _dark_tokens()

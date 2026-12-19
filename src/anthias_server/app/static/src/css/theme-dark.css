@@ -106,4 +106,14 @@
     inset 0 1px 0 var(--color-paper-6);
   --shadow-lg: 0 4px 16px var(--color-ink-60), 0 16px 48px var(--color-ink-60),
     inset 0 1px 0 var(--color-paper-8);
+
+  /* Form-control indicators (see base.css). On the lavender
+   * --color-link fill, white is 2.1:1, so the tick and the on knob
+   * take the surface ink (8.5:1). The chevron and the resting knob
+   * take --color-fg-muted (8.2:1 on the surface). */
+  --control-chevron: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23b8acc4' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  --control-tick: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23221030' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m4 8.5 3 3 5-7'/%3e%3c/svg%3e");
+  --control-dash: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23221030' stroke-linecap='round' stroke-width='3' d='M4 8h8'/%3e%3c/svg%3e");
+  --control-knob: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23b8acc4'/%3e%3c/svg%3e");
+  --control-knob-on: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23221030'/%3e%3c/svg%3e");
 }
