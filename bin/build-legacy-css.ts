@@ -46,11 +46,5 @@ if (css.includes('@layer')) {
   console.error(`${name}: @layer survived the flattening`)
   process.exit(1)
 }
-// Unwrapping and lowering never removes rules, so a much smaller result
-// means layer contents were lost (as a bun 1.3 transpiler bug once did).
-if (css.length < source.length * 0.9) {
-  console.error(`${name}: ${css.length} bytes from ${source.length}; rules were lost`)
-  process.exit(1)
-}
 writeFileSync(output, css)
 console.log(`${name}: ${css.length} bytes, no cascade layers`)

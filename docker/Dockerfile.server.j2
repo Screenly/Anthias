@@ -40,6 +40,8 @@ COPY ./src/anthias_server/app/static/src/ \
 # Copy the templates in before running the build.
 COPY ./src/anthias_server/app/templates/ \
     /app/src/anthias_server/app/templates/
+# build:css:legacy flattens the layered bundle for the Qt5 webview.
+COPY ./bin/build-legacy-css.ts ./bin/legacy-css.ts /app/bin/
 RUN bun run build
 
 {% endif %}

@@ -51,12 +51,13 @@ export function topLevel(css: string): string[] {
   return parts.filter(Boolean)
 }
 
+const LAYER_NAME = /^[\w.-]+$/
+
 /** The names in `@layer a, b;`, or null for anything else. */
 function layerStatement(part: string): string[] | null {
-  if (!part.startsWith('@layer') || !part.endsWith(';') || part.includes('{')) {
-    return null
-  }
-  return part.slice('@layer'.length, -1).split(',').map((name) => name.trim())
+  if (!/^@layer\s/.test(part) || !part.endsWith(';')) return null
+  const names = part.slice('@layer'.length, -1).split(',').map((name) => name.trim())
+  return names.every((name) => LAYER_NAME.test(name)) ? names : null
 }
 
 const LAYER_BLOCK = /^@layer\s+([\w.-]+)\s*\{/
@@ -98,14 +99,26 @@ export function reorder(css: string): string {
   return [...order.flatMap((name) => layered.get(name) ?? []), ...unlayered].join('\n')
 }
 
+/** Rule blocks in `css` that are not `@layer` wrappers. */
+export function ruleBlocks(css: string): number {
+  const opens = css.split('{').length - 1
+  return opens - (css.match(/@layer\s+[\w.-]+\s*\{/g) ?? []).length
+}
+
 /**
  * The layered bundle as plain CSS: layers unwrapped in cascade order,
  * then lowered for Chromium 87.
  */
 export function legacyCss(css: string, filename = 'tailwind.css'): string {
+  const flat = reorder(css)
+  // Unwrapping drops only the layer wrappers, so every other block must
+  // survive. (A bun 1.3 transpiler bug once lost whole layers here.)
+  if (ruleBlocks(flat) !== ruleBlocks(css)) {
+    throw new Error(`${filename}: ${ruleBlocks(css)} rule blocks became ${ruleBlocks(flat)}`)
+  }
   const { code } = transform({
     filename,
-    code: Buffer.from(reorder(css)),
+    code: Buffer.from(flat),
     minify: true,
     targets: { chrome: CHROME_87 },
   })

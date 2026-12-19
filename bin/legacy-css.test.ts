@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'bun:test'
 
-import { legacyCss, reorder, topLevel } from './legacy-css'
+import { legacyCss, reorder, ruleBlocks, topLevel } from './legacy-css'
 
 describe('topLevel', () => {
   test('splits rules and statements, ignoring braces in strings and comments', () => {
@@ -67,5 +67,21 @@ describe('legacyCss', () => {
 
   test('keeps the cascade order: base before utilities', () => {
     expect(out.indexOf('[hidden]')).toBeLessThan(out.indexOf('.sm\\:flex'))
+  })
+})
+
+describe('layer statements', () => {
+  test('only a well-formed `@layer a, b;` is a statement', () => {
+    expect(reorder('@layerfoo;')).toBe('@layerfoo;')
+    expect(reorder('@layer a,,b;')).toBe('@layer a,,b;')
+    expect(reorder('@layer b, a;@layer a{.a{x:y}}@layer b{.b{x:y}}')).toBe('.b{x:y}\n.a{x:y}')
+  })
+})
+
+describe('ruleBlocks', () => {
+  test('counts rule blocks but not layer wrappers', () => {
+    const css = '@layer a{.a{x:y}@media (x){.m{x:y}}}.p{x:y}'
+    expect(ruleBlocks(css)).toBe(4)
+    expect(ruleBlocks(reorder(css))).toBe(4)
   })
 })

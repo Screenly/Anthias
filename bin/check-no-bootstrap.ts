@@ -138,10 +138,15 @@ function lineOf(text: string, index: number): number {
 
 const problems: string[] = []
 // A module specifier naming Bootstrap or Popper, and the keyword that
-// must precede it for an import: `from`, `import` (side-effect or
-// dynamic `import(`) or `require(`.
+// must precede it (past whitespace, comments and a `(`) for an import:
+// `from`, `import` (side-effect or dynamic) or `require`.
 const BOOTSTRAP_SPECIFIER = /['"](?:bootstrap(?:\/[^'"]*)?|@popperjs\/core)['"]/g
-const IMPORT_KEYWORD = /\b(?:from|import|require)[\s(]*$/
+const IMPORT_KEYWORD = /\b(?:from|import|require)$/
+
+/** `text` with comments blanked out, so offsets and lines still match. */
+function blankComments(text: string): string {
+  return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, ' '))
+}
 const BOOTSTRAP_GLOBAL = /\bbootstrap\.(?:Modal|Tooltip|Dropdown|Collapse|Toast|Popover|Offcanvas)\b/g
 
 const report = (path: string, line: number, what: string): void => {
@@ -232,9 +237,10 @@ for (const path of scripts) {
   // Static (`from '...'`), side-effect (`import '...'`), dynamic
   // (`import('...')`) and CommonJS (`require('...')`) imports, plus the
   // global namespace.
-  for (const m of text.matchAll(BOOTSTRAP_SPECIFIER)) {
+  const code = blankComments(text)
+  for (const m of code.matchAll(BOOTSTRAP_SPECIFIER)) {
     const index = m.index ?? 0
-    if (IMPORT_KEYWORD.test(text.slice(Math.max(0, index - 16), index))) {
+    if (IMPORT_KEYWORD.test(code.slice(0, index).trimEnd().replace(/\($/, '').trimEnd().slice(-8))) {
       report(path, lineOf(text, index), `Bootstrap JS import "${m[0]}"`)
     }
   }

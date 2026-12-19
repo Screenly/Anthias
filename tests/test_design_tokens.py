@@ -844,6 +844,11 @@ def test_webview_pages_use_the_layer_free_stylesheet() -> None:
     package = (REPO / 'package.json').read_text()
     assert 'bin/build-legacy-css.ts' in package
     assert 'bun run build:css:legacy' in package
+    # The production image runs `bun run build` in a stage that only has
+    # what it copies, so both build scripts must be copied in.
+    dockerfile = (REPO / 'docker/Dockerfile.server.j2').read_text()
+    for script in ('bin/build-legacy-css.ts', 'bin/legacy-css.ts'):
+        assert f'./{script}' in dockerfile, script
 
 
 def test_theme_toggle_is_on_every_interactive_root() -> None:
