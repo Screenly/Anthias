@@ -1,5 +1,6 @@
 /*
- * Build dist/css/tailwind.legacy.css for the Qt5 webview (Pi 1-3).
+ * Build dist/css/tailwind.legacy.css (from the built dist/css/tailwind.css)
+ * for the Qt5 webview (Pi 1-3).
  *
  * That webview is QtWebEngine 5.15, i.e. Chromium 87. It predates cascade
  * layers (Chrome 99), so it drops every `@layer` block of tailwind.css
@@ -28,19 +29,28 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 
 import { legacyCss } from './legacy-css'
 
-const [, , input, output] = process.argv
-if (!input || !output) {
-  console.error('usage: bun bin/build-legacy-css.ts <in.css> <out.css>')
-  process.exit(2)
-}
+// Fixed paths, not arguments: the script has one job.
+const ROOT = join(import.meta.dir, '..')
+const CSS = join(ROOT, 'src/anthias_server/app/static/dist/css')
+const input = join(CSS, 'tailwind.css')
+const output = join(CSS, 'tailwind.legacy.css')
+const name = relative(ROOT, output)
 
-const css = legacyCss(readFileSync(input, 'utf8'), input)
+const source = readFileSync(input, 'utf8')
+const css = legacyCss(source, input)
 if (css.includes('@layer')) {
-  console.error(`${output}: @layer survived the flattening`)
+  console.error(`${name}: @layer survived the flattening`)
+  process.exit(1)
+}
+// Unwrapping and lowering never removes rules, so a much smaller result
+// means layer contents were lost (as a bun 1.3 transpiler bug once did).
+if (css.length < source.length * 0.9) {
+  console.error(`${name}: ${css.length} bytes from ${source.length}; rules were lost`)
   process.exit(1)
 }
 writeFileSync(output, css)
-console.log(`${output}: ${css.length} bytes, no cascade layers`)
+console.log(`${name}: ${css.length} bytes, no cascade layers`)

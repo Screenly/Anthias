@@ -137,6 +137,13 @@ function lineOf(text: string, index: number): number {
 }
 
 const problems: string[] = []
+// A module specifier naming Bootstrap or Popper, and the keyword that
+// must precede it for an import: `from`, `import` (side-effect or
+// dynamic `import(`) or `require(`.
+const BOOTSTRAP_SPECIFIER = /['"](?:bootstrap(?:\/[^'"]*)?|@popperjs\/core)['"]/g
+const IMPORT_KEYWORD = /\b(?:from|import|require)[\s(]*$/
+const BOOTSTRAP_GLOBAL = /\bbootstrap\.(?:Modal|Tooltip|Dropdown|Collapse|Toast|Popover|Offcanvas)\b/g
+
 const report = (path: string, line: number, what: string): void => {
   problems.push(`${relative(ROOT, path)}:${line}  ${what}`)
 }
@@ -144,12 +151,15 @@ const report = (path: string, line: number, what: string): void => {
 // Strip Django tags so a class list split by {% if %} surfaces both
 // branches as separate tokens. A scan rather than a lazy regex, which
 // backtracks badly on an unclosed tag.
+const DJANGO_CLOSERS = new Map([
+  ['{%', '%}'],
+  ['{{', '}}'],
+])
 function stripDjangoTags(value: string): string {
   let out = ''
   let i = 0
   while (i < value.length) {
-    const open = value.slice(i, i + 2)
-    const close = open === '{%' ? '%}' : open === '{{' ? '}}' : ''
+    const close = DJANGO_CLOSERS.get(value.slice(i, i + 2))
     const end = close ? value.indexOf(close, i + 2) : -1
     if (end === -1) {
       out += value[i]
@@ -222,7 +232,13 @@ for (const path of scripts) {
   // Static (`from '...'`), side-effect (`import '...'`), dynamic
   // (`import('...')`) and CommonJS (`require('...')`) imports, plus the
   // global namespace.
-  for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](bootstrap|bootstrap\/[^'"]*|@popperjs\/core)['"]|\bbootstrap\.(Modal|Tooltip|Dropdown|Collapse|Toast|Popover|Offcanvas)\b/g)) {
+  for (const m of text.matchAll(BOOTSTRAP_SPECIFIER)) {
+    const index = m.index ?? 0
+    if (IMPORT_KEYWORD.test(text.slice(Math.max(0, index - 16), index))) {
+      report(path, lineOf(text, index), `Bootstrap JS import "${m[0]}"`)
+    }
+  }
+  for (const m of text.matchAll(BOOTSTRAP_GLOBAL)) {
     report(path, lineOf(text, m.index ?? 0), `Bootstrap JS "${m[0]}"`)
   }
 }

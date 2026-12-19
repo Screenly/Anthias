@@ -8,43 +8,64 @@ import { transform } from 'lightningcss'
 // Chromium 87, the engine in QtWebEngine 5.15 (the Pi 1-3 webview).
 export const CHROME_87 = 87 << 16
 
+/** Index just past the string that opens at `i`. */
+function stringEnd(css: string, i: number): number {
+  const quote = css[i]
+  let j = i + 1
+  while (j < css.length && css[j] !== quote) j += css[j] === '\\' ? 2 : 1
+  return j + 1
+}
+
+/** Index just past the comment that opens at `i`. */
+function commentEnd(css: string, i: number): number {
+  const end = css.indexOf('*/', i + 2)
+  return end === -1 ? css.length : end + 2
+}
+
 /** Split CSS into its top-level statements (rules and at-rules). */
 export function topLevel(css: string): string[] {
   const parts: string[] = []
   let depth = 0
   let start = 0
-  let quote = ''
-  for (let i = 0; i < css.length; i++) {
+  let i = 0
+  while (i < css.length) {
     const ch = css[i]
-    if (quote) {
-      if (ch === '\\') i++
-      else if (ch === quote) quote = ''
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
+    let next = i + 1
+    if (ch === '"' || ch === "'") {
+      next = stringEnd(css, i)
     } else if (css.startsWith('/*', i)) {
-      i = css.indexOf('*/', i + 2) + 1
-      if (depth === 0) start = i + 1
+      next = commentEnd(css, i)
+      if (depth === 0) start = next
     } else if (ch === '{') {
       depth++
-    } else if (ch === '}' && --depth === 0) {
-      parts.push(css.slice(start, i + 1).trim())
-      start = i + 1
-    } else if (ch === ';' && depth === 0) {
-      parts.push(css.slice(start, i + 1).trim())
-      start = i + 1
+    } else if (ch === '}') {
+      depth--
     }
+    const ends = (ch === '}' || ch === ';') && depth === 0
+    if (ends) {
+      parts.push(css.slice(start, next).trim())
+      start = next
+    }
+    i = next
   }
   return parts.filter(Boolean)
 }
 
-const LAYER_STATEMENT = /^@layer\s+([\w\s,.-]+);$/
+/** The names in `@layer a, b;`, or null for anything else. */
+function layerStatement(part: string): string[] | null {
+  if (!part.startsWith('@layer') || !part.endsWith(';') || part.includes('{')) {
+    return null
+  }
+  return part.slice('@layer'.length, -1).split(',').map((name) => name.trim())
+}
+
 const LAYER_BLOCK = /^@layer\s+([\w.-]+)\s*\{/
 
 /** The body of `@layer x { ... }`, with any nested layer blocks unwrapped. */
 function unwrap(block: string): string {
   const inner = block.slice(block.indexOf('{') + 1, block.lastIndexOf('}'))
   return topLevel(inner)
-    .filter((part) => !LAYER_STATEMENT.test(part))
+    .filter((part) => !layerStatement(part))
     .map((part) => (LAYER_BLOCK.test(part) ? unwrap(part) : part))
     .join('\n')
 }
@@ -54,17 +75,22 @@ export function reorder(css: string): string {
   const order: string[] = []
   const layered = new Map<string, string[]>()
   const unlayered: string[] = []
-  const declare = (name: string): void => {
+  // Not named `declare`: bun 1.3's TS transpiler reads a `declare(x)`
+  // call statement as the `declare` keyword and drops the code.
+  const addName = (name: string): void => {
     if (!order.includes(name)) order.push(name)
   }
+  const addLayered = (name: string, body: string): void => {
+    addName(name)
+    layered.set(name, (layered.get(name) ?? []).concat(body))
+  }
   for (const part of topLevel(css)) {
-    const statement = LAYER_STATEMENT.exec(part)
+    const names = layerStatement(part)
     const block = LAYER_BLOCK.exec(part)
-    if (statement) {
-      statement[1].split(',').forEach((name) => declare(name.trim()))
+    if (names) {
+      names.forEach(addName)
     } else if (block) {
-      declare(block[1])
-      layered.set(block[1], [...(layered.get(block[1]) ?? []), unwrap(part)])
+      addLayered(block[1], unwrap(part))
     } else {
       unlayered.push(part)
     }

@@ -9,7 +9,7 @@
     "build:theme": "bun build ./src/anthias_server/app/static/src/theme.ts --outfile=./src/anthias_server/app/static/dist/js/theme.js --target=browser --format=iife --minify-whitespace --minify-syntax",
     "build:css:tailwind": "bunx @tailwindcss/cli -i src/anthias_server/app/static/src/tailwind.css -o src/anthias_server/app/static/dist/css/tailwind.css --minify",
     "build:css:icons": "bunx @tailwindcss/cli -i src/anthias_server/app/static/src/tabler-icons.css -o src/anthias_server/app/static/dist/css/tabler-icons.css --minify",
-    "build:css:legacy": "bun bin/build-legacy-css.ts src/anthias_server/app/static/dist/css/tailwind.css src/anthias_server/app/static/dist/css/tailwind.legacy.css",
+    "build:css:legacy": "bun bin/build-legacy-css.ts",
     "build:css": "bun run build:css:tailwind && bun run build:css:legacy && bun run build:css:icons",
     "build:fonts": "mkdir -p src/anthias_server/app/static/dist/fonts src/anthias_server/app/static/dist/css/fonts && cp node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-400-normal.woff2 node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-700-normal.woff2 src/anthias_server/app/static/dist/fonts/ && cp node_modules/@tabler/icons-webfont/dist/fonts/tabler-icons.* src/anthias_server/app/static/dist/css/fonts/",
     "build": "bun run build:vendor && bun run build:home && bun run build:splash && bun run build:theme && bun run build:css && bun run build:fonts",
