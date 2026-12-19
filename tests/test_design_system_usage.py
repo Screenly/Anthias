@@ -219,16 +219,50 @@ def test_templates_hand_roll_no_component_from_utilities() -> None:
 # restyle them.
 _VENDOR_CLASS = re.compile(r'^(?:flatpickr|leaflet|numInput|arrow|cur-)')
 _CSS_COMMENT = re.compile(r'/\*.*?\*/', re.DOTALL)
-_CSS_BLOCK = re.compile(r'\{[^{}]*\}')
+_CSS_STRING = re.compile(r'"[^"]*"|\'[^\']*\'|url\([^)]*\)')
+_CSS_INNERMOST_BLOCK = re.compile(r'\{[^{}]*\}')
 _CSS_CLASS = re.compile(r'\.(-?[a-zA-Z_][\w-]*)')
+# What follows the fixed part of a class built at render time: a
+# template variable or tag, a JS template literal, or string concatenation.
+_INTERPOLATION = r'(?:\{\{|\{%|\$\{|[\'"]\s*\+)'
+
+
+def _css_class_names(css: str) -> set[str]:
+    """Every class a stylesheet's selectors name, at any nesting depth.
+
+    Only the innermost blocks are dropped. Those are the declaration
+    bodies; the braces left over belong to @media, @supports, @layer or
+    nesting wrappers, and the selectors inside them must still count.
+    """
+    css = _CSS_STRING.sub('', _CSS_COMMENT.sub('', css))
+    css = _CSS_INNERMOST_BLOCK.sub(';', css)
+    return set(_CSS_CLASS.findall(css))
+
+
+def _is_rendered(name: str, markup: str) -> bool:
+    """The class appears whole, or is built from one of its prefixes.
+
+    ``loadavg-row--{{ level }}``, ``loadavg-{{ level }}``,
+    ``'tone-' + kind`` and `` `tone-${kind}` `` all render
+    ``loadavg-row--high`` / ``tone-ok``-style names, so a rule for any
+    such name counts as used when a matching prefix is interpolated.
+    """
+    if re.search(rf'(?<![\w-]){re.escape(name)}(?![\w-])', markup):
+        return True
+    cuts = [i + 1 for i, char in enumerate(name) if char in '-_']
+    return any(
+        re.search(
+            rf'(?<![\w-]){re.escape(name[:cut])}{_INTERPOLATION}', markup
+        )
+        for cut in cuts
+    )
 
 
 def _orphaned_component_classes() -> list[str]:
     """Class selectors in component CSS that no markup ever renders.
 
     A rule that outlives its markup hook fails silently: the element
-    loses its layout or tone and nothing errors. A class built in a
-    template (``loadavg-row--{{ level }}``) counts when its prefix is.
+    loses its layout or tone and nothing errors.
     """
     markup = '\n'.join(
         [_read(path) for path in _templates()]
@@ -236,21 +270,10 @@ def _orphaned_component_classes() -> list[str]:
     )
     problems: list[str] = []
     for path in sorted((STATIC / 'css/components').glob('*.css')):
-        css = _CSS_COMMENT.sub('', path.read_text())
-        css = re.sub(r'url\([^)]*\)', '', css)
-        # Drop declaration bodies, repeatedly, so only selectors remain.
-        while _CSS_BLOCK.search(css):
-            css = _CSS_BLOCK.sub(';', css)
-        for name in sorted(set(_CSS_CLASS.findall(css))):
-            if _VENDOR_CLASS.match(name):
-                continue
-            used = re.search(rf'(?<![\w-]){re.escape(name)}(?![\w-])', markup)
-            prefix = name.rsplit('--', 1)[0] + '--'
-            built = '--' in name and re.search(
-                rf'(?<![\w-]){re.escape(prefix)}(?:\{{\{{|\$\{{|\' \+)',
-                markup,
-            )
-            if not (used or built):
+        for name in sorted(_css_class_names(path.read_text())):
+            if not _VENDOR_CLASS.match(name) and not _is_rendered(
+                name, markup
+            ):
                 problems.append(f'{path.name}: .{name}')
     return problems
 
@@ -262,6 +285,39 @@ def test_component_css_targets_markup_that_exists() -> None:
         'the hook in the markup, or delete the rule:\n  '
         + '\n  '.join(problems)
     )
+
+
+def test_css_class_scan_reaches_into_at_rules() -> None:
+    css = (
+        '.a { color: red; }\n'
+        '@media (max-width: 40rem) { .b { margin: 0; } }\n'
+        '@supports (display: grid) { @media print { .c > .d { x: y; } } }\n'
+        '.e { background: url(x.svg); content: ".not-a-class"; }'
+    )
+    assert _css_class_names(css) == {'a', 'b', 'c', 'd', 'e'}
+
+
+@pytest.mark.parametrize(
+    ('markup', 'rendered'),
+    [
+        ('<li class="screens-activity__outcome">', True),
+        ('<li class="loadavg-row--{{ level }}">', True),
+        ('<li class="loadavg-{{ level }}">', True),
+        ('<li class="x {% if on %}loadavg-row--high{% endif %}">', True),
+        ("el.className = 'loadavg-row--' + level", True),
+        ('el.className = "loadavg-row--" + level', True),
+        ('el.className = `loadavg-row--${level}`', True),
+        ('<li class="loadavg-row">', False),
+        ('<li class="screens-activity__outcomes">', False),
+    ],
+)
+def test_rendered_class_detection(markup: str, rendered: bool) -> None:
+    name = (
+        'screens-activity__outcome'
+        if 'activity' in markup
+        else 'loadavg-row--high'
+    )
+    assert _is_rendered(name, markup) is rendered
 
 
 @pytest.mark.parametrize(
