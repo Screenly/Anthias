@@ -162,6 +162,27 @@
 
         Note: Raspberry Pi 5 only exposes the **HDMI** option in the dropdown. The 3.5mm jack was removed from the Pi 5 hardware, so the dashboard hides that choice on Pi 5 devices.
 
+    - question: What is HDMI CEC?
+      answer: |
+        **HDMI CEC** (Consumer Electronics Control) is a feature of the HDMI standard that lets connected devices control each other over the HDMI cable. It is what lets a TV remote control a soundbar, or a streaming box switch the TV on and select the right input. TV makers market it under their own names, such as Anynet+ (Samsung), SimpLink (LG), Bravia Sync (Sony) and EasyLink (Philips).
+
+        Anthias uses CEC to switch the screen itself on and off, for example with the [display schedule](/docs/display-schedule/), so the panel genuinely powers down outside opening hours instead of showing a black image all night.
+
+        Two things have to support CEC for this to work: the **player** and the **display**. Most TVs and professional signage displays do, although it is sometimes off by default in the TV's settings menu. Most desktop computer monitors do not support CEC at all. On a display without CEC, Anthias blanks the screen instead.
+
+    - question: My x86 mini-PC doesn't support HDMI CEC, can I still turn the screen on and off?
+      answer: |
+        Yes, if your display supports CEC, by adding an HDMI CEC adaptor. Raspberry Pi and many Android and other ARM boards have CEC built in, but most x86 PCs (Intel NUCs, mini-PCs and similar) do not: their graphics hardware simply does not connect the CEC pin on the HDMI port.
+
+        An HDMI CEC adaptor fills that gap. It is a small HDMI male-to-female passthrough adapter: plug it straight into the player's HDMI port, then plug your existing HDMI cable to the display into the other end. Video passes straight through, and the adaptor adds the CEC signal so the player can switch the display on and off. You can find them on Amazon and similar retailers by searching for "HDMI CEC adapter". Not every adaptor sold that way works with a PC, so check the second point below before you buy.
+
+        ![HDMI male-to-female passthrough adaptor.](/img/hdmi-cec-adaptor.svg)
+
+        Before you buy one, check two things:
+
+        * **Your display supports CEC.** Most TVs and signage displays do (sometimes under a brand name such as Anynet+ or SimpLink, and occasionally switched off by default). Most desktop monitors do not, and an adaptor cannot add CEC to a display that lacks it. On those, Anthias blanks the screen instead.
+        * **Linux recognises the adaptor.** Anthias talks to CEC through the standard Linux CEC interface, so the adaptor only works if it shows up as a `/dev/cec*` device. Look for one listed as supported on Linux, and after plugging it in, run `ls /dev/cec*` on the device to confirm. If nothing appears, Anthias cannot use it.
+
     - question: Does Anthias work on Rock Pi, Orange Pi, Banana Pi, and other non-Pi single-board computers?
       answer: |
         Yes, on a best-effort basis. If you flash a **Debian-based [Armbian](https://www.armbian.com)** image (Bookworm / Trixie) onto a 64-bit ARM board (Rock Pi, Orange Pi, Banana Pi and similar), the Anthias installer recognises it and sets things up the same way it does on a Raspberry Pi. The dashboard, scheduling, and asset library all work exactly as you'd expect.
