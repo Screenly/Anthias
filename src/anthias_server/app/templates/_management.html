@@ -21,7 +21,7 @@ device's role. Rendered in full on GET and swapped in place
   </header>
 
   {% if management_error %}
-  <p class="api-tokens__error" role="alert">{{ management_error }}</p>
+  <p class="app-alert app-alert--danger api-tokens__notice" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">{{ management_error }}</span></p>
   {% endif %}
 
   {% if management_controller_mode %}

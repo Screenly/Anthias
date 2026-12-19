@@ -197,7 +197,7 @@ function renderArrayField(
       const sub = itemProps[pk] || {}
       const input = document.createElement('input')
       input.type = 'text'
-      input.className = 'app-cfg-input app-cfg-row__field'
+      input.className = 'app-input app-cfg-row__field'
       input.value = row[pk] as string
       // The primary field of a timezone item gets the shared IANA
       // datalist, exactly as the standalone timezone widget does.
@@ -288,7 +288,7 @@ function renderField(
 
   if (widget === 'select') {
     const select = document.createElement('select')
-    select.className = 'app-cfg-input'
+    select.className = 'app-select'
     select.id = id
     const options = schema.enum || []
     // <select> values read back as strings; map the chosen option back
@@ -311,9 +311,10 @@ function renderField(
 
   if (widget === 'toggle') {
     const wrap = document.createElement('label')
-    wrap.className = 'app-cfg-toggle'
+    wrap.className = 'app-check app-cfg-toggle'
     const box = document.createElement('input')
     box.type = 'checkbox'
+    box.className = 'app-check-input'
     box.id = id
     box.checked = schema.default === true
     const text = document.createElement('span')
@@ -357,7 +358,7 @@ function renderField(
 
   // Scalar text-like inputs: text, url, number, timezone.
   const input = document.createElement('input')
-  input.className = 'app-cfg-input'
+  input.className = 'app-input'
   input.id = id
   input.value = schema.default != null ? String(schema.default) : ''
   if (widget === 'number') {

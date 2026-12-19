@@ -1,7 +1,7 @@
 /* ----------------------------------------------------------------------
  * Forms — token-driven form components.
  * ---------------------------------------------------------------------- */
-.app-input, .app-cfg-input,
+.app-input,
 .app-select {
   display: block;
   width: 100%;
@@ -16,13 +16,13 @@
   border-radius: var(--radius-md);
   transition: border-color var(--t-fast), box-shadow var(--t-fast);
 }
-.app-input:focus, .app-cfg-input:focus,
+.app-input:focus,
 .app-select:focus {
   outline: none;
   border-color: var(--color-link);
   box-shadow: var(--focus-ring);
 }
-.app-input:disabled, .app-cfg-input:disabled, .app-input[readonly], [readonly].app-cfg-input,
+.app-input:disabled, .app-input[readonly],
 .app-select:disabled,
 .app-select[readonly] {
   background-color: var(--color-surface-tint);
@@ -30,7 +30,7 @@
 }
 /* Full-strength faint ink, not muted ink at reduced opacity: the
  * old 0.7 alpha put placeholder text at 3.4:1. */
-.app-input::placeholder, .app-cfg-input::placeholder,
+.app-input::placeholder,
 .app-select::placeholder {
   color: var(--color-fg-faint);
   opacity: 1;
@@ -49,7 +49,7 @@
 .app-floating {
   position: relative;
 }
-.app-floating > .app-input, .app-floating > .app-cfg-input,
+.app-floating > .app-input,
 .app-floating > .app-select {
   height: 3.6rem;
   padding-block: 1.4rem 0.4rem;
@@ -72,9 +72,8 @@
  * that want the placeholder as a worked example opt into --lifted and
  * keep the label raised from the start. The 1.4rem block padding above
  * already reserves the room, so the placeholder lands clear of it. */
-.app-floating > .app-input:focus ~ label, .app-floating > .app-cfg-input:focus ~ label,
+.app-floating > .app-input:focus ~ label,
 .app-floating > .app-input:not(:placeholder-shown) ~ label,
-.app-floating > .app-cfg-input:not(:placeholder-shown) ~ label,
 .app-floating > .app-select ~ label, .app-floating.app-floating--lifted > label {
   transform: translateY(-0.55rem);
   font-size: 0.72rem;
@@ -87,7 +86,7 @@
  * caret and the lines run under the label. Mask that strip with the
  * field's background, stopping short of the right edge so the
  * scrollbar stays visible. */
-.app-floating:has(> textarea.app-input, > textarea.app-cfg-input)::before {
+.app-floating:has(> textarea.app-input)::before {
   content: "";
   position: absolute;
   inset: 1px 1rem auto 1px;
@@ -97,10 +96,10 @@
   pointer-events: none;
   z-index: 1;
 }
-.app-floating:has(> textarea.app-input:disabled, > textarea.app-cfg-input:disabled, > textarea.app-input[readonly], > textarea[readonly].app-cfg-input)::before {
+.app-floating:has(> textarea.app-input:disabled, > textarea.app-input[readonly])::before {
   background-color: var(--color-surface-tint);
 }
-.app-floating > textarea.app-input ~ label, .app-floating > textarea.app-cfg-input ~ label {
+.app-floating > textarea.app-input ~ label {
   z-index: 2;
 }
 /* Size a textarea to its rows rather than the single-line 3.6rem, and
@@ -108,7 +107,7 @@
  * pasted value doesn't need to scroll at all. Past max-height, or in
  * browsers without field-sizing, the mask above still keeps scrolled
  * text out from under the label. */
-.app-floating > textarea.app-input, .app-floating > textarea.app-cfg-input {
+.app-floating > textarea.app-input {
   height: auto;
   min-height: 3.6rem;
   max-height: 16rem;
@@ -188,12 +187,25 @@
   }
 }
 
-.weekday-picker {
+/* Choice pills: a row of checkbox or radio options drawn as pills
+ * (/_design/#forms). Weekday pickers, On/Off flag choices.
+ *
+ *   <div class="app-choice" role="group" aria-label="Days">
+ *     <label class="app-choice__option">
+ *       <input class="app-choice__input" type="checkbox" name="d" value="1">
+ *       <span>Mon</span>
+ *     </label>
+ *   </div>
+ *
+ * The input is visually hidden but still focusable and announced
+ * (display: none would drop it from the tab order), so the checked
+ * state and the focus ring are drawn on the pill. */
+.app-choice {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--spacing) * 2);
 }
-.weekday-picker .weekday {
+.app-choice__option {
   --bg: var(--color-surface-tint);
   --fg: var(--color-fg);
   position: relative;
@@ -206,13 +218,8 @@
   cursor: pointer;
   user-select: none;
   transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
-  /* Visually hidden but still focusable and still announced. This was
-   * `display: none`, which drops the control out of the tab order and
-   * the accessibility tree entirely — the chips could only be operated
-   * with a pointer. Clipping instead keeps them keyboard- and
-   * screen-reader-reachable while looking identical. */
 }
-.weekday-picker .weekday input {
+.app-choice__input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -220,14 +227,48 @@
   opacity: 0;
   pointer-events: none;
 }
-.weekday-picker .weekday:has(input:checked) {
+.app-choice__option:has(.app-choice__input:checked) {
   --bg: var(--color-accent);
   --fg: var(--color-accent-text);
   border-color: var(--color-accent-strong);
 }
-/* The input itself is invisible, so the ring has to be drawn on the
- * chip. Mirrors .app-check-input's focus treatment. */
-.weekday-picker .weekday:has(input:focus-visible) {
+.app-choice__option:has(.app-choice__input:focus-visible) {
   outline: none;
   box-shadow: var(--focus-ring);
+}
+.app-choice__option:has(.app-choice__input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Setting row: a labelled setting with its hint on the left and its
+ * control (usually a switch) on the right (/_design/#forms). Rows in
+ * a list are divided by a rule; the first has none. */
+.app-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 4);
+  padding: calc(var(--spacing) * 2) 0;
+  border-top: 1px solid var(--color-divider);
+}
+.app-setting-row:first-child {
+  border-top: 0;
+}
+.app-setting-row__text {
+  min-width: 0;
+}
+.app-setting-row__label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.app-setting-row__hint {
+  margin: calc(var(--spacing) * 1) 0 0;
+  font-size: 0.75rem;
+  color: var(--color-fg-muted);
+}
+.app-setting-row__control {
+  flex: none;
+  margin: 0;
 }

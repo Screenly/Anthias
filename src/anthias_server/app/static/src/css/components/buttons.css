@@ -126,3 +126,34 @@
   padding-left: 1.25rem;
   padding-right: 1.25rem;
 }
+
+/* Close (dismiss) button for modals, toasts and cards. Quiet by
+ * default; --boxed gives it a resting fill (modal headers). */
+.app-btn-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.app-btn-close--boxed {
+  background: var(--color-scrim-5);
+}
+.app-btn-close:hover {
+  background: var(--color-scrim-10);
+  color: var(--color-fg);
+}
+.app-btn-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

@@ -89,57 +89,11 @@
  * only revealed once its "Change …" toggle is on. The is-on class
  * lifts the card so the active groups read as the ones being written. */
 .bulk-field {
-  padding: calc(var(--spacing) * 4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
   margin-bottom: calc(var(--spacing) * 3);
-  transition: border-color var(--t-fast), background var(--t-fast);
-}
-.bulk-field.is-on {
-  border-color: var(--color-accent-edge);
-  background: var(--color-accent-wash);
 }
 
 .bulk-field__toggle {
   cursor: pointer;
-}
-
-/* On/Off selector for the boolean flag groups (No cache / Skip asset
- * check) in the bulk-edit modal (#3137). A two-pill radio group makes
- * the target state explicit and keeps it visually distinct from the
- * group's opt-in switch above it — two identical switches would read as
- * duplicates. Shares the weekday pill vocabulary for a consistent look. */
-.bulk-flag-choice {
-  display: inline-flex;
-  gap: calc(var(--spacing) * 2);
-}
-.bulk-flag-choice__pill {
-  --bg: var(--color-surface-tint);
-  --fg: var(--color-fg);
-  border: 1px solid var(--color-border);
-  background: var(--bg);
-  color: var(--fg);
-  font-weight: 600;
-  padding: 0.4rem 1.1rem;
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  user-select: none;
-  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
-}
-.bulk-flag-choice__pill input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-.bulk-flag-choice__pill:has(input:checked) {
-  --bg: var(--color-accent);
-  --fg: var(--color-accent-text);
-  border-color: var(--color-accent-strong);
-}
-/* Keyboard focus lands on the hidden radio — surface it on the pill so
- * the control is navigable without a mouse. */
-.bulk-flag-choice__pill:has(input:focus-visible) {
-  box-shadow: var(--focus-ring);
 }
 
 /* Reserve room at the bottom of the page while a selection is active so

@@ -43,9 +43,12 @@
       {% endif %}
 
       {% if messages %}
-      <ul class="auth-alert" role="alert">
-        {% for message in messages %}<li>{{ message }}</li>{% endfor %}
-      </ul>
+      <div class="app-alert app-alert--danger" role="alert">
+        <i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i>
+        <div class="app-alert__body">
+          {% for message in messages %}<p class="app-alert__text">{{ message }}</p>{% endfor %}
+        </div>
+      </div>
       {% endif %}
 
       <form method="post" action="{% url 'anthias_app:login' %}" class="auth-form">

@@ -1280,7 +1280,7 @@ def test_screens_page_puts_requests_first_and_badges_the_tab(
     # Requests waiting: no "add your first screen" card on top of them.
     assert 'id="screens-empty"' not in html
     assert 'id="join-information" open' not in html
-    assert 'class="app-tab-badge"' in html
+    assert 'waiting for approval"' in html  # the Screens tab badge
     assert 'Waiting for approval' in html
 
 
@@ -1315,8 +1315,8 @@ def test_activity_marks_join_requests_pending(
     html = operator_client.get(
         reverse('controller:screens_activity')
     ).content.decode()
-    assert 'screens__outcome--pending' in html
-    assert 'screens__outcome--ok' not in html
+    assert 'data-state="pending"' in html
+    assert 'data-state="ok"' not in html
 
 
 # --- reachable or not

@@ -10,7 +10,7 @@
       {% endcomment %}
       <i class="ti" :class="t.kind === 'error' ? 'ti-alert-triangle' : t.kind === 'success' ? 'ti-circle-check' : 'ti-info-circle'"></i>
       <span class="app-toast__msg" x-text="t.message"></span>
-      <button type="button" class="app-toast__close" @click="$store.toasts.dismiss(t.id)" aria-label="Dismiss">
+      <button type="button" class="app-btn-close" @click="$store.toasts.dismiss(t.id)" aria-label="Dismiss">
         <i class="ti ti-x"></i>
       </button>
     </div>

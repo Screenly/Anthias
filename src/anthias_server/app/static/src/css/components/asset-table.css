@@ -242,38 +242,6 @@
   margin: 0;
   min-width: var(--menu-min-width);
   padding: calc(var(--spacing) * 1);
-  border: 1px solid var(--color-control-edge);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-fg);
-  box-shadow: var(--shadow-lg);
-}
-.asset-cell-name .reorder-menu__item {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--spacing) * 2);
-  width: 100%;
-  min-height: 2.25rem;
-  padding: 0 calc(var(--spacing) * 3);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.asset-cell-name .reorder-menu__item:hover:not(:disabled) {
-  background: var(--color-scrim-5);
-}
-.asset-cell-name .reorder-menu__item:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.asset-cell-name .reorder-menu__item:disabled {
-  color: var(--color-fg-faint);
-  cursor: not-allowed;
 }
 .asset-cell-name .asset-cell-name__icon {
   flex: none;

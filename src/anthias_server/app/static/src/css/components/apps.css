@@ -112,30 +112,11 @@
   margin-top: calc(var(--spacing) * 2);
 }
 
-.app-card__tag {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0.1rem 0.45rem;
-  border-radius: var(--radius-pill);
-  color: var(--color-fg-muted);
-  background-color: var(--color-surface-tint);
-}
-
 /* Config panel header (back link + app identity). */
 .app-cfg-back {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--spacing) * 1);
-  font-size: 0.85rem;
-  color: var(--color-fg-muted);
-  background: none;
-  border: none;
-  padding: 0;
+  padding-left: 0;
   margin-bottom: calc(var(--spacing) * 3);
-  cursor: pointer;
-}
-.app-cfg-back:hover {
-  color: var(--color-link);
+  font-size: 0.85rem;
 }
 
 .app-cfg-head {
@@ -186,13 +167,8 @@
 }
 
 .app-cfg-toggle {
-  display: flex;
-  align-items: center;
   gap: calc(var(--spacing) * 3);
   cursor: pointer;
-}
-.app-cfg-toggle input {
-  flex: 0 0 auto;
 }
 .app-cfg-toggle span {
   font-size: 0.95rem;

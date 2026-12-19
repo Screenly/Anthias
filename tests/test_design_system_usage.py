@@ -1,0 +1,264 @@
+"""Every UI is built from the design-system components on /_design/.
+
+The registry is the design page itself (design_system.html and the
+partials it includes): a component counts once it is documented there.
+Two rules keep templates and the TS-rendered UI on it:
+
+1. Every form control (button, input, select, textarea) carries a
+   design-system class: a documented class, or a part or modifier of a
+   documented block (``modal-section__toggle``, ``app-badge--warning``).
+   Hidden inputs are exempt; they render nothing.
+2. No component is hand-rolled from visual utilities. Backgrounds,
+   borders, radii, shadows, rings and status colours come from
+   components; layout and type utilities (flex, gap, margins, font
+   weight) can stay.
+
+These are static scans; they run in the unit suite so a template- or
+CSS-only PR is checked too.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+SERVER = REPO / 'src/anthias_server'
+APP_TEMPLATES = SERVER / 'app/templates'
+STATIC = SERVER / 'app/static/src'
+
+_TEMPLATE_COMMENT = re.compile(
+    r'\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}|\{#.*?#\}', re.DOTALL
+)
+_DJANGO_TAG = re.compile(r'\{%.*?%\}|\{\{.*?\}\}', re.DOTALL)
+_INCLUDE = re.compile(r'\{%\s*include\s+["\']([^"\']+)["\']')
+_TAG = re.compile(r'<([a-zA-Z][\w-]*)((?:"[^"]*"|\'[^\']*\'|[^<>"\'])*)>')
+_CLASS = re.compile(r'(?<![\w:-])class="([^"]*)"')
+_BOUND_CLASS = re.compile(r'(?:^|\s)(?::|x-bind:)class="([^"]*)"')
+_QUOTED = re.compile(r"'([^']*)'")
+_TYPE = re.compile(r'(?<![\w:-])type="([^"]*)"')
+_CONTROLS = {'button', 'input', 'select', 'textarea'}
+
+# Visual utilities a component should own. Matched after any variant
+# prefix (`lg:`, `hover:`) is stripped.
+_VISUAL_UTILITY = re.compile(
+    r'^(?:bg-|border(?:-|$)|rounded|shadow|ring(?:-|$)|outline-'
+    r'|fill-|stroke-|text-(?:danger|success|warning|accent|link|red|green'
+    r'|yellow|amber|blue|gray|black|white))'
+)
+
+
+def _read(path: Path) -> str:
+    return _TEMPLATE_COMMENT.sub('', path.read_text())
+
+
+def _templates() -> list[Path]:
+    return sorted(
+        p
+        for p in SERVER.rglob('templates/**/*.html')
+        if 'node_modules' not in p.parts
+    )
+
+
+def _find_template(name: str) -> Path:
+    for path in SERVER.rglob(f'templates/{name}'):
+        return path
+    raise AssertionError(f'design page includes a missing template: {name}')
+
+
+def _class_tokens(attrs: str) -> list[str]:
+    """Static class names, plus names quoted in a `:class` binding."""
+    tokens: list[str] = []
+    for value in _CLASS.findall(attrs):
+        tokens += _DJANGO_TAG.sub(' ', value).split()
+    for binding in _BOUND_CLASS.findall(attrs):
+        for literal in _QUOTED.findall(binding):
+            tokens += literal.split()
+    return tokens
+
+
+def _block(name: str) -> str:
+    return re.split(r'__|--', name, maxsplit=1)[0]
+
+
+def _design_registry() -> set[str]:
+    """Blocks documented on /_design/, following its includes."""
+    seen: set[Path] = set()
+    blocks: set[str] = set()
+    queue = [APP_TEMPLATES / 'design_system.html']
+    while queue:
+        path = queue.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        text = _read(path)
+        queue += [_find_template(name) for name in _INCLUDE.findall(text)]
+        for match in _TAG.finditer(text):
+            blocks |= {_block(t) for t in _class_tokens(match.group(2))}
+    return blocks
+
+
+def _is_exempt_input(tag: str, attrs: str, classes: list[str]) -> bool:
+    if tag != 'input':
+        return False
+    kind = _TYPE.search(attrs)
+    if kind and kind.group(1) == 'hidden':
+        return True
+    return (
+        'hidden' in classes
+        or re.search(r'\shidden(?:\s|$|=)', attrs) is not None
+    )
+
+
+def _undocumented_template_controls(registry: set[str]) -> list[str]:
+    problems: list[str] = []
+    for path in _templates():
+        text = _read(path)
+        for match in _TAG.finditer(text):
+            tag, attrs = match.group(1).lower(), match.group(2)
+            if tag not in _CONTROLS:
+                continue
+            classes = _class_tokens(attrs)
+            if _is_exempt_input(tag, attrs, classes):
+                continue
+            if not any(_block(c) in registry for c in classes):
+                line = text.count('\n', 0, match.start()) + 1
+                shown = ' '.join(classes) or 'no class'
+                problems.append(f'{path.name}:{line} <{tag}> ({shown})')
+    return problems
+
+
+_CREATE = re.compile(
+    r'(?:const|let)\s+(\w+)\s*=\s*document\.createElement\(\s*'
+    r"'(button|input|select|textarea)'\s*\)"
+)
+
+
+def _undocumented_script_controls(registry: set[str]) -> list[str]:
+    problems: list[str] = []
+    for path in sorted(STATIC.rglob('*.ts')):
+        if path.name.endswith('.test.ts'):
+            continue
+        text = path.read_text()
+        for match in _CREATE.finditer(text):
+            name, tag = match.groups()
+            assigned = re.search(
+                rf"\b{name}\.className\s*=\s*'([^']*)'", text[match.end() :]
+            )
+            # Never seen: a hidden input, or an off-screen helper such as
+            # the clipboard fallback's transparent textarea.
+            hidden = re.search(
+                rf"\b{name}\.(?:type\s*=\s*'hidden'|hidden\s*=\s*true"
+                rf"|style\.opacity\s*=\s*'0')",
+                text[match.end() :],
+            )
+            classes = assigned.group(1).split() if assigned else []
+            if hidden or any(_block(c) in registry for c in classes):
+                continue
+            line = text.count('\n', 0, match.start()) + 1
+            shown = ' '.join(classes) or 'no class'
+            problems.append(
+                f'{path.relative_to(STATIC)}:{line} {tag} ({shown})'
+            )
+    return problems
+
+
+def _visual_utilities() -> list[str]:
+    problems: list[str] = []
+    for path in _templates():
+        text = _read(path)
+        for match in _TAG.finditer(text):
+            for token in _class_tokens(match.group(2)):
+                bare = token.rsplit(':', 1)[-1]
+                if _VISUAL_UTILITY.match(bare):
+                    line = text.count('\n', 0, match.start()) + 1
+                    problems.append(f'{path.name}:{line} {token}')
+    return problems
+
+
+def test_design_registry_reads_the_design_page() -> None:
+    registry = _design_registry()
+    for block in (
+        'app-btn',
+        'app-input',
+        'app-badge',
+        'app-alert',
+        'app-menu',
+        'app-choice',
+        'theme-toggle',
+        'empty-state',
+    ):
+        assert block in registry, block
+
+
+def test_controls_use_design_system_classes() -> None:
+    registry = _design_registry()
+    problems = _undocumented_template_controls(
+        registry
+    ) + _undocumented_script_controls(registry)
+    assert not problems, (
+        'These controls carry no class from /_design/. Use the '
+        'component (app-btn, app-input, app-select, app-check-input, '
+        'app-choice__input, ...), or add and document a new one:\n  '
+        + '\n  '.join(problems)
+    )
+
+
+def test_templates_hand_roll_no_component_from_utilities() -> None:
+    problems = _visual_utilities()
+    assert not problems, (
+        'Visual utilities build a component by hand. Use the design-'
+        'system component that owns that look (app-badge, app-alert, '
+        'app-panel, app-text-*, ...):\n  ' + '\n  '.join(problems)
+    )
+
+
+@pytest.mark.parametrize(
+    ('markup', 'flagged'),
+    [
+        ('<button type="button">Go</button>', True),
+        ('<button type="button" class="ml-2 px-3">Go</button>', True),
+        ('<button type="button" class="app-btn app-btn-primary">', False),
+        ('<button type="button" class="modal-section__toggle">', False),
+        ('<input type="checkbox">', True),
+        ('<input type="hidden" name="x">', False),
+        ('<input type="file" hidden>', False),
+        ('<select :class="open && \'app-select\'">', False),
+        ('<textarea class="app-input"></textarea>', False),
+        ('<select>', True),
+    ],
+)
+def test_control_rule_on_samples(markup: str, flagged: bool) -> None:
+    registry = _design_registry()
+    match = _TAG.search(markup)
+    assert match
+    tag, attrs = match.group(1), match.group(2)
+    classes = _class_tokens(attrs)
+    ok = _is_exempt_input(tag, attrs, classes) or any(
+        _block(c) in registry for c in classes
+    )
+    assert ok is not flagged
+
+
+@pytest.mark.parametrize(
+    ('token', 'flagged'),
+    [
+        ('bg-white', True),
+        ('hover:bg-scrim-5', True),
+        ('rounded-lg', True),
+        ('border-t', True),
+        ('border', True),
+        ('shadow-md', True),
+        ('text-danger', True),
+        ('text-sm', False),
+        ('font-semibold', False),
+        ('flex', False),
+        ('mt-2', False),
+        ('lg:hidden', False),
+    ],
+)
+def test_visual_utility_rule_on_samples(token: str, flagged: bool) -> None:
+    bare = token.rsplit(':', 1)[-1]
+    assert bool(_VISUAL_UTILITY.match(bare)) is flagged

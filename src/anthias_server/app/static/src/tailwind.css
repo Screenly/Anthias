@@ -85,6 +85,9 @@
 @import "./css/components/typography.css" layer(components);
 @import "./css/components/surface.css" layer(components);
 @import "./css/components/buttons.css" layer(components);
+@import "./css/components/badge.css" layer(components);
+@import "./css/components/alert.css" layer(components);
+@import "./css/components/menu.css" layer(components);
 @import "./css/components/asset-table.css" layer(components);
 @import "./css/components/schedule-chip.css" layer(components);
 @import "./css/components/switch.css" layer(components);

@@ -4,7 +4,7 @@
  * It is a separate sheet because the splash page draws none, and the
  * glyph table is most of its weight. It is wrapped in the `vendor`
  * layer that tailwind.css declares, so component rules restyling a
- * glyph (.review-cta__icon, .modal-alert__icon) win over its .ti rule
+ * glyph (.review-cta__icon, .app-alert__icon) win over its .ti rule
  * the same way they win over flatpickr's. Unlayered, it would beat
  * every layered rule regardless of specificity.
  *

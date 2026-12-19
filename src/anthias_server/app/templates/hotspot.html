@@ -48,8 +48,8 @@
 
     <div class="splash-card__body">
       {% if active %}
-        <p class="splash-status">
-          <span class="splash-status__dot splash-status__dot--pulse" aria-hidden="true"></span>
+        <p class="app-badge app-badge--on-dark splash-status">
+          <span class="app-badge__dot app-badge__dot--pulse" aria-hidden="true"></span>
           <span>No network &mdash; setup mode</span>
         </p>
 
@@ -80,8 +80,8 @@
           curiosity on a device that is perfectly online. Say so plainly
           rather than rendering an empty card.
         {% endcomment %}
-        <p class="splash-status">
-          <span class="splash-status__dot splash-status__dot--ok" aria-hidden="true"></span>
+        <p class="app-badge app-badge--on-dark splash-status">
+          <span class="app-badge__dot app-badge__dot--ok" aria-hidden="true"></span>
           <span>WiFi setup is not running</span>
         </p>
         <h1 class="splash-headline">Nothing to set up</h1>

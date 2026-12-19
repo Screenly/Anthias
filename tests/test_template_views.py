@@ -29,6 +29,7 @@ from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_server.app import page_context
 from anthias_server.app.models import DURATION_S_MAX, Asset
 from anthias_server.app.templatetags.asset_filters import to_json
+from anthias_server.app.templatetags.badges import BADGE_TONES
 from anthias_server.settings import settings
 
 
@@ -5554,7 +5555,8 @@ def test_display_health_card_marks_temperature_levels(
     row = card[card.index(f'data-health="{level}">{celsius} °C') :]
     row = row[: row.index('</dd>')]
     # Color, and the state in words and an icon too.
-    assert f'health-pill health-pill--{level}' in row
+    assert f'data-health-state="{level}"' in row
+    assert BADGE_TONES['health'][level] in row
     assert label in row
     assert 'aria-hidden="true"' in row
     # The tooltip states the scale the reading was graded on.
@@ -5571,7 +5573,7 @@ def test_display_health_card_states_unsupported_temperature(
     )
     assert 'readout__key--unsupported">Temperature' in card
     assert 'data-health="unsupported">Not reported by this display' in card
-    assert 'health-pill--unsupported' in card
+    assert 'data-health-state="unsupported"' in card
     assert 'Not supported' in card
 
 
@@ -5595,7 +5597,7 @@ def test_display_health_card_grades_fans_and_self_diagnosis(
     # Plain facts carry no state.
     model = card[card.index('>Model<') :]
     model = model[: model.index('</dd>')]
-    assert 'health-pill' not in model
+    assert 'data-health-state' not in model
     assert 'data-health' not in model
 
 
@@ -5609,4 +5611,4 @@ def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
     for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
         assert text in legend
     for level in ('ok', 'warn', 'fail'):
-        assert f'health-pill--{level}' in legend
+        assert f'data-health-state="{level}"' in legend

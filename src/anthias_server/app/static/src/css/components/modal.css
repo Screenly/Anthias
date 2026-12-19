@@ -89,29 +89,6 @@
   overflow-wrap: anywhere;
 }
 
-.modal-card__close {
-  flex: none;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-md);
-  border: none;
-  background: var(--color-scrim-5);
-  color: var(--color-fg-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background var(--t-fast), color var(--t-fast);
-}
-.modal-card__close:hover {
-  background: var(--color-scrim-10);
-  color: var(--color-fg);
-}
-.modal-card__close:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
 /* Modal-scoped tab styling — dark-on-white with an underline indicator
  * for the active tab. Overrides the default `.app-tabs` so the wider
  * inactive-tab muting reads cleanly inside the asset modal. */

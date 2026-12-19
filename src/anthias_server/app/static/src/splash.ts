@@ -79,7 +79,7 @@ function paintIpPills(ips: string[]): void {
     const a = document.createElement('a')
     a.href = ip
     a.textContent = ip
-    a.className = 'splash-ip-pill'
+    a.className = 'app-badge app-badge--on-dark app-badge--lg splash-ip-pill'
     list.appendChild(a)
   }
 }

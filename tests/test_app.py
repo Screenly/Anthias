@@ -1600,7 +1600,7 @@ def test_edit_play_days_and_clear_play_window(
         box = page.locator(f'input[name="play_days"][value="{day}"]')
         expect(box).to_be_checked()
         page.locator(
-            f'label.weekday:has(input[name="play_days"][value="{day}"])'
+            f'label.app-choice__option:has(input[name="play_days"][value="{day}"])'
         ).click()
         expect(box).not_to_be_checked()
 

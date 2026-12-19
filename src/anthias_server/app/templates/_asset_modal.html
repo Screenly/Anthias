@@ -16,7 +16,7 @@
   <div class="modal-card" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="asset-modal-title">
     <div class="modal-card__header">
       <h2 id="asset-modal-title" x-text="mode === 'edit' ? 'Edit asset' : 'Add asset'">Add asset</h2>
-      <button type="button" class="modal-card__close" @click="closeModal()" aria-label="Close">
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeModal()" aria-label="Close">
         <i class="ti ti-x"></i>
       </button>
     </div>
@@ -217,7 +217,7 @@
                       x-text="app.manifest.summary || app.manifest.description"></span>
                     <span class="app-card__tags" x-show="app.manifest.tags && app.manifest.tags.length">
                       <template x-for="tag in (app.manifest.tags || []).slice(0, 3)" :key="tag">
-                        <span class="app-card__tag" x-text="tag"></span>
+                        <span class="app-badge" x-text="tag"></span>
                       </template>
                     </span>
                   </span>
@@ -257,7 +257,7 @@
           <input type="hidden" name="refresh_interval_s" :value="refreshIntervalS">
 
           <div class="modal-card__body" style="padding-top: calc(var(--spacing) * 2)">
-            <button type="button" class="app-cfg-back" @click="back()">
+            <button type="button" class="app-btn app-btn-link app-cfg-back" @click="back()">
               <i class="ti ti-arrow-left"></i><span>All apps</span>
             </button>
 
@@ -362,7 +362,7 @@
           <div
             x-show="editAsset.metadata && editAsset.metadata.error_message"
             x-cloak
-            class="modal-alert modal-alert--warning mb-4"
+            class="app-alert app-alert--warning modal-alert mb-4"
             x-data="{
               copied: false,
               copyRecipe($refs) {
@@ -388,13 +388,10 @@
               }
             }"
           >
-            <div class="modal-alert__head">
-              <i class="ti ti-alert-triangle modal-alert__icon" aria-hidden="true"></i>
-              <div>
-                <p class="modal-alert__title">Processing failed</p>
-                <p class="modal-alert__body" x-text="editAsset.metadata.error_message"></p>
-              </div>
-            </div>
+            <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+            <p class="app-alert__title">Processing failed</p>
+            <p class="app-alert__text" x-text="editAsset.metadata.error_message"></p>
             <template x-if="editAsset.metadata && editAsset.metadata.error_recipe">
               <div class="modal-alert__recipe">
                 {% comment %} user-select: all lets the operator double-click → Ctrl/Cmd-C
@@ -435,6 +432,7 @@
                 </ol>
               </div>
             </template>
+            </div>
           </div>
 
           <div class="app-floating mb-3">
@@ -522,10 +520,10 @@
               <p class="modal-section__hint">
                 Restrict playback to specific weekdays and hours within the availability window. Leave times empty to play all day.
               </p>
-              <div class="weekday-picker mb-3">
+              <div class="app-choice mb-3" role="group" aria-label="Days">
                 <template x-for="d in [{n:1,l:'Mon'},{n:2,l:'Tue'},{n:3,l:'Wed'},{n:4,l:'Thu'},{n:5,l:'Fri'},{n:6,l:'Sat'},{n:7,l:'Sun'}]" :key="d.n">
-                  <label class="weekday">
-                    <input type="checkbox" name="play_days"
+                  <label class="app-choice__option">
+                    <input class="app-choice__input" type="checkbox" name="play_days"
                       :value="d.n"
                       :checked="(editAsset.play_days_list || []).includes(d.n)">
                     <span x-text="d.l"></span>

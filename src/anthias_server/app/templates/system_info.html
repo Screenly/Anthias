@@ -1,5 +1,5 @@
 {% extends "_layout.html" %}
-{% load humanize %}
+{% load humanize %}{% load badges %}
 
 {% block title %}{% if player_name %}{{ player_name }} · {% endif %}System Info{% endblock %}
 
@@ -445,13 +445,13 @@
         <dl class="readout readout--graded">
           {% for item in display_health.items %}
           <dt class="readout__key{% if item.level %} readout__key--{{ item.level }}{% endif %}">{{ item.label }}</dt>
-          <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="health-pill health-pill--{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
+          <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="app-badge {{ item.level|badge_tone:'health' }}" data-health-state="{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
           {% endfor %}
         </dl>
         <p class="readout__note health-legend">
-          Temperature: <span class="health-pill health-pill--ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="health-pill health-pill--warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="health-pill health-pill--fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
+          Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
+          <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
+          <span class="app-badge app-badge--danger" data-health-state="fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
           A fault the display reports itself (temperature, fan or other) overrides the readings.
         </p>
         {% elif display_health.error %}
@@ -482,7 +482,7 @@
           <span class="version-line__meta">{{ anthias_version_meta }}</span>
           {% endif %}
           {% if not up_to_date and not is_balena %}
-          <a class="update-pill" href="https://github.com/Screenly/Anthias/releases/latest" rel="noopener noreferrer" target="_blank" title="A newer release is available">
+          <a class="app-badge app-badge--accent update-pill" href="https://github.com/Screenly/Anthias/releases/latest" rel="noopener noreferrer" target="_blank" title="A newer release is available">
             <i class="ti ti-cloud-download"></i><span>Update available</span>
           </a>
           {% endif %}

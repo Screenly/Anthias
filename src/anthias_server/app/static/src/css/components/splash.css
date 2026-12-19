@@ -74,32 +74,21 @@
 }
 
 .splash-status {
-  display: inline-flex;
-  align-items: center;
   gap: calc(var(--spacing) * 2);
   margin: 0 0 calc(var(--spacing) * 4) 0;
   padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
   font-size: 0.875rem;
-  font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--color-on-canvas-muted);
-  background: var(--color-paper-6);
-  border: 1px solid var(--color-paper-10);
-  border-radius: var(--radius-pill);
 }
-.splash-status__dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
+.splash-status .app-badge__dot {
   background: var(--color-on-canvas-muted);
-  flex-shrink: 0;
 }
-.splash-status__dot--pulse {
+.splash-status .app-badge__dot--pulse {
   background: var(--color-accent);
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-sun-400) 55%, transparent);
   animation: splash-pulse 1.6s ease-out infinite;
 }
-.splash-status__dot--ok {
+.splash-status .app-badge__dot--ok {
   background: var(--color-success-bright);
   box-shadow: 0 0 0 4px var(--color-success-ring);
 }
@@ -138,27 +127,14 @@
 }
 
 .splash-ip-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 1rem;
-  font-weight: 600;
   color: var(--color-on-canvas);
-  background: var(--color-paper-8);
-  border: 1px solid var(--color-paper-16);
-  border-radius: var(--radius-pill);
-  text-decoration: none;
-  transition: background var(--t-fast), border-color var(--t-fast), transform var(--t-fast);
-}
-.splash-ip-pill:hover {
-  background: var(--color-paper-14);
-  border-color: var(--color-paper-28);
-  color: var(--color-on-canvas);
-  text-decoration: none;
+  --badge-bg: var(--color-paper-8);
+  --badge-fg: var(--color-on-canvas);
+  --badge-edge: var(--color-paper-16);
 }
 .splash-ip-pill:active {
-  transform: translateY(1px);
+  background: var(--color-accent-wash);
 }
 
 .splash-qr {

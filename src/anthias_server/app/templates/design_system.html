@@ -144,10 +144,13 @@
     <li><a href="#layering">Layering</a></li>
     <li><a href="#breakpoints">Breakpoints</a></li>
     <li><a href="#buttons">Buttons</a></li>
+    <li><a href="#navigation">Navigation</a></li>
     <li><a href="#surfaces">Surfaces</a></li>
     <li><a href="#forms">Forms</a></li>
     <li><a href="#status">Status</a></li>
     <li><a href="#feedback">Feedback</a></li>
+    <li><a href="#menus">Menus</a></li>
+    <li><a href="#tables">Tables</a></li>
   </ul>
 
   {# ===================== Colour ===================== #}
@@ -330,6 +333,45 @@
           <button type="button" class="app-btn app-btn-icon" title="Download" disabled><i class="ti ti-download"></i></button>
         </div>
       </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-btn-close</div>
+        <div class="ds-row">
+          <button type="button" class="app-btn-close" aria-label="Dismiss"><i class="ti ti-x"></i></button>
+          <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x"></i></button>
+          <span style="font-size: var(--text-xs); color: var(--color-fg-muted)">Toasts and cards; --boxed in modal headers</span>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">theme-toggle (on chrome)</div>
+        <div class="ds-row" style="background: var(--color-chrome); padding: 0.75rem; border-radius: var(--radius-md)">
+          {% include '_theme_toggle.html' %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== Navigation ===================== #}
+  <section class="ds-section" id="navigation">
+    <h2>Navigation</h2>
+    <p class="ds-lede">
+      Tabs (the navbar and the add-asset modal use the same
+      <code>.app-tabs</code>) and the mobile menu button.
+    </p>
+    <div class="ds-card">
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-tabs / app-tab-link</div>
+        <ul class="app-tabs" role="tablist" aria-label="Example tabs">
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="true" class="app-tab-link active"><i class="ti ti-link mr-1"></i>From URL</button></li>
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-cloud-upload mr-1"></i>Upload file</button></li>
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-apps mr-1"></i>Apps</button></li>
+        </ul>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-nav-toggler (on chrome)</div>
+        <div class="ds-row" style="background: var(--color-chrome); padding: 0.75rem; border-radius: var(--radius-md)">
+          <button class="app-nav-toggler" type="button" aria-label="Toggle navigation"><i class="ti ti-menu-2"></i></button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -365,6 +407,35 @@
         </div>
       </section>
     </div>
+    <div class="ds-card" style="margin-top: 1.5rem">
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-panel</div>
+        <div class="ds-row" style="align-items: stretch">
+          <section class="app-panel" style="flex: 1 1 14rem"><p class="muted-label" style="margin: 0">A panel groups related fields.</p></section>
+          <section class="app-panel app-panel--selected" style="flex: 1 1 14rem"><p class="muted-label" style="margin: 0">--selected: the group is on.</p></section>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">stat-card</div>
+        <div class="stat-grid">
+          {% include "_stat_card.html" with label="Uptime" value="3 days" meta="Since the last reboot" %}
+          {% include "_stat_card.html" with label="Memory" value="412 MB free" %}
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-card (app catalogue)</div>
+        <div class="app-grid">
+          <button type="button" class="app-card">
+            <span class="app-card__icon"><i class="ti ti-clock" aria-hidden="true"></i></span>
+            <span class="app-card__body">
+              <span class="app-card__name">Clock</span>
+              <span class="app-card__text">A full-screen clock.</span>
+              <span class="app-card__tags"><span class="app-badge">Utility</span></span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
   </section>
 
   {# ===================== Forms ===================== #}
@@ -397,6 +468,39 @@
           <label for="ds-empty">Empty, label unfloated</label>
         </div>
       </div>
+      <div class="app-form-grid" style="margin-bottom: 1rem">
+        <div class="app-floating">
+          <textarea class="app-input" id="ds-textarea" placeholder=" " rows="3">Two lines
+of text</textarea>
+          <label for="ds-textarea">Textarea</label>
+        </div>
+        <div>
+          <input type="file" class="app-input" id="ds-file" aria-label="File input">
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-check</div>
+        <div class="ds-row">
+          <label class="app-check"><input type="checkbox" class="app-check-input" checked><span>Checked</span></label>
+          <label class="app-check"><input type="checkbox" class="app-check-input"><span>Unchecked</span></label>
+          <label class="app-check"><input type="checkbox" class="app-check-input" disabled><span>Disabled</span></label>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-choice (checkbox and radio)</div>
+        <div class="ds-row">
+          <div class="app-choice" role="group" aria-label="Days">
+            <label class="app-choice__option"><input class="app-choice__input" type="checkbox" checked><span>Mon</span></label>
+            <label class="app-choice__option"><input class="app-choice__input" type="checkbox"><span>Tue</span></label>
+            <label class="app-choice__option"><input class="app-choice__input" type="checkbox" checked><span>Wed</span></label>
+          </div>
+          <div class="app-choice" role="radiogroup" aria-label="On or off">
+            <label class="app-choice__option"><input class="app-choice__input" type="radio" name="ds-flag" checked><span>On</span></label>
+            <label class="app-choice__option"><input class="app-choice__input" type="radio" name="ds-flag"><span>Off</span></label>
+          </div>
+        </div>
+      </div>
+      <div class="ds-spec__meta">app-setting-row</div>
       {% include "_settings_toggle.html" with name="ds-toggle-on" label="Toggle, on" hint="Switches read as a row with a label and a hint." checked=True %}
       {% include "_settings_toggle.html" with name="ds-toggle-off" label="Toggle, off" hint="The hint uses a theme role, not a fixed grey." checked=False %}
     </div>
@@ -429,13 +533,40 @@
           <span class="schedule-window schedule-window--disabled">Disabled</span>
         </div>
       </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-badge</div>
+        <div class="ds-row">
+          <span class="app-badge">Neutral</span>
+          <span class="app-badge app-badge--success"><i class="ti ti-circle-check" aria-hidden="true"></i>Online</span>
+          <span class="app-badge app-badge--warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span>
+          <span class="app-badge app-badge--danger"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failed</span>
+          <span class="app-badge app-badge--accent">3</span>
+          <button type="button" class="app-badge app-badge--warning"><i class="ti ti-alert-triangle" aria-hidden="true"></i>As a button</button>
+          <a class="app-badge app-badge--accent" href="#status"><i class="ti ti-cloud-download" aria-hidden="true"></i>As a link</a>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-badge--on-dark, __dot, --lg (canvas)</div>
+        <div class="ds-row" style="background: var(--color-canvas); padding: 0.75rem; border-radius: var(--radius-md)">
+          <span class="app-badge app-badge--on-dark"><span class="app-badge__dot"></span>Detecting network</span>
+          <a class="app-badge app-badge--on-dark app-badge--lg" href="#status">192.168.1.20</a>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-text-success / -warning / -danger</div>
+        <div class="ds-row">
+          <span class="app-text-success">3 imported</span>
+          <span class="app-text-warning">1 needs attention</span>
+          <span class="app-text-danger">2 failed</span>
+        </div>
+      </div>
     </div>
   </section>
 
   {# ===================== Feedback ===================== #}
   <section class="ds-section" id="feedback">
     <h2>Feedback</h2>
-    <p class="ds-lede">Toasts and the empty state.</p>
+    <p class="ds-lede">Alerts, page banners, modals, progress, toasts and the empty state.</p>
     <div class="ds-card">
       <div class="ds-spec">
         <div class="ds-spec__meta">app-toast</div>
@@ -445,12 +576,114 @@
           <div class="app-toast app-toast--info"><i class="ti ti-info-circle"></i><span>Reboot scheduled.</span></div>
         </div>
       </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-alert</div>
+        <div class="ds-row" style="flex-direction: column; align-items: stretch">
+<div class="app-alert app-alert--info">
+            <i class="ti ti-info-circle app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+              <p class="app-alert__title">Info</p>
+              <p class="app-alert__text">app-alert--info: an inline message in a page, card or modal.</p>
+            </div>
+          </div>
+          <div class="app-alert app-alert--success">
+            <i class="ti ti-circle-check app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+              <p class="app-alert__title">Success</p>
+              <p class="app-alert__text">app-alert--success: an inline message in a page, card or modal.</p>
+            </div>
+          </div>
+          <div class="app-alert app-alert--warning">
+            <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+              <p class="app-alert__title">Warning</p>
+              <p class="app-alert__text">app-alert--warning: an inline message in a page, card or modal.</p>
+            </div>
+          </div>
+          <div class="app-alert app-alert--danger">
+            <i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i>
+            <div class="app-alert__body">
+              <p class="app-alert__title">Danger</p>
+              <p class="app-alert__text">app-alert--danger: an inline message in a page, card or modal.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">app-progress</div>
+        <progress class="app-progress" value="62" max="100">62%</progress>
+      </div>
+      <div class="ds-spec">
+        <div class="ds-spec__meta">modal-card</div>
+        <div class="modal-card modal-card--sm" style="position: static; margin: 0; max-width: 28rem">
+          <div class="modal-card__header">
+            <h2>Delete asset?</h2>
+            <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x"></i></button>
+          </div>
+          <div class="modal-card__body">
+            <section class="modal-section modal-section--collapsible">
+              <button type="button" class="modal-section__toggle" aria-expanded="false">
+                <span class="modal-section__title">Advanced</span>
+                <i class="ti ti-chevron-down modal-section__chevron"></i>
+              </button>
+            </section>
+          </div>
+          <div class="modal-card__footer">
+            <button type="button" class="app-btn app-btn-link">Cancel</button>
+            <button type="button" class="app-btn app-btn-danger">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top: 1.5rem">
+      <section class="device-alert device-alert--warning" aria-labelledby="ds-banner-title">
+        <div class="device-alert__icon" aria-hidden="true"><i class="ti ti-alert-triangle"></i></div>
+        <div class="device-alert__body">
+          <h2 class="device-alert__title" id="ds-banner-title">device-alert: a page banner</h2>
+          <p class="device-alert__lede">Full-width, above the page content, for a device condition. Tones: default (danger), --warning, --info.</p>
+        </div>
+      </section>
     </div>
     <div style="margin-top: 1.5rem">
       <section class="surface">
         {% include "_empty_assets.html" %}
       </section>
     </div>
+  </section>
+
+  {# ===================== Menus ===================== #}
+  <section class="ds-section" id="menus">
+    <h2>Menus</h2>
+    <p class="ds-lede">
+      A popover list of actions. The owner positions it (a fixed popover
+      on the schedule, absolute under a toggle on Screens).
+    </p>
+    <div class="ds-card">
+      <div class="app-menu" style="max-width: 16rem">
+        <button type="button" class="app-menu__item"><i class="ti ti-arrow-up" aria-hidden="true"></i>Move up</button>
+        <button type="button" class="app-menu__item" disabled><i class="ti ti-arrow-bar-to-up" aria-hidden="true"></i>Move to top</button>
+        <hr class="app-menu__sep">
+        <button type="button" class="app-menu__item app-menu__item--danger"><i class="ti ti-trash" aria-hidden="true"></i>Remove</button>
+      </div>
+    </div>
+  </section>
+
+  {# ===================== Tables ===================== #}
+  <section class="ds-section" id="tables">
+    <h2>Tables</h2>
+    <p class="ds-lede">
+      <code>.asset-table</code> is the one table style: the schedule,
+      imports, integrations and Screens all use it.
+    </p>
+    <section class="surface">
+      <table class="asset-table">
+        <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Order</th></tr></thead>
+        <tbody>
+          <tr><td>Lobby loop</td><td><span class="app-badge app-badge--success">Online</span></td><td><button type="button" class="drag-handle" aria-label="Reorder Lobby loop"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button></td></tr>
+          <tr><td>Menu board</td><td><span class="app-badge app-badge--warning">Unreachable</span></td><td><button type="button" class="drag-handle" aria-label="Reorder Menu board"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button></td></tr>
+        </tbody>
+      </table>
+    </section>
   </section>
 
 </div>

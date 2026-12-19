@@ -73,3 +73,16 @@
   font-size: 0.8125rem;
   color: var(--color-fg-muted);
 }
+
+/* Status text (/_design/#status): a word or line in a status colour
+ * that has to stay readable on the page background in both themes,
+ * so it uses the on-wash inks rather than the fill colours. */
+.app-text-success {
+  color: var(--color-success-on-wash);
+}
+.app-text-warning {
+  color: var(--color-warning-on-wash);
+}
+.app-text-danger {
+  color: var(--color-danger-on-wash);
+}
