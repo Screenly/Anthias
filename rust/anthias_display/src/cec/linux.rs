@@ -245,7 +245,10 @@ impl Message {
 }
 
 /// Sends `frames` in order under one claim. Stops at the first failed
-/// transmit; that error is returned only when nothing was sent.
+/// transmit. Its error is returned when nothing was sent, and always
+/// for a timeout: a stalled transmit fails the whole command, as it
+/// does for power, rather than counting as a refused frame. Any other
+/// later failure keeps the results of the frames already sent.
 pub(super) fn transmit(node: &str, frames: &[Frame]) -> io::Result<Vec<Message>> {
     let fd = OpenOptions::new().read(true).write(true).open(node)?;
     let initiator = claim(&fd)?;
@@ -269,7 +272,9 @@ fn send_all(
         });
         match outcome {
             Ok(message) => sent.push(message),
-            Err(err) if sent.is_empty() => return Err(err),
+            Err(err) if sent.is_empty() || err.kind() == io::ErrorKind::TimedOut => {
+                return Err(err);
+            }
             Err(_) => break,
         }
     }
@@ -490,6 +495,22 @@ mod tests {
         assert!(sent[0].acknowledged());
 
         let err = send_all(4, &frames, |_| Err(io::ErrorKind::TimedOut.into())).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_later_timeout_fails_the_whole_command() {
+        // An acknowledged key press whose release timed out must not be
+        // reported as delivered.
+        let frames = [frame(5, 0x44, &[0x41]), frame(5, 0x45, &[])];
+        let err = send_all(4, &frames, |message| {
+            if message.0[33] == 0x45 {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            message.0[50] = 1;
+            Ok(())
+        })
+        .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
     }
 }

@@ -146,7 +146,8 @@ impl Frame {
 
 /// Sends the frames in order under one logical-address claim. Returns
 /// one result per frame sent; frames after the first failed transmit
-/// are not sent and have no entry. An error means nothing was sent.
+/// are not sent and have no entry. An error means nothing was sent, or
+/// a transmit timed out (which callers treat as a stall).
 type Transmit = fn(&Arc<BusGuard>, &str, Vec<Frame>) -> io::Result<Vec<Transmission>>;
 type ReportFailure = fn(&str, &str, &io::Error);
 

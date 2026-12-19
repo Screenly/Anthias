@@ -69,15 +69,22 @@ def test_press_key_busy_bus_raises_for_retry() -> None:
 def test_native_binding_knows_every_python_key() -> None:
     """The Python enum and the Rust parser must agree on key names; a
     name only one side knows would surface as a ValueError at press
-    time. On a host with no ``/dev/cec*`` the press is a no-op."""
+    time. Without ``/dev/cec*`` each press is a no-op ``(0, 0)``; a host
+    with an adapter is skipped so the test never presses real keys."""
     native = _native()
+    if cec.CecAdapter.enumerate():
+        pytest.skip('this host has a CEC adapter; not touching the bus')
     for key in cec.RemoteKey:
         try:
-            native.press_key(key.value)
+            assert native.press_key(key.value) == (0, 0)
         except ValueError:
             pytest.fail(f'native press_key rejects {key.value!r}')
-        except OSError:
-            pass
+
+
+def test_native_binding_rejects_unknown_keys() -> None:
+    """Rejected while parsing, before any adapter is touched, so this
+    is safe on any host."""
+    native = _native()
     with pytest.raises(ValueError, match='louder'):
         native.press_key('louder')
 
