@@ -313,7 +313,7 @@
   --alert-accent: var(--color-accent);
   --alert-wash: var(--color-accent-wash);
   --alert-edge: var(--color-accent-edge);
-  --alert-ink: var(--color-accent-text);
+  --alert-ink: var(--color-accent-ink);
 }
 .device-alert--warning {
   --alert-accent: var(--color-warning);

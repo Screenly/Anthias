@@ -205,16 +205,19 @@ def _script_classes(text: str, name: str = r'[\w$.\[\]()]+') -> list[str]:
             rf'(?<![\w$]){name}\.className\s*\+?=(?!=)\s*([^;\n]+)', text
         )
     ]
+    # (call, whether its first argument is the attribute name to skip)
     calls = (
-        rf'(?<![\w$]){name}\.classList\.(?:add|toggle|replace)\(',
-        rf'(?<![\w$]){name}\.setAttribute\(\s*(?=[\'"]class[\'"]\s*,)',
+        (rf'(?<![\w$]){name}\.classList\.(?:add|toggle|replace)\(', False),
+        (
+            rf'(?<![\w$]){name}\.setAttribute\(\s*(?=[\'"]class[\'"]\s*,)',
+            True,
+        ),
     )
-    for call in calls:
+    for call, skip_name in calls:
         for m in re.finditer(call, text):
             arguments = _call_arguments(text, m.end())
-            if call.endswith(',)'):
-                # Drop the 'class' attribute name itself.
-                arguments = arguments.split(',', 1)[1]
+            if skip_name:
+                arguments = arguments.partition(',')[2]
             sources.append(arguments)
     return [
         token
@@ -262,6 +265,10 @@ def _undocumented_script_controls(
     return problems
 
 
+_CLASS_RECEIVER = re.compile(
+    r'(?<![\w$.])([\w$]+(?:\.[\w$]+)*)\.'
+    r'(?:className\s*\+?=(?!=)|classList\.|setAttribute\(\s*[\'"]class)'
+)
 _BADGE_NAME = re.compile(r'(?:^|[_-])(?:badge|pill)(?:$|[_-])')
 
 
@@ -295,10 +302,11 @@ def _hand_rolled_badges(
                 (f'{label}:{line}', _class_tokens(match.group(2)))
             )
     for label, text in _script_files() if scripts is None else scripts:
-        for statement in text.split('\n'):
-            names = _script_classes(statement)
+        # One set per element variable, across lines and statements.
+        for receiver in sorted(set(_CLASS_RECEIVER.findall(text))):
+            names = _script_classes(text, re.escape(receiver))
             if names:
-                class_sets.append((label, names))
+                class_sets.append((f'{label} {receiver}', names))
     return _bare_badges(class_sets)
 
 
@@ -583,6 +591,18 @@ def test_script_control_rule_on_samples(script: str, flagged: bool) -> None:
         ),
         ('<span class="app-badge">x</span>', '', False),
         ('', "el.className = 'splash-ip-pill'", True),
+        # A multi-line call still counts, per element.
+        ('', "el.classList.add(\n  'update-pill',\n)", True),
+        (
+            '',
+            "a.className = 'app-badge'\nb.className = 'update-pill'",
+            True,
+        ),
+        (
+            '',
+            "el.className = 'app-badge'\nel.classList.add('update-pill')",
+            False,
+        ),
         ('', "el.className = 'app-badge app-badge--lg splash-ip-pill'", False),
         ('<span class="badges-list">', '', False),
     ],

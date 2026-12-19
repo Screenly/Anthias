@@ -308,6 +308,79 @@ def test_control_edges_meet_wcag_non_text_contrast(theme: str) -> None:
     )
 
 
+# Component-local colour pairs: a component sets these per tone, and
+# its parts paint the first on the second. (ink, fill); ``None`` as the
+# fill means the plane the component sits on.
+_LOCAL_PAIRS = (
+    ('--badge-fg', '--badge-bg'),
+    ('--alert-fg', '--alert-bg'),
+    ('--alert-ink', '--alert-wash'),
+    ('--alert-ink', None),
+)
+_RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
+_LAST_VAR = re.compile(r'var\((--color-[a-z0-9-]+)\)\)*\s*$')
+
+
+def _local_pair_rules() -> list[tuple[str, dict[str, str]]]:
+    """(selector, {local property: colour token}) per component rule."""
+    css = re.sub(r'/\*.*?\*/', '', component_css(), flags=re.DOTALL)
+    rules = []
+    for selector, body in _RULE.findall(css):
+        found = {}
+        for prop, value in _declarations(body).items():
+            token = _LAST_VAR.search(value)
+            if token and any(prop in pair for pair in _LOCAL_PAIRS):
+                found[prop] = token[1]
+        if found:
+            rules.append((' '.join(selector.split()), found))
+    return rules
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_component_tone_pairs_meet_wcag_aa(theme: str) -> None:
+    """Every tone of a badge, alert or banner, measured as painted.
+
+    A tone that sets only one side inherits the other from the base
+    rule of its block. Inks on the component's own plane are measured
+    against the surface, or the canvas for the on-dark variants.
+    """
+    tokens = _light_tokens() if theme == 'light' else _dark_tokens()
+    rules = _local_pair_rules()
+    failures = []
+    for selector, found in rules:
+        block = re.match(r'\.[\w-]+?(?=--|__|\b)', selector.split()[-1])
+        base = next(
+            (
+                f
+                for s, f in rules
+                if block and s == block.group(0) and f is not found
+            ),
+            {},
+        )
+        merged = {**base, **found}
+        plane = (
+            '--color-canvas'
+            if 'on-dark' in selector or 'splash' in selector
+            else '--color-surface'
+        )
+        for ink_prop, fill_prop in _LOCAL_PAIRS:
+            if ink_prop not in found and (fill_prop or '') not in found:
+                continue
+            ink = merged.get(ink_prop)
+            fill = merged.get(fill_prop) if fill_prop else plane
+            if not ink or not fill:
+                continue
+            ratio = contrast(ink, fill, tokens, backdrop=plane)
+            if ratio < 4.5:
+                failures.append(
+                    f'  {selector}: {ink} on {fill}: {ratio:.2f}:1'
+                )
+    assert not failures, (
+        f'{theme} theme: component tones fail WCAG AA (4.5:1):\n'
+        + '\n'.join(failures)
+    )
+
+
 BASE = STATIC / 'css/base.css'
 
 # Form-control indicator images (base.css, overridden in theme-dark.css)
