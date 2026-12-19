@@ -215,6 +215,55 @@ def test_templates_hand_roll_no_component_from_utilities() -> None:
     )
 
 
+# Classes a third-party script adds to its own DOM; the components only
+# restyle them.
+_VENDOR_CLASS = re.compile(r'^(?:flatpickr|leaflet|numInput|arrow|cur-)')
+_CSS_COMMENT = re.compile(r'/\*.*?\*/', re.DOTALL)
+_CSS_BLOCK = re.compile(r'\{[^{}]*\}')
+_CSS_CLASS = re.compile(r'\.(-?[a-zA-Z_][\w-]*)')
+
+
+def _orphaned_component_classes() -> list[str]:
+    """Class selectors in component CSS that no markup ever renders.
+
+    A rule that outlives its markup hook fails silently: the element
+    loses its layout or tone and nothing errors. A class built in a
+    template (``loadavg-row--{{ level }}``) counts when its prefix is.
+    """
+    markup = '\n'.join(
+        [_read(path) for path in _templates()]
+        + [path.read_text() for path in sorted(STATIC.rglob('*.ts'))]
+    )
+    problems: list[str] = []
+    for path in sorted((STATIC / 'css/components').glob('*.css')):
+        css = _CSS_COMMENT.sub('', path.read_text())
+        css = re.sub(r'url\([^)]*\)', '', css)
+        # Drop declaration bodies, repeatedly, so only selectors remain.
+        while _CSS_BLOCK.search(css):
+            css = _CSS_BLOCK.sub(';', css)
+        for name in sorted(set(_CSS_CLASS.findall(css))):
+            if _VENDOR_CLASS.match(name):
+                continue
+            used = re.search(rf'(?<![\w-]){re.escape(name)}(?![\w-])', markup)
+            prefix = name.rsplit('--', 1)[0] + '--'
+            built = '--' in name and re.search(
+                rf'(?<![\w-]){re.escape(prefix)}(?:\{{\{{|\$\{{|\' \+)',
+                markup,
+            )
+            if not (used or built):
+                problems.append(f'{path.name}: .{name}')
+    return problems
+
+
+def test_component_css_targets_markup_that_exists() -> None:
+    problems = _orphaned_component_classes()
+    assert not problems, (
+        'These component classes are styled but never rendered. Restore '
+        'the hook in the markup, or delete the rule:\n  '
+        + '\n  '.join(problems)
+    )
+
+
 @pytest.mark.parametrize(
     ('markup', 'flagged'),
     [

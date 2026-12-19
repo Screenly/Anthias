@@ -18,7 +18,7 @@
   <ol class="screens-activity">
     {% for entry in audit_entries %}
     <li class="screens-activity__item">
-      <span class="app-badge {{ entry.display_outcome|badge_tone:'outcome' }}" data-state="{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
+      <span class="app-badge screens-activity__outcome {{ entry.display_outcome|badge_tone:'outcome' }}" data-state="{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
       <div class="screens-activity__body">
         <p class="screens-activity__what">
           <strong>{{ entry.action }}</strong>{% if entry.node_name %} · {{ entry.node_name }}{% endif %}

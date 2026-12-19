@@ -28,23 +28,50 @@
  * the user agent. bin/legacy-css.test.ts covers the transform.
  */
 
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, watch, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { legacyCss } from './legacy-css'
 
-// Fixed paths, not arguments: the script has one job.
 const ROOT = join(import.meta.dir, '..')
 const CSS = join(ROOT, 'src/anthias_server/app/static/dist/css')
 const input = join(CSS, 'tailwind.css')
 const output = join(CSS, 'tailwind.legacy.css')
 const name = relative(ROOT, output)
 
-const source = readFileSync(input, 'utf8')
-const css = legacyCss(source, input)
-if (css.includes('@layer')) {
-  console.error(`${name}: @layer survived the flattening`)
-  process.exit(1)
+// Returns false instead of exiting, so watch mode survives a bad build.
+const build = (): boolean => {
+  const source = readFileSync(input, 'utf8')
+  const css = legacyCss(source, input)
+  if (css.includes('@layer')) {
+    console.error(`${name}: @layer survived the flattening`)
+    return false
+  }
+  writeFileSync(output, css)
+  console.log(`${name}: ${css.length} bytes, no cascade layers`)
+  return true
 }
-writeFileSync(output, css)
-console.log(`${name}: ${css.length} bytes, no cascade layers`)
+
+if (!process.argv.includes('--watch')) {
+  if (!build()) process.exit(1)
+} else {
+  // `bun run dev`: follow the Tailwind watcher's output. Watch the
+  // directory rather than the file, because the file may not exist yet
+  // on a fresh checkout and is rewritten (not appended) on each change.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const rebuild = () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (!existsSync(input)) return
+      try {
+        build()
+      } catch (error) {
+        console.error(`${name}: ${String(error)}`)
+      }
+    }, 100)
+  }
+  rebuild()
+  watch(CSS, (_event, file) => {
+    if (file === 'tailwind.css') rebuild()
+  })
+}

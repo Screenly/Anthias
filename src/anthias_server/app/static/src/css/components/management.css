@@ -246,7 +246,7 @@
 .screens-activity__item:first-child {
   border-top: 0;
 }
-.screens-activity__item > .screens__outcome {
+.screens-activity__outcome {
   flex: none;
   min-width: 4.5rem;
   text-align: center;
@@ -276,13 +276,9 @@
     flex-direction: column;
     gap: calc(var(--spacing) * 1);
   }
-  .screens-activity__item > .screens__outcome {
+  .screens-activity__outcome {
     min-width: 0;
   }
-}
-.screens__outcome--pending {
-  background: var(--color-scrim-5);
-  color: var(--color-fg-muted);
 }
 
 /* Settings → Backup & restore: the confirmation step before a restore. */
@@ -302,11 +298,6 @@
   font-weight: 600;
   color: var(--color-warning-on-wash);
   overflow-wrap: anywhere;
-}
-
-.settings-section .settings-section__badge--muted {
-  background: var(--color-scrim-5);
-  color: var(--color-fg-muted);
 }
 
 /* Sign-in page of a managed screen. */
