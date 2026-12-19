@@ -81,3 +81,14 @@ tools/raspberry_pi_imager
 rust/target
 # Fuzzing (cargo-fuzz) is a development tool and never ships.
 rust/anthias_native/fuzz
+
+# The /_design/ demo page is dev-only. urls.py registers it only when
+# DEBUG or IS_TEST is set, so a production image would never serve it;
+# keeping its view and template out of the build context as well means
+# the image does not carry it at all, and every stage (including the
+# bun-builder's templates COPY) builds without it. The page's styles
+# are inline in the template, so there is no CSS or bundle to drop.
+# Dev and test containers bind-mount the checkout and still have it.
+# tests/test_dockerignore.py fails if any of these reach the context.
+src/anthias_server/app/design_system.py
+src/anthias_server/app/templates/design_system.html

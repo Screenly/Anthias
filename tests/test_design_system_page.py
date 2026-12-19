@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import importlib
 import re
+import sys
 
 import pytest
+from django.conf import settings
 from django.test import Client, override_settings
 from django.urls import clear_url_caches, reverse
 
+from anthias_server import app as app_package
 from anthias_server.app import design_system
 from tests.test_design_tokens import component_css, theme_block
 
@@ -261,6 +264,44 @@ def test_route_is_absent_in_production() -> None:
     # The reload is only meaningful if the module really does register
     # routes at import time; a no-op reload would make this vacuous.
     assert names, 'urls.py registered nothing at all'
+
+
+@pytest.mark.django_db
+def test_production_without_the_page_files_is_a_404(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The production image does not carry the page's files at all.
+
+    .dockerignore drops app/design_system.py and its template
+    (tests/test_dockerignore.py). Simulate that image: make the module
+    unimportable, load the URLconf under production settings, and
+    request the page. urls.py must import it lazily, behind the gate,
+    and the request must be a plain 404, not an ImportError or a
+    TemplateDoesNotExist.
+    """
+    module = importlib.import_module(URLS_MODULE)
+    # The root URLconf's include() resolver caches the app's patterns,
+    # so a request only sees the reload once the root is rebuilt too.
+    root = importlib.import_module(settings.ROOT_URLCONF)
+    # A None entry in sys.modules makes the import raise ImportError,
+    # just as a missing file would.
+    monkeypatch.setitem(sys.modules, 'anthias_server.app.design_system', None)
+    # ...and `from . import design_system` would otherwise be satisfied
+    # by the attribute the earlier import left on the package.
+    monkeypatch.delattr(app_package, 'design_system')
+    try:
+        with override_settings(DEBUG=False, IS_TEST=False):
+            importlib.reload(module)
+            importlib.reload(root)
+            clear_url_caches()
+            response = client.get('/_design/')
+    finally:
+        monkeypatch.undo()
+        importlib.reload(module)
+        importlib.reload(root)
+        clear_url_caches()
+
+    assert response.status_code == 404
 
 
 @pytest.mark.django_db
