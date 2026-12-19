@@ -7,10 +7,10 @@
             <h4 class="text-lg font-bold">{{ .module }}</h4>
             <p>Interface board <strong>{{ .board }}</strong></p>
             <dl class="mt-4">
-                {{ range $series, $models := .series }}
+                {{ range .series }}
                 <div class="flex gap-4 border-t border-zinc-200 py-2">
-                    <dt class="font-bold w-12 shrink-0">{{ $series }}</dt>
-                    <dd>{{ $models }}</dd>
+                    <dt class="font-bold w-12 shrink-0">{{ .name }}</dt>
+                    <dd>{{ .models }}</dd>
                 </div>
                 {{ end }}
             </dl>

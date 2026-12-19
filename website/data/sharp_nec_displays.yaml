@@ -2,19 +2,28 @@
 - module: CM4
   board: DS1-IF20CE or DS1-IF21CE
   series:
-    M: M431, M491, M551, M651 (including PCAP and PG versions of all four), M751, M861, M981
-    MA: MA431, MA491, MA551
-    ME: ME431, ME501, ME551 (including IR-2 versions of all three), ME651
-    P: P435, P495, P555
+    - name: M
+      models: M431, M491, M551, M651 (including PCAP and PG versions of all four), M751, M861, M981
+    - name: MA
+      models: MA431, MA491, MA551
+    - name: ME
+      models: ME431, ME501, ME551 (including IR-2 versions of all three), ME651
+    - name: P
+      models: P435, P495, P555
 # NEC CM3 setup guide pp. 9, 43, 47–48, 52–53.
 - module: CM3 or CM3+
   board: DS1-IF10CE
   series:
-    C: C651Q, C751Q, C861Q, C981Q
-    P: P404, P484, P554, P654Q, P754Q
-    V: V404, V404-T, V484, V484-T, V554, V554-T, V554Q, V654Q, V754Q, V864Q, V984Q
-    UN: UN462A, UN462VA, UN492S, UN492VS, UN552, UN552A, UN552S, UN552V, UN552VS
-    UX: UX552, UX552S
+    - name: C
+      models: C651Q, C751Q, C861Q, C981Q
+    - name: P
+      models: P404, P484, P554, P654Q, P754Q
+    - name: V
+      models: V404, V404-T, V484, V484-T, V554, V554-T, V554Q, V654Q, V754Q, V864Q, V984Q
+    - name: UN
+      models: UN462A, UN462VA, UN492S, UN492VS, UN552, UN552A, UN552S, UN552V, UN552VS
+    - name: UX
+      models: UX552, UX552S
   firmware: >-
     On the C, P, and V models above, automatic module shutdown with the display requires firmware R1.7 or later.
     On P404, P484, P554, V404, V484, V554, and their V-series touch (-T) variants,
