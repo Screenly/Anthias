@@ -153,6 +153,15 @@ def test_the_context_still_carries_the_app() -> None:
         ('node_modules/x/index.js', True),
         ('src/anthias_server/app/__pycache__/views.cpython-311.pyc', True),
         ('src/anthias_server/app/views.pyc', True),
+        # Docker anchors every pattern at the context root (unlike
+        # .gitignore): a slash-less `node_modules` or `venv` only matches
+        # at the top, and nested matches need `**/`, as `**/__pycache__`
+        # and `**/*.py[co]` do.
+        ('src/vendor/node_modules/x/index.js', False),
+        ('tools/venv/bin/python', False),
+        ('src/anthias_server/__pycache__/x.pyc', True),
+        ('website', True),
+        ('websites/index.md', False),
         ('rust/target/debug/libx.so', True),
         ('website/content/index.md', True),
         ('src/anthias_server/app/templates/design_system.html', True),
