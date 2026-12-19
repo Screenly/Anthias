@@ -105,6 +105,7 @@
 @import "./css/components/bulk-actions.css" layer(components);
 @import "./css/components/apps.css" layer(components);
 @import "./css/components/management.css" layer(components);
+@import "./css/components/theme-toggle.css" layer(components);
 
 /* Native checkbox, radio and select widgets ignore almost every
  * property until this plugin swaps them for styleable elements. It was
@@ -377,11 +378,10 @@
 }
 
 /* Theme variant. Tailwind's default `dark` is
- * @media (prefers-color-scheme: dark). Point it at the data-theme
- * attribute instead, the same switch theme-dark.css uses, so a future
- * explicit operator choice can't disagree with the OS. Dark mode is
- * preview-only for now: no user path sets the attribute (see
- * theme-dark.css).
+ * @media (prefers-color-scheme: dark), which would disagree with an
+ * explicit Light or Dark choice. Point it at the data-theme attribute
+ * that theme.ts writes before first paint instead, the same switch
+ * theme-dark.css uses.
  *
  * Prefer a role token over this variant. Because the roles above are
  * redefined per theme, `bg-surface` is already correct in both and needs

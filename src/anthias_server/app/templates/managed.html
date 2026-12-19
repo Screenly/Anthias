@@ -13,6 +13,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <title>Managed by {{ controller.name }} · Anthias</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
@@ -20,6 +21,7 @@
 </head>
 <body class="auth-body">
 <div class="auth-page">
+  {% include '_theme_toggle.html' with theme_toggle_class='auth-page__theme' %}
   <main class="auth-shell">
     <div class="auth-card">
       <div class="auth-card__brand">

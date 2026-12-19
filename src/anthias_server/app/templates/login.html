@@ -4,7 +4,8 @@
   base.html pulls vendor.js, which unconditionally opens /ws with
   auto-reconnect; that bundle has no role on a pre-auth surface and
   would put public login renders on the WebSocket fan-out. Mirrors
-  the same shape as _error.html. That stays true: no JS here.
+  the same shape as _error.html. The only script is the theme boot
+  (_theme_head.html), which opens no connection.
 
   The stylesheet list now matches every other root, so this page gets
   the design tokens and the CSS reset it previously went without.
@@ -14,6 +15,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <title>Login to Anthias</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
@@ -21,6 +23,7 @@
 </head>
 <body class="auth-body">
 <div class="auth-page">
+  {% include '_theme_toggle.html' with theme_toggle_class='auth-page__theme' %}
   <main class="auth-shell">
     <div class="auth-card">
       <div class="auth-card__brand">

@@ -26,6 +26,10 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC_ROOT = REPO / 'src/anthias_server/app'
@@ -150,6 +154,23 @@ def _render_templates(names: dict[str, str]) -> dict[str, str]:
     return html
 
 
+def _choose_theme(page: Page, theme: str) -> bool:
+    """Pick the theme the way a user does: click it in the toggle.
+
+    The choice lands in localStorage, so every later page in the same
+    context boots into it on its own. Returns False on a page with no
+    reachable toggle (splash, hotspot), so the next page tries again.
+    """
+    option = page.locator(f'[data-theme-choice="{theme}"]:visible')
+    if not option.count():
+        menu = page.locator('.app-nav-toggler:visible')
+        if not menu.count():
+            return False
+        menu.first.click()
+    page.locator(f'[data-theme-choice="{theme}"]:visible').first.click()
+    return True
+
+
 def _capture(
     names: list[str], port: int, out: Path, themes: list[str]
 ) -> None:
@@ -163,27 +184,26 @@ def _capture(
                 context = browser.new_context(
                     viewport={'width': width, 'height': height},
                     device_scale_factor=2,
-                )
-                # Dark mode is preview-only: no page sets data-theme
-                # itself, so the theme is injected after load below. The
-                # stored preference is set in advance for a boot script
-                # that does not exist yet.
-                context.add_init_script(
-                    'try { localStorage.setItem('
-                    f"'anthias.appearance', '{theme}'); }} "
-                    'catch (e) {}'
+                    # The OS preference, so a page captured before the
+                    # toggle is reached (System) resolves the same way.
+                    color_scheme='dark' if theme == 'dark' else 'light',
                 )
                 page = context.new_page()
+                chosen = False
                 for name in names:
                     page.goto(
                         f'http://127.0.0.1:{port}/_shots_tmp/{name}.html',
                         wait_until='networkidle',
                     )
-                    page.evaluate(
-                        't => document.documentElement'
-                        '.setAttribute("data-theme", t)',
-                        theme,
+                    if not chosen:
+                        chosen = _choose_theme(page, theme)
+                        if chosen:
+                            page.reload(wait_until='networkidle')
+                    actual = page.evaluate(
+                        "document.documentElement.getAttribute('data-theme')"
                     )
+                    if actual != theme:
+                        print(f'  ! {name}: theme is {actual}, not {theme}')
                     shot = out / f'{name}-{theme}-{vp_name}.png'
                     page.screenshot(path=str(shot), full_page=True)
                     print(f'  . {shot.name}')

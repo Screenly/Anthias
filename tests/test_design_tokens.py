@@ -771,24 +771,66 @@ def test_every_fill_in_a_ramp_carries_its_ink(theme: str) -> None:
     )
 
 
-def test_dark_theme_is_preview_only() -> None:
-    """Dark mode has no user-facing switch; only /_design/ sets it.
+_ROOT_TEMPLATES = (
+    'base.html',
+    'login.html',
+    'managed.html',
+    '_error.html',
+    'splash-page.html',
+    'hotspot.html',
+    'design_system.html',
+)
 
-    theme-dark.css is reachable through the data-theme attribute alone,
-    and today only the dev catalogue and bin/shoot_pages.py write it.
-    If this fails, someone is shipping dark mode: make it apply before
-    first paint in every root template, with a test that emulates the
-    preference instead of injecting the attribute, then retire this.
+
+def test_every_root_template_boots_the_theme_before_styles() -> None:
+    """data-theme is set before the first stylesheet is even requested.
+
+    A root template (one that writes <html> itself) without the boot
+    renders light for everyone and flashes for dark users when they
+    navigate to it. The boot must come before the first <link
+    rel="stylesheet"> so it is never behind a render-blocking fetch.
+    The browser tests in test_theme_switch.py prove the attribute is on
+    <html> before <body> exists; this keeps a new root from skipping it.
     """
-    setters = sorted(
-        path.name
-        for path in TEMPLATES.rglob('*.html')
-        if 'data-theme' in _TEMPLATE_COMMENT.sub('', path.read_text())
+    bodies = {
+        path.name: _TEMPLATE_COMMENT.sub('', path.read_text())
+        for path in TEMPLATES.glob('*.html')
+    }
+    roots = sorted(
+        name
+        for name, text in bodies.items()
+        if '<html' in text and '{% extends' not in text
     )
-    assert setters == ['design_system.html']
+    assert roots == sorted(_ROOT_TEMPLATES), (
+        'Root templates changed; add the new one to _ROOT_TEMPLATES '
+        'and give it the theme boot.'
+    )
+    for name in _ROOT_TEMPLATES:
+        text = _TEMPLATE_COMMENT.sub('', (TEMPLATES / name).read_text())
+        boot = text.find("{% include '_theme_head.html' %}")
+        style = text.find('rel="stylesheet"')
+        assert boot != -1, f'{name} does not include _theme_head.html'
+        assert style == -1 or boot < text.rfind('<link', 0, style), (
+            f'{name}: the theme boot must come before the stylesheets'
+        )
+
+
+def test_theme_toggle_is_on_every_interactive_root() -> None:
+    """Navbar (every app page), login, managed and error pages."""
+    for name in ('_navbar.html', 'login.html', 'managed.html', '_error.html'):
+        text = (TEMPLATES / name).read_text()
+        assert "{% include '_theme_toggle.html'" in text, name
+
+
+def test_dark_theme_has_no_media_query_arm() -> None:
+    """The attribute is the single switch; CSS never reads the OS itself.
+
+    theme.ts resolves System through prefers-color-scheme. A CSS
+    @media arm would apply dark under an explicit Light choice.
+    """
     media = [
         path.name
-        for path in sorted((ENTRY.parent).rglob('*.css'))
+        for path in sorted(ENTRY.parent.rglob('*.css'))
         if 'prefers-color-scheme'
         in re.sub(r'/\*.*?\*/', '', path.read_text(), flags=re.DOTALL)
     ]

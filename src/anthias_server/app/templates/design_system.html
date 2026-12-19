@@ -3,17 +3,18 @@
   The design system on one page. Dev-only; see app/design_system.py.
 
   Deliberately standalone rather than extending _layout.html: it needs
-  its own theme switcher and full-bleed layout, and it must keep
+  a full-bleed layout, and it must keep
   rendering even when the navbar's context is unavailable.
 
   Everything here is driven by the catalogues in design_system.py, so
   adding a token means adding a tuple, not editing markup.
 {% endcomment %}
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <meta name="robots" content="noindex"/>
   <title>Design system · Anthias</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
@@ -128,19 +129,7 @@
   </div>
   <div class="ds-row">
     <span class="ds-toolbar__note">Theme</span>
-    {% comment %}
-      Plain inline JS rather than Alpine: this page must render even if
-      the vendor bundle is broken, since diagnosing that is one of the
-      things it is for.
-    {% endcomment %}
-    <button type="button" class="app-btn app-btn-light app-btn-pill"
-            onclick="document.documentElement.setAttribute('data-theme','light')">
-      <i class="ti ti-sun"></i><span>Light</span>
-    </button>
-    <button type="button" class="app-btn app-btn-light app-btn-pill"
-            onclick="document.documentElement.setAttribute('data-theme','dark')">
-      <i class="ti ti-moon"></i><span>Dark</span>
-    </button>
+    {% include '_theme_toggle.html' %}
   </div>
 </div>
 

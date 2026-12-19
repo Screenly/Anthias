@@ -1,0 +1,69 @@
+/* ----------------------------------------------------------------------
+ * Theme toggle: Light / Dark / System (_theme_toggle.html, theme.ts)
+ *
+ * It sits on the navbar (chrome), on the login and error pages (canvas)
+ * and on the /_design/ toolbar (chrome). Those planes are brand
+ * furniture and stay dark in both themes, so the on-chrome roles are
+ * right for all of them. The pressed option takes the accent fill, so
+ * the state does not rely on a colour shift alone.
+ * ---------------------------------------------------------------------- */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-8);
+  border: 1px solid var(--color-paper-16);
+}
+.theme-toggle .theme-toggle__option {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-on-chrome-muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.theme-toggle .theme-toggle__option:hover {
+  color: var(--color-on-chrome);
+  background: var(--color-paper-10);
+}
+.theme-toggle .theme-toggle__option[aria-pressed="true"] {
+  color: var(--color-accent-text);
+  background: var(--color-accent);
+}
+.theme-toggle .theme-toggle__option:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Navbar: after the last tab on desktop; its own row in the mobile
+ * drawer, lined up with the tab labels. */
+.app-nav .app-nav-theme {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem 0;
+}
+@media (min-width: 64rem) {
+  .app-nav .app-nav-theme {
+    padding: 0;
+    margin-left: calc(var(--spacing) * 2);
+  }
+}
+
+/* Login, managed and error pages: top-right corner of the page. */
+.auth-page {
+  position: relative;
+}
+.auth-page .auth-page__theme {
+  position: absolute;
+  top: calc(var(--spacing) * 4);
+  right: calc(var(--spacing) * 4);
+}

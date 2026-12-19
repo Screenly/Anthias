@@ -4,23 +4,19 @@
  * non-colour scale (type, spacing, radii, breakpoints) are
  * theme-independent, which is what keeps this file short and auditable.
  *
- * PREVIEW ONLY. Nothing a user can do turns this on today. No page
- * template sets data-theme, there is no appearance setting, and there
- * is deliberately no @media (prefers-color-scheme) arm, so every user
- * sees the light theme whatever their OS prefers. The attribute is set
- * only by the dev-only /_design/ catalogue's theme buttons and by
- * bin/shoot_pages.py, which keeps the dark roles reviewable and their
- * contrast pairs tested (tests/test_design_tokens.py).
+ * Driven entirely by the data-theme attribute. theme.ts, loaded as a
+ * blocking script in every root template's <head> (_theme_head.html),
+ * writes it before the first paint from the stored choice (Light, Dark
+ * or System), resolving System through prefers-color-scheme and
+ * following it live. There is no @media (prefers-color-scheme) arm on
+ * purpose: the script always resolves System to a concrete value, so
+ * the attribute is the single truth and an explicit choice can never
+ * disagree with the OS. A no-JS fallback would mean maintaining this
+ * declaration list twice; without JS the page stays light.
  *
- * (The "Prefer dark mode" setting is unrelated. It switches the
- * display's webview, which renders signage content, not this UI.)
- *
- * Shipping dark mode is a product decision that has not been made. Doing
- * it means writing data-theme on <html> before first paint, from a
- * stored choice or prefers-color-scheme, in every root template (base,
- * login, managed, _error, splash-page, hotspot), with a test that loads
- * a page under an emulated dark preference and checks the attribute
- * without injecting it.
+ * (The operator's "Prefer dark mode" setting switches the display's
+ * webview, which then reports prefers-color-scheme: dark, so the splash
+ * page follows it through System like any browser would.)
  *
  * Specificity: Tailwind emits its theme into `:root, :host` (0,1,0), so
  * a bare [data-theme="dark"] would merely tie. `:root[data-theme=...]`
