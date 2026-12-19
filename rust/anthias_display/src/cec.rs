@@ -1,4 +1,4 @@
-//! HDMI-CEC power control fans out across all live kernel adapters.
+//! HDMI-CEC display control fans out across all live kernel adapters.
 
 use std::io;
 use std::sync::{Arc, Condvar, Mutex};
@@ -58,7 +58,96 @@ impl std::fmt::Display for CecError {
     }
 }
 
-type Transmit = fn(&Arc<BusGuard>, &str, u8, u8) -> io::Result<Transmission>;
+/// The name the TV shows for this device in its source list.
+pub const OSD_NAME: &[u8] = b"Anthias";
+
+const TV: u8 = 0x0;
+const AUDIO_SYSTEM: u8 = 0x5;
+const BROADCAST: u8 = 0xf;
+
+const IMAGE_VIEW_ON: u8 = 0x04;
+const STANDBY: u8 = 0x36;
+const USER_CONTROL_PRESSED: u8 = 0x44;
+const USER_CONTROL_RELEASED: u8 = 0x45;
+const SET_OSD_NAME: u8 = 0x47;
+const ACTIVE_SOURCE: u8 = 0x82;
+const GIVE_DEVICE_POWER_STATUS: u8 = 0x8f;
+const REPORT_POWER_STATUS: u8 = 0x90;
+
+/// A remote-control key sent with `<User Control Pressed>` (CEC 1.4
+/// table 27).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteKey {
+    VolumeUp,
+    VolumeDown,
+    /// Toggles mute: CEC 1.4 has no separate mute and unmute keys that
+    /// TVs honour reliably.
+    Mute,
+    /// Steps the TV's own tuner. Only meaningful while the TV shows a
+    /// broadcast input; on an HDMI input most TVs ignore it.
+    ChannelUp,
+    ChannelDown,
+}
+
+impl RemoteKey {
+    #[must_use]
+    pub fn ui_command(self) -> u8 {
+        match self {
+            Self::ChannelUp => 0x30,
+            Self::ChannelDown => 0x31,
+            Self::VolumeUp => 0x41,
+            Self::VolumeDown => 0x42,
+            Self::Mute => 0x43,
+        }
+    }
+
+    #[must_use]
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "volume_up" => Some(Self::VolumeUp),
+            "volume_down" => Some(Self::VolumeDown),
+            "mute" => Some(Self::Mute),
+            "channel_up" => Some(Self::ChannelUp),
+            "channel_down" => Some(Self::ChannelDown),
+            _ => None,
+        }
+    }
+
+    /// Volume belongs to the audio system when there is one: with
+    /// System Audio Mode on, a soundbar or AV receiver owns it and the
+    /// TV may ignore the key. Channels belong to the TV's tuner.
+    fn prefers_audio_system(self) -> bool {
+        matches!(self, Self::VolumeUp | Self::VolumeDown | Self::Mute)
+    }
+}
+
+/// One directed CEC message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub destination: u8,
+    pub opcode: u8,
+    /// At most 14 bytes: a CEC message is 16 bytes including the
+    /// header and the opcode.
+    pub operands: Vec<u8>,
+    /// Opcode of the reply to wait for, or 0 for none.
+    pub reply: u8,
+}
+
+impl Frame {
+    fn new(destination: u8, opcode: u8, operands: &[u8]) -> Self {
+        Self {
+            destination,
+            opcode,
+            operands: operands.to_vec(),
+            reply: 0,
+        }
+    }
+}
+
+/// Sends the frames in order under one logical-address claim. Returns
+/// one result per frame sent; frames after the first failed transmit
+/// are not sent and have no entry. An error means nothing was sent.
+type Transmit = fn(&Arc<BusGuard>, &str, Vec<Frame>) -> io::Result<Vec<Transmission>>;
 type ReportFailure = fn(&str, &str, &io::Error);
 
 pub struct Cec {
@@ -86,8 +175,16 @@ impl Cec {
     /// ioctl worker still holds the bus and its adapter, so the fan-out
     /// must stop rather than start the next adapter alongside it.
     fn query(&self, bus: &Arc<BusGuard>, adapter: &Adapter) -> (PowerStatus, bool) {
-        match (self.transmit)(bus, &adapter.node, 0x8f, 0x90) {
-            Ok(message) => (message.status, false),
+        let frame = Frame {
+            reply: REPORT_POWER_STATUS,
+            ..Frame::new(TV, GIVE_DEVICE_POWER_STATUS, &[])
+        };
+        match (self.transmit)(bus, &adapter.node, vec![frame]) {
+            Ok(sent) => (
+                sent.first()
+                    .map_or(PowerStatus::NoPeer, |message| message.status),
+                false,
+            ),
             Err(err) => {
                 (self.report_failure)("query", &adapter.node, &err);
                 (PowerStatus::Error, err.kind() == io::ErrorKind::TimedOut)
@@ -95,16 +192,136 @@ impl Cec {
         }
     }
 
-    /// Whether the adapter's display acknowledged, and whether it
-    /// stalled (see `query`).
-    fn command(&self, bus: &Arc<BusGuard>, adapter: &Adapter, on: bool) -> (bool, bool) {
-        match (self.transmit)(bus, &adapter.node, if on { 0x04 } else { 0x36 }, 0) {
-            Ok(message) => (message.acknowledged, false),
+    /// Sends `frames` to one adapter. Returns whether the first
+    /// `required` frames were all acknowledged (later ones are best
+    /// effort), and whether the adapter stalled (see `query`).
+    fn send(
+        &self,
+        bus: &Arc<BusGuard>,
+        adapter: &Adapter,
+        operation: &str,
+        frames: Vec<Frame>,
+        required: usize,
+    ) -> (bool, bool) {
+        match (self.transmit)(bus, &adapter.node, frames) {
+            Ok(sent) => (
+                sent.len() >= required && sent[..required].iter().all(|m| m.acknowledged),
+                false,
+            ),
             Err(err) => {
-                (self.report_failure)("command", &adapter.node, &err);
+                (self.report_failure)(operation, &adapter.node, &err);
                 (false, err.kind() == io::ErrorKind::TimedOut)
             }
         }
+    }
+
+    /// Power on also announces the OSD name, so the TV labels this
+    /// input "Anthias". The kernel answers `<Give OSD Name>` itself,
+    /// but only while the logical address is claimed, which is for the
+    /// few milliseconds of each command; a TV that asks later gets no
+    /// answer. Sending `<Set OSD Name>` unprompted covers that. Its
+    /// outcome does not decide the command's.
+    fn power_frames(on: bool) -> Vec<Frame> {
+        if on {
+            vec![
+                Frame::new(TV, IMAGE_VIEW_ON, &[]),
+                Frame::new(TV, SET_OSD_NAME, OSD_NAME),
+            ]
+        } else {
+            vec![Frame::new(TV, STANDBY, &[])]
+        }
+    }
+
+    /// One Touch Play: wake the TV, then broadcast `<Active Source>`
+    /// with this adapter's physical address so the TV switches to the
+    /// HDMI input Anthias is on, and name the input. A broadcast has no
+    /// acknowledgement; a clean transmit means no device rejected it.
+    fn input_frames(physical_address: u16) -> Vec<Frame> {
+        vec![
+            Frame::new(TV, IMAGE_VIEW_ON, &[]),
+            Frame::new(BROADCAST, ACTIVE_SOURCE, &physical_address.to_be_bytes()),
+            Frame::new(TV, SET_OSD_NAME, OSD_NAME),
+        ]
+    }
+
+    fn key_frames(destination: u8, key: RemoteKey) -> Vec<Frame> {
+        vec![
+            Frame::new(destination, USER_CONTROL_PRESSED, &[key.ui_command()]),
+            Frame::new(destination, USER_CONTROL_RELEASED, &[]),
+        ]
+    }
+
+    /// Volume keys go to the audio system (logical address 5) when one
+    /// acknowledges, otherwise to the TV; channel keys go to the TV.
+    fn remote_key(&self, bus: &Arc<BusGuard>, adapter: &Adapter, key: RemoteKey) -> (bool, bool) {
+        if key.prefers_audio_system() {
+            let (acked, stalled) =
+                self.send(bus, adapter, "key", Self::key_frames(AUDIO_SYSTEM, key), 1);
+            if acked || stalled {
+                return (acked, stalled);
+            }
+        }
+        self.send(bus, adapter, "key", Self::key_frames(TV, key), 1)
+    }
+
+    fn live(&self) -> Vec<Adapter> {
+        (self.adapters)()
+            .into_iter()
+            .filter(|a| a.has_link() && a.can_transmit())
+            .collect()
+    }
+
+    /// Runs `command` on every live adapter. Returns `(acknowledged,
+    /// attempted)`.
+    fn fan_out(
+        &self,
+        command: impl Fn(&Arc<BusGuard>, &Adapter) -> (bool, bool),
+    ) -> Result<(usize, usize), CecError> {
+        let live = self.live();
+        if live.is_empty() {
+            return Ok((0, 0));
+        }
+        let bus = BusGuard::acquire()?;
+        let mut acknowledged = 0;
+        for (index, adapter) in live.iter().enumerate() {
+            let (acked, stalled) = command(&bus, adapter);
+            acknowledged += usize::from(acked);
+            if stalled {
+                // Not a result to report as delivered: the scheduler
+                // would latch it and leave the skipped displays in the
+                // wrong state until the next transition.
+                return Err(CecError::Stalled {
+                    node: adapter.node.clone(),
+                    acknowledged,
+                    skipped: live.len() - index - 1,
+                });
+            }
+        }
+        Ok((acknowledged, live.len()))
+    }
+
+    /// Presses and releases a remote key on every live adapter.
+    /// Returns `(acknowledged, attempted)`.
+    ///
+    /// # Errors
+    /// `Busy` when another process holds the bus, `Stalled` when an
+    /// adapter timed out and the rest were skipped.
+    pub fn press(&mut self, key: RemoteKey) -> Result<(usize, usize), CecError> {
+        self.fan_out(|bus, adapter| self.remote_key(bus, adapter, key))
+    }
+
+    /// Switches every live display to the Anthias input, turning it on
+    /// first. Returns `(acknowledged, attempted)`: a display counts
+    /// when it acknowledged `<Image View On>` and `<Active Source>` went
+    /// out cleanly.
+    ///
+    /// # Errors
+    /// As `press`.
+    pub fn switch_input(&mut self) -> Result<(usize, usize), CecError> {
+        self.fan_out(|bus, adapter| {
+            let frames = Self::input_frames(adapter.physical_address);
+            self.send(bus, adapter, "input", frames, 2)
+        })
     }
 }
 
@@ -194,16 +411,18 @@ fn bounded<T: Send + 'static>(
 }
 
 #[cfg(target_os = "linux")]
-fn transmit(bus: &Arc<BusGuard>, node: &str, opcode: u8, reply: u8) -> io::Result<Transmission> {
+fn transmit(bus: &Arc<BusGuard>, node: &str, frames: Vec<Frame>) -> io::Result<Vec<Transmission>> {
     let node = node.to_owned();
     bounded(
         bus,
         move || {
-            let message = linux::transmit(&node, opcode, reply)?;
-            Ok(Transmission {
-                acknowledged: message.acknowledged(),
-                status: message.power_status(),
-            })
+            Ok(linux::transmit(&node, &frames)?
+                .iter()
+                .map(|message| Transmission {
+                    acknowledged: message.acknowledged(),
+                    status: message.power_status(),
+                })
+                .collect())
         },
         OPERATION_TIMEOUT,
     )
@@ -213,9 +432,8 @@ fn transmit(bus: &Arc<BusGuard>, node: &str, opcode: u8, reply: u8) -> io::Resul
 fn transmit(
     _bus: &Arc<BusGuard>,
     _node: &str,
-    _opcode: u8,
-    _reply: u8,
-) -> io::Result<Transmission> {
+    _frames: Vec<Frame>,
+) -> io::Result<Vec<Transmission>> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
@@ -262,30 +480,7 @@ impl DisplayControl for Cec {
     }
 
     fn set_power(&mut self, on: bool) -> Result<(usize, usize), CecError> {
-        let live: Vec<_> = (self.adapters)()
-            .into_iter()
-            .filter(|a| a.has_link() && a.can_transmit())
-            .collect();
-        if live.is_empty() {
-            return Ok((0, 0));
-        }
-        let bus = BusGuard::acquire()?;
-        let mut acknowledged = 0;
-        for (index, adapter) in live.iter().enumerate() {
-            let (acked, stalled) = self.command(&bus, adapter, on);
-            acknowledged += usize::from(acked);
-            if stalled {
-                // Not a result to report as delivered: the scheduler
-                // would latch it and leave the skipped displays in the
-                // wrong state until the next transition.
-                return Err(CecError::Stalled {
-                    node: adapter.node.clone(),
-                    acknowledged,
-                    skipped: live.len() - index - 1,
-                });
-            }
-        }
-        Ok((acknowledged, live.len()))
+        self.fan_out(|bus, adapter| self.send(bus, adapter, "command", Self::power_frames(on), 1))
     }
 }
 
@@ -337,14 +532,16 @@ mod tests {
                     adapter("offline", 0xffff),
                 ]
             },
-            transmit: |_, node, opcode, reply| {
-                assert_eq!(opcode, if reply == 0 { 0x36 } else { 0x8f });
+            transmit: |_, node, frames| {
+                assert_eq!(frames.len(), 1);
+                let frame = &frames[0];
+                assert_eq!(frame.opcode, if frame.reply == 0 { 0x36 } else { 0x8f });
                 match node {
                     "broken" => Err(io::ErrorKind::PermissionDenied.into()),
-                    "working" => Ok(Transmission {
+                    "working" => Ok(vec![Transmission {
                         acknowledged: true,
                         status: PowerStatus::On,
-                    }),
+                    }]),
                     other => panic!("unexpected adapter: {other}"),
                 }
             },
@@ -364,7 +561,7 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut cec = Cec {
             adapters: || vec![adapter("stalled", 0x1000), adapter("next", 0x2000)],
-            transmit: |_, node, _, _| match node {
+            transmit: |_, node, _| match node {
                 "stalled" => Err(io::ErrorKind::TimedOut.into()),
                 other => panic!("{other} started while the stalled ioctl held the bus"),
             },
@@ -397,11 +594,11 @@ mod tests {
                     adapter("skipped", 0x3000),
                 ]
             },
-            transmit: |_, node, _, _| match node {
-                "first" => Ok(Transmission {
+            transmit: |_, node, _| match node {
+                "first" => Ok(vec![Transmission {
                     acknowledged: true,
                     status: PowerStatus::Unknown,
-                }),
+                }]),
                 "stalled" => Err(io::ErrorKind::TimedOut.into()),
                 other => panic!("{other} started after a stall"),
             },
@@ -427,7 +624,7 @@ mod tests {
         let held = BusGuard::acquire().unwrap();
         let mut cec = Cec {
             adapters: || vec![adapter("port", 0x1000)],
-            transmit: |_, _, _, _| panic!("nothing is sent while the bus is held"),
+            transmit: |_, _, _| panic!("nothing is sent while the bus is held"),
             report_failure: |_, _, _| {},
         };
         assert_eq!(cec.power_status().unwrap_err(), CecError::Busy);
@@ -456,7 +653,7 @@ mod tests {
         assert!(*BUS.0.lock().unwrap());
         let mut cec = Cec {
             adapters: || vec![adapter("offline", 0xffff)],
-            transmit: |_, _, _, _| panic!("offline adapter cannot transmit"),
+            transmit: |_, _, _| panic!("offline adapter cannot transmit"),
             report_failure: |_, _, _| {},
         };
         assert_eq!(cec.set_power(true).unwrap(), (0, 0));
@@ -471,5 +668,218 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    fn ack(acknowledged: bool) -> Transmission {
+        Transmission {
+            acknowledged,
+            status: PowerStatus::Unknown,
+        }
+    }
+
+    #[test]
+    fn power_on_announces_the_osd_name_in_the_same_session() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || vec![adapter("port", 0x1000)],
+            transmit: |_, _, frames| {
+                let on = frames[0].opcode == IMAGE_VIEW_ON;
+                if on {
+                    assert_eq!(
+                        frames,
+                        [
+                            Frame::new(TV, IMAGE_VIEW_ON, &[]),
+                            Frame::new(TV, SET_OSD_NAME, b"Anthias"),
+                        ]
+                    );
+                    // The name was refused; the power command still counts.
+                    return Ok(vec![ack(true), ack(false)]);
+                }
+                assert_eq!(frames, [Frame::new(TV, STANDBY, &[])]);
+                Ok(vec![ack(true)])
+            },
+            report_failure: |_, _, _| panic!("no failure expected"),
+        };
+        assert_eq!(cec.set_power(true).unwrap(), (1, 1));
+        assert_eq!(cec.set_power(false).unwrap(), (1, 1));
+    }
+
+    #[test]
+    fn osd_name_fits_a_cec_message_and_the_address_request() {
+        assert!(OSD_NAME.len() <= 14);
+    }
+
+    #[test]
+    fn parses_remote_keys() {
+        for (name, command) in [
+            ("volume_up", 0x41),
+            ("volume_down", 0x42),
+            ("mute", 0x43),
+            ("channel_up", 0x30),
+            ("channel_down", 0x31),
+        ] {
+            assert_eq!(
+                RemoteKey::parse(name).map(RemoteKey::ui_command),
+                Some(command)
+            );
+        }
+        assert_eq!(RemoteKey::parse("up"), None);
+    }
+
+    #[test]
+    fn channel_keys_go_straight_to_the_tv() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || vec![adapter("port", 0x1000)],
+            transmit: |_, _, frames| {
+                assert_eq!(
+                    frames,
+                    [
+                        Frame::new(TV, USER_CONTROL_PRESSED, &[0x30]),
+                        Frame::new(TV, USER_CONTROL_RELEASED, &[]),
+                    ]
+                );
+                Ok(vec![ack(true), ack(true)])
+            },
+            report_failure: |_, _, _| panic!("no failure expected"),
+        };
+        assert_eq!(cec.press(RemoteKey::ChannelUp).unwrap(), (1, 1));
+    }
+
+    #[test]
+    fn volume_prefers_the_audio_system_and_falls_back_to_the_tv() {
+        static SENT: Mutex<Vec<(String, u8)>> = Mutex::new(Vec::new());
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        SENT.lock().unwrap().clear();
+        let mut cec = Cec {
+            adapters: || {
+                vec![
+                    adapter("soundbar", 0x1000),
+                    adapter("tv-only", 0x2000),
+                    adapter("silent", 0x3000),
+                ]
+            },
+            transmit: |_, node, frames| {
+                let destination = frames[0].destination;
+                assert_eq!(
+                    frames,
+                    [
+                        Frame::new(destination, USER_CONTROL_PRESSED, &[0x42]),
+                        Frame::new(destination, USER_CONTROL_RELEASED, &[]),
+                    ]
+                );
+                SENT.lock().unwrap().push((node.to_owned(), destination));
+                let acked = match node {
+                    "soundbar" => true,
+                    "tv-only" => destination == TV,
+                    _ => false,
+                };
+                Ok(vec![ack(acked), ack(acked)])
+            },
+            report_failure: |_, _, _| panic!("no failure expected"),
+        };
+        assert_eq!(cec.press(RemoteKey::VolumeDown).unwrap(), (2, 3));
+        let sent: Vec<_> = SENT
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(node, dest)| (node.clone(), *dest))
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                ("soundbar".into(), AUDIO_SYSTEM),
+                ("tv-only".into(), AUDIO_SYSTEM),
+                ("tv-only".into(), TV),
+                ("silent".into(), AUDIO_SYSTEM),
+                ("silent".into(), TV),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_stalled_volume_key_is_not_retried_on_the_tv() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || vec![adapter("stalled", 0x1000), adapter("next", 0x2000)],
+            transmit: |_, node, frames| {
+                assert_eq!((node, frames[0].destination), ("stalled", AUDIO_SYSTEM));
+                Err(io::ErrorKind::TimedOut.into())
+            },
+            report_failure: |operation, _, _| assert_eq!(operation, "key"),
+        };
+        assert_eq!(
+            cec.press(RemoteKey::Mute).unwrap_err(),
+            CecError::Stalled {
+                node: "stalled".into(),
+                acknowledged: 0,
+                skipped: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn switch_input_wakes_the_tv_and_claims_the_input() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || vec![adapter("hdmi0", 0x1000), adapter("hdmi1", 0x2100)],
+            transmit: |_, node, frames| {
+                let address: &[u8] = if node == "hdmi0" {
+                    &[0x10, 0x00]
+                } else {
+                    &[0x21, 0x00]
+                };
+                assert_eq!(
+                    frames,
+                    [
+                        Frame::new(TV, IMAGE_VIEW_ON, &[]),
+                        Frame::new(BROADCAST, ACTIVE_SOURCE, address),
+                        Frame::new(TV, SET_OSD_NAME, OSD_NAME),
+                    ]
+                );
+                Ok(vec![ack(true), ack(true), ack(false)])
+            },
+            report_failure: |_, _, _| panic!("no failure expected"),
+        };
+        // The refused name does not fail the switch.
+        assert_eq!(cec.switch_input().unwrap(), (2, 2));
+    }
+
+    #[test]
+    fn switch_input_needs_the_tv_and_the_broadcast() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || {
+                vec![
+                    adapter("no-tv", 0x1000),
+                    adapter("rejected", 0x2000),
+                    adapter("cut-short", 0x3000),
+                    adapter("ok", 0x4000),
+                ]
+            },
+            transmit: |_, node, _| {
+                Ok(match node {
+                    "no-tv" => vec![ack(false), ack(true), ack(false)],
+                    "rejected" => vec![ack(true), ack(false), ack(true)],
+                    // The broadcast's ioctl failed, so it has no entry.
+                    "cut-short" => vec![ack(true)],
+                    _ => vec![ack(true), ack(true), ack(true)],
+                })
+            },
+            report_failure: |_, _, _| panic!("no failure expected"),
+        };
+        assert_eq!(cec.switch_input().unwrap(), (1, 4));
     }
 }

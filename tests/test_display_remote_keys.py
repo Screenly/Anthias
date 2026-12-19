@@ -1,0 +1,667 @@
+"""HDMI-CEC input switching (One Touch Play) and volume and channel keys,
+from the native binding to the API.
+
+The wire-level behaviour (which logical address gets each key, the
+press/release pair, falling back from the audio system to the TV for
+volume) is covered by the Rust tests in
+``rust/anthias_display/src/cec.rs``.
+"""
+
+from typing import Any
+from unittest import mock
+
+import pytest
+from django.test import Client
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from anthias_server.lib import (
+    cec,
+    cec_client,
+    diagnostics,
+    display_backend,
+    display_telemetry,
+)
+
+
+@pytest.fixture
+def api_client() -> APIClient:
+    return APIClient()
+
+
+@pytest.fixture
+def client() -> Client:
+    return Client()
+
+
+# ---------------------------------------------------------------------------
+# Native binding
+# ---------------------------------------------------------------------------
+
+
+def _native() -> Any:
+    native = pytest.importorskip('anthias_native.cec')
+    if not hasattr(native, 'press_key'):
+        pytest.skip('installed anthias_native predates press_key')
+    return native
+
+
+@pytest.mark.parametrize('key', list(cec.RemoteKey))
+def test_press_key_forwards_the_key_name(key: cec.RemoteKey) -> None:
+    native = _native()
+    with mock.patch.object(
+        native, 'press_key', return_value=(1, 1)
+    ) as command:
+        assert cec.press_key(key) == (1, 1)
+    command.assert_called_once_with(key.value)
+
+
+def test_press_key_busy_bus_raises_for_retry() -> None:
+    native = _native()
+    with (
+        mock.patch.object(native, 'press_key', return_value=None),
+        pytest.raises(cec.CecBusyError),
+    ):
+        cec.press_key(cec.RemoteKey.VOLUME_UP)
+
+
+def test_native_binding_knows_every_python_key() -> None:
+    """The Python enum and the Rust parser must agree on key names; a
+    name only one side knows would surface as a ValueError at press
+    time. On a host with no ``/dev/cec*`` the press is a no-op."""
+    native = _native()
+    for key in cec.RemoteKey:
+        try:
+            native.press_key(key.value)
+        except ValueError:
+            pytest.fail(f'native press_key rejects {key.value!r}')
+        except OSError:
+            pass
+    with pytest.raises(ValueError, match='louder'):
+        native.press_key('louder')
+
+
+def test_action_maps_cover_every_key_once() -> None:
+    keys = [*cec.VOLUME_ACTIONS.values(), *cec.CHANNEL_ACTIONS.values()]
+    assert sorted(keys) == sorted(cec.RemoteKey)
+
+
+# ---------------------------------------------------------------------------
+# Backends
+# ---------------------------------------------------------------------------
+
+
+def test_cec_backend_presses_the_key() -> None:
+    with mock.patch.object(cec, 'press_key', return_value=(1, 1)) as press:
+        assert display_backend.CecBackend().press_key(
+            cec.RemoteKey.CHANNEL_UP
+        ) == (1, 1)
+    press.assert_called_once_with(cec.RemoteKey.CHANNEL_UP)
+
+
+def test_nec_backend_has_no_remote_keys() -> None:
+    with pytest.raises(display_backend.UnsupportedOperationError):
+        display_backend.NecBackend().press_key(cec.RemoteKey.VOLUME_UP)
+
+
+def test_unavailable_backend_refuses_remote_keys() -> None:
+    with pytest.raises(display_backend.DisplayUnavailableError):
+        display_backend.UnavailableBackend().press_key(cec.RemoteKey.MUTE)
+
+
+# ---------------------------------------------------------------------------
+# Viewer handler
+# ---------------------------------------------------------------------------
+
+
+def _viewer_reply(backend: Any, key: cec.RemoteKey) -> dict[str, Any]:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(display_backend, 'active', return_value=backend),
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(display_telemetry, 'report') as report,
+    ):
+        viewer._reply_display_key('corr', key)
+    sender.send.assert_called_once()
+    correlation_id, payload = sender.send.call_args.args
+    assert correlation_id == 'corr'
+    return {**payload, '_reported': report.call_count}
+
+
+def test_viewer_replies_with_the_counts() -> None:
+    backend = display_backend.CecBackend()
+    with mock.patch.object(cec, 'press_key', return_value=(1, 2)) as press:
+        payload = _viewer_reply(backend, cec.RemoteKey.VOLUME_DOWN)
+    press.assert_called_once_with(cec.RemoteKey.VOLUME_DOWN)
+    assert payload == {'acknowledged': 1, 'attempted': 2, '_reported': 0}
+
+
+def test_viewer_reports_busy_without_an_error() -> None:
+    backend = display_backend.CecBackend()
+    with mock.patch.object(
+        cec, 'press_key', side_effect=cec.CecBusyError('busy')
+    ):
+        payload = _viewer_reply(backend, cec.RemoteKey.VOLUME_UP)
+    assert payload['busy'] is True
+    assert 'error' not in payload
+
+
+def test_viewer_reports_a_failed_key_press() -> None:
+    backend = display_backend.CecBackend()
+    with mock.patch.object(
+        cec, 'press_key', side_effect=TimeoutError('adapter stalled')
+    ):
+        payload = _viewer_reply(backend, cec.RemoteKey.CHANNEL_DOWN)
+    assert payload['error'] == 'adapter stalled'
+    assert payload['_reported'] == 1
+
+
+def test_viewer_marks_unsupported_backends() -> None:
+    payload = _viewer_reply(
+        display_backend.NecBackend(), cec.RemoteKey.VOLUME_UP
+    )
+    assert payload['unsupported'] is True
+    assert 'Sharp/NEC' in payload['error']
+    assert payload['_reported'] == 0
+
+
+def test_viewer_refuses_while_selecting_a_backend() -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(viewer, '_display_backend_selecting') as selecting,
+        mock.patch.object(viewer, 'reply_sender') as sender,
+    ):
+        selecting.is_set.return_value = True
+        viewer._reply_display_key('corr', cec.RemoteKey.VOLUME_UP)
+    assert sender.send.call_args.args[1]['busy'] is True
+
+
+@pytest.mark.parametrize('key', list(cec.RemoteKey))
+def test_viewer_routes_each_key_command(key: cec.RemoteKey) -> None:
+    import anthias_viewer as viewer
+
+    handler = viewer.commands[f'display_key_{key}']
+    with (
+        mock.patch.object(display_backend, 'active') as active,
+        mock.patch.object(viewer, 'reply_sender'),
+    ):
+        active.return_value.press_key.return_value = (1, 1)
+        active.return_value.busy_errors.return_value = ()
+        active.return_value.errors.return_value = ()
+        handler('corr')
+    active.return_value.press_key.assert_called_once_with(key)
+
+
+# ---------------------------------------------------------------------------
+# Server -> viewer client
+# ---------------------------------------------------------------------------
+
+
+def _client_bus(reply: dict[str, Any]) -> tuple[Any, Any]:
+    collector = mock.MagicMock()
+    collector.recv_json.return_value = reply
+    return (
+        mock.patch(
+            'anthias_server.lib.cec_client.ViewerPublisher.get_instance'
+        ),
+        mock.patch(
+            'anthias_server.lib.cec_client.ReplyCollector.get_instance',
+            return_value=collector,
+        ),
+    )
+
+
+@pytest.mark.parametrize('key', list(cec.RemoteKey))
+def test_client_sends_the_key_command(key: cec.RemoteKey) -> None:
+    p1, p2 = _client_bus({'acknowledged': 1, 'attempted': 1})
+    with p1 as publisher, p2:
+        assert cec_client.press_key(key) == (1, 1)
+    sent = publisher.return_value.send_to_viewer.call_args.args[0]
+    assert sent.startswith(f'display_key_{key.value}&')
+
+
+@pytest.mark.parametrize(
+    ('reply', 'error'),
+    [
+        ({'busy': True}, cec_client.ViewerUnavailableError),
+        ({'error': 'stalled'}, cec_client.DisplayCommandError),
+        (
+            {'error': 'no keys', 'unsupported': True},
+            cec_client.UnsupportedOperationError,
+        ),
+    ],
+)
+def test_client_maps_failed_replies(
+    reply: dict[str, Any], error: type[Exception]
+) -> None:
+    p1, p2 = _client_bus(reply)
+    with p1, p2, pytest.raises(error):
+        cec_client.press_key(cec.RemoteKey.VOLUME_UP)
+
+
+# ---------------------------------------------------------------------------
+# Operator-facing message
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ('key', 'counts', 'ok', 'fragment'),
+    [
+        (cec.RemoteKey.VOLUME_UP, (1, 1), True, 'turned up on 1 display'),
+        (cec.RemoteKey.CHANNEL_UP, (2, 2), True, 'changed channel on 2'),
+        (cec.RemoteKey.MUTE, (1, 2), True, '1 of 2'),
+        (cec.RemoteKey.VOLUME_DOWN, (0, 1), False, 'not acknowledged'),
+        (cec.RemoteKey.CHANNEL_DOWN, (0, 0), False, 'no CEC link'),
+    ],
+)
+def test_press_display_key_messages(
+    key: cec.RemoteKey, counts: tuple[int, int], ok: bool, fragment: str
+) -> None:
+    with mock.patch.object(cec_client, 'press_key', return_value=counts):
+        result, message = diagnostics.press_display_key(key)
+    assert result is ok
+    assert fragment in message
+
+
+@pytest.mark.parametrize(
+    'error',
+    [
+        cec_client.ViewerUnavailableError('viewer did not answer'),
+        cec_client.DisplayCommandError('viewer did not answer'),
+        cec_client.UnsupportedOperationError('viewer did not answer'),
+    ],
+)
+def test_press_display_key_surfaces_failures(error: Exception) -> None:
+    with mock.patch.object(cec_client, 'press_key', side_effect=error):
+        ok, message = diagnostics.press_display_key(cec.RemoteKey.MUTE)
+    assert ok is False
+    assert message.startswith('Mute failed')
+    assert 'viewer did not answer' in message
+
+
+# ---------------------------------------------------------------------------
+# REST API (v2)
+# ---------------------------------------------------------------------------
+
+_MIXINS = 'anthias_server.api.views.mixins.diagnostics'
+
+_ROUTES = [
+    ('api:display_volume_v2', 'up', cec.RemoteKey.VOLUME_UP),
+    ('api:display_volume_v2', 'down', cec.RemoteKey.VOLUME_DOWN),
+    ('api:display_volume_v2', 'mute', cec.RemoteKey.MUTE),
+    ('api:display_channel_v2', 'up', cec.RemoteKey.CHANNEL_UP),
+    ('api:display_channel_v2', 'down', cec.RemoteKey.CHANNEL_DOWN),
+]
+
+
+def _post(api_client: APIClient, route: str, action: str) -> Any:
+    return api_client.post(reverse(route, kwargs={'action': action}))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('route', 'action', 'key'), _ROUTES)
+def test_api_presses_the_key(
+    api_client: APIClient, route: str, action: str, key: cec.RemoteKey
+) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value='cec'),
+        mock.patch(
+            f'{_MIXINS}.press_display_key', return_value=(True, 'sent')
+        ) as press,
+    ):
+        response = _post(api_client, route, action)
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data == {'message': 'sent'}
+    press.assert_called_once_with(key)
+
+
+@pytest.mark.django_db
+def test_api_failure_returns_502(api_client: APIClient) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value='cec'),
+        mock.patch(
+            f'{_MIXINS}.press_display_key',
+            return_value=(False, 'Mute was not acknowledged.'),
+        ),
+    ):
+        response = _post(api_client, 'api:display_volume_v2', 'mute')
+    assert response.status_code == status.HTTP_502_BAD_GATEWAY
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('route', 'action'),
+    [
+        ('api:display_volume_v2', 'louder'),
+        # Mute is a volume key, not a channel one.
+        ('api:display_channel_v2', 'mute'),
+    ],
+)
+def test_api_rejects_unknown_actions(
+    api_client: APIClient, route: str, action: str
+) -> None:
+    with mock.patch(f'{_MIXINS}.press_display_key') as press:
+        response = _post(api_client, route, action)
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_api_returns_503_without_display_control(
+    api_client: APIClient,
+) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=False),
+        mock.patch(f'{_MIXINS}.press_display_key') as press,
+    ):
+        response = _post(api_client, 'api:display_channel_v2', 'up')
+    assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_api_returns_409_for_sharp_nec(api_client: APIClient) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value='nec'),
+        mock.patch(f'{_MIXINS}.press_display_key') as press,
+    ):
+        response = _post(api_client, 'api:display_volume_v2', 'down')
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert 'Sharp/NEC' in response.data['message']
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_power_route_still_matches_on_and_off(api_client: APIClient) -> None:
+    """The key routes sit beside ``display/<state>``; they must not
+    shadow it."""
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(
+            f'{_MIXINS}.set_display_power', return_value=(True, 'sent')
+        ) as power,
+    ):
+        response = api_client.post(
+            reverse('api:display_power_v2', kwargs={'state': 'on'})
+        )
+    assert response.status_code == status.HTTP_200_OK
+    power.assert_called_once_with(on=True)
+
+
+# ---------------------------------------------------------------------------
+# Settings page
+# ---------------------------------------------------------------------------
+
+_VIEWS = 'anthias_server.app.views.diagnostics'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('route', 'action', 'key'),
+    [
+        ('anthias_app:settings_display_volume', 'down', 'volume_down'),
+        ('anthias_app:settings_display_channel', 'up', 'channel_up'),
+    ],
+)
+def test_settings_button_presses_the_key(
+    client: Client, route: str, action: str, key: str
+) -> None:
+    from django.contrib.messages import get_messages
+
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=True),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value='cec'),
+        mock.patch(
+            f'{_VIEWS}.press_display_key', return_value=(True, 'key sent')
+        ) as press,
+    ):
+        response = client.post(reverse(route, kwargs={'action': action}))
+    assert response.status_code == 302
+    press.assert_called_once_with(cec.RemoteKey(key))
+    assert str(next(iter(get_messages(response.wsgi_request)))) == 'key sent'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('action', 'available', 'backend'),
+    [('louder', True, 'cec'), ('up', False, 'cec'), ('up', True, 'nec')],
+)
+def test_settings_key_is_refused(
+    client: Client, action: str, available: bool, backend: str
+) -> None:
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=available),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value=backend),
+        mock.patch(f'{_VIEWS}.press_display_key') as press,
+    ):
+        response = client.post(
+            reverse(
+                'anthias_app:settings_display_volume',
+                kwargs={'action': action},
+            )
+        )
+    assert response.status_code == 302
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('backend', 'shown'), [('cec', True), ('nec', False)])
+def test_settings_page_shows_keys_only_for_cec(
+    client: Client, backend: str, shown: bool
+) -> None:
+    with (
+        mock.patch(
+            'anthias_server.app.page_context.diagnostics.cec_available',
+            return_value=True,
+        ),
+        mock.patch(
+            'anthias_server.app.page_context.diagnostics.'
+            'display_control_backend',
+            return_value=backend,
+        ),
+    ):
+        response = client.get(reverse('anthias_app:settings'))
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert ('Switch to Anthias' in body) is shown
+    assert (reverse('anthias_app:settings_display_input') in body) is shown
+    assert (
+        reverse('anthias_app:settings_display_channel', args=['up']) in body
+    ) is shown
+
+
+# ---------------------------------------------------------------------------
+# Switch to Anthias (One Touch Play)
+# ---------------------------------------------------------------------------
+
+
+def test_switch_input_forwards_the_native_counts() -> None:
+    native = _native()
+    with mock.patch.object(
+        native, 'switch_input', return_value=(1, 2)
+    ) as command:
+        assert cec.switch_input() == (1, 2)
+    command.assert_called_once_with()
+
+
+def test_switch_input_busy_bus_raises_for_retry() -> None:
+    native = _native()
+    with (
+        mock.patch.object(native, 'switch_input', return_value=None),
+        pytest.raises(cec.CecBusyError),
+    ):
+        cec.switch_input()
+
+
+def test_native_switch_input_without_adapters_is_a_no_op() -> None:
+    native = _native()
+    if not hasattr(native, 'switch_input'):
+        pytest.skip('installed anthias_native predates switch_input')
+    if cec.CecAdapter.enumerate():
+        pytest.skip('this host has a CEC adapter; not touching the bus')
+    assert native.switch_input() == (0, 0)
+
+
+def test_backends_switch_input() -> None:
+    with mock.patch.object(cec, 'switch_input', return_value=(1, 1)):
+        assert display_backend.CecBackend().switch_input() == (1, 1)
+    with pytest.raises(display_backend.UnsupportedOperationError):
+        display_backend.NecBackend().switch_input()
+    with pytest.raises(display_backend.DisplayUnavailableError):
+        display_backend.UnavailableBackend().switch_input()
+
+
+def _viewer_input_reply(backend: Any) -> dict[str, Any]:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(display_backend, 'active', return_value=backend),
+        mock.patch.object(viewer, 'reply_sender') as sender,
+        mock.patch.object(display_telemetry, 'report') as report,
+    ):
+        viewer.commands['display_input']('corr')
+    correlation_id, payload = sender.send.call_args.args
+    assert correlation_id == 'corr'
+    return {**payload, '_reported': report.call_count}
+
+
+def test_viewer_switches_input() -> None:
+    with mock.patch.object(cec, 'switch_input', return_value=(1, 1)):
+        payload = _viewer_input_reply(display_backend.CecBackend())
+    assert payload == {'acknowledged': 1, 'attempted': 1, '_reported': 0}
+
+
+def test_viewer_reports_a_failed_switch() -> None:
+    with mock.patch.object(
+        cec, 'switch_input', side_effect=TimeoutError('adapter stalled')
+    ):
+        payload = _viewer_input_reply(display_backend.CecBackend())
+    assert payload['error'] == 'adapter stalled'
+    assert payload['_reported'] == 1
+
+
+def test_viewer_marks_input_switching_unsupported_on_nec() -> None:
+    payload = _viewer_input_reply(display_backend.NecBackend())
+    assert payload['unsupported'] is True
+    assert 'input switching' in payload['error']
+
+
+@pytest.mark.parametrize(
+    ('reply', 'expected'),
+    [
+        ({'acknowledged': 1, 'attempted': 1}, (1, 1)),
+        ({'busy': True}, cec_client.ViewerUnavailableError),
+        (
+            {'error': 'x', 'unsupported': True},
+            cec_client.UnsupportedOperationError,
+        ),
+        ({'error': 'stalled'}, cec_client.DisplayCommandError),
+    ],
+)
+def test_client_switch_input(reply: dict[str, Any], expected: Any) -> None:
+    p1, p2 = _client_bus(reply)
+    with p1 as publisher, p2:
+        if isinstance(expected, tuple):
+            assert cec_client.switch_input() == expected
+        else:
+            with pytest.raises(expected):
+                cec_client.switch_input()
+    sent = publisher.return_value.send_to_viewer.call_args.args[0]
+    assert sent.startswith('display_input&')
+
+
+@pytest.mark.parametrize(
+    ('counts', 'ok', 'fragment'),
+    [
+        ((1, 1), True, 'Switch to Anthias: switched input on 1 display.'),
+        ((1, 2), True, '1 of 2'),
+        ((0, 1), False, 'not acknowledged'),
+        ((0, 0), False, 'no CEC link'),
+    ],
+)
+def test_switch_display_input_messages(
+    counts: tuple[int, int], ok: bool, fragment: str
+) -> None:
+    with mock.patch.object(cec_client, 'switch_input', return_value=counts):
+        result, message = diagnostics.switch_display_input()
+    assert result is ok
+    assert fragment in message
+
+
+def test_switch_display_input_surfaces_failures() -> None:
+    with mock.patch.object(
+        cec_client,
+        'switch_input',
+        side_effect=cec_client.ViewerUnavailableError('no viewer'),
+    ):
+        ok, message = diagnostics.switch_display_input()
+    assert ok is False
+    assert message == 'Switch to Anthias failed: no viewer'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('available', 'backend', 'result', 'code'),
+    [
+        (True, 'cec', (True, 'switched'), status.HTTP_200_OK),
+        (True, 'cec', (False, 'no ack'), status.HTTP_502_BAD_GATEWAY),
+        (True, 'nec', None, status.HTTP_409_CONFLICT),
+        (False, 'none', None, status.HTTP_503_SERVICE_UNAVAILABLE),
+    ],
+)
+def test_api_switch_input(
+    api_client: APIClient,
+    available: bool,
+    backend: str,
+    result: tuple[bool, str] | None,
+    code: int,
+) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=available),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value=backend),
+        mock.patch(
+            f'{_MIXINS}.switch_display_input', return_value=result
+        ) as switch,
+    ):
+        response = api_client.post(reverse('api:display_input_v2'))
+    assert response.status_code == code
+    assert switch.called is (result is not None)
+    if result is not None:
+        assert response.data == {'message': result[1]}
+
+
+def test_input_route_is_not_taken_by_the_power_route() -> None:
+    from django.urls import resolve
+
+    assert resolve('/api/v2/display/input').url_name == 'display_input_v2'
+    assert resolve('/api/v2/display/on').url_name == 'display_power_v2'
+    assert (
+        resolve('/settings/display/input/').url_name
+        == 'settings_display_input'
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('available', 'backend', 'called'),
+    [(True, 'cec', True), (True, 'nec', False), (False, 'none', False)],
+)
+def test_settings_switch_input(
+    client: Client, available: bool, backend: str, called: bool
+) -> None:
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=available),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value=backend),
+        mock.patch(
+            f'{_VIEWS}.switch_display_input', return_value=(True, 'ok')
+        ) as switch,
+    ):
+        response = client.post(reverse('anthias_app:settings_display_input'))
+    assert response.status_code == 302
+    assert switch.called is called

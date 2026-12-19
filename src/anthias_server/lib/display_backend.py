@@ -1,6 +1,6 @@
 """Display-control backends: HDMI-CEC or Sharp/NEC, behind one interface.
 
-Everything that powers the display or asks about it — the settings
+Everything that powers the display, switches its input, presses its remote keys or asks about it — the settings
 page's on/off buttons, the power schedule, the controller, the v2
 System Info ``display_power`` field — goes through the viewer's
 ``display_power_status`` / ``display_on`` / ``display_off`` commands
@@ -31,7 +31,7 @@ import logging
 from typing import Any, Protocol
 
 from anthias_server.lib import cec, necpd
-from anthias_server.lib.cec import PowerStatus
+from anthias_server.lib.cec import PowerStatus, RemoteKey
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,18 @@ class DisplayBackend(Protocol):
         """Returns ``(acknowledged, attempted)``."""
         ...
 
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        """Returns ``(acknowledged, attempted)``. Raises
+        ``UnsupportedOperationError`` when the backend has no remote
+        keys."""
+        ...
+
+    def switch_input(self) -> tuple[int, int]:
+        """Turn the display on and switch it to this device's input.
+        Returns ``(acknowledged, attempted)``. Raises
+        ``UnsupportedOperationError`` when the backend cannot."""
+        ...
+
     def diagnostics(self) -> dict[str, Any]: ...
 
 
@@ -88,6 +100,12 @@ class CecBackend:
 
     def set_power(self, on: bool) -> tuple[int, int]:
         return cec.set_power(on)
+
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        return cec.press_key(key)
+
+    def switch_input(self) -> tuple[int, int]:
+        return cec.switch_input()
 
     def diagnostics(self) -> dict[str, Any]:
         # CEC carries no health data; report what the adapters see.
@@ -122,12 +140,28 @@ class NecBackend:
     def set_power(self, on: bool) -> tuple[int, int]:
         return necpd.set_power(on)
 
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'volume and channel keys are not available for Sharp/NEC '
+            'displays yet'
+        )
+
+    def switch_input(self) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'input switching is not available for Sharp/NEC displays yet'
+        )
+
     def diagnostics(self) -> dict[str, Any]:
         return necpd.diagnostics()
 
 
 class DisplayUnavailableError(Exception):
     """Backend selection failed, so this viewer drives no display."""
+
+
+class UnsupportedOperationError(Exception):
+    """The active backend cannot do this (remote keys, input
+    switching). Nothing was sent."""
 
 
 class UnavailableBackend:
@@ -154,6 +188,12 @@ class UnavailableBackend:
         raise self._refuse()
 
     def set_power(self, on: bool) -> tuple[int, int]:
+        raise self._refuse()
+
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        raise self._refuse()
+
+    def switch_input(self) -> tuple[int, int]:
         raise self._refuse()
 
     def diagnostics(self) -> dict[str, Any]:

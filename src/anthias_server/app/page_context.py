@@ -819,6 +819,19 @@ def device_settings() -> dict[str, Any]:
         # to the viewer — so it stays cheap enough to call on every
         # settings render.
         'cec_available': diagnostics.cec_available(),
+        # Input switching and remote keys exist only on the CEC backend.
+        'display_remote_keys_available': (
+            diagnostics.display_control_backend() == 'cec'
+        ),
+        'remote_volume_buttons': (
+            ('down', 'ti-volume-2', 'Volume down'),
+            ('up', 'ti-volume', 'Volume up'),
+            ('mute', 'ti-volume-3', 'Mute / unmute'),
+        ),
+        'remote_channel_buttons': (
+            ('down', 'ti-chevron-down', 'Channel down'),
+            ('up', 'ti-chevron-up', 'Channel up'),
+        ),
         # The schedule is NOT gated on cec_available(): when no CEC
         # display answers it falls back to the viewer's local blanking,
         # so it is useful on boards with a plain monitor too.
