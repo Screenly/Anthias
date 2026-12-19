@@ -1,0 +1,46 @@
+/*
+ * Build dist/css/tailwind.legacy.css for the Qt5 webview (Pi 1-3).
+ *
+ * That webview is QtWebEngine 5.15, i.e. Chromium 87. It predates cascade
+ * layers (Chrome 99), so it drops every `@layer` block of tailwind.css
+ * whole: tokens, reset, components and utilities. The device renders two
+ * of our pages itself, the splash page and the Wi-Fi hotspot page, and
+ * both link this file instead.
+ *
+ * The transform (bin/legacy-css.ts) keeps the cascade the layered file
+ * has:
+ *   1. Every layer block is unwrapped, and the contents are emitted in
+ *      the layer order the file declares (`@layer theme, base, ...;`),
+ *      lowest first, then the unlayered rules. Unlayered CSS cascades by
+ *      source order, so later layers still beat earlier ones. Order can't
+ *      express that !important inverts between layers, which only
+ *      matters where two layers both mark the same property important on
+ *      one element; the bundle has no such pair.
+ *   2. Lightning CSS lowers what Chromium 87 cannot parse, chiefly the
+ *      `@media (width >= 40rem)` range syntax Tailwind emits, which would
+ *      otherwise turn every responsive utility off, and it keeps rules
+ *      with :where() apart so they can't take a plain selector down with
+ *      them.
+ *
+ * The result renders the same in current browsers (checked pixel for
+ * pixel), so the two pages use it unconditionally rather than sniffing
+ * the user agent. bin/legacy-css.test.ts covers the transform.
+ */
+
+import { readFileSync, writeFileSync } from 'node:fs'
+
+import { legacyCss } from './legacy-css'
+
+const [, , input, output] = process.argv
+if (!input || !output) {
+  console.error('usage: bun bin/build-legacy-css.ts <in.css> <out.css>')
+  process.exit(2)
+}
+
+const css = legacyCss(readFileSync(input, 'utf8'), input)
+if (css.includes('@layer')) {
+  console.error(`${output}: @layer survived the flattening`)
+  process.exit(1)
+}
+writeFileSync(output, css)
+console.log(`${output}: ${css.length} bytes, no cascade layers`)
