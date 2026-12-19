@@ -142,6 +142,41 @@ describe('install', () => {
     expect(pressed()).toEqual(['dark'])
   })
 
+  test("reads and writes the given window's storage, not the global one", () => {
+    const own = new Map<string, string>([[STORAGE_KEY, 'dark']])
+    const ownStorage: Storage = {
+      get length() {
+        return own.size
+      },
+      clear: () => own.clear(),
+      getItem: (key: string) => own.get(key) ?? null,
+      key: (index: number) => Array.from(own.keys())[index] ?? null,
+      removeItem: (key: string) => {
+        own.delete(key)
+      },
+      setItem: (key: string, value: string) => {
+        own.set(key, value)
+      },
+    }
+    localStorage.setItem(STORAGE_KEY, 'light')
+    const media = fakeMedia(false)
+    window.matchMedia = () => media
+    document.body.innerHTML =
+      '<button data-theme-choice="system" aria-pressed="false"><i></i></button>'
+    const other = new Proxy(window, {
+      get(target, prop) {
+        if (prop === 'localStorage') return ownStorage
+        const value: Window[keyof Window] = Reflect.get(target, prop, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    dispose = install(other)
+    expect(theme()).toBe('dark')
+    click('system')
+    expect(own.get(STORAGE_KEY)).toBe('system')
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('light')
+  })
+
   test('clicks elsewhere leave the choice alone', () => {
     localStorage.setItem(STORAGE_KEY, 'dark')
     mount(false)

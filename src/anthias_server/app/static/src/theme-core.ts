@@ -29,9 +29,11 @@ export function resolveTheme(choice: Choice, prefersDark: boolean): Theme {
   return choice
 }
 
-function storage(): Storage | null {
+// The window's own storage, not the global one: install() can be handed
+// another window (an iframe, a test double).
+function storage(win: Window): Storage | null {
   try {
-    return window.localStorage
+    return win.localStorage
   } catch {
     return null
   }
@@ -52,7 +54,7 @@ export function install(win: Window): () => void {
   const doc = win.document
   const root = doc.documentElement
   const media = win.matchMedia('(prefers-color-scheme: dark)')
-  let choice = readChoice(storage())
+  let choice = readChoice(storage(win))
 
   const apply = (): void => {
     root.dataset.theme = resolveTheme(choice, media.matches)
@@ -63,7 +65,7 @@ export function install(win: Window): () => void {
   const choose = (next: Choice): void => {
     choice = next
     try {
-      storage()?.setItem(STORAGE_KEY, next)
+      storage(win)?.setItem(STORAGE_KEY, next)
     } catch {
       // Not persisted, but still applied for this page.
     }

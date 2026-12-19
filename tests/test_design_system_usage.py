@@ -101,7 +101,7 @@ def _class_tokens(attrs: str) -> list[str]:
         tokens += value.replace(_DJANGO_PLACEHOLDER, ' ').split()
     for binding in _values(_BOUND_CLASS, attrs):
         for literal in _js_literals(binding):
-            tokens += literal.split()
+            tokens += literal.replace(_DJANGO_PLACEHOLDER, ' ').split()
     return tokens
 
 
@@ -169,34 +169,53 @@ _CREATE = re.compile(
 )
 
 
+def _call_arguments(text: str, start: int) -> str:
+    """The argument text of a call whose ``(`` ends just before
+    ``start``, up to its matching ``)``. Nested calls and parentheses
+    inside string literals don't end it early.
+    """
+    depth, i, quote = 1, start, ''
+    while i < len(text) and depth:
+        char = text[i]
+        if quote:
+            if char == '\\':
+                i += 1
+            elif char == quote:
+                quote = ''
+        elif char in '\'"`':
+            quote = char
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            depth -= 1
+        i += 1
+    return text[start : i - 1]
+
+
 def _script_classes(text: str, name: str = r'[\w$.\[\]()]+') -> list[str]:
     """Classes a script gives an element: ``className``, ``classList``
     (add, toggle, replace) and ``setAttribute('class', ...)``.
 
     ``name`` narrows it to one variable; by default every element counts.
     """
+    # `=` or `+=`, never a `==` / `===` comparison.
     sources = [
         m.group(1)
         for m in re.finditer(
-            rf'(?<![\w$]){name}\.className\s*\+?=\s*([^;\n]+)', text
+            rf'(?<![\w$]){name}\.className\s*\+?=(?!=)\s*([^;\n]+)', text
         )
     ]
-    sources += [
-        m.group(1)
-        for m in re.finditer(
-            rf'(?<![\w$]){name}\.classList\.(?:add|toggle|replace)'
-            r'\(([^)]*)\)',
-            text,
-        )
-    ]
-    sources += [
-        m.group(1)
-        for m in re.finditer(
-            rf'(?<![\w$]){name}\.setAttribute\(\s*[\'"]class[\'"]\s*,'
-            r'([^)]*)\)',
-            text,
-        )
-    ]
+    calls = (
+        rf'(?<![\w$]){name}\.classList\.(?:add|toggle|replace)\(',
+        rf'(?<![\w$]){name}\.setAttribute\(\s*(?=[\'"]class[\'"]\s*,)',
+    )
+    for call in calls:
+        for m in re.finditer(call, text):
+            arguments = _call_arguments(text, m.end())
+            if call.endswith(',)'):
+                # Drop the 'class' attribute name itself.
+                arguments = arguments.split(',', 1)[1]
+            sources.append(arguments)
     return [
         token
         for source in sources
@@ -241,6 +260,54 @@ def _undocumented_script_controls(
             shown = ' '.join(classes) or 'no class'
             problems.append(f'{label}:{line} {tag} ({shown})')
     return problems
+
+
+_BADGE_NAME = re.compile(r'(?:^|[_-])(?:badge|pill)(?:$|[_-])')
+
+
+def _bare_badges(class_sets: list[tuple[str, list[str]]]) -> list[str]:
+    """Class lists that name a badge or pill but aren't an app-badge.
+
+    A ``settings-section__badge`` or ``update-pill`` hook only adds
+    spacing on top of the component; on its own it renders as plain
+    text.
+    """
+    return [
+        f'{label} ({" ".join(names)})'
+        for label, names in class_sets
+        if 'app-badge' not in names
+        and any(
+            # app-* names are components (app-btn-pill is a button).
+            _BADGE_NAME.search(n) and not n.startswith('app-')
+            for n in names
+        )
+    ]
+
+
+def _hand_rolled_badges(
+    templates: Files | None = None, scripts: Files | None = None
+) -> list[str]:
+    class_sets: list[tuple[str, list[str]]] = []
+    for label, text in _template_files() if templates is None else templates:
+        for match in _TAG.finditer(text):
+            line = text.count('\n', 0, match.start()) + 1
+            class_sets.append(
+                (f'{label}:{line}', _class_tokens(match.group(2)))
+            )
+    for label, text in _script_files() if scripts is None else scripts:
+        for statement in text.split('\n'):
+            names = _script_classes(statement)
+            if names:
+                class_sets.append((label, names))
+    return _bare_badges(class_sets)
+
+
+def test_badges_and_pills_are_app_badges() -> None:
+    problems = _hand_rolled_badges()
+    assert not problems, (
+        'These name a badge or pill without the component. Add '
+        'app-badge (and a tone):\n  ' + '\n  '.join(problems)
+    )
 
 
 def _visual_utilities(
@@ -500,6 +567,38 @@ def test_script_control_rule_on_samples(script: str, flagged: bool) -> None:
 @pytest.mark.parametrize(
     ('markup', 'script', 'flagged'),
     [
+        (
+            '<span class="settings-section__badge">Experimental</span>',
+            '',
+            True,
+        ),
+        ("<span class='update-pill'>New</span>", '', True),
+        (
+            (
+                '<span class="app-badge app-badge--accent '
+                'settings-section__badge">Experimental</span>'
+            ),
+            '',
+            False,
+        ),
+        ('<span class="app-badge">x</span>', '', False),
+        ('', "el.className = 'splash-ip-pill'", True),
+        ('', "el.className = 'app-badge app-badge--lg splash-ip-pill'", False),
+        ('<span class="badges-list">', '', False),
+    ],
+)
+def test_badge_rule_on_samples(
+    markup: str, script: str, flagged: bool
+) -> None:
+    problems = _hand_rolled_badges(
+        [('sample.html', markup)], [('sample.ts', script)]
+    )
+    assert bool(problems) is flagged, problems
+
+
+@pytest.mark.parametrize(
+    ('markup', 'script', 'flagged'),
+    [
         ("<span class='rounded-full bg-warning-wash'>", '', True),
         ('<span class=shadow-md>', '', True),
         ('<span :class=\'on && "bg-accent"\'>', '', True),
@@ -508,6 +607,17 @@ def test_script_control_rule_on_samples(script: str, flagged: bool) -> None:
         ('', "el.classList.add('text-danger')", True),
         ('', 'el.classList.toggle("bg-scrim-5", on)', True),
         ('', "el.className = 'app-badge app-badge--warning'", False),
+        # A comparison is not an assignment.
+        ('', "if (el.className === 'rounded-lg') return", False),
+        # Arguments after a nested call still count.
+        ('', "el.classList.add(pick('a'), 'px-3', 'rounded-lg')", True),
+        ('', "el.setAttribute('class', cls('x') + ' shadow-md')", True),
+        # A template tag inside a bound literal doesn't hide a utility.
+        (
+            '<span :class="on && \'x{% if a %}y{% endif %} bg-accent\'">',
+            '',
+            True,
+        ),
     ],
 )
 def test_visual_utility_scan_on_samples(
