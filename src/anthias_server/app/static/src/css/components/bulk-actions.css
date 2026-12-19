@@ -136,10 +136,8 @@
   --fg: var(--color-accent-text);
   border-color: var(--color-accent-strong);
 }
-.bulk-flag-choice {
-  /* Keyboard focus lands on the hidden radio — surface it on the pill so
-   * the control is navigable without a mouse. */
-}
+/* Keyboard focus lands on the hidden radio — surface it on the pill so
+ * the control is navigable without a mouse. */
 .bulk-flag-choice__pill:has(input:focus-visible) {
   box-shadow: var(--focus-ring);
 }

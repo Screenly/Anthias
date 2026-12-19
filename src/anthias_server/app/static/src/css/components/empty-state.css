@@ -20,10 +20,8 @@
   font-size: 0.9rem;
   margin: 0 0 calc(var(--spacing) * 3);
 }
-.empty-state {
-  /* The call-to-action is an action (opens the Add modal), not
-   * navigation, so it's a <button> styled as a link. */
-}
+/* The call-to-action is an action (opens the Add modal), not
+ * navigation, so it's a <button> styled as a link. */
 .empty-state a,
 .empty-state .empty-state__action {
   font: inherit;

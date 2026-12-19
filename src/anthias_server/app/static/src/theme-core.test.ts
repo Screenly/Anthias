@@ -3,7 +3,7 @@
 // the Playwright tests in tests/test_theme_switch.py; these pin the
 // rules with a fake MediaQueryList so each case is one line.
 
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
 import {
   install,
@@ -15,26 +15,34 @@ import {
 type Listener = () => void
 
 function fakeMedia(initial: boolean) {
-  const listeners: Listener[] = []
+  const listeners = new Set<EventListenerOrEventListenerObject>()
+  const notify = (fn: EventListenerOrEventListenerObject): void => {
+    const event = new Event('change')
+    if (typeof fn === 'function') fn(event)
+    else fn.handleEvent(event)
+  }
   const media: MediaQueryList & { set(value: boolean): void } = {
     matches: initial,
     media: '(prefers-color-scheme: dark)',
     onchange: null,
-    addListener: (fn) => fn && listeners.push(() => fn.call(media, {} as MediaQueryListEvent)),
+    addListener: () => undefined,
     removeListener: () => undefined,
     addEventListener: (_type: string, fn: EventListenerOrEventListenerObject) =>
-      listeners.push(() =>
-        typeof fn === 'function' ? fn(new Event('change')) : fn.handleEvent(new Event('change')),
-      ),
-    removeEventListener: () => undefined,
+      listeners.add(fn),
+    removeEventListener: (_type: string, fn: EventListenerOrEventListenerObject) =>
+      listeners.delete(fn),
     dispatchEvent: () => true,
     set(value: boolean) {
       Object.defineProperty(media, 'matches', { value, configurable: true })
-      listeners.forEach((fn) => fn())
+      listeners.forEach(notify)
     },
   }
   return media
 }
+
+// Each test's install(), removed again afterwards so no listener from
+// one test fires in the next.
+let dispose: (() => void) | undefined
 
 function mount(prefersDark: boolean) {
   const media = fakeMedia(prefersDark)
@@ -46,7 +54,7 @@ function mount(prefersDark: boolean) {
       <button data-theme-choice="dark" aria-pressed="false"><i></i></button>
       <button data-theme-choice="system" aria-pressed="false"><i></i></button>
     </div>`
-  install(win)
+  dispose = install(win)
   return media
 }
 
@@ -59,6 +67,11 @@ const click = (choice: string) =>
   document
     .querySelector<HTMLElement>(`[data-theme-choice="${choice}"] i`)
     ?.click()
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+})
 
 beforeEach(() => {
   localStorage.clear()
@@ -135,5 +148,31 @@ describe('install', () => {
     document.body.click()
     expect(localStorage.getItem(STORAGE_KEY)).toBe('dark')
     expect(theme()).toBe('dark')
+  })
+
+  test('another tab clearing storage resets to system', () => {
+    localStorage.setItem(STORAGE_KEY, 'dark')
+    mount(false)
+    expect(theme()).toBe('dark')
+    window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }))
+    expect(theme()).toBe('light')
+    expect(pressed()).toEqual(['system'])
+  })
+
+  test('another tab choosing a theme applies here', () => {
+    mount(false)
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: STORAGE_KEY, newValue: 'dark' }),
+    )
+    expect(theme()).toBe('dark')
+  })
+
+  test('dispose removes every listener', () => {
+    const media = mount(false)
+    dispose?.()
+    dispose = undefined
+    click('dark')
+    media.set(true)
+    expect(theme()).toBe('light')
   })
 })

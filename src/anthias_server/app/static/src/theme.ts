@@ -9,7 +9,7 @@
  *
  * The choice lives in localStorage. "system" (or nothing stored) follows
  * prefers-color-scheme, live, so flipping the OS theme flips the page.
- * Toggles are any [data-theme-choice] buttons (_theme_toggle.html)
+ * Toggles are any [data-theme-choice] buttons (_theme_toggle.html), and
  * one document-level listener drives all of them, so the script works on
  * the pages that load no other JS (login, error pages).
  */

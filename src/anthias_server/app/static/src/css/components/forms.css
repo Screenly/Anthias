@@ -28,11 +28,8 @@
   background-color: var(--color-surface-tint);
   color: var(--color-fg-muted);
 }
-.app-input, .app-cfg-input,
-.app-select {
-  /* Full-strength faint ink, not muted ink at reduced opacity: the
-   * old 0.7 alpha put placeholder text at 3.4:1. */
-}
+/* Full-strength faint ink, not muted ink at reduced opacity: the
+ * old 0.7 alpha put placeholder text at 3.4:1. */
 .app-input::placeholder, .app-cfg-input::placeholder,
 .app-select::placeholder {
   color: var(--color-fg-faint);
@@ -68,15 +65,13 @@
   transform-origin: 0 0;
   font-weight: 500;
 }
-.app-floating {
-  /* A floating label and a visible placeholder claim the same spot. The
-   * label only lifts on :not(:placeholder-shown), which is false exactly
-   * while a placeholder is on screen, so a field carrying a real
-   * placeholder renders the label on top of the placeholder text. Fields
-   * that want the placeholder as a worked example opt into --lifted and
-   * keep the label raised from the start. The 1.4rem block padding above
-   * already reserves the room, so the placeholder lands clear of it. */
-}
+/* A floating label and a visible placeholder claim the same spot. The
+ * label only lifts on :not(:placeholder-shown), which is false exactly
+ * while a placeholder is on screen, so a field carrying a real
+ * placeholder renders the label on top of the placeholder text. Fields
+ * that want the placeholder as a worked example opt into --lifted and
+ * keep the label raised from the start. The 1.4rem block padding above
+ * already reserves the room, so the placeholder lands clear of it. */
 .app-floating > .app-input:focus ~ label, .app-floating > .app-cfg-input:focus ~ label,
 .app-floating > .app-input:not(:placeholder-shown) ~ label,
 .app-floating > .app-cfg-input:not(:placeholder-shown) ~ label,
@@ -87,13 +82,11 @@
   letter-spacing: 0.04em;
   font-weight: 600;
 }
-.app-floating {
-  /* A textarea scrolls its text through its own top padding, which is
-   * where the lifted label sits: pasting a long value scrolls to the
-   * caret and the lines run under the label. Mask that strip with the
-   * field's background, stopping short of the right edge so the
-   * scrollbar stays visible. */
-}
+/* A textarea scrolls its text through its own top padding, which is
+ * where the lifted label sits: pasting a long value scrolls to the
+ * caret and the lines run under the label. Mask that strip with the
+ * field's background, stopping short of the right edge so the
+ * scrollbar stays visible. */
 .app-floating:has(> textarea.app-input, > textarea.app-cfg-input)::before {
   content: "";
   position: absolute;
@@ -110,13 +103,11 @@
 .app-floating > textarea.app-input ~ label, .app-floating > textarea.app-cfg-input ~ label {
   z-index: 2;
 }
-.app-floating {
-  /* Size a textarea to its rows rather than the single-line 3.6rem, and
-   * let it grow with its content where field-sizing is supported, so a
-   * pasted value doesn't need to scroll at all. Past max-height, or in
-   * browsers without field-sizing, the mask above still keeps scrolled
-   * text out from under the label. */
-}
+/* Size a textarea to its rows rather than the single-line 3.6rem, and
+ * let it grow with its content where field-sizing is supported, so a
+ * pasted value doesn't need to scroll at all. Past max-height, or in
+ * browsers without field-sizing, the mask above still keeps scrolled
+ * text out from under the label. */
 .app-floating > textarea.app-input, .app-floating > textarea.app-cfg-input {
   height: auto;
   min-height: 3.6rem;
@@ -152,10 +143,8 @@
   background-position: center;
   background-repeat: no-repeat;
 }
-.app-check-input {
-  /* Partial selection (the section select-all when only some rows are
-   * ticked). Mirrors :checked but draws a dash instead of a tick. */
-}
+/* Partial selection (the section select-all when only some rows are
+ * ticked). Mirrors :checked but draws a dash instead of a tick. */
 .app-check-input:indeterminate {
   background-color: var(--color-link);
   border-color: var(--color-link);
@@ -236,10 +225,8 @@
   --fg: var(--color-accent-text);
   border-color: var(--color-accent-strong);
 }
-.weekday-picker {
-  /* The input itself is invisible, so the ring has to be drawn on the
-   * chip. Mirrors .app-check-input's focus treatment. */
-}
+/* The input itself is invisible, so the ring has to be drawn on the
+ * chip. Mirrors .app-check-input's focus treatment. */
 .weekday-picker .weekday:has(input:focus-visible) {
   outline: none;
   box-shadow: var(--focus-ring);

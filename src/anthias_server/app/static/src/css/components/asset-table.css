@@ -34,14 +34,12 @@
   background: var(--surface-scrim-5);
   opacity: 0.85;
 }
-.asset-table {
-  /* Below 640px (covers iPhone 13 at 390px and smaller phones),
-   * the 5-column layout with table-layout: fixed crushes the
-   * schedule-window text and the action-icons row. Switch to a
-   * stacked card per row: thead hidden, each cell labelled inline
-   * via attr(data-label), home rows use a 2-col grid for the
-   * duration/toggle/actions strip below the schedule window. */
-}
+/* Below 640px (covers iPhone 13 at 390px and smaller phones),
+ * the 5-column layout with table-layout: fixed crushes the
+ * schedule-window text and the action-icons row. Switch to a
+ * stacked card per row: thead hidden, each cell labelled inline
+ * via attr(data-label), home rows use a 2-col grid for the
+ * duration/toggle/actions strip below the schedule window. */
 @media (max-width: 640px) {
   .asset-table {
     table-layout: auto;
@@ -88,25 +86,20 @@
     color: var(--surface-text-muted);
     margin-bottom: 2px;
   }
-  .asset-table tbody td,
-  .asset-table tbody th {
-    /* Hide the synthetic label on cells that don't carry one
-     * (integrations table uses <th scope="row"> instead) and on
-     * cells flagged with data-no-label, e.g. the home asset name
-     * cell where the title is its own visible label. */
-  }
+  /* Hide the synthetic label on cells that don't carry one
+   * (integrations table uses <th scope="row"> instead) and on
+   * cells flagged with data-no-label, e.g. the home asset name
+   * cell where the title is its own visible label. */
   .asset-table tbody td:not([data-label])::before, .asset-table tbody td[data-no-label]::before,
   .asset-table tbody th:not([data-label])::before,
   .asset-table tbody th[data-no-label]::before {
     display: none;
   }
-  .asset-table {
-    /* Home rows: 2-column grid. The select checkbox (child 1) is
-     * lifted out of flow into the top-left corner; name (child 2)
-     * spans both columns, schedule + duration share row 2, toggle +
-     * actions share row 3. Right-aligned cells align their labels to
-     * match. */
-  }
+  /* Home rows: 2-column grid. The select checkbox (child 1) is
+   * lifted out of flow into the top-left corner; name (child 2)
+   * spans both columns, schedule + duration share row 2, toggle +
+   * actions share row 3. Right-aligned cells align their labels to
+   * match. */
   .asset-table tbody tr[data-asset-id] {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -240,11 +233,9 @@
 .asset-cell-name .drag-handle:active {
   cursor: grabbing;
 }
-.asset-cell-name {
-  /* The move menu the grip opens on click. A popover renders in the top
-   * layer, so it escapes the table's overflow and the card's stacking;
-   * home.ts places it beside the grip, since the UA default centres it. */
-}
+/* The move menu the grip opens on click. A popover renders in the top
+ * layer, so it escapes the table's overflow and the card's stacking;
+ * home.ts places it beside the grip, since the UA default centres it. */
 .asset-cell-name .reorder-menu {
   position: fixed;
   inset: auto;

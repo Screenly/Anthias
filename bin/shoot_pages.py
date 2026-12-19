@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Browser, Page
 
 REPO = Path(__file__).resolve().parent.parent
 STATIC_ROOT = REPO / 'src/anthias_server/app'
@@ -171,6 +171,59 @@ def _choose_theme(page: Page, theme: str) -> bool:
     return True
 
 
+def _shoot(page: Page, url: str, theme: str, shot: Path, choose: bool) -> bool:
+    """Load one page in `theme` and screenshot it.
+
+    With `choose`, pick the theme through the toggle first (and reload
+    so the page boots into it). Returns whether the theme is now chosen.
+    """
+    page.goto(url, wait_until='networkidle')
+    chosen = choose and _choose_theme(page, theme)
+    if chosen:
+        page.reload(wait_until='networkidle')
+    actual = page.evaluate(
+        "document.documentElement.getAttribute('data-theme')"
+    )
+    if actual != theme:
+        print(f'  ! {shot.name}: theme is {actual}, not {theme}')
+    page.screenshot(path=str(shot), full_page=True)
+    print(f'  . {shot.name}')
+    return chosen
+
+
+def _capture_context(
+    browser: Browser,
+    names: list[str],
+    port: int,
+    out: Path,
+    theme: str,
+    viewport: tuple[str, tuple[int, int]],
+) -> None:
+    """Screenshot every page at one viewport in one theme."""
+    vp_name, (width, height) = viewport
+    context = browser.new_context(
+        viewport={'width': width, 'height': height},
+        device_scale_factor=2,
+        # The OS preference, so a page captured before the toggle is
+        # reached (System) resolves the same way.
+        color_scheme='dark' if theme == 'dark' else 'light',
+    )
+    page = context.new_page()
+    chosen = False
+    for name in names:
+        chosen = (
+            _shoot(
+                page,
+                f'http://127.0.0.1:{port}/_shots_tmp/{name}.html',
+                theme,
+                out / f'{name}-{theme}-{vp_name}.png',
+                choose=not chosen,
+            )
+            or chosen
+        )
+    context.close()
+
+
 def _capture(
     names: list[str], port: int, out: Path, themes: list[str]
 ) -> None:
@@ -180,34 +233,8 @@ def _capture(
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for theme in themes:
-            for vp_name, (width, height) in VIEWPORTS.items():
-                context = browser.new_context(
-                    viewport={'width': width, 'height': height},
-                    device_scale_factor=2,
-                    # The OS preference, so a page captured before the
-                    # toggle is reached (System) resolves the same way.
-                    color_scheme='dark' if theme == 'dark' else 'light',
-                )
-                page = context.new_page()
-                chosen = False
-                for name in names:
-                    page.goto(
-                        f'http://127.0.0.1:{port}/_shots_tmp/{name}.html',
-                        wait_until='networkidle',
-                    )
-                    if not chosen:
-                        chosen = _choose_theme(page, theme)
-                        if chosen:
-                            page.reload(wait_until='networkidle')
-                    actual = page.evaluate(
-                        "document.documentElement.getAttribute('data-theme')"
-                    )
-                    if actual != theme:
-                        print(f'  ! {name}: theme is {actual}, not {theme}')
-                    shot = out / f'{name}-{theme}-{vp_name}.png'
-                    page.screenshot(path=str(shot), full_page=True)
-                    print(f'  . {shot.name}')
-                context.close()
+            for viewport in VIEWPORTS.items():
+                _capture_context(browser, names, port, out, theme, viewport)
         browser.close()
 
 

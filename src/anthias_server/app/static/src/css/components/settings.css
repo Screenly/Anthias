@@ -38,12 +38,10 @@
   display: flex;
   gap: calc(var(--spacing) * 2);
 }
-.settings-section {
-  /* Same shape as `> header`: description on the left, actions on the
-   * right. The class was in settings.html with no rule behind it, so
-   * each import provider's button stacked under its description
-   * instead of sitting beside it. */
-}
+/* Same shape as `> header`: description on the left, actions on the
+ * right. The class was in settings.html with no rule behind it, so
+ * each import provider's button stacked under its description
+ * instead of sitting beside it. */
 .settings-section .settings-section__row {
   display: flex;
   flex-wrap: wrap;

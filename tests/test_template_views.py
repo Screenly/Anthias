@@ -3964,10 +3964,16 @@ def test_no_bootstrap_data_attributes_in_templates() -> None:
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
-    attr = re.compile(r'\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy)\s*=')
+    # Keep in step with DATA_ATTR in bin/check-no-bootstrap.ts.
+    attr = re.compile(
+        r'\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy|slide-to|slide'
+        r'|parent)\s*='
+    )
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
     seen = [
         f'{path.name}: data-{match[1]}'
-        for path in sorted(root.glob('*/templates/**/*.html'))
+        for path in paths
         for match in attr.finditer(path.read_text())
     ]
     assert not seen, (
@@ -3988,9 +3994,11 @@ def test_templates_draw_no_fixed_colour_logo() -> None:
 
     root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
     banned = ('img/dark.svg', 'img/square-dark.svg', 'img/color.svg')
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
     seen = [
         f'{path.name}: {name}'
-        for path in sorted(root.glob('*/templates/**/*.html'))
+        for path in paths
         for name in banned
         if name in path.read_text()
     ]
@@ -3999,7 +4007,8 @@ def test_templates_draw_no_fixed_colour_logo() -> None:
     )
     wordmark = (root / 'app/templates/_wordmark.html').read_text()
     assert 'fill="currentColor"' in wordmark
-    assert 'fill="#' not in wordmark and 'fill="black"' not in wordmark
+    assert 'fill="#' not in wordmark
+    assert 'fill="black"' not in wordmark
 
 
 def test_bootstrap_is_not_in_package_dependencies() -> None:
@@ -4150,7 +4159,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     # class attribute fragmented by an `{% if %}` surfaces both branches
     # as discrete tokens.
     django_tag_re = re.compile(r'\{%[^%]*%\}|\{\{[^}]*\}\}')
-    class_attr_re = re.compile(r'class="([^"]+)"')
+    class_attr_re = re.compile(r'class=(?:"([^"]+)"|\'([^\']+)\')')
 
     templates = Path(__file__).resolve().parent.parent / (
         'src/anthias_server/app/templates'
@@ -4158,7 +4167,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     seen: list[str] = []
     for path in templates.rglob('*.html'):
         for match in class_attr_re.finditer(path.read_text()):
-            cleaned = django_tag_re.sub(' ', match.group(1))
+            cleaned = django_tag_re.sub(' ', match[1] or match[2])
             for tok in cleaned.split():
                 if tok in forbidden_exact:
                     seen.append(f'{path.name}: {tok}')

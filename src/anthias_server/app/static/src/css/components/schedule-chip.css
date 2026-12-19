@@ -11,7 +11,7 @@
 /* Chip palette is exposed through context tokens so each surface picks
  * its own three-colour set (bg / text / border) without per-child
  * .surface--active rules. Defaults below are for light surface; the
- * .surface--active block down in section 4 flips them to the dark-
+ * .surface--active block below flips them to the dark-
  * surface chip palette (yellow accent, deeper-green --all variant). */
 .surface {
   --chip-neutral-bg: var(--color-scrim-5);
@@ -23,6 +23,12 @@
   --chip-all-bg: var(--color-success-wash);
   --chip-all-text: var(--color-success-on-wash);
   --chip-all-edge: var(--color-success-edge);
+  /* Schedule-window dot tokens (see .schedule-window__dot below): the
+   * live-dot fill and outer ring shift on the dark active surface,
+   * where success-bright reads better than --color-success. */
+  --window-dot-default-ring: var(--color-scrim-4);
+  --window-live-fill: var(--color-success);
+  --window-live-ring: var(--color-success-ring);
 }
 
 .surface--active {
@@ -37,6 +43,9 @@
   --chip-all-edge: var(--color-success-edge-strong);
   /* --chip-day-* inherits the light-surface defaults; that palette
    * already reads cleanly on the gradient. */
+  --window-dot-default-ring: var(--color-paper-5);
+  --window-live-fill: var(--color-success-bright);
+  --window-live-ring: var(--color-success-wash);
 }
 
 .schedule-chip {
@@ -78,23 +87,6 @@
   align-items: center;
   gap: calc(var(--spacing) * 2);
   min-width: 0;
-}
-
-/* Schedule-window state-color set is also exposed through chip-style
- * context tokens so the live-dot fill and outer ring can shift on the
- * dark active surface (where success-bright reads better than the
- * regular --color-success). Sets default to light-surface palette;
- * .surface--active flips just the live-state pair. */
-.surface {
-  --window-dot-default-ring: var(--color-scrim-4);
-  --window-live-fill: var(--color-success);
-  --window-live-ring: var(--color-success-ring);
-}
-
-.surface--active {
-  --window-dot-default-ring: var(--color-paper-5);
-  --window-live-fill: var(--color-success-bright);
-  --window-live-ring: var(--color-success-wash);
 }
 
 .schedule-window__dot {

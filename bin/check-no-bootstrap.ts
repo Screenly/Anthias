@@ -142,13 +142,30 @@ const report = (path: string, line: number, what: string): void => {
 }
 
 // Strip Django tags so a class list split by {% if %} surfaces both
-// branches as separate tokens.
-const DJANGO_TAG = /\{%[\s\S]*?%\}|\{\{[\s\S]*?\}\}/g
+// branches as separate tokens. A scan rather than a lazy regex, which
+// backtracks badly on an unclosed tag.
+function stripDjangoTags(value: string): string {
+  let out = ''
+  let i = 0
+  while (i < value.length) {
+    const open = value.slice(i, i + 2)
+    const close = open === '{%' ? '%}' : open === '{{' ? '}}' : ''
+    const end = close ? value.indexOf(close, i + 2) : -1
+    if (end === -1) {
+      out += value[i]
+      i++
+    } else {
+      out += ' '
+      i = end + 2
+    }
+  }
+  return out
+}
 const STRING_LITERAL = /'([^']*)'|`([^`]*)`|"([^"]*)"/g
 const DATA_ATTR = /\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy|slide|slide-to|parent)\s*=/g
 
 function checkTokens(path: string, line: number, value: string): void {
-  for (const token of value.replace(DJANGO_TAG, ' ').split(/\s+/)) {
+  for (const token of stripDjangoTags(value).split(/\s+/)) {
     if (!token || /[{}$]/.test(token)) continue
     if (isBootstrap(token)) report(path, line, `Bootstrap class "${token}"`)
   }
@@ -172,10 +189,11 @@ const templates = [
 ]
 for (const path of templates) {
   const text = readFileSync(path, 'utf8')
-  for (const m of text.matchAll(/(:|x-bind:)?class="([^"]*)"/g)) {
+  for (const m of text.matchAll(/(:|x-bind:)?class=(?:"([^"]*)"|'([^']*)')/g)) {
     const line = lineOf(text, m.index ?? 0)
-    if (m[1]) checkLiterals(path, line, m[2])
-    else checkTokens(path, line, m[2])
+    const value = m[2] ?? m[3] ?? ''
+    if (m[1]) checkLiterals(path, line, value)
+    else checkTokens(path, line, value)
   }
   checkDataAttributes(path, text)
 }
@@ -185,22 +203,43 @@ const scripts = walk(join(STATIC, 'src'), ['.ts']).filter(
 )
 for (const path of scripts) {
   const text = readFileSync(path, 'utf8')
-  const sites = [
-    /\bclassName\s*=\s*([^;\n]+)/g,
-    /\bclassList\.(?:add|remove|toggle|replace|contains)\(([^)]*)\)/g,
-    /\bclass="([^"]*)"/g,
+  // `literals`: the match is code, so check the string literals in it;
+  // otherwise it is a class list already.
+  const sites: { re: RegExp; literals: boolean }[] = [
+    { re: /\bclassName\s*=\s*([^;\n]+)/g, literals: true },
+    { re: /\bclassList\.(?:add|remove|toggle|replace|contains)\(([^)]*)\)/g, literals: true },
+    { re: /\bclass=(?:"([^"]*)"|'([^']*)')/g, literals: false },
   ]
-  for (const re of sites) {
+  for (const { re, literals } of sites) {
     for (const m of text.matchAll(re)) {
       const line = lineOf(text, m.index ?? 0)
-      if (re.source.startsWith('\\bclass=')) checkTokens(path, line, m[1])
-      else checkLiterals(path, line, m[1])
+      const value = m[1] ?? m[2] ?? ''
+      if (literals) checkLiterals(path, line, value)
+      else checkTokens(path, line, value)
     }
   }
   checkDataAttributes(path, text)
-  for (const m of text.matchAll(/from\s+['"](bootstrap|bootstrap\/[^'"]*|@popperjs\/core)['"]|\bbootstrap\.(Modal|Tooltip|Dropdown|Collapse|Toast|Popover|Offcanvas)\b/g)) {
+  // Static (`from '...'`), side-effect (`import '...'`), dynamic
+  // (`import('...')`) and CommonJS (`require('...')`) imports, plus the
+  // global namespace.
+  for (const m of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"](bootstrap|bootstrap\/[^'"]*|@popperjs\/core)['"]|\bbootstrap\.(Modal|Tooltip|Dropdown|Collapse|Toast|Popover|Offcanvas)\b/g)) {
     report(path, lineOf(text, m.index ?? 0), `Bootstrap JS "${m[0]}"`)
   }
+}
+
+/** Every selector or at-rule prelude: the text before each `{`. */
+function preludes(css: string): { prelude: string; index: number }[] {
+  const out: { prelude: string; index: number }[] = []
+  let start = 0
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') {
+      out.push({ prelude: css.slice(start, i), index: start })
+      start = i + 1
+    } else if (css[i] === '}' || css[i] === ';') {
+      start = i + 1
+    }
+  }
+  return out
 }
 
 // A component file may not define a Bootstrap name, even one no
@@ -210,12 +249,11 @@ for (const path of sheets) {
   const text = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, m =>
     m.replace(/[^\n]/g, ' '),
   )
-  for (const m of text.matchAll(/([^{}]+)\{/g)) {
-    const prelude = m[1]
+  for (const { prelude, index } of preludes(text)) {
     if (prelude.trim().startsWith('@')) continue
     for (const cls of prelude.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) {
       if (isBootstrap(cls[1])) {
-        report(path, lineOf(text, (m.index ?? 0) + (cls.index ?? 0)), `Bootstrap selector ".${cls[1]}"`)
+        report(path, lineOf(text, index + (cls.index ?? 0)), `Bootstrap selector ".${cls[1]}"`)
       }
     }
   }

@@ -86,7 +86,7 @@
   letter-spacing: -0.01em;
   flex: 1 1 auto;
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .modal-card__close {

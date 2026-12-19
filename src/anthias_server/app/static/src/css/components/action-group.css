@@ -44,14 +44,20 @@
   background: color-mix(in oklab, var(--color-warning-wash) 80%, var(--color-ink));
   outline: none;
 }
-.error-pill {
-  /* A darker wash alone is not a focus indicator anyone can find. */
-}
+/* A darker wash alone is not a focus indicator anyone can find. */
 .error-pill:focus-visible {
   box-shadow: var(--focus-ring);
 }
 .error-pill:active {
   transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .error-pill {
+    transition: background 120ms ease;
+  }
+  .error-pill:active {
+    transform: none;
+  }
 }
 
 /* Banner shown at the top of the Edit Asset modal when the row
@@ -108,10 +114,8 @@
   flex-shrink: 0;
   align-self: flex-start;
 }
-.modal-alert {
-  /* GUI alternative to the ffmpeg recipe: numbered HandBrake steps for
-   * operators who'd rather not use a terminal. */
-}
+/* GUI alternative to the ffmpeg recipe: numbered HandBrake steps for
+ * operators who'd rather not use a terminal. */
 .modal-alert .modal-alert__handbrake {
   margin-top: 0.7rem;
 }

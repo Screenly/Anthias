@@ -517,8 +517,12 @@ _TEMPLATE_COMMENT = re.compile(
     re.DOTALL,
 )
 _STYLE_BLOCK = re.compile(r'<style[^>]*>(.*?)</style>', re.DOTALL)
-_TAG = re.compile(r'<[a-zA-Z][^<>]*>')
-_ATTR_VALUE = re.compile(r'[\w:.@-]+\s*=\s*(?:"([^"]*)"|\'([^\']*)\')')
+# Quote-aware, so `x-show="n > 2"` does not end the tag early.
+_TAG = re.compile(r"""<[a-zA-Z](?:"[^"]*"|'[^']*'|[^<>"'])*>""")
+# Double-quoted, single-quoted or unquoted (`fill=#fff`).
+_ATTR_VALUE = re.compile(
+    r"""[\w:.@-]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"""
+)
 
 
 def _template_colour_contexts(text: str) -> list[tuple[int, str]]:
@@ -533,7 +537,7 @@ def _template_colour_contexts(text: str) -> list[tuple[int, str]]:
     found = [(m.start(1), m[1]) for m in _STYLE_BLOCK.finditer(text)]
     for tag in _TAG.finditer(text):
         for attr in _ATTR_VALUE.finditer(tag[0]):
-            value = attr[1] if attr[1] is not None else attr[2]
+            value = next(v for v in attr.groups() if v is not None)
             found.append((tag.start(), value))
     return found
 
@@ -566,10 +570,20 @@ def test_template_colour_scan_sees_attributes() -> None:
         '<div style="color: rgb(0 0 0)"></div>'
         '<style>.x { color: #123456 }</style>'
         '{# a #abcdef in a comment is fine #}'
+        # A `>` inside a quoted value must not end the tag early.
+        '<div x-show="n > 2" style="color: #0a0b0c"></div>'
+        '<rect fill=#fff />'
     )
     values = ' '.join(v for _, v in _template_colour_contexts(sample))
     hits = _COLOUR_LITERAL.findall(values)
-    assert sorted(hits) == ['#123456', '#555555', '#FFFFFF', 'rgb(']
+    assert sorted(hits) == [
+        '#0a0b0c',
+        '#123456',
+        '#555555',
+        '#FFFFFF',
+        '#fff',
+        'rgb(',
+    ]
 
 
 _SOURCE = re.compile(r'@source\s+"([^"]+)"')
@@ -813,6 +827,23 @@ def test_every_root_template_boots_the_theme_before_styles() -> None:
         assert style == -1 or boot < text.rfind('<link', 0, style), (
             f'{name}: the theme boot must come before the stylesheets'
         )
+
+
+def test_webview_pages_use_the_layer_free_stylesheet() -> None:
+    """The pages the device's own webview renders link the legacy sheet.
+
+    On Pi 1-3 that webview is QtWebEngine 5.15 (Chromium 87), which drops
+    every @layer block, so tailwind.css would leave these pages unstyled.
+    bin/build-legacy-css.ts flattens it; bin/legacy-css.test.ts covers
+    the transform.
+    """
+    for name in ('splash-page.html', 'hotspot.html'):
+        text = _TEMPLATE_COMMENT.sub('', (TEMPLATES / name).read_text())
+        assert "'dist/css/tailwind.legacy.css'" in text, name
+        assert "'dist/css/tailwind.css'" not in text, name
+    package = (REPO / 'package.json').read_text()
+    assert 'bin/build-legacy-css.ts' in package
+    assert 'bun run build:css:legacy' in package
 
 
 def test_theme_toggle_is_on_every_interactive_root() -> None:

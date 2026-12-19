@@ -4,7 +4,8 @@
   Alpine and works on the login and error pages, which load no other JS.
   Pass `theme_toggle_class` to place it.
 {% endcomment %}
-<div class="theme-toggle {{ theme_toggle_class|default:'' }}" role="group" aria-label="Colour theme">
+<fieldset class="theme-toggle {{ theme_toggle_class|default:'' }}">
+  <legend class="sr-only">Colour theme</legend>
   <button type="button" class="theme-toggle__option" data-theme-choice="light" aria-pressed="false" title="Light theme">
     <i class="ti ti-sun" aria-hidden="true"></i><span class="sr-only">Light</span>
   </button>
@@ -14,4 +15,4 @@
   <button type="button" class="theme-toggle__option" data-theme-choice="system" aria-pressed="false" title="Match the system theme">
     <i class="ti ti-device-desktop" aria-hidden="true"></i><span class="sr-only">System</span>
   </button>
-</div>
+</fieldset>

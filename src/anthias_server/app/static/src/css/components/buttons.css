@@ -45,10 +45,8 @@
   color: var(--color-accent-text);
   box-shadow: var(--shadow-md);
 }
-.app-btn-primary {
-  /* The lift shadow above would otherwise replace .app-btn's ring, and
-   * the primary action is the last button to lose its focus indicator. */
-}
+/* The lift shadow above would otherwise replace .app-btn's ring, and
+ * the primary action is the last button to lose its focus indicator. */
 .app-btn-primary:focus-visible {
   box-shadow: var(--focus-ring), var(--shadow-md);
 }

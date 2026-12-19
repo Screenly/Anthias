@@ -15,6 +15,10 @@
   border-radius: var(--radius-pill);
   background: var(--color-paper-8);
   border: 1px solid var(--color-paper-16);
+  /* It is a fieldset (with a visually hidden legend) for the group
+   * semantics; drop the UA min-content floor and margin. */
+  margin: 0;
+  min-width: 0;
 }
 .theme-toggle .theme-toggle__option {
   display: inline-grid;

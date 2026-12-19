@@ -38,17 +38,15 @@
   color: var(--color-fg-muted);
   margin: 0;
 }
-.stat-card {
-  /* Two-line layout: label on top, value-block flex-grows so cards
-   * with extra content (donut + legend, loadavg bars) bottom-align
-   * their footer meta the same way as compact text cards. */
-}
+/* Two-line layout: label on top, value-block flex-grows so cards
+ * with extra content (donut + legend, loadavg bars) bottom-align
+ * their footer meta the same way as compact text cards. */
 .stat-card .stat-card__value {
   font-size: 1.35rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   margin-top: auto;
   /* Unclassed only: the update pill is an <a> in here too, and
    * inheriting the card's ink put its label at 1.1:1 on the yellow in
@@ -60,13 +58,11 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
-.stat-card .stat-card__value a:hover {
+.stat-card .stat-card__value a:not([class]):hover {
   text-decoration: underline;
 }
-.stat-card {
-  /* Variant for monospace identifier values (MAC, version) so the
-   * typography reads as 'identifier' instead of 'headline number'. */
-}
+/* Variant for monospace identifier values (MAC, version) so the
+ * typography reads as 'identifier' instead of 'headline number'. */
 .stat-card .stat-card__value--mono {
   font-size: 1rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -85,24 +81,22 @@
 .stat-card .stat-card__meta a:hover {
   text-decoration: underline;
 }
-.stat-card {
-  /* Variant for advisory/warning text inside a stat card. Used by the
-   * low-RAM badge on Memory, and only there: the Power supply and
-   * Storage cards carry their severity on a coloured verdict and an
-   * icon instead, so tinting their body copy as well said the same
-   * thing a third time and cost legibility. The badge has no verdict
-   * above it, so its icon, its bold lead-in and this tint are the
-   * whole signal.
-   *
-   * The -on-wash ink, NOT --color-warning. The fill colour is
-   * #f59e0b, which on a white .stat-card measures 2.15:1 — under half
-   * the 4.5:1 AA needs for body text, and visibly unreadable at this
-   * size. The token next to it exists precisely for text and measures
-   * 9.15:1. Same hue family, same signal, legible.
-   *
-   * Measured on a live device, not eyeballed: the amber paragraph on
-   * the Storage card was the worst thing on the page. */
-}
+/* Variant for advisory/warning text inside a stat card. Used by the
+ * low-RAM badge on Memory, and only there: the Power supply and
+ * Storage cards carry their severity on a coloured verdict and an
+ * icon instead, so tinting their body copy as well said the same
+ * thing a third time and cost legibility. The badge has no verdict
+ * above it, so its icon, its bold lead-in and this tint are the
+ * whole signal.
+ *
+ * The -on-wash ink, NOT --color-warning. The fill colour is
+ * #f59e0b, which on a white .stat-card measures 2.15:1 — under half
+ * the 4.5:1 AA needs for body text, and visibly unreadable at this
+ * size. The token next to it exists precisely for text and measures
+ * 9.15:1. Same hue family, same signal, legible.
+ *
+ * Measured on a live device, not eyeballed: the amber paragraph on
+ * the Storage card was the worst thing on the page. */
 .stat-card .stat-card__meta--warn {
   color: var(--color-warning-on-wash);
   margin-top: 0.5rem;
@@ -195,15 +189,13 @@
    * own column rather than pushing the grid wider. */
   overflow-wrap: anywhere;
 }
-.readout {
-  /* No severity variant on the text itself: tinting the value would
-   * put a coloured typeface under body-sized text where it reads
-   * worst. Rows that carry a state (Display health) say it with a
-   * .health-pill beside the value and an accent on the key instead;
-   * see .readout--graded below. */
-  /* Below the narrow breakpoint the two columns would leave the value
-   * column too tight to read, so stack them. */
-}
+/* No severity variant on the text itself: tinting the value would
+ * put a coloured typeface under body-sized text where it reads
+ * worst. Rows that carry a state (Display health) say it with a
+ * .health-pill beside the value and an accent on the key instead;
+ * see .readout--graded below. */
+/* Below the narrow breakpoint the two columns would leave the value
+ * column too tight to read, so stack them. */
 @media (max-width: 420px) {
   .readout {
     grid-template-columns: 1fr;
@@ -306,29 +298,13 @@
 }
 
 /* ----------------------------------------------------------------------
- * Device alert banners (_device_alerts.html and the per-diagnostic
- * templates it includes: _power_warning.html, _storage_warning.html)
- *
- * Sit between the fixed navbar and <main> on every page. Light
- * surface rather than the page's dark ground so they read as an
- * interruption rather than as chrome. An operator should notice one
- * before they notice their content.
- * ----------------------------------------------------------------------
- * One component, not one per diagnostic. The under-voltage and
- * memory-card warnings are the two failures a Raspberry Pi actually
- * dies of, they can be true at the same time, and they are the same
- * kind of statement to the operator: something physical is wrong,
- * here is what to do about it. Giving them a shared block is what
- * keeps a stack of two from looking like two different products. */
-.device-alerts {
-  /* No gap rule here on purpose. `> * + *` and `.device-alert` have
-   * identical specificity (0,1,0) and .device-alert is declared
-   * later, so its own margin-top wins and any value set here would be
-   * dead code describing spacing that never happened. The banners
-   * keep their own margin, which also means a single one renders
-   * identically to how the under-voltage banner did before it had
-   * company. */
-}
+/* No gap rule here on purpose. `> * + *` and `.device-alert` have
+ * identical specificity (0,1,0) and .device-alert is declared
+ * later, so its own margin-top wins and any value set here would be
+ * dead code describing spacing that never happened. The banners
+ * keep their own margin, which also means a single one renders
+ * identically to how the under-voltage banner did before it had
+ * company. */
 
 /* Built on --color-surface like every .stat-card, so it reads as part
  * of the product rather than as a foreign alert widget dropped onto
@@ -398,11 +374,9 @@
   line-height: 1.3;
   color: var(--alert-ink);
 }
-.device-alert {
-  /* Body copy stays --color-fg, not the severity ink: tinting a
-   * whole paragraph red costs legibility and buys no extra signal
-   * once the rail, chip and title have carried it. */
-}
+/* Body copy stays --color-fg, not the severity ink: tinting a
+ * whole paragraph red costs legibility and buys no extra signal
+ * once the rail, chip and title have carried it. */
 .device-alert__lede {
   margin: calc(var(--spacing) * 2) 0 0;
   font-size: 0.9375rem;
@@ -433,10 +407,8 @@
 .device-alert__advice::marker {
   color: var(--alert-accent);
 }
-.device-alert__advice {
-  /* The one recommendation that actually resolves this, lifted out
-   * of the body colour so it survives a skim. */
-}
+/* The one recommendation that actually resolves this, lifted out
+ * of the body colour so it survives a skim. */
 .device-alert__advice strong {
   color: var(--alert-ink);
 }
@@ -474,12 +446,10 @@
   box-shadow: var(--focus-ring);
   outline: none;
 }
-.device-alert {
-  /* Stack below the lg breakpoint the navbar already uses. The advice
-   * list is the payload, so it keeps full width and the Details
-   * affordance drops beneath it, indented to the body's text column
-   * rather than squeezing the copy into a narrow gutter. */
-}
+/* Stack below the lg breakpoint the navbar already uses. The advice
+ * list is the payload, so it keeps full width and the Details
+ * affordance drops beneath it, indented to the body's text column
+ * rather than squeezing the copy into a narrow gutter. */
 @media (max-width: 720px) {
   .device-alert {
     flex-wrap: wrap;
