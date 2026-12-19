@@ -5612,3 +5612,40 @@ def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
         assert text in legend
     for level in ('ok', 'warn', 'fail'):
         assert f'data-health-state="{level}"' in legend
+
+
+@pytest.mark.django_db
+@mock.patch(
+    'anthias_server.app.page_context.diagnostics.cec_available',
+    return_value=True,
+)
+@mock.patch('anthias_server.app.views._web_tls_context')
+def test_settings_badges_are_design_system_badges(
+    web_tls_mock: Any, _cec_available_mock: Any, client: Client
+) -> None:
+    """Self-signed (certificate) and Experimental (Display power).
+
+    Both need hardware or a certificate on a real device, so the probes
+    are mocked; the view and template are real.
+    """
+    web_tls_mock.return_value = {
+        'mode': 'default',
+        'domain': '',
+        'node_fingerprint': 'AB:CD',
+        'certificate': {
+            'subject': 'anthias.local',
+            'sans': ['anthias.local'],
+            'issuer': 'anthias.local',
+            'self_signed': True,
+            'not_after': timezone.now(),
+        },
+    }
+    body = client.get(reverse('anthias_app:settings')).content.decode()
+    assert (
+        '<span class="app-badge settings-section__badge">Self-signed</span>'
+        in body
+    )
+    assert (
+        '<span class="app-badge app-badge--accent settings-section__badge" '
+        'aria-label="Experimental feature">Experimental</span>'
+    ) in body

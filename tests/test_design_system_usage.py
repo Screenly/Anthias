@@ -35,10 +35,18 @@ _TEMPLATE_COMMENT = re.compile(
 _DJANGO_TAG = re.compile(r'\{%.*?%\}|\{\{.*?\}\}', re.DOTALL)
 _INCLUDE = re.compile(r'\{%\s*include\s+["\']([^"\']+)["\']')
 _TAG = re.compile(r'<([a-zA-Z][\w-]*)((?:"[^"]*"|\'[^\']*\'|[^<>"\'])*)>')
-_CLASS = re.compile(r'(?<![\w:-])class="([^"]*)"')
-_BOUND_CLASS = re.compile(r'(?:^|\s)(?::|x-bind:)class="([^"]*)"')
-_QUOTED = re.compile(r"'([^']*)'")
-_TYPE = re.compile(r'(?<![\w:-])type="([^"]*)"')
+# An attribute value in any of HTML's three forms: "double", 'single'
+# or unquoted.
+_VALUE = r"""\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"""
+_CLASS = re.compile(r'(?<![\w:.-])class' + _VALUE, re.IGNORECASE)
+_BOUND_CLASS = re.compile(r'(?<![\w-])(?::|x-bind:)class' + _VALUE)
+_TYPE = re.compile(r'(?<![\w:.-])type' + _VALUE, re.IGNORECASE)
+# A string literal in a JS expression (an Alpine binding or TS source).
+_JS_STRING = re.compile(r"""'([^'\\]*)'|"([^"\\]*)"|`([^`]*)`""")
+# Template variables and tags inside a value render to something the
+# scan can't know; this placeholder keeps the value's shape (no spaces,
+# so an unquoted value stays one token) and is dropped afterwards.
+_DJANGO_PLACEHOLDER = '\x00'
 _CONTROLS = {'button', 'input', 'select', 'textarea'}
 
 # Visual utilities a component should own. Matched after any variant
@@ -68,13 +76,31 @@ def _find_template(name: str) -> Path:
     raise AssertionError(f'design page includes a missing template: {name}')
 
 
+def _values(pattern: re.Pattern[str], attrs: str) -> list[str]:
+    """Every value of one attribute, whichever quoting it uses."""
+    return [''.join(groups) for groups in pattern.findall(attrs)]
+
+
+def _js_literals(source: str) -> list[str]:
+    """The static text of every string literal in a JS expression.
+
+    A template literal's ``${...}`` holes are dropped; the fixed text
+    around them is what names classes.
+    """
+    return [
+        re.sub(r'\$\{[^}]*\}', ' ', ''.join(groups))
+        for groups in _JS_STRING.findall(source)
+    ]
+
+
 def _class_tokens(attrs: str) -> list[str]:
     """Static class names, plus names quoted in a `:class` binding."""
+    attrs = _DJANGO_TAG.sub(_DJANGO_PLACEHOLDER, attrs)
     tokens: list[str] = []
-    for value in _CLASS.findall(attrs):
-        tokens += _DJANGO_TAG.sub(' ', value).split()
-    for binding in _BOUND_CLASS.findall(attrs):
-        for literal in _QUOTED.findall(binding):
+    for value in _values(_CLASS, attrs):
+        tokens += value.replace(_DJANGO_PLACEHOLDER, ' ').split()
+    for binding in _values(_BOUND_CLASS, attrs):
+        for literal in _js_literals(binding):
             tokens += literal.split()
     return tokens
 
@@ -103,8 +129,7 @@ def _design_registry() -> set[str]:
 def _is_exempt_input(tag: str, attrs: str, classes: list[str]) -> bool:
     if tag != 'input':
         return False
-    kind = _TYPE.search(attrs)
-    if kind and kind.group(1) == 'hidden':
+    if 'hidden' in (v.lower() for v in _values(_TYPE, attrs)):
         return True
     return (
         'hidden' in classes
@@ -112,10 +137,18 @@ def _is_exempt_input(tag: str, attrs: str, classes: list[str]) -> bool:
     )
 
 
-def _undocumented_template_controls(registry: set[str]) -> list[str]:
+Files = list[tuple[str, str]]
+
+
+def _template_files() -> Files:
+    return [(path.name, _read(path)) for path in _templates()]
+
+
+def _undocumented_template_controls(
+    registry: set[str], files: Files | None = None
+) -> list[str]:
     problems: list[str] = []
-    for path in _templates():
-        text = _read(path)
+    for label, text in _template_files() if files is None else files:
         for match in _TAG.finditer(text):
             tag, attrs = match.group(1).lower(), match.group(2)
             if tag not in _CONTROLS:
@@ -126,55 +159,105 @@ def _undocumented_template_controls(registry: set[str]) -> list[str]:
             if not any(_block(c) in registry for c in classes):
                 line = text.count('\n', 0, match.start()) + 1
                 shown = ' '.join(classes) or 'no class'
-                problems.append(f'{path.name}:{line} <{tag}> ({shown})')
+                problems.append(f'{label}:{line} <{tag}> ({shown})')
     return problems
 
 
 _CREATE = re.compile(
-    r'(?:const|let)\s+(\w+)\s*=\s*document\.createElement\(\s*'
-    r"'(button|input|select|textarea)'\s*\)"
+    r'(?:const|let|var)\s+(\w+)\s*=\s*document\.createElement\(\s*'
+    r"""['"`](button|input|select|textarea)['"`]\s*\)"""
 )
 
 
-def _undocumented_script_controls(registry: set[str]) -> list[str]:
+def _script_classes(text: str, name: str = r'[\w$.\[\]()]+') -> list[str]:
+    """Classes a script gives an element: ``className``, ``classList``
+    (add, toggle, replace) and ``setAttribute('class', ...)``.
+
+    ``name`` narrows it to one variable; by default every element counts.
+    """
+    sources = [
+        m.group(1)
+        for m in re.finditer(
+            rf'(?<![\w$]){name}\.className\s*\+?=\s*([^;\n]+)', text
+        )
+    ]
+    sources += [
+        m.group(1)
+        for m in re.finditer(
+            rf'(?<![\w$]){name}\.classList\.(?:add|toggle|replace)'
+            r'\(([^)]*)\)',
+            text,
+        )
+    ]
+    sources += [
+        m.group(1)
+        for m in re.finditer(
+            rf'(?<![\w$]){name}\.setAttribute\(\s*[\'"]class[\'"]\s*,'
+            r'([^)]*)\)',
+            text,
+        )
+    ]
+    return [
+        token
+        for source in sources
+        for literal in _js_literals(source)
+        for token in literal.split()
+    ]
+
+
+def _scripts() -> list[Path]:
+    return [
+        path
+        for path in sorted(STATIC.rglob('*.ts'))
+        if not path.name.endswith('.test.ts')
+    ]
+
+
+def _script_files() -> Files:
+    return [(str(p.relative_to(STATIC)), p.read_text()) for p in _scripts()]
+
+
+def _undocumented_script_controls(
+    registry: set[str], files: Files | None = None
+) -> list[str]:
     problems: list[str] = []
-    for path in sorted(STATIC.rglob('*.ts')):
-        if path.name.endswith('.test.ts'):
-            continue
-        text = path.read_text()
+    if files is None:
+        files = _script_files()
+    for label, text in files:
         for match in _CREATE.finditer(text):
             name, tag = match.groups()
-            assigned = re.search(
-                rf"\b{name}\.className\s*=\s*'([^']*)'", text[match.end() :]
-            )
+            after = text[match.end() :]
+            classes = _script_classes(after, re.escape(name))
             # Never seen: a hidden input, or an off-screen helper such as
             # the clipboard fallback's transparent textarea.
             hidden = re.search(
-                rf"\b{name}\.(?:type\s*=\s*'hidden'|hidden\s*=\s*true"
-                rf"|style\.opacity\s*=\s*'0')",
-                text[match.end() :],
+                rf"""\b{name}\.(?:type\s*=\s*['"]hidden['"]"""
+                rf"""|hidden\s*=\s*true|style\.opacity\s*=\s*['"]0['"])""",
+                after,
             )
-            classes = assigned.group(1).split() if assigned else []
             if hidden or any(_block(c) in registry for c in classes):
                 continue
             line = text.count('\n', 0, match.start()) + 1
             shown = ' '.join(classes) or 'no class'
-            problems.append(
-                f'{path.relative_to(STATIC)}:{line} {tag} ({shown})'
-            )
+            problems.append(f'{label}:{line} {tag} ({shown})')
     return problems
 
 
-def _visual_utilities() -> list[str]:
+def _visual_utilities(
+    templates: Files | None = None, scripts: Files | None = None
+) -> list[str]:
     problems: list[str] = []
-    for path in _templates():
-        text = _read(path)
+    for label, text in _template_files() if templates is None else templates:
         for match in _TAG.finditer(text):
             for token in _class_tokens(match.group(2)):
                 bare = token.rsplit(':', 1)[-1]
                 if _VISUAL_UTILITY.match(bare):
                     line = text.count('\n', 0, match.start()) + 1
-                    problems.append(f'{path.name}:{line} {token}')
+                    problems.append(f'{label}:{line} {token}')
+    for label, text in _script_files() if scripts is None else scripts:
+        for token in _script_classes(text):
+            if _VISUAL_UTILITY.match(token.rsplit(':', 1)[-1]):
+                problems.append(f'{label}: {token}')
     return problems
 
 
@@ -333,18 +416,107 @@ def test_rendered_class_detection(markup: str, rendered: bool) -> None:
         ('<select :class="open && \'app-select\'">', False),
         ('<textarea class="app-input"></textarea>', False),
         ('<select>', True),
+        # Single-quoted, unquoted and mixed-case attributes.
+        ("<button type='button' class='px-3'>Go</button>", True),
+        ("<button type='button' class='app-btn app-btn-link'>", False),
+        ('<button class=px-3>Go</button>', True),
+        ('<button class=app-btn>Go</button>', False),
+        ('<INPUT CLASS="app-input">', False),
+        ("<input type='hidden' name='x'>", False),
+        ('<input type=hidden name=x>', False),
+        ("<input type='text'>", True),
+        ('<select x-bind:class=\'open && "app-select"\'>', False),
+        # A template variable can't vouch for a class.
+        ("<button class='{{ cls }}'>Go</button>", True),
+        ("<button class='app-btn {{ cls }}'>Go</button>", False),
     ],
 )
 def test_control_rule_on_samples(markup: str, flagged: bool) -> None:
-    registry = _design_registry()
-    match = _TAG.search(markup)
-    assert match
-    tag, attrs = match.group(1), match.group(2)
-    classes = _class_tokens(attrs)
-    ok = _is_exempt_input(tag, attrs, classes) or any(
-        _block(c) in registry for c in classes
+    problems = _undocumented_template_controls(
+        _design_registry(), [('sample.html', markup)]
     )
-    assert ok is not flagged
+    assert bool(problems) is flagged, problems
+
+
+@pytest.mark.parametrize(
+    ('script', 'flagged'),
+    [
+        ("const b = document.createElement('button')", True),
+        (
+            (
+                "const b = document.createElement('button')\n"
+                "b.className = 'app-btn app-btn-light'"
+            ),
+            False,
+        ),
+        (
+            (
+                'const b = document.createElement("button")\n'
+                'b.className = "app-btn"'
+            ),
+            False,
+        ),
+        (
+            (
+                "const b = document.createElement('button')\n"
+                'b.className = `app-btn ${variant}`'
+            ),
+            False,
+        ),
+        (
+            (
+                "const i = document.createElement('input')\n"
+                "i.classList.add('app-input', 'is-wide')"
+            ),
+            False,
+        ),
+        (
+            (
+                "const s = document.createElement('select')\n"
+                "s.setAttribute('class', 'app-select')"
+            ),
+            False,
+        ),
+        (
+            (
+                "const b = document.createElement('button')\n"
+                "b.classList.add('px-3', 'rounded-lg')"
+            ),
+            True,
+        ),
+        (
+            'const i = document.createElement(\'input\')\ni.type = "hidden"',
+            False,
+        ),
+    ],
+)
+def test_script_control_rule_on_samples(script: str, flagged: bool) -> None:
+    problems = _undocumented_script_controls(
+        _design_registry(), [('sample.ts', script)]
+    )
+    assert bool(problems) is flagged, problems
+
+
+@pytest.mark.parametrize(
+    ('markup', 'script', 'flagged'),
+    [
+        ("<span class='rounded-full bg-warning-wash'>", '', True),
+        ('<span class=shadow-md>', '', True),
+        ('<span :class=\'on && "bg-accent"\'>', '', True),
+        ("<span class='flex gap-2 text-sm'>", '', False),
+        ('', "el.className = 'rounded-lg border'", True),
+        ('', "el.classList.add('text-danger')", True),
+        ('', 'el.classList.toggle("bg-scrim-5", on)', True),
+        ('', "el.className = 'app-badge app-badge--warning'", False),
+    ],
+)
+def test_visual_utility_scan_on_samples(
+    markup: str, script: str, flagged: bool
+) -> None:
+    problems = _visual_utilities(
+        [('sample.html', markup)], [('sample.ts', script)]
+    )
+    assert bool(problems) is flagged, problems
 
 
 @pytest.mark.parametrize(
