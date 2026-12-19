@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="550" height="404" viewBox="0 0 550 404" role="img" aria-labelledby="title">
-<title id="title">Inline HDMI adaptor with a ribbed black grip and gold HDMI plug</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="552" height="420" viewBox="-63 -24 552 420" role="img" aria-labelledby="title">
+<title id="title">Inline HDMI adaptor with a male HDMI plug and a female HDMI socket</title>
 <defs>
 <linearGradient id="wall">
 <stop stop-color="#373943"/><stop offset=".1" stop-color="#17181d"/><stop offset=".52" stop-color="#303139"/><stop offset=".61" stop-color="#101115"/><stop offset="1" stop-color="#40414a"/>
@@ -10,15 +10,25 @@
 <linearGradient id="gold" x1="0" x2="0" y2="1">
 <stop stop-color="#96632c"/><stop offset=".06" stop-color="#ffe4a0"/><stop offset=".1" stop-color="#bd833e"/><stop offset=".17" stop-color="#f6ca7c"/><stop offset=".46" stop-color="#fff1cb"/><stop offset=".84" stop-color="#edb65e"/><stop offset=".9" stop-color="#a46a23"/><stop offset=".96" stop-color="#ffecb4"/><stop offset="1" stop-color="#cf8d3c"/>
 </linearGradient>
-<pattern id="pins" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="#0b0b0e"/><path d="M2 2v5" stroke="#cfaa6c"/></pattern>
 <g id="rib">
-<path d="M0 0q-7 3-7 15v40" fill="none" stroke="#101115" stroke-width="5"/>
-<path d="M4 1q-7 3-7 15v38" stroke="#51525b" stroke-width="2" fill="none"/>
+<path d="M0 0q-7 3-7 15v60" fill="none" stroke="#101115" stroke-width="5"/>
+<path d="M4 1q-7 3-7 15v58" stroke="#51525b" stroke-width="2" fill="none"/>
 </g>
 </defs>
-<path d="M35 198L284 364L496 231L246 66Z" opacity=".16"/>
-<g transform="translate(205 20)">
-<path d="M-173 116v48q0 10 10 17L68 335q10 7 21 0L246 230q8-6 8-18v-39Z" fill="url(#wall)" stroke="#61626b" stroke-width="1.5"/>
+<path d="M31 222L284 391L463 275L209 106Z" opacity=".16"/>
+<g transform="translate(205 20)"><g transform="matrix(.9 .6 0 1 -241 62)">
+<path d="M0 0h98v18H0Z" fill="#b67b37" stroke="#63451f"/>
+<path d="M0 3h98" stroke="#ffe9af" stroke-width="4"/>
+</g>
+<g transform="matrix(.9 .6 -.9 .6 -115 -22)">
+<rect width="98" height="140" fill="url(#gold)" stroke="#754819" stroke-width="2"/>
+<path d="M0 70H24V63H35V70H63V77H74V70H98" fill="none" stroke="#a86a28" stroke-width="1.5"/>
+<g fill="#393438" stroke="#a97738" stroke-width="2">
+<rect x="35" y="36" width="17" height="14" rx="2"/><rect x="35" y="90" width="17" height="14" rx="2"/>
+</g>
+</g>
+
+<path d="M-173 116v68q0 10 10 17L68 355q10 7 21 0L246 250q8-6 8-18v-59Z" fill="url(#wall)" stroke="#61626b" stroke-width="1.5"/>
 <g transform="matrix(1 .667 0 1 -126 150)">
 <use href="#rib"/><use href="#rib" x="26"/><use href="#rib" x="52"/><use href="#rib" x="78"/><use href="#rib" x="104"/><use href="#rib" x="130"/><use href="#rib" x="156"/>
 </g>
@@ -29,20 +39,11 @@
 <ellipse cx="145" cy="98" rx="80" ry="33" fill="#25262b" stroke="#101014" stroke-width="5"/>
 <text x="145" y="111" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-weight="bold" font-size="37" fill="#505157" stroke="#101115" stroke-width="2">HDMI</text>
 </g>
-<g transform="matrix(.9 .6 0 1 104 280)">
-<path d="M0 0h98v18H0Z" fill="#b67b37" stroke="#63451f"/>
-<path d="M0 3h98" stroke="#ffe9af" stroke-width="4"/>
-</g>
-<g transform="matrix(.9 .6 -.9 .6 230 196)">
-<rect width="98" height="140" fill="url(#gold)" stroke="#754819" stroke-width="2"/>
-<path d="M0 70H24V63H35V70H63V77H74V70H98" fill="none" stroke="#a86a28" stroke-width="1.5"/>
-<g fill="#393438" stroke="#a97738" stroke-width="2">
-<rect x="35" y="36" width="17" height="14" rx="2"/><rect x="35" y="90" width="17" height="14" rx="2"/>
-</g>
-</g>
-<g transform="matrix(-.9 .6 0 1 318 255)">
-<path d="M0 0H140V17L131 25H9L0 17Z" fill="#33323a" stroke="#916535" stroke-width="2"/>
-<path d="M4 3H136V15L129 22H11L4 15Z" fill="url(#pins)"/>
-<path d="M6 11H134" stroke="#101017" stroke-width="5"/>
-</g>
-</g></svg>
+<g transform="matrix(1 -.6667 0 1 100 294)">
+<path d="M0 0H136V30L127 34L116 49H20L9 34L0 30Z" stroke="#08090b" stroke-width="11" stroke-linejoin="round"/>
+<path d="M0 0H136V30L127 34L116 49H20L9 34L0 30Z" fill="#07080c" stroke="url(#gold)" stroke-width="5" stroke-linejoin="round"/>
+<path d="M4 4H132L118 14H17Z" fill="#292a30"/>
+<rect x="16" y="19" width="104" height="11" rx="2" fill="#48474b"/>
+<path d="M21 20H116" stroke="#ffcf77" stroke-width="5" stroke-dasharray="5 5"/>
+<path d="M26 29H111" stroke="#bc8b43" stroke-width="3" stroke-dasharray="5 5"/>
+</g></g></svg>
