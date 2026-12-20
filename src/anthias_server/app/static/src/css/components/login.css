@@ -33,6 +33,9 @@ body.auth-body {
    * holds the theme switcher's row above this shell, so the shell takes
    * the remaining height rather than a second full 100vh. */
   flex: 1 0 auto;
+  /* and not the global `main` floor (--content-min-height, elements.css),
+   * which would make a short screen scroll for no reason. */
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;

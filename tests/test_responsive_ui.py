@@ -489,3 +489,36 @@ def test_small_controls_meet_the_target_size(
          .filter(([, w, h]) => w < 24 || h < 24)"""
     )
     assert small == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('path', ['/login/', '/splash-page/', '/hotspot/'])
+def test_page_resets_beat_the_global_body_and_main_rules(
+    browser: Browser, contexts: list[BrowserContext], path: str
+) -> None:
+    """The bare `body` / `main` rules sit in @layer base (elements.css),
+    so the component-layer resets on these full-bleed pages win: no
+    navbar offset, their own background, and no global `main` height
+    floor making a page that fits scroll."""
+    page = _page(browser, contexts, {'width': 1280, 'height': 800})
+    page.goto(f'{BASE_URL}{path}')
+    styles = page.evaluate(
+        """() => {
+          const body = getComputedStyle(document.body);
+          const root = document.documentElement;
+          return {
+            padTop: body.paddingTop,
+            image: body.backgroundImage,
+            scroll: root.scrollHeight - innerHeight,
+            shellFloor: getComputedStyle(document.querySelector('main'))
+              .minHeight,
+          };
+        }"""
+    )
+    assert styles['padTop'] == '0px'
+    assert styles['scroll'] <= 0, styles
+    if path == '/login/':
+        # The auth shell fills the page by flex, not the 520 px floor.
+        assert styles['shellFloor'] == '0px', styles
+    else:
+        assert styles['image'].startswith('radial-gradient'), styles
