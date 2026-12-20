@@ -59,7 +59,7 @@ If what you want is a screen that comes up showing one web page, with no desktop
 
 - **Resolution** follows whatever the operating system reports, so there is no setting in the dashboard. On Raspberry Pi OS use `sudo raspi-config`, then **Display Options** and **Resolution**, or set `hdmi_group` and `hdmi_mode` in `/boot/firmware/config.txt`.
 - **Portrait** displays are common for notice boards. Set **Screen rotation** in the dashboard's Settings page.
-- **Out of hours**, the **Display schedule** setting under Settings can switch the screen off overnight and back on in the morning, per weekday. On a TV that supports HDMI-CEC the panel genuinely powers down; most desktop monitors simply go black. See the [display schedule documentation](/docs/display-schedule/).
+- **Out of hours**, the **Display schedule** setting under Settings can switch the screen off overnight and back on in the morning, per weekday. On a TV that supports HDMI-CEC, or a Sharp/NEC, Samsung or LG display under [display control](/docs/samsung-lg-displays/), the panel genuinely powers down; most desktop monitors simply go black. See the [display schedule documentation](/docs/display-schedule/).
 
 ## Leaving it alone for months
 
