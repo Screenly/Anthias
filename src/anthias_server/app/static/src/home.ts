@@ -20,6 +20,7 @@ import {
   needsChunking,
   planChunks,
 } from './home/chunking'
+import { bindPickerEscape } from './home/picker-escape'
 import { uploadErrorMessage, type UploadFailure } from './home/upload-error'
 
 declare global {
@@ -68,11 +69,6 @@ interface ToastStoreLike {
     ttlMs?: number,
   ): number
 }
-
-// Longer than the 4s default in vendor.ts: these are the longest
-// strings the store carries and a dismissed toast cannot be brought
-// back.
-const UPLOAD_ERROR_TOAST_MS = 8000
 
 // Said when a file is dropped on a page that is busy showing something
 // else — an edit form, a preview, a delete prompt. Deliberately names
@@ -344,6 +340,7 @@ function csrfToken(): string {
 function modalPickerOptions(input: HTMLInputElement): Partial<FlatpickrOptions> {
   const overlay = input.closest<HTMLElement>('.modal-overlay')
   if (!overlay) return {}
+  bindPickerEscape(input)
   return {
     // Keep the popup inside x-trap, but outside the card's scrolling
     // container so it isn't clipped at the bottom of a long form.
@@ -688,11 +685,9 @@ function homeApp(): HomeAppData {
         const store = window.Alpine.store('toasts') as
           | ToastStoreLike
           | undefined
-        store?.push(
-          'error',
-          uploadErrorMessage(failure),
-          UPLOAD_ERROR_TOAST_MS,
-        )
+        // No time limit: an error stays until it is dismissed
+        // (toast-ttl.ts), however long the message is.
+        store?.push('error', uploadErrorMessage(failure))
       }
       if (succeeded > 0) {
         this.mode = null

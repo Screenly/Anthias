@@ -37,6 +37,7 @@
   --color-plum-100: #ebe5ef;
   --color-plum-50: #f6f3f8;
 
+  --color-sun-800: #6b5600;
   --color-sun-500: #ffd800;
   --color-sun-400: #ffe11a;
   --color-sun-300: #fff963;
@@ -60,6 +61,7 @@
   --color-amber-100: #fef3c7;
   --color-amber-900: #92400e;
 
+  --color-green-700: #047857;
   --color-green-500: #34d399;
   --color-green-400: #4ade80;
   --color-green-900: #0e4a30;
@@ -70,7 +72,10 @@
    * the other. Between them these retire all 62 rgba() literals from the
    * old SCSS and the entire --scrim-on-dark-* family.
    *
-   * Pick the nearest rung. Never invent an alpha at the use site. */
+   * Pick the nearest rung. Never invent an alpha at the use site. The
+   * unsuffixed --color-ink and --color-paper are the opaque ends, for
+   * the places that must stay black or white in both themes: a QR
+   * code's quiet zone, a letterbox behind media. */
   --color-ink-2: rgb(0 0 0 / 0.02);
   --color-ink-4: rgb(0 0 0 / 0.04);
   --color-ink-5: rgb(0 0 0 / 0.05);
@@ -81,15 +86,20 @@
   --color-ink-18: rgb(0 0 0 / 0.18);
   --color-ink-25: rgb(0 0 0 / 0.25);
   --color-ink-40: rgb(0 0 0 / 0.4);
+  --color-ink-55: rgb(0 0 0 / 0.55);
   --color-ink-60: rgb(0 0 0 / 0.6);
+  --color-ink: #000000;
   --color-paper-4: rgb(255 255 255 / 0.04);
   --color-paper-5: rgb(255 255 255 / 0.05);
   --color-paper-6: rgb(255 255 255 / 0.06);
   --color-paper-8: rgb(255 255 255 / 0.08);
   --color-paper-10: rgb(255 255 255 / 0.1);
   --color-paper-12: rgb(255 255 255 / 0.12);
+  --color-paper-14: rgb(255 255 255 / 0.14);
   --color-paper-15: rgb(255 255 255 / 0.15);
+  --color-paper-16: rgb(255 255 255 / 0.16);
   --color-paper-18: rgb(255 255 255 / 0.18);
+  --color-paper-28: rgb(255 255 255 / 0.28);
   --color-paper-30: rgb(255 255 255 / 0.3);
   --color-paper-45: rgb(255 255 255 / 0.45);
   --color-paper-50: rgb(255 255 255 / 0.5);
@@ -97,4 +107,6 @@
      chrome and feature planes. Do not use 45 for text. */
   --color-paper-55: rgb(255 255 255 / 0.55);
   --color-paper-65: rgb(255 255 255 / 0.65);
+  --color-paper-75: rgb(255 255 255 / 0.75);
+  --color-paper: #ffffff;
 }

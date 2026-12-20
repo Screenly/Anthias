@@ -33,15 +33,15 @@ _power_warning.html.
     where the thing being reported is time left, not a fault.
     {% endcomment %}
     {% if storage_warning.kind == 'full' %}
-    <i class="ti ti-database-off"></i>
+    <i class="ti ti-database-off" aria-hidden="true"></i>
     {% elif storage_warning.kind == 'wear' %}
-    <i class="ti ti-hourglass-low"></i>
+    <i class="ti ti-hourglass-low" aria-hidden="true"></i>
     {% elif storage_warning.kind == 'bad_sectors' %}
-    <i class="ti ti-alert-triangle"></i>
+    <i class="ti ti-alert-triangle" aria-hidden="true"></i>
     {% elif storage_warning.kind == 'errors_past' %}
-    <i class="ti ti-device-sd-card"></i>
+    <i class="ti ti-device-sd-card" aria-hidden="true"></i>
     {% else %}
-    <i class="ti ti-alert-octagon"></i>
+    <i class="ti ti-alert-octagon" aria-hidden="true"></i>
     {% endif %}
   </div>
 

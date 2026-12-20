@@ -4,7 +4,8 @@
   base.html pulls vendor.js, which unconditionally opens /ws with
   auto-reconnect; that bundle has no role on a pre-auth surface and
   would put public login renders on the WebSocket fan-out. Mirrors
-  the same shape as _error.html. That stays true: no JS here.
+  the same shape as _error.html. The only script is the theme boot
+  (_theme_head.html), which opens no connection.
 
   The stylesheet list now matches every other root, so this page gets
   the design tokens and the CSS reset it previously went without.
@@ -14,18 +15,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <title>Login to Anthias</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
-  <link href="{% static 'dist/css/anthias.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
 </head>
 <body class="auth-body">
 <div class="auth-page">
+  {% include '_theme_toggle.html' with theme_toggle_class='auth-page__theme' %}
   <main class="auth-shell">
     <div class="auth-card">
       <div class="auth-card__brand">
-        <img src="{% static 'img/dark.svg' %}" alt="Anthias" class="auth-logo"/>
+        {% include '_wordmark.html' %}
       </div>
 
       {% if managed_by %}
@@ -41,9 +43,12 @@
       {% endif %}
 
       {% if messages %}
-      <ul class="auth-alert" role="alert">
-        {% for message in messages %}<li>{{ message }}</li>{% endfor %}
-      </ul>
+      <div class="app-alert app-alert--danger" role="alert">
+        <i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i>
+        <div class="app-alert__body">
+          {% for message in messages %}<p class="app-alert__text">{{ message }}</p>{% endfor %}
+        </div>
+      </div>
       {% endif %}
 
       <form method="post" action="{% url 'anthias_app:login' %}" class="auth-form">
@@ -58,7 +63,7 @@
           <label for="password">Password</label>
         </div>
         <button type="submit" class="app-btn app-btn-primary auth-submit">
-          <i class="ti ti-login"></i><span>Sign in</span>
+          <i class="ti ti-login" aria-hidden="true"></i><span>Sign in</span>
         </button>
       </form>
     </div>

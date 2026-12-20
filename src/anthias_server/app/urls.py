@@ -1,7 +1,7 @@
 from django.conf import settings as django_settings
 from django.urls import path
 
-from . import design_system, views
+from . import views
 
 app_name = 'anthias_app'
 
@@ -179,7 +179,14 @@ urlpatterns = [
 # is imported lazily on the first reverse() or request — i.e. from
 # inside a test, after that assignment. Gating on DEBUG alone deletes
 # the route exactly where tests/test_design_system_page.py needs it.
+#
+# The import sits inside the gate because the module is not in the
+# production image at all: .dockerignore keeps the page's view and
+# template out of it (tests/test_dockerignore.py), so /_design/ is a
+# plain 404 there rather than an import or template error.
 if django_settings.DEBUG or django_settings.IS_TEST:
+    from . import design_system
+
     urlpatterns += [
         path(
             '_design/',

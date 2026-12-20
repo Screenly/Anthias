@@ -1,0 +1,24 @@
+/* ----------------------------------------------------------------------
+ * Activity toggle (form switch) sizing
+ * ---------------------------------------------------------------------- */
+.app-switch.activity-toggle .app-check-input {
+  width: 2.4em;
+  height: 1.35em;
+  cursor: pointer;
+}
+
+/* Default unchecked switch uses the browser's native appearance — no
+ * override needed on the light surface. The dark surface needs an
+ * explicit fill because a transparent off-state vanishes against the
+ * purple gradient. */
+.surface--active .app-check-input:not(:checked) {
+  background-color: var(--color-paper-18);
+  border-color: var(--color-paper-50);
+}
+
+/* Paper-50 is the lowest rung that keeps the track edge at 3:1 on the
+ * gradient (WCAG 1.4.11); paper-30 measured 2.4:1. The checked track is
+ * link purple, 1.3:1 on the same plum, so it carries an edge of its own. */
+.surface--active .app-switch .app-check-input:checked {
+  border-color: var(--color-paper-65);
+}

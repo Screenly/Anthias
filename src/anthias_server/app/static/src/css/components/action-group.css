@@ -1,0 +1,60 @@
+/* ----------------------------------------------------------------------
+ * Action group (icon buttons)
+ * ---------------------------------------------------------------------- */
+.action-group {
+  display: inline-flex;
+  gap: var(--action-group-gap);
+}
+
+/* Banner shown at the top of the Edit Asset modal when the row
+ * carries metadata.error_message. Replaces the silent title-tooltip
+ * pattern with something the operator can read, copy from, and
+ * dismiss by editing the row. */
+.modal-alert .modal-alert__recipe {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+.modal-alert .modal-alert__code {
+  flex: 1;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  background: var(--color-ink-6);
+  border-radius: var(--radius-sm, 0.35rem);
+  font-family: var(--font-mono, ui-monospace, "SF Mono", monospace);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: inherit;
+  overflow-x: auto;
+  white-space: pre;
+}
+.modal-alert .modal-alert__copy {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+/* GUI alternative to the ffmpeg recipe: numbered HandBrake steps for
+ * operators who'd rather not use a terminal. */
+.modal-alert .modal-alert__handbrake {
+  margin-top: 0.7rem;
+}
+.modal-alert .modal-alert__handbrake-lead {
+  margin: 0 0 0.35rem;
+  line-height: 1.4;
+}
+.modal-alert .modal-alert__handbrake-lead a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.modal-alert .modal-alert__steps {
+  margin: 0;
+  padding-left: 1.2rem;
+  line-height: 1.4;
+}
+.modal-alert .modal-alert__steps li {
+  margin-bottom: 0.25rem;
+}
+.modal-alert .modal-alert__steps li:last-child {
+  margin-bottom: 0;
+}

@@ -58,9 +58,9 @@ docker compose -f docker-compose.dev.yml down        # Stop dev server
 
 ```bash
 bun install
-bun run dev              # bun build + sass, both in watch mode
+bun run dev              # bun build + Tailwind, both in watch mode
 bun run build            # Production build
-bun run lint:check       # ESLint check
+bun run lint:check       # Bootstrap-residue check (bin/check-no-bootstrap.ts)
 bun run lint:fix         # ESLint fix
 bun run format:check     # Prettier check
 bun run format:fix       # Prettier fix
@@ -149,7 +149,7 @@ docker compose exec anthias-server python manage.py createsuperuser
 - The UI is server-rendered Django templates driven by Alpine.js + htmx; TypeScript is thin page bundles (`home.ts`, `apps.ts`, `splash.ts`, `vendor.ts`) under `src/anthias_server/app/static/src/`, built by bun. There is no React/Redux SPA.
 - No `any` or `unknown` types
 - Import order: built-in → third-party → local (alphabetically sorted, blank line between groups)
-- Use `rem` instead of `px` in SCSS
+- Use `rem` instead of `px` in CSS
 
 ### Qt/C++ (WebView)
 - Use macros for Qt5/Qt6 cross-version compatibility

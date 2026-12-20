@@ -1,0 +1,159 @@
+/* ----------------------------------------------------------------------
+ * Buttons
+ * ---------------------------------------------------------------------- */
+.app-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  padding: 0.5625rem calc(var(--spacing) * 4);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg);
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform var(--t-fast), box-shadow var(--t-fast), background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.app-btn:focus, .app-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+.app-btn:hover:not(:disabled):not(.disabled) {
+  transform: translateY(-1px);
+}
+.app-btn:active:not(:disabled):not(.disabled) {
+  transform: translateY(0);
+}
+.app-btn:disabled, .app-btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.app-btn-primary {
+  background-image: var(--gradient-accent);
+  background-color: var(--color-accent);
+  border-color: transparent;
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+.app-btn-primary:hover, .app-btn-primary:focus {
+  background-image: var(--gradient-accent);
+  color: var(--color-accent-text);
+  box-shadow: var(--shadow-md);
+}
+/* The lift shadow above would otherwise replace .app-btn's ring, and
+ * the primary action is the last button to lose its focus indicator. */
+.app-btn-primary:focus-visible {
+  box-shadow: var(--focus-ring), var(--shadow-md);
+}
+.app-btn-primary:active {
+  background-color: var(--color-accent-strong);
+}
+
+.app-btn-light {
+  background: var(--color-surface);
+  border-color: var(--color-scrim-6);
+  color: var(--color-fg);
+}
+.app-btn-light:hover {
+  background: var(--color-surface-soft);
+  color: var(--color-fg);
+}
+
+/* --color-danger-fill, NOT --color-danger. The two are split precisely
+ * for this: the ink lightens in dark mode so it stays readable on a dark
+ * surface, and a fill that lightens strands the white label at 2.75:1.
+ * The fill stays dark in both themes and carries white at 6.47:1.
+ * Graphical uses that carry no text — the load bar, the legend swatch,
+ * the map pin — correctly keep --color-danger and do lighten. */
+.app-btn-danger {
+  background: var(--color-danger-fill);
+  border-color: var(--color-danger-fill);
+  color: var(--color-on-danger);
+}
+.app-btn-danger:hover {
+  background: var(--color-danger-fill-hover);
+  border-color: var(--color-danger-fill-active);
+  color: var(--color-on-danger);
+}
+
+.app-btn-link {
+  color: var(--color-fg-muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+.app-btn-link:hover {
+  color: var(--color-fg);
+  text-decoration: underline;
+}
+
+/* Icon-only square button — reads surface context, so the same markup
+ * renders correctly on the white inactive table AND the dark active
+ * card without any parent-selector override. */
+.app-btn-icon {
+  padding: 0.5rem;
+  width: var(--btn-icon-size);
+  height: var(--btn-icon-size);
+  flex: none;
+  font-size: 0.95rem;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--surface-text-muted);
+}
+.app-btn-icon:hover:not(:disabled):not(.disabled) {
+  background: var(--surface-scrim-8);
+  color: var(--surface-text);
+}
+
+/* On-light outline (settings page — Backup / Reboot etc.) */
+.app-btn-outline-dark {
+  color: var(--color-fg);
+  border-color: var(--color-scrim-18);
+  background: transparent;
+}
+.app-btn-outline-dark:hover {
+  background: var(--color-scrim-4);
+  border-color: var(--color-scrim-40);
+  color: var(--color-fg);
+}
+
+.app-btn-pill {
+  border-radius: var(--radius-pill);
+  padding-left: 1.25rem;
+  padding-right: 1.25rem;
+}
+
+/* Close (dismiss) button for modals, toasts and cards. Quiet by
+ * default; --boxed gives it a resting fill (modal headers). */
+.app-btn-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.app-btn-close--boxed {
+  background: var(--color-scrim-5);
+}
+.app-btn-close:hover {
+  background: var(--color-scrim-10);
+  color: var(--color-fg);
+}
+.app-btn-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

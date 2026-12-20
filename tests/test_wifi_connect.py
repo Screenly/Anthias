@@ -726,6 +726,35 @@ def test_hotspot_page_shows_the_credentials_while_setup_runs(
     # markup, so nothing in the SVG can run.
     assert 'src="data:image/svg+xml;base64,PHN2Zy8+"' in body
     assert '<svg' not in body
+    assert 'scan the QR code' in ' '.join(body.split())
+
+
+@pytest.mark.django_db
+def test_hotspot_page_drops_the_scan_step_without_a_qr_code(
+    client: Client,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No QR image (none written yet) means no 'scan the code' step."""
+    monkeypatch.setattr(
+        'anthias_server.app.views.wifi_setup_state',
+        lambda: {
+            'active': True,
+            'ssid': 'Anthias Setup',
+            'passphrase': 'hunter2hunter2',
+            'portal_url': wifi_connect.PORTAL_URL,
+        },
+    )
+    monkeypatch.setattr(
+        'anthias_server.app.views.read_qr_data_uri', lambda: None
+    )
+
+    response = client.get('/hotspot/')
+    text = ' '.join(response.content.decode().split())
+
+    assert response.status_code == 200
+    assert 'hunter2hunter2' in text
+    assert 'QR code' not in text
+    assert 'from a phone or laptop, then open' in text
 
 
 @pytest.mark.django_db

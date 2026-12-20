@@ -1,0 +1,222 @@
+/* ----------------------------------------------------------------------
+ * Settings sections
+ * ---------------------------------------------------------------------- */
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 6);
+}
+
+.settings-section {
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: calc(var(--spacing) * 8);
+  color: var(--color-fg);
+}
+.settings-section > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+  margin-bottom: calc(var(--spacing) * 6);
+}
+.settings-section h2 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.settings-section .settings-section__lede {
+  margin: calc(var(--spacing) * 1) 0 0;
+  color: var(--color-fg-muted);
+  font-size: 0.875rem;
+  max-width: 60ch;
+}
+.settings-section .settings-section__actions {
+  display: flex;
+  gap: calc(var(--spacing) * 2);
+}
+/* Same shape as `> header`: description on the left, actions on the
+ * right. The class was in settings.html with no rule behind it, so
+ * each import provider's button stacked under its description
+ * instead of sitting beside it. */
+.settings-section .settings-section__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 3);
+}
+.settings-section .settings-section__row + .settings-section__row {
+  margin-top: calc(var(--spacing) * 4);
+  padding-top: calc(var(--spacing) * 4);
+  border-top: 1px solid var(--color-divider);
+}
+.settings-section .settings-section__badge {
+  margin-left: calc(var(--spacing) * 2);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.api-tokens__notice {
+  margin: 0 0 calc(var(--spacing) * 4);
+}
+
+.api-tokens__new {
+  margin: 0 0 calc(var(--spacing) * 4);
+}
+
+.api-tokens__new-title {
+  margin: 0 0 calc(var(--spacing) * 2);
+}
+
+.api-tokens__new-row,
+.api-tokens__create {
+  display: flex;
+  gap: calc(var(--spacing) * 2);
+  align-items: center;
+}
+.api-tokens__new-row > .app-input,
+.api-tokens__new-row > .app-floating,
+.api-tokens__create > .app-input,
+.api-tokens__create > .app-floating {
+  flex: 1;
+}
+
+.api-tokens__value {
+  font-family: var(--font-mono, ui-monospace, "SF Mono", monospace);
+}
+
+.api-tokens__list {
+  list-style: none;
+  margin: calc(var(--spacing) * 6) 0 0;
+  padding: 0;
+}
+
+.api-tokens__empty {
+  margin-top: calc(var(--spacing) * 4);
+}
+
+/* Controller mode: Screens page. */
+.screens__snippet {
+  flex: 1;
+  min-height: 4.5rem;
+  resize: vertical;
+  word-break: break-all;
+}
+
+.screens__actions,
+.screens__row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+}
+
+.screens__row-actions {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: calc(var(--spacing) * 1);
+}
+
+.screens__actions-col {
+  white-space: nowrap;
+}
+
+.screens__detail {
+  overflow-wrap: anywhere;
+}
+
+/* Disk, memory and uptime wrap between items, never inside one. */
+.screens__stat {
+  white-space: nowrap;
+}
+.screens__stat:not(:last-child)::after {
+  content: " ·";
+}
+
+/* The certificate stays visible text (keyboard and touch users can't
+ * reach a hover title), but quieter than the address line above it. */
+.screens__fp {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--color-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The Screens page tables. Headers line up with the text under them
+ * (a <th> centres by default), and every cell in a row starts on the
+ * same line. Doubled class to outrank `.asset-table tbody td`, which
+ * centres vertically. */
+.asset-table.screens-table thead th {
+  text-align: left;
+}
+.asset-table.screens-table thead th.text-right {
+  text-align: right;
+}
+.asset-table.screens-table tbody td {
+  vertical-align: top;
+}
+
+/* Fixed layout splits columns evenly unless told otherwise, which
+ * starved the Screen column and left Actions mostly empty. */
+@media (min-width: 641px) {
+  .screens-table--nodes th:nth-child(1) {
+    width: 34%;
+  }
+  .screens-table--nodes th:nth-child(2) {
+    width: 30%;
+  }
+  .screens-table--nodes th:nth-child(3) {
+    width: 20%;
+  }
+  .screens-table--nodes th:nth-child(4) {
+    width: 16%;
+  }
+  .screens-table--requests th:nth-child(1) {
+    width: 38%;
+  }
+  .screens-table--requests th:nth-child(2) {
+    width: 24%;
+  }
+  .screens-table--requests th:nth-child(3) {
+    width: 18%;
+  }
+  .screens-table--requests th:nth-child(4) {
+    width: 20%;
+  }
+  /* Outer cells sit on the card's padding, so the cell text, the card
+   * title and lede, and the Publish and Join cards below all share one
+   * left (and right) edge. */
+  .asset-table.screens-table th:first-child, .asset-table.screens-table td:first-child {
+    padding-left: 0;
+  }
+  .asset-table.screens-table th:last-child, .asset-table.screens-table td:last-child {
+    padding-right: 0;
+  }
+}
+.screens__warn {
+  margin: 0.25rem 0.25rem 0 0;
+}
+
+.management__check-code {
+  margin: 0.5rem 0;
+  font-family: var(--font-mono, ui-monospace, "SF Mono", monospace);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.screens__check-code {
+  font-family: var(--font-mono, ui-monospace, "SF Mono", monospace);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.screens__attention {
+  color: var(--color-warning-on-wash);
+  font-weight: 600;
+}
+

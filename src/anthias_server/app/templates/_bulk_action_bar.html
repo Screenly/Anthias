@@ -9,6 +9,7 @@
 <div
   class="bulk-bar"
   x-show="selectedIds.length"
+  x-effect="document.documentElement.classList.toggle('has-bulk-selection', selectedIds.length > 0)"
   x-cloak
   x-transition.opacity
   role="region"
@@ -16,7 +17,7 @@
 >
   <div class="bulk-bar__inner">
     <div class="bulk-bar__count">
-      <i class="ti ti-checkbox"></i>
+      <i class="ti ti-checkbox" aria-hidden="true"></i>
       <span><strong x-text="selectedIds.length"></strong>
         <span x-text="selectedIds.length === 1 ? 'asset' : 'assets'"></span>
         selected</span>
@@ -36,7 +37,7 @@
         <input type="hidden" name="action" value="enable">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-light app-btn-pill">
-          <i class="ti ti-toggle-right"></i><span>Enable</span>
+          <i class="ti ti-toggle-right" aria-hidden="true"></i><span>Enable</span>
         </button>
       </form>
 
@@ -53,20 +54,20 @@
         <input type="hidden" name="action" value="disable">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-light app-btn-pill">
-          <i class="ti ti-player-pause"></i><span>Disable</span>
+          <i class="ti ti-player-pause" aria-hidden="true"></i><span>Disable</span>
         </button>
       </form>
 
       <button type="button" class="app-btn app-btn-light app-btn-pill" @click="openBulkEdit()">
-        <i class="ti ti-pencil"></i><span>Edit</span>
+        <i class="ti ti-pencil" aria-hidden="true"></i><span>Edit</span>
       </button>
 
       <button type="button" class="app-btn app-btn-danger app-btn-pill" @click="bulkDeleteOpen = true">
-        <i class="ti ti-trash"></i><span>Delete</span>
+        <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
       </button>
 
       <button type="button" class="app-btn app-btn-icon bulk-bar__clear" @click="clearSelection()" title="Clear selection" aria-label="Clear selection">
-        <i class="ti ti-x"></i>
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
   </div>
@@ -85,8 +86,8 @@
   <div class="modal-card modal-card--sm" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="bulk-delete-modal-title">
     <div class="modal-card__header">
       <h2 id="bulk-delete-modal-title">Delete selected assets?</h2>
-      <button type="button" class="modal-card__close" @click="closeBulkDelete()" aria-label="Close">
-        <i class="ti ti-x"></i>
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkDelete()" aria-label="Close">
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
     <div class="modal-card__body">
@@ -112,7 +113,7 @@
         <input type="hidden" name="action" value="delete">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-danger confirm-bulk-delete">
-          <i class="ti ti-trash"></i><span>Delete</span>
+          <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
         </button>
       </form>
     </div>

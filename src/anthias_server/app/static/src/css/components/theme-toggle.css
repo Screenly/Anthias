@@ -1,0 +1,79 @@
+/* ----------------------------------------------------------------------
+ * Theme toggle: Light / Dark / System (_theme_toggle.html, theme.ts)
+ *
+ * It sits on the navbar (chrome), on the login and error pages (canvas)
+ * and on the /_design/ toolbar (chrome). Those planes are brand
+ * furniture and stay dark in both themes, so the on-chrome roles are
+ * right for all of them. The pressed option takes the accent fill, so
+ * the state does not rely on a colour shift alone.
+ * ---------------------------------------------------------------------- */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-8);
+  border: 1px solid var(--color-paper-16);
+  /* It is a fieldset (with a visually hidden legend) for the group
+   * semantics; drop the UA min-content floor and margin. */
+  margin: 0;
+  min-width: 0;
+}
+.theme-toggle .theme-toggle__option {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-on-chrome-muted);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--t-fast), background var(--t-fast);
+}
+.theme-toggle .theme-toggle__option:hover {
+  color: var(--color-on-chrome);
+  background: var(--color-paper-10);
+}
+.theme-toggle .theme-toggle__option[aria-pressed="true"] {
+  color: var(--color-accent-text);
+  background: var(--color-accent);
+}
+.theme-toggle .theme-toggle__option:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Navbar: after the last tab on desktop; its own row in the mobile
+ * drawer, lined up with the tab labels. */
+.app-nav .app-nav-theme {
+  display: flex;
+  align-items: center;
+  padding: 0.5rem 0.75rem 0;
+}
+@media (min-width: 64rem) {
+  .app-nav .app-nav-theme {
+    padding: 0;
+    margin-left: calc(var(--spacing) * 2);
+  }
+}
+
+/* Login, managed and error pages: its own row at the top right, above
+ * the centred card. It stays in the flow (not absolutely positioned) so
+ * the card can never slide under it on a short viewport or at 200 %
+ * zoom; .auth-page is a column and .auth-shell takes the rest of the
+ * height. The opaque chrome fill keeps all three options readable over
+ * whatever is behind them. */
+.auth-page {
+  display: flex;
+  flex-direction: column;
+}
+.auth-page .auth-page__theme {
+  align-self: flex-end;
+  margin: calc(var(--spacing) * 4) calc(var(--spacing) * 4) 0 0;
+  background: var(--color-chrome-scrim);
+}

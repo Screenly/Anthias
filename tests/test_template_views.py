@@ -29,6 +29,7 @@ from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_server.app import page_context
 from anthias_server.app.models import DURATION_S_MAX, Asset
 from anthias_server.app.templatetags.asset_filters import to_json
+from anthias_server.app.templatetags.badges import BADGE_TONES
 from anthias_server.settings import settings
 
 
@@ -62,7 +63,7 @@ def test_home_renders(client: Client, asset: Asset) -> None:
     response = client.get(reverse('anthias_app:home'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'Schedule Overview' in body
+    assert 'Schedule overview' in body
     assert (asset.name or '') in body
 
 
@@ -105,7 +106,7 @@ def test_system_info_renders(client: Client) -> None:
     response = client.get(reverse('anthias_app:system_info'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'System Info' in body
+    assert 'System info' in body
     # The shared system_info() helper supplies these context keys; they
     # must show up in the rendered table even if the values themselves
     # are environment-dependent.
@@ -3943,10 +3944,72 @@ def test_safe_local_asset_path_rejects_symlink_escape(
 
 # ---------------------------------------------------------------------------
 # Bootstrap-removal guard — fail loudly if anyone reintroduces a
-# Bootstrap dependency. The component classes in _styles.scss are now
+# Bootstrap dependency. The wider check, covering TypeScript, the
+# component CSS and data-bs-* attributes too, is bin/check-no-bootstrap.ts
+# (`bun run lint:check`). The component classes in css/components/ are now
 # fully namespaced under `.app-*` (.app-btn, .app-form-control, etc.),
 # so a stray Bootstrap class in a template no longer styles to anything
 # — these tests catch the silently-broken markup before it ships.
+
+
+def test_no_bootstrap_data_attributes_in_templates() -> None:
+    """No template wires up a Bootstrap JS behaviour.
+
+    data-bs-toggle and friends (and Bootstrap 4's unprefixed
+    data-toggle / data-dismiss / data-target) do nothing without
+    Bootstrap's JS, so the control they sit on silently stops working.
+    bin/check-no-bootstrap.ts covers the TypeScript side too; this runs
+    with the unit suite so a template-only change is caught as well.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    # Keep in step with DATA_ATTR in bin/check-no-bootstrap.ts.
+    attr = re.compile(
+        r'\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy|slide-to|slide'
+        r'|parent)\s*='
+    )
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
+    seen = [
+        f'{path.name}: data-{match[1]}'
+        for path in paths
+        for match in attr.finditer(path.read_text())
+    ]
+    assert not seen, (
+        'Bootstrap data attributes in templates; nothing implements '
+        'them:\n  ' + '\n  '.join(seen)
+    )
+
+
+def test_templates_draw_no_fixed_colour_logo() -> None:
+    """No template shows a logo file whose colour can't follow the theme.
+
+    img/dark.svg and img/square-dark.svg are all-black artwork. As an
+    <img> on the auth card they rendered black on near-black in dark
+    mode. The card's wordmark is _wordmark.html, an inline SVG filled
+    with currentColor, so the theme's --color-fg decides its colour.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    banned = ('img/dark.svg', 'img/square-dark.svg', 'img/color.svg')
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
+    seen = [
+        f'{path.name}: {name}'
+        for path in paths
+        for name in banned
+        if name in path.read_text()
+    ]
+    assert not seen, 'Fixed-colour logo in a themed page:\n  ' + (
+        '\n  '.join(seen)
+    )
+    wordmark = (root / 'app/templates/_wordmark.html').read_text()
+    assert 'fill="currentColor"' in wordmark
+    assert 'fill="#' not in wordmark
+    assert 'fill="black"' not in wordmark
 
 
 def test_bootstrap_is_not_in_package_dependencies() -> None:
@@ -4097,7 +4160,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     # class attribute fragmented by an `{% if %}` surfaces both branches
     # as discrete tokens.
     django_tag_re = re.compile(r'\{%[^%]*%\}|\{\{[^}]*\}\}')
-    class_attr_re = re.compile(r'class="([^"]+)"')
+    class_attr_re = re.compile(r'class=(?:"([^"]+)"|\'([^\']+)\')')
 
     templates = Path(__file__).resolve().parent.parent / (
         'src/anthias_server/app/templates'
@@ -4105,7 +4168,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     seen: list[str] = []
     for path in templates.rglob('*.html'):
         for match in class_attr_re.finditer(path.read_text()):
-            cleaned = django_tag_re.sub(' ', match.group(1))
+            cleaned = django_tag_re.sub(' ', match[1] or match[2])
             for tok in cleaned.split():
                 if tok in forbidden_exact:
                     seen.append(f'{path.name}: {tok}')
@@ -4143,14 +4206,14 @@ def test_every_app_class_in_templates_is_styled() -> None:
     import re
     from pathlib import Path
 
-    root = Path(__file__).resolve().parent.parent
-    scss = (
-        root / 'src/anthias_server/app/static/sass/_styles.scss'
-    ).read_text()
+    from tests.test_design_tokens import component_css
 
-    # Resolve `&` against the enclosing selector, because most component
-    # children are written nested: `.app-card { &__name { … } }` defines
-    # .app-card__name, which a literal search would never see.
+    root = Path(__file__).resolve().parent.parent
+    scss = component_css()
+
+    # Resolve `&` against the enclosing selector, so a component child
+    # written nested (`.app-card { &__name { … } }`) still counts as
+    # defining .app-card__name.
     defined: set[str] = set()
     stack: list[list[str]] = []
     class_re = re.compile(r'\.(app-[a-z0-9_-]+)')
@@ -4232,7 +4295,7 @@ def test_every_app_class_in_templates_is_styled() -> None:
                 if not styled:
                     missing.append(f'{path.name}: {tok}')
     assert not missing, (
-        'Templates use .app-* classes that _styles.scss never defines, '
+        'Templates use .app-* classes that css/components/ never defines, '
         'so these elements render unstyled:\n  ' + '\n  '.join(missing)
     )
 
@@ -5492,7 +5555,8 @@ def test_display_health_card_marks_temperature_levels(
     row = card[card.index(f'data-health="{level}">{celsius} °C') :]
     row = row[: row.index('</dd>')]
     # Color, and the state in words and an icon too.
-    assert f'health-pill health-pill--{level}' in row
+    assert f'data-health-state="{level}"' in row
+    assert BADGE_TONES['health'][level] in row
     assert label in row
     assert 'aria-hidden="true"' in row
     # The tooltip states the scale the reading was graded on.
@@ -5509,7 +5573,7 @@ def test_display_health_card_states_unsupported_temperature(
     )
     assert 'readout__key--unsupported">Temperature' in card
     assert 'data-health="unsupported">Not reported by this display' in card
-    assert 'health-pill--unsupported' in card
+    assert 'data-health-state="unsupported"' in card
     assert 'Not supported' in card
 
 
@@ -5533,7 +5597,7 @@ def test_display_health_card_grades_fans_and_self_diagnosis(
     # Plain facts carry no state.
     model = card[card.index('>Model<') :]
     model = model[: model.index('</dd>')]
-    assert 'health-pill' not in model
+    assert 'data-health-state' not in model
     assert 'data-health' not in model
 
 
@@ -5547,4 +5611,41 @@ def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
     for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
         assert text in legend
     for level in ('ok', 'warn', 'fail'):
-        assert f'health-pill--{level}' in legend
+        assert f'data-health-state="{level}"' in legend
+
+
+@pytest.mark.django_db
+@mock.patch(
+    'anthias_server.app.page_context.diagnostics.cec_available',
+    return_value=True,
+)
+@mock.patch('anthias_server.app.views._web_tls_context')
+def test_settings_badges_are_design_system_badges(
+    web_tls_mock: Any, _cec_available_mock: Any, client: Client
+) -> None:
+    """Self-signed (certificate) and Experimental (Display power).
+
+    Both need hardware or a certificate on a real device, so the probes
+    are mocked; the view and template are real.
+    """
+    web_tls_mock.return_value = {
+        'mode': 'default',
+        'domain': '',
+        'node_fingerprint': 'AB:CD',
+        'certificate': {
+            'subject': 'anthias.local',
+            'sans': ['anthias.local'],
+            'issuer': 'anthias.local',
+            'self_signed': True,
+            'not_after': timezone.now(),
+        },
+    }
+    body = client.get(reverse('anthias_app:settings')).content.decode()
+    assert (
+        '<span class="app-badge settings-section__badge">Self-signed</span>'
+        in body
+    )
+    assert (
+        '<span class="app-badge app-badge--accent settings-section__badge" '
+        'aria-label="Experimental feature">Experimental</span>'
+    ) in body

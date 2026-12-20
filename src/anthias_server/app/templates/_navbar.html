@@ -13,7 +13,7 @@
       aria-label="Toggle navigation"
       @click="open = !open"
     >
-      <i class="ti ti-menu-2"></i>
+      <i class="ti ti-menu-2" aria-hidden="true"></i>
     </button>
 
     {# Desktop: always visible. Mobile: show only when open. #}
@@ -30,7 +30,7 @@
             {% if active_nav == 'home' %}aria-current="page"{% endif %}
             @click="open = false"
           >
-            <i class="ti ti-playlist"></i>
+            <i class="ti ti-playlist" aria-hidden="true"></i>
             <span>Schedule</span>
           </a>
         </li>
@@ -43,7 +43,7 @@
             {% if active_nav == 'integrations' %}aria-current="page"{% endif %}
             @click="open = false"
           >
-            <i class="ti ti-puzzle"></i>
+            <i class="ti ti-puzzle" aria-hidden="true"></i>
             <span>Integrations</span>
           </a>
         </li>
@@ -56,9 +56,9 @@
             class="app-tab-link {% if active_nav == 'screens' %}active{% endif %}"
             @click="open = false"
           >
-            <i class="ti ti-devices"></i>
+            <i class="ti ti-devices" aria-hidden="true"></i>
             <span>Screens</span>
-            {% if pending_joins %}<span class="app-tab-badge" title="{{ pending_joins }} waiting for approval">{{ pending_joins }}<span class="sr-only"> waiting for approval</span></span>{% endif %}
+            {% if pending_joins %}<span class="app-badge app-badge--accent" title="{{ pending_joins }} waiting for approval">{{ pending_joins }}<span class="sr-only"> waiting for approval</span></span>{% endif %}
           </a>
         </li>
         {% endif %}
@@ -70,12 +70,12 @@
             {% if active_nav == 'settings' %}aria-current="page"{% endif %}
             @click="open = false"
           >
-            <i class="ti ti-settings"></i>
+            <i class="ti ti-settings" aria-hidden="true"></i>
             <span>Settings</span>
           </a>
         </li>
 
-        <li class="app-tab-item hidden lg:block" aria-hidden="true">
+        <li class="app-tab-item hidden lg:flex" aria-hidden="true">
           <span class="divider-vertical"></span>
         </li>
 
@@ -86,9 +86,13 @@
             {% if active_nav == 'system-info' %}aria-current="page"{% endif %}
             @click="open = false"
           >
-            <i class="ti ti-activity"></i>
+            <i class="ti ti-activity" aria-hidden="true"></i>
             <span>System info</span>
           </a>
+        </li>
+
+        <li class="app-tab-item app-nav-theme">
+          {% include '_theme_toggle.html' %}
         </li>
       </ul>
     </div>

@@ -27,7 +27,7 @@
   {# ===== Step 1: Intro / sign up ===== #}
   <section class="surface" x-show="step === 'intro'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-cloud-upload mr-2"></i>Get started</h2>
+      <h2><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>Get started</h2>
     </header>
     <div class="settings-stack">
       <p>
@@ -52,7 +52,7 @@
       </ol>
       <div class="flex justify-end">
         <button type="button" class="app-btn app-btn-primary" @click="step = 'token'">
-          <i class="ti ti-key"></i><span>I have a token</span>
+          <i class="ti ti-key" aria-hidden="true"></i><span>I have a token</span>
         </button>
       </div>
     </div>
@@ -61,7 +61,7 @@
   {# ===== Step 2: Token paste + validate ===== #}
   <section class="surface" x-show="step === 'token'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-key mr-2"></i>Screenly API token</h2>
+      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>Screenly API token</h2>
     </header>
     <div class="settings-stack">
       <p class="muted-label m-0">
@@ -81,28 +81,28 @@
         <label for="screenly_token">API token</label>
         <button
           type="button"
-          class="app-btn-icon"
+          class="app-btn app-btn-icon"
           @click="showToken = !showToken"
           :aria-label="showToken ? 'Hide token' : 'Show token'"
           :aria-pressed="showToken"
           style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);"
         >
-          <i class="ti" :class="showToken ? 'ti-eye-off' : 'ti-eye'"></i>
+          <i class="ti" aria-hidden="true" :class="showToken ? 'ti-eye-off' : 'ti-eye'"></i>
         </button>
       </div>
       <div
         x-show="tokenError"
         x-cloak
-        class="text-danger"
+        class="app-alert app-alert--danger"
         role="alert"
         aria-live="assertive"
       >
-        <i class="ti ti-alert-triangle"></i>
-        <span x-text="tokenError"></span>
+        <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+        <span class="app-alert__body" x-text="tokenError"></span>
       </div>
       <div class="flex justify-between">
         <button type="button" class="app-btn app-btn-link" @click="step = 'intro'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
         <button
           type="button"
@@ -110,7 +110,7 @@
           :disabled="!token || validating"
           @click="validate()"
         >
-          <i class="ti" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
+          <i class="ti" aria-hidden="true" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
           <span x-text="validating ? 'Checking…' : 'Continue'"></span>
         </button>
       </div>
@@ -120,7 +120,7 @@
   {# ===== Step 3: Asset selection ===== #}
   <section class="surface" x-show="step === 'select'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-list mr-2"></i>Choose assets to migrate</h2>
+      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>Choose assets to migrate</h2>
       <p class="muted-label m-0" x-show="assets.length">
         <span x-text="selectedCount()"></span> of <span x-text="assets.length"></span> selected
         &middot; destination group:
@@ -129,7 +129,7 @@
     </header>
 
     <div class="settings-stack" x-show="loadingAssets" x-cloak>
-      <p class="muted-label"><i class="ti ti-loader animate-spin"></i> Loading assets…</p>
+      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> Loading assets…</p>
     </div>
 
     <div
@@ -140,13 +140,13 @@
       aria-live="assertive"
     >
       <div class="empty-state">
-        <div class="empty-state__icon"><i class="ti ti-alert-triangle"></i></div>
+        <div class="empty-state__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></div>
         <p class="empty-state__title">Couldn't load assets</p>
         <p class="empty-state__description" x-text="assetsError"></p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
       </div>
     </div>
@@ -157,13 +157,13 @@
       x-cloak
     >
       <div class="empty-state">
-        <div class="empty-state__icon"><i class="ti ti-photo-off"></i></div>
+        <div class="empty-state__icon"><i class="ti ti-photo-off" aria-hidden="true"></i></div>
         <p class="empty-state__title">No assets to migrate</p>
         <p class="empty-state__description">This player has no assets yet.</p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
       </div>
     </div>
@@ -187,7 +187,8 @@
           <template x-for="asset in assets" :key="asset.asset_id">
             <tr>
               <td>
-                <input type="checkbox" :id="`a-${asset.asset_id}`" x-model="selected[asset.asset_id]">
+                <input
+                  type="checkbox" class="app-check-input" :id="`a-${asset.asset_id}`" x-model="selected[asset.asset_id]">
               </td>
               <td>
                 <label :for="`a-${asset.asset_id}`" x-text="asset.name || asset.asset_id"></label>
@@ -203,7 +204,7 @@
 
       <div class="flex justify-between mt-3">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
         <button
           type="button"
@@ -211,7 +212,7 @@
           :disabled="!selectedCount()"
           @click="startMigration()"
         >
-          <i class="ti ti-cloud-upload"></i>
+          <i class="ti ti-cloud-upload" aria-hidden="true"></i>
           <span>Migrate <span x-text="selectedCount()"></span> asset<span x-show="selectedCount() !== 1">s</span></span>
         </button>
       </div>
@@ -221,18 +222,18 @@
   {# ===== Step 4 + 5: Progress and summary share the same surface ===== #}
   <section class="surface" x-show="step === 'running' || step === 'done'" x-cloak>
     <header class="surface__header">
-      <h2 x-show="step === 'running'"><i class="ti ti-cloud-upload mr-2"></i>Migrating…</h2>
+      <h2 x-show="step === 'running'"><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>Migrating…</h2>
       <h2 x-show="step === 'done' && failureCount() === 0">
-        <i class="ti ti-circle-check mr-2 text-success-on-wash"></i>All assets migrated
+        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>All assets migrated
       </h2>
       <h2 x-show="step === 'done' && failureCount() > 0">
-        <i class="ti ti-alert-triangle mr-2 text-warning-on-wash"></i>Migration finished with errors
+        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>Migration finished with errors
       </h2>
       <p class="muted-label m-0">
         <span x-text="completedCount()"></span> of <span x-text="results.length"></span> done
         &middot; <span x-text="successCount()"></span> succeeded
         <template x-if="failureCount()">
-          <span>&middot; <span class="text-danger" x-text="failureCount() + ' failed'"></span></span>
+          <span>&middot; <span class="app-text-danger" x-text="failureCount() + ' failed'"></span></span>
         </template>
         <template x-if="assetGroupTitle">
           <span>&middot; group: <strong x-text="assetGroupTitle"></strong></span>
@@ -260,16 +261,16 @@
             <tr>
               <td>
                 <template x-if="row.status === 'pending'">
-                  <span class="muted-label">Queued</span>
+                  <span class="app-badge">Queued</span>
                 </template>
                 <template x-if="row.status === 'running'">
-                  <span><i class="ti ti-loader animate-spin"></i> Uploading…</span>
+                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>Uploading…</span>
                 </template>
                 <template x-if="row.status === 'success'">
-                  <span class="text-success-on-wash"><i class="ti ti-check"></i> Done</span>
+                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>Done</span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="text-danger"><i class="ti ti-x"></i> Failed</span>
+                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>Failed</span>
                 </template>
               </td>
               <td x-text="row.name || row.asset_id"></td>
@@ -278,7 +279,7 @@
                   <span class="muted-label">Uploaded to Screenly</span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="text-danger" x-text="row.error"></span>
+                  <span class="app-text-danger" x-text="row.error"></span>
                 </template>
               </td>
             </tr>
@@ -288,7 +289,7 @@
 
       <div class="flex justify-end" x-show="step === 'done'" x-cloak>
         <a href="{% url 'anthias_app:settings' %}" class="app-btn app-btn-outline-dark mr-2">
-          <i class="ti ti-arrow-left"></i><span>Back to Settings</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Settings</span>
         </a>
         <button
           type="button"
@@ -296,7 +297,7 @@
           x-show="failureCount() > 0"
           @click="retryFailed()"
         >
-          <i class="ti ti-refresh"></i>
+          <i class="ti ti-refresh" aria-hidden="true"></i>
           <span>Retry <span x-text="failureCount()"></span> failed</span>
         </button>
       </div>

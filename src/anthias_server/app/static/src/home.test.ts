@@ -248,13 +248,15 @@ describe('uploadFiles error reporting', () => {
     )
   })
 
-  // These are the longest strings the store carries, so they outlast
-  // the 4s default a shorter toast gets.
-  test('an upload error stays on screen longer than the default', async () => {
+  // These are the longest strings the store carries; like every
+  // error toast they stay until dismissed (no time limit is passed, so
+  // toast-ttl.ts keeps them up).
+  test('an upload error toast has no time limit of its own', async () => {
     stubXhr([{ status: 413 }])
     await window.homeApp().uploadFiles(fileInput('big-video.mp4'))
 
-    expect(toasts[0]?.ttlMs).toBe(8000)
+    expect(toasts[0]?.kind).toBe('error')
+    expect(toasts[0]?.ttlMs).toBeUndefined()
   })
 })
 
