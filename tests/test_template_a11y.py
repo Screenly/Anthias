@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-TEMPLATES = REPO / 'src/anthias_server/app/templates'
+SERVER = REPO / 'src/anthias_server'
 
 _COMMENT = re.compile(
     r'\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}|\{#.*?#\}', re.DOTALL
@@ -154,11 +154,22 @@ def _scan(text: str) -> _Scan:
 
 
 def _templates() -> list[Path]:
-    return sorted(TEMPLATES.rglob('*.html'))
+    # Every app's templates: the web UI (app/) and the controller's
+    # Screens page (controller/), and any app added later.
+    return sorted(
+        path
+        for path in SERVER.rglob('*.html')
+        if 'templates' in path.relative_to(SERVER).parts
+    )
+
+
+def test_the_scan_covers_every_app() -> None:
+    apps = {p.relative_to(SERVER).parts[0] for p in _templates()}
+    assert {'app', 'controller'} <= apps, apps
 
 
 @pytest.mark.parametrize(
-    'path', _templates(), ids=lambda p: str(p.relative_to(TEMPLATES))
+    'path', _templates(), ids=lambda p: str(p.relative_to(SERVER))
 )
 def test_icons_are_hidden_from_assistive_tech(path: Path) -> None:
     lines = _scan(path.read_text()).unhidden_icons
@@ -169,7 +180,7 @@ def test_icons_are_hidden_from_assistive_tech(path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    'path', _templates(), ids=lambda p: str(p.relative_to(TEMPLATES))
+    'path', _templates(), ids=lambda p: str(p.relative_to(SERVER))
 )
 def test_buttons_and_links_have_a_name_at_every_width(path: Path) -> None:
     unnamed = _scan(path.read_text()).unnamed
