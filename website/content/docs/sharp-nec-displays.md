@@ -94,7 +94,7 @@ You can override this in `~/.anthias/anthias.conf`, under `[main]`:
 
 | Setting | Default | Meaning |
 | ------- | ------- | ------- |
-| `display_control` | `auto` | `auto`, `cec` or `nec` |
+| `display_control` | `auto` | `auto`, `cec` or `nec` (`samsung` and `lg` select [Samsung and LG control](/docs/samsung-lg-displays/)) |
 | `nec_display_target` | empty | Leave empty to detect the internal UART on a Compute Module, or specify a serial device such as `/dev/ttyUSB0`, or a LAN address such as `tcp://192.0.2.10` (port 7142 is the default) |
 | `nec_monitor_id` | `1` | The display's Monitor ID: 1-100, `all`, or a group letter A-J |
 

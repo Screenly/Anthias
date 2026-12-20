@@ -243,6 +243,17 @@ module is still the public interface and calls into Rust, with Python fallbacks 
   protocol, serial and TCP transports, Compute Module UART detection,
   diagnostics and a CLI. The viewer image carries the native wheel and
   uses it regardless of `ANTHIAS_NATIVE_DISABLE`.
+- `samsung` and `lg`: Samsung MDC and LG RS-232C display power control
+  (`src/anthias_server/lib/samsung.py` and `lib/lg.py`, sharing
+  `lib/vendor_display.py`, used by the viewer through
+  `lib/display_backend.py`). The protocols come from the
+  [samsung-rs](https://github.com/Screenly-Labs/samsung-rs) and
+  [lg-rs](https://github.com/Screenly-Labs/lg-rs) crates;
+  `rust/anthias_display` maps both into the shared power interface and
+  gives lg-rs samsung-rs's serial port, so the wheel links one serial
+  implementation. samsung-rs is built without its `tls` feature, so
+  PIN-authenticated MDC is not available. Like `necpd`, these require
+  the native extension.
 
 The restore is where a device reads a file a user uploaded, so it is the part
 that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`
