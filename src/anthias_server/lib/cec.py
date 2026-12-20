@@ -50,6 +50,35 @@ class CecBusyError(CecError):
     """
 
 
+class RemoteKey(StrEnum):
+    """A remote-control key, pressed and released over CEC.
+
+    Volume keys go to the audio system (soundbar or AV receiver) when
+    one answers, otherwise to the TV. ``MUTE`` toggles: CEC 1.4 has no
+    mute key with a fixed outcome that TVs honour reliably. Channel
+    keys go to the TV and step its own tuner, so they only do anything
+    while the TV is showing a broadcast input.
+    """
+
+    VOLUME_UP = 'volume_up'
+    VOLUME_DOWN = 'volume_down'
+    MUTE = 'mute'
+    CHANNEL_UP = 'channel_up'
+    CHANNEL_DOWN = 'channel_down'
+
+
+#: URL action -> key, for the volume and channel endpoints.
+VOLUME_ACTIONS = {
+    'up': RemoteKey.VOLUME_UP,
+    'down': RemoteKey.VOLUME_DOWN,
+    'mute': RemoteKey.MUTE,
+}
+CHANNEL_ACTIONS = {
+    'up': RemoteKey.CHANNEL_UP,
+    'down': RemoteKey.CHANNEL_DOWN,
+}
+
+
 CEC_ERRORS = (OSError, ImportError, CecError)
 
 
@@ -113,6 +142,36 @@ def set_power(on: bool) -> tuple[int, int]:
     from anthias_native import cec as native
 
     result = native.set_power(on)
+    if result is None:
+        raise CecBusyError('CEC bus busy; command not sent')
+    return result
+
+
+def switch_input() -> tuple[int, int]:
+    """Switch every live display to this device's input (One Touch
+    Play): ``<Image View On>`` to the TV, then ``<Active Source>``
+    broadcast with the adapter's physical address.
+
+    ``(acknowledged, attempted)``, raising like ``set_power``.
+    """
+    from anthias_native import cec as native
+
+    result = native.switch_input()
+    if result is None:
+        raise CecBusyError('CEC bus busy; command not sent')
+    return result
+
+
+def press_key(key: RemoteKey) -> tuple[int, int]:
+    """Press and release ``key`` on every live adapter.
+
+    ``(acknowledged, attempted)``, raising like ``set_power``. CEC
+    reports neither the new volume nor the channel, so an
+    acknowledgement only means the key was received.
+    """
+    from anthias_native import cec as native
+
+    result = native.press_key(str(key))
     if result is None:
         raise CecBusyError('CEC bus busy; command not sent')
     return result

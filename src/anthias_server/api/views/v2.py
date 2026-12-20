@@ -62,7 +62,10 @@ from anthias_server.api.views.mixins import (
     AssetsControlViewMixin,
     BackupViewMixin,
     DeleteAssetViewMixin,
+    DisplayChannelViewMixin,
+    DisplayInputViewMixin,
     DisplayPowerViewMixin,
+    DisplayVolumeViewMixin,
     FileAssetViewMixin,
     InfoViewMixin,
     PlaylistOrderViewMixin,
@@ -687,6 +690,18 @@ class ShutdownViewV2(ShutdownViewMixin):
 
 
 class DisplayPowerViewV2(DisplayPowerViewMixin):
+    pass
+
+
+class DisplayVolumeViewV2(DisplayVolumeViewMixin):
+    pass
+
+
+class DisplayChannelViewV2(DisplayChannelViewMixin):
+    pass
+
+
+class DisplayInputViewV2(DisplayInputViewMixin):
     pass
 
 

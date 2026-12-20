@@ -379,11 +379,11 @@ mod anthias_native {
         }
     }
 
-    /// HDMI-CEC adapter enumeration and power control.
+    /// HDMI-CEC adapter enumeration, power, input switching and remote keys.
     #[pymodule]
     mod cec {
         use anthias_display::{DisplayControl, cec};
-        use pyo3::exceptions::{PyOSError, PyTimeoutError};
+        use pyo3::exceptions::{PyOSError, PyTimeoutError, PyValueError};
         use pyo3::prelude::*;
 
         type AdapterInfo = (String, String, String, u32, u16, Option<u32>, Option<u32>);
@@ -456,7 +456,32 @@ mod anthias_native {
         /// skipped, so the command is retried rather than recorded.
         #[pyfunction]
         fn set_power(py: Python<'_>, on: bool) -> PyResult<Option<(usize, usize)>> {
-            match py.detach(|| cec::Cec::new(report_failure).set_power(on)) {
+            outcome(py.detach(|| cec::Cec::new(report_failure).set_power(on)))
+        }
+
+        /// Press and release a remote key (``volume_up``,
+        /// ``volume_down``, ``mute``, ``channel_up``, ``channel_down``)
+        /// on every live adapter. Same results as ``set_power``;
+        /// ``ValueError`` for an unknown key.
+        #[pyfunction]
+        fn press_key(py: Python<'_>, key: &str) -> PyResult<Option<(usize, usize)>> {
+            let key = cec::RemoteKey::parse(key)
+                .ok_or_else(|| PyValueError::new_err(format!("unknown remote key {key:?}")))?;
+            outcome(py.detach(|| cec::Cec::new(report_failure).press(key)))
+        }
+
+        /// Switch every live display to this device's HDMI input (One
+        /// Touch Play), turning it on first. Same results as
+        /// ``set_power``.
+        #[pyfunction]
+        fn switch_input(py: Python<'_>) -> PyResult<Option<(usize, usize)>> {
+            outcome(py.detach(|| cec::Cec::new(report_failure).switch_input()))
+        }
+
+        fn outcome(
+            result: Result<(usize, usize), cec::CecError>,
+        ) -> PyResult<Option<(usize, usize)>> {
+            match result {
                 Ok(result) => Ok(Some(result)),
                 Err(cec::CecError::Busy) => Ok(None),
                 Err(stalled @ cec::CecError::Stalled { .. }) => {
