@@ -13,6 +13,17 @@ pub mod restore;
 #[cfg(feature = "python")]
 use pyo3::pymodule;
 
+/// The message a caught panic carried, for the display-control
+/// bindings' ``*PanicError``.
+#[cfg(feature = "python")]
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panic with a non-string payload".to_owned())
+}
+
 #[cfg(feature = "python")]
 mod image_errors {
     use pyo3::create_exception;
@@ -507,6 +518,8 @@ mod anthias_native {
         use pyo3::prelude::*;
         use pyo3::types::{PyDict, PyList};
 
+        use crate::panic_message;
+
         create_exception!(
             anthias_native.necpd,
             NecError,
@@ -600,14 +613,6 @@ mod anthias_native {
         enum Failure {
             Nec(Error, Option<String>),
             Panic(String),
-        }
-
-        fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
-            payload
-                .downcast_ref::<&str>()
-                .map(|s| (*s).to_owned())
-                .or_else(|| payload.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "panic with a non-string payload".to_owned())
         }
 
         /// The typed Python exception for `failure`, with ``operation``
@@ -863,6 +868,511 @@ mod anthias_native {
                 m.set_parameter(opcode, value)
             })?;
             opcode_value(py, v)
+        }
+    }
+
+    /// Samsung display control over MDC (Screenly-Labs/samsung-rs,
+    /// used by `anthias_server.lib.samsung`). Every call opens the
+    /// target, does its work and closes it again, with the GIL released.
+    #[pymodule]
+    mod samsung {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        use std::time::Duration;
+
+        use anthias_display::{DisplayControl, PowerStatus};
+        use pyo3::create_exception;
+        use pyo3::exceptions::{PyException, PyOSError, PyValueError};
+        use pyo3::prelude::*;
+        use samsung_rs::{Display, Error, Transport};
+
+        use crate::panic_message;
+
+        create_exception!(
+            anthias_native.samsung,
+            SamsungError,
+            PyException,
+            "The display could not be reached or gave an unusable reply."
+        );
+        create_exception!(
+            anthias_native.samsung,
+            SamsungTimeoutError,
+            SamsungError,
+            "The display did not answer in time."
+        );
+        create_exception!(
+            anthias_native.samsung,
+            SamsungNotSupportedError,
+            SamsungError,
+            "The display refused the command (MDC NAK). Most commands are \
+             refused while the display is off. ``code`` is Samsung's error \
+             code."
+        );
+        create_exception!(
+            anthias_native.samsung,
+            SamsungTransportError,
+            SamsungError,
+            "The port or socket could not be opened, read or written, or the \
+             display requires TLS. An underlying OSError (with its errno) is \
+             the __cause__."
+        );
+        create_exception!(
+            anthias_native.samsung,
+            SamsungProtocolError,
+            SamsungError,
+            "The display's reply was malformed or not the one the command \
+             expects."
+        );
+        create_exception!(
+            anthias_native.samsung,
+            SamsungPanicError,
+            SamsungError,
+            "The native code panicked (a bug). The panic was contained; the \
+             process is unharmed."
+        );
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.samsung", m)?;
+            m.add("SamsungError", py.get_type::<SamsungError>())?;
+            m.add("SamsungTimeoutError", py.get_type::<SamsungTimeoutError>())?;
+            m.add(
+                "SamsungNotSupportedError",
+                py.get_type::<SamsungNotSupportedError>(),
+            )?;
+            m.add(
+                "SamsungTransportError",
+                py.get_type::<SamsungTransportError>(),
+            )?;
+            m.add(
+                "SamsungProtocolError",
+                py.get_type::<SamsungProtocolError>(),
+            )?;
+            m.add("SamsungPanicError", py.get_type::<SamsungPanicError>())?;
+            m.add("SAMSUNG_RS_VERSION", samsung_rs::VERSION)
+        }
+
+        enum Failure {
+            Samsung(Error, Option<String>),
+            Panic(String),
+        }
+
+        fn to_py(py: Python<'_>, operation: &str, failure: Failure) -> PyErr {
+            let mut code = None;
+            let (err, command, cause) = match failure {
+                Failure::Panic(message) => (
+                    SamsungPanicError::new_err(format!("{operation} panicked: {message}")),
+                    None,
+                    None,
+                ),
+                Failure::Samsung(error, command) => {
+                    let message = error.to_string();
+                    let (err, cause) = match error {
+                        Error::Timeout => (SamsungTimeoutError::new_err(message), None),
+                        Error::Nak { code: nak, .. } => {
+                            code = Some(nak);
+                            (SamsungNotSupportedError::new_err(message), None)
+                        }
+                        Error::InvalidArgument(what) => return PyValueError::new_err(what),
+                        Error::Io(io) => {
+                            let cause = match io.raw_os_error() {
+                                Some(errno) => PyOSError::new_err((errno, io.to_string())),
+                                None => PyOSError::new_err(io.to_string()),
+                            };
+                            (SamsungTransportError::new_err(message), Some(cause))
+                        }
+                        Error::TransportUnavailable(_)
+                        | Error::TlsRequired
+                        | Error::AuthFailed(_) => (SamsungTransportError::new_err(message), None),
+                        Error::UnexpectedReply(_) => (SamsungProtocolError::new_err(message), None),
+                    };
+                    (err, command, cause)
+                }
+            };
+            let value = err.value(py);
+            drop(value.setattr("operation", operation));
+            drop(value.setattr("command", command));
+            drop(value.setattr("code", code));
+            if cause.is_some() {
+                err.set_cause(py, cause);
+            }
+            err
+        }
+
+        fn with_display<R: Send>(
+            py: Python<'_>,
+            operation: &'static str,
+            target: &str,
+            display_id: u8,
+            timeout_ms: u64,
+            op: impl FnOnce(&mut Display<Box<dyn Transport>>) -> samsung_rs::Result<R> + Send,
+        ) -> PyResult<R> {
+            py.detach(|| {
+                catch_unwind(AssertUnwindSafe(|| {
+                    let mut d = Display::open_with_timeout(
+                        target,
+                        display_id,
+                        Duration::from_millis(timeout_ms),
+                    )
+                    .map_err(|e| Failure::Samsung(e, None))?;
+                    op(&mut d).map_err(|e| Failure::Samsung(e, d.last_command().map(str::to_owned)))
+                }))
+                .unwrap_or_else(|payload| Err(Failure::Panic(panic_message(&*payload))))
+            })
+            .map_err(|failure| to_py(py, operation, failure))
+        }
+
+        /// Power state in the shared display-control vocabulary.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, display_id=0, timeout_ms=2000))]
+        fn display_power_status(
+            py: Python<'_>,
+            target: &str,
+            display_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_display(
+                py,
+                "display_power_status",
+                target,
+                display_id,
+                timeout_ms,
+                |d| DisplayControl::power_status(d).map(PowerStatus::name),
+            )
+        }
+
+        /// Turn the display on or off; ``(acknowledged, attempted)``.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, display_id=0, timeout_ms=2000))]
+        fn display_set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            display_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<(usize, usize)> {
+            with_display(
+                py,
+                "display_set_power",
+                target,
+                display_id,
+                timeout_ms,
+                |d| DisplayControl::set_power(d, on),
+            )
+        }
+
+        /// The display's health report (``samsung_rs::diagnostics``)
+        /// as a JSON object string: identity, status, hardware error
+        /// flags and panel-on time, with an ``errors`` entry for each
+        /// field the display refused.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, display_id=0, timeout_ms=2000))]
+        fn diagnostics(
+            py: Python<'_>,
+            target: &str,
+            display_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<String> {
+            with_display(py, "diagnostics", target, display_id, timeout_ms, |d| {
+                samsung_rs::diagnostics::snapshot(d).map(|s| s.to_json())
+            })
+        }
+    }
+
+    /// LG display control over RS-232C (Screenly-Labs/lg-rs, used by
+    /// `anthias_server.lib.lg`). Every call opens the serial port, does
+    /// its work and closes it again, with the GIL released.
+    #[pymodule]
+    mod lg {
+        use std::io;
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        use std::time::Duration;
+
+        use anthias_display::{DisplayControl, LgSerial, PowerStatus};
+        use lg_rs::commands::signage;
+        use lg_rs::{Error, Monitor};
+        use pyo3::create_exception;
+        use pyo3::exceptions::{PyException, PyOSError, PyValueError};
+        use pyo3::prelude::*;
+        use pyo3::types::PyDict;
+
+        use crate::panic_message;
+
+        create_exception!(
+            anthias_native.lg,
+            LgError,
+            PyException,
+            "The display could not be reached or gave an unusable reply."
+        );
+        create_exception!(
+            anthias_native.lg,
+            LgTimeoutError,
+            LgError,
+            "The display did not answer in time."
+        );
+        create_exception!(
+            anthias_native.lg,
+            LgNotSupportedError,
+            LgError,
+            "The display refused the command (NG). ``code`` is LG's error \
+             code when it sent one."
+        );
+        create_exception!(
+            anthias_native.lg,
+            LgTransportError,
+            LgError,
+            "The serial port could not be opened, read or written. An \
+             underlying OSError (with its errno) is the __cause__."
+        );
+        create_exception!(
+            anthias_native.lg,
+            LgProtocolError,
+            LgError,
+            "The display's acknowledgement was malformed or did not match \
+             the command."
+        );
+        create_exception!(
+            anthias_native.lg,
+            LgPanicError,
+            LgError,
+            "The native code panicked (a bug). The panic was contained; the \
+             process is unharmed."
+        );
+
+        #[pymodule_init]
+        fn init(m: &Bound<'_, PyModule>) -> PyResult<()> {
+            let py = m.py();
+            py.import("sys")?
+                .getattr("modules")?
+                .set_item("anthias_native.lg", m)?;
+            m.add("LgError", py.get_type::<LgError>())?;
+            m.add("LgTimeoutError", py.get_type::<LgTimeoutError>())?;
+            m.add("LgNotSupportedError", py.get_type::<LgNotSupportedError>())?;
+            m.add("LgTransportError", py.get_type::<LgTransportError>())?;
+            m.add("LgProtocolError", py.get_type::<LgProtocolError>())?;
+            m.add("LgPanicError", py.get_type::<LgPanicError>())
+        }
+
+        enum Failure {
+            Lg(Error, Option<&'static str>),
+            Panic(String),
+        }
+
+        fn io_error(io: &io::Error, message: String) -> (PyErr, Option<PyErr>) {
+            if matches!(
+                io.kind(),
+                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+            ) {
+                return (LgTimeoutError::new_err(message), None);
+            }
+            let cause = match io.raw_os_error() {
+                Some(errno) => PyOSError::new_err((errno, io.to_string())),
+                None => PyOSError::new_err(io.to_string()),
+            };
+            (LgTransportError::new_err(message), Some(cause))
+        }
+
+        fn to_py(py: Python<'_>, operation: &str, failure: Failure) -> PyErr {
+            let mut code = None;
+            let (err, command, cause) = match failure {
+                Failure::Panic(message) => (
+                    LgPanicError::new_err(format!("{operation} panicked: {message}")),
+                    None,
+                    None,
+                ),
+                Failure::Lg(error, command) => {
+                    let message = error.to_string();
+                    let (err, cause) = match error {
+                        Error::Io(io) => io_error(&io, message),
+                        Error::Rejected(nak) => {
+                            code = Some(nak);
+                            (LgNotSupportedError::new_err(message), None)
+                        }
+                        Error::Unsupported | Error::NegativeAck => {
+                            (LgNotSupportedError::new_err(message), None)
+                        }
+                        Error::InvalidReply => (LgProtocolError::new_err(message), None),
+                        Error::InvalidId | Error::InvalidLevel | Error::InvalidField(_) => {
+                            return PyValueError::new_err(message);
+                        }
+                    };
+                    (err, command, cause)
+                }
+            };
+            let value = err.value(py);
+            drop(value.setattr("operation", operation));
+            drop(value.setattr("command", command));
+            drop(value.setattr("code", code));
+            if cause.is_some() {
+                err.set_cause(py, cause);
+            }
+            err
+        }
+
+        type Port = Monitor<LgSerial>;
+
+        fn with_monitor<R: Send>(
+            py: Python<'_>,
+            operation: &'static str,
+            command: &'static str,
+            target: &str,
+            set_id: u8,
+            timeout_ms: u64,
+            op: impl FnOnce(&mut Port) -> lg_rs::Result<R> + Send,
+        ) -> PyResult<R> {
+            // Checked before the port is opened, as lg-rs checks it
+            // after: a bad ID is configuration, not a transport fault.
+            if !(1..=99).contains(&set_id) {
+                return Err(PyValueError::new_err(format!(
+                    "LG Set ID must be 1-99, not {set_id}"
+                )));
+            }
+            if target.contains("://") {
+                return Err(PyValueError::new_err(
+                    "LG displays are controlled over a serial port; \
+                     network targets are not supported",
+                ));
+            }
+            py.detach(|| {
+                catch_unwind(AssertUnwindSafe(|| {
+                    let port = LgSerial::open(target, Duration::from_millis(timeout_ms))
+                        .map_err(|e| Failure::Lg(Error::Io(e), None))?;
+                    let mut m = Monitor::new(port, set_id).map_err(|e| Failure::Lg(e, None))?;
+                    op(&mut m).map_err(|e| Failure::Lg(e, Some(command)))
+                }))
+                .unwrap_or_else(|payload| Err(Failure::Panic(panic_message(&*payload))))
+            })
+            .map_err(|failure| to_py(py, operation, failure))
+        }
+
+        /// Power state (``ka``) in the shared display-control vocabulary.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, set_id=1, timeout_ms=2000))]
+        fn display_power_status(
+            py: Python<'_>,
+            target: &str,
+            set_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<&'static str> {
+            with_monitor(
+                py,
+                "display_power_status",
+                "ka",
+                target,
+                set_id,
+                timeout_ms,
+                |m| DisplayControl::power_status(m).map(PowerStatus::name),
+            )
+        }
+
+        /// Turn the display on or off (``ka``); ``(acknowledged,
+        /// attempted)``.
+        #[pyfunction]
+        #[pyo3(signature = (target, on, *, set_id=1, timeout_ms=2000))]
+        fn display_set_power(
+            py: Python<'_>,
+            target: &str,
+            on: bool,
+            set_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<(usize, usize)> {
+            with_monitor(
+                py,
+                "display_set_power",
+                "ka",
+                target,
+                set_id,
+                timeout_ms,
+                |m| DisplayControl::set_power(m, on),
+            )
+        }
+
+        /// What an LG display reports about itself: ``power``, and when
+        /// it answers them, ``input`` (``xb`` code), ``serial_number``
+        /// (``fy``), ``software_version`` (``fz``), ``elapsed`` (``dl``)
+        /// and ``temperature_code`` (``dn``). A field the display
+        /// refused is left out, with the reason in ``errors``. Only a
+        /// failed power read fails the call.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, set_id=1, timeout_ms=2000))]
+        fn diagnostics<'py>(
+            py: Python<'py>,
+            target: &str,
+            set_id: u8,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            struct Report {
+                power: &'static str,
+                input: Option<u8>,
+                serial_number: Option<String>,
+                software_version: Option<String>,
+                elapsed: Option<u64>,
+                temperature_code: Option<u8>,
+                errors: Vec<(&'static str, String)>,
+            }
+            fn field<T>(
+                errors: &mut Vec<(&'static str, String)>,
+                name: &'static str,
+                r: lg_rs::Result<T>,
+            ) -> Option<T> {
+                r.map_err(|e| errors.push((name, e.to_string()))).ok()
+            }
+            let report = with_monitor(py, "diagnostics", "ka", target, set_id, timeout_ms, |m| {
+                let power = DisplayControl::power_status(m)?.name();
+                let mut errors = Vec::new();
+                let input = field(&mut errors, "input", m.input().map(|i| i.0));
+                let serial_number = field(
+                    &mut errors,
+                    "serial_number",
+                    m.execute(signage::serial_number()),
+                );
+                let software_version = field(
+                    &mut errors,
+                    "software_version",
+                    m.execute(signage::software_version()),
+                );
+                let elapsed = field(&mut errors, "elapsed", m.execute(signage::elapsed()));
+                let temperature_code = field(
+                    &mut errors,
+                    "temperature_code",
+                    m.execute(signage::Temperature::read())
+                        .map(|t| t.celsius_code),
+                );
+                Ok(Report {
+                    power,
+                    input,
+                    serial_number,
+                    software_version,
+                    elapsed,
+                    temperature_code,
+                    errors,
+                })
+            })?;
+            let out = PyDict::new(py);
+            out.set_item("power", report.power)?;
+            if let Some(v) = report.input {
+                out.set_item("input", v)?;
+            }
+            if let Some(v) = report.serial_number {
+                out.set_item("serial_number", v)?;
+            }
+            if let Some(v) = report.software_version {
+                out.set_item("software_version", v)?;
+            }
+            if let Some(v) = report.elapsed {
+                out.set_item("elapsed", v)?;
+            }
+            if let Some(v) = report.temperature_code {
+                out.set_item("temperature_code", v)?;
+            }
+            let errors = PyDict::new(py);
+            for (name, message) in report.errors {
+                errors.set_item(name, message)?;
+            }
+            out.set_item("errors", errors)?;
+            Ok(out)
         }
     }
 }

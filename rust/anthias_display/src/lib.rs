@@ -1,4 +1,4 @@
-//! Common power control for HDMI-CEC and Sharp/NEC displays.
+//! Common power control for HDMI-CEC, Sharp/NEC, Samsung and LG displays.
 
 pub mod cec;
 
@@ -70,9 +70,241 @@ impl<T: Transport> DisplayControl for Monitor<T> {
     }
 }
 
+impl From<samsung_rs::PowerState> for PowerStatus {
+    fn from(state: samsung_rs::PowerState) -> Self {
+        match state {
+            samsung_rs::PowerState::On => Self::On,
+            samsung_rs::PowerState::Off => Self::Standby,
+            samsung_rs::PowerState::Reboot => Self::Transitioning,
+            samsung_rs::PowerState::Other(_) => Self::Unknown,
+        }
+    }
+}
+
+impl<T: samsung_rs::Transport> DisplayControl for samsung_rs::Display<T> {
+    type Error = samsung_rs::Error;
+
+    fn power_status(&mut self) -> Result<PowerStatus, Self::Error> {
+        self.power().map(PowerStatus::from)
+    }
+
+    fn set_power(&mut self, on: bool) -> Result<(usize, usize), Self::Error> {
+        let state = if on {
+            samsung_rs::PowerState::On
+        } else {
+            samsung_rs::PowerState::Off
+        };
+        samsung_rs::Display::set_power(self, state)?;
+        Ok((1, 1))
+    }
+}
+
+impl From<lg_rs::PowerState> for PowerStatus {
+    fn from(state: lg_rs::PowerState) -> Self {
+        match state {
+            lg_rs::PowerState::On => Self::On,
+            lg_rs::PowerState::Off => Self::Standby,
+        }
+    }
+}
+
+/// A serial port for lg-rs: samsung-rs's POSIX transport (9600 baud,
+/// 8N1, no flow control, the framing every two-character LG profile
+/// uses) behind `Read + Write`. lg-rs writes a whole request and then
+/// flushes, so the request goes out on `flush`, after the transport
+/// has discarded any stale input.
+pub struct LgSerial<T = samsung_rs::SerialTransport> {
+    port: T,
+    pending: Vec<u8>,
+}
+
+impl LgSerial {
+    /// Open `path` with `timeout` for each read and write.
+    ///
+    /// # Errors
+    /// The port could not be opened or configured.
+    pub fn open(path: &str, timeout: std::time::Duration) -> std::io::Result<Self> {
+        samsung_rs::SerialTransport::open(path, timeout)
+            .map(Self::new)
+            .map_err(samsung_to_io)
+    }
+}
+
+impl<T: samsung_rs::Transport> LgSerial<T> {
+    pub fn new(port: T) -> Self {
+        Self {
+            port,
+            pending: Vec::new(),
+        }
+    }
+}
+
+fn samsung_to_io(error: samsung_rs::Error) -> std::io::Error {
+    match error {
+        samsung_rs::Error::Io(io) => io,
+        samsung_rs::Error::Timeout => std::io::ErrorKind::TimedOut.into(),
+        other => std::io::Error::other(other),
+    }
+}
+
+impl<T: samsung_rs::Transport> std::io::Read for LgSerial<T> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let Some(first) = buf.first_mut() else {
+            return Ok(0);
+        };
+        let mut byte = [0];
+        self.port
+            .read_exact_timeout(&mut byte)
+            .map_err(samsung_to_io)?;
+        *first = byte[0];
+        Ok(1)
+    }
+}
+
+impl<T: samsung_rs::Transport> std::io::Write for LgSerial<T> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.pending.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let result = self.port.send(&self.pending).map_err(samsung_to_io);
+        self.pending.clear();
+        result
+    }
+}
+
+impl<T: lg_rs::Transport> DisplayControl for lg_rs::Monitor<T> {
+    type Error = lg_rs::Error;
+
+    fn power_status(&mut self) -> Result<PowerStatus, Self::Error> {
+        self.power_status_read().map(PowerStatus::from)
+    }
+
+    fn set_power(&mut self, on: bool) -> Result<(usize, usize), Self::Error> {
+        let state = if on {
+            lg_rs::PowerState::On
+        } else {
+            lg_rs::PowerState::Off
+        };
+        lg_rs::Monitor::set_power(self, state)?;
+        Ok((1, 1))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{self, Read, Write};
+
+    #[test]
+    fn maps_samsung_states_into_the_display_power_vocabulary() {
+        for (raw, expected) in [
+            (samsung_rs::PowerState::On, PowerStatus::On),
+            (samsung_rs::PowerState::Off, PowerStatus::Standby),
+            (samsung_rs::PowerState::Reboot, PowerStatus::Transitioning),
+            (samsung_rs::PowerState::Other(7), PowerStatus::Unknown),
+        ] {
+            assert_eq!(PowerStatus::from(raw), expected);
+        }
+    }
+
+    #[test]
+    fn maps_lg_states_into_the_display_power_vocabulary() {
+        assert_eq!(PowerStatus::from(lg_rs::PowerState::On), PowerStatus::On);
+        assert_eq!(
+            PowerStatus::from(lg_rs::PowerState::Off),
+            PowerStatus::Standby
+        );
+    }
+
+    #[test]
+    fn samsung_power_round_trip_over_a_scripted_display() {
+        let mock = samsung_rs::MockTransport::new()
+            .expect_ack(samsung_rs::commands::POWER, 0, &[], &[0x00])
+            .expect_ack(samsung_rs::commands::POWER, 0, &[0x01], &[0x01]);
+        let mut display = samsung_rs::Display::new(mock);
+        assert_eq!(
+            DisplayControl::power_status(&mut display).unwrap(),
+            PowerStatus::Standby
+        );
+        assert_eq!(
+            DisplayControl::set_power(&mut display, true).unwrap(),
+            (1, 1)
+        );
+        display.into_transport().assert_done();
+    }
+
+    /// Replays `reply` to every read and records what was written.
+    struct Scripted {
+        reply: io::Cursor<Vec<u8>>,
+        sent: Vec<u8>,
+    }
+
+    impl Read for Scripted {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.reply.read(buf)
+        }
+    }
+
+    impl Write for Scripted {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.sent.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn lg_power_round_trip_over_a_scripted_display() {
+        let stream = Scripted {
+            reply: io::Cursor::new(b"a 01 OK00xa 01 OK01x".to_vec()),
+            sent: Vec::new(),
+        };
+        let mut display = lg_rs::Monitor::new(stream, 1).unwrap();
+        assert_eq!(
+            DisplayControl::power_status(&mut display).unwrap(),
+            PowerStatus::Standby
+        );
+        assert_eq!(
+            DisplayControl::set_power(&mut display, true).unwrap(),
+            (1, 1)
+        );
+        assert_eq!(display.into_inner().sent, b"ka 01 FF\rka 01 01\r");
+    }
+
+    #[test]
+    fn lg_requests_go_out_on_flush_over_the_serial_adapter() {
+        let mock = samsung_rs::MockTransport::new()
+            .expect_raw(b"ka 01 FF\r", Some(b"a 01 OK01x"))
+            .expect_raw(b"ka 01 00\r", Some(b"a 01 OK00x"));
+        let mut display = lg_rs::Monitor::new(LgSerial::new(mock), 1).unwrap();
+        assert_eq!(
+            DisplayControl::power_status(&mut display).unwrap(),
+            PowerStatus::On
+        );
+        assert_eq!(
+            DisplayControl::set_power(&mut display, false).unwrap(),
+            (1, 1)
+        );
+        display.into_inner().port.assert_done();
+    }
+
+    #[test]
+    fn a_silent_lg_display_is_a_timeout() {
+        let mock = samsung_rs::MockTransport::new().expect_raw(b"ka 01 FF\r", None);
+        let mut display = lg_rs::Monitor::new(LgSerial::new(mock), 1).unwrap();
+        match DisplayControl::power_status(&mut display) {
+            Err(lg_rs::Error::Io(io)) => assert_eq!(io.kind(), std::io::ErrorKind::TimedOut),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+    }
 
     #[test]
     fn maps_nec_states_into_the_display_power_vocabulary() {

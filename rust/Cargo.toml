@@ -5,6 +5,10 @@ exclude = ["fuzz"]
 
 [workspace.dependencies]
 necpd = { version = "2026.12.2", git = "https://github.com/Screenly-Labs/necpd", tag = "v2026.12.2", default-features = false }
+samsung-rs = { version = "2026.12.0", git = "https://github.com/Screenly-Labs/samsung-rs", tag = "v2026.12.0", default-features = false }
+# lg-rs has no release tag yet; pinned to the master commit that merged
+# its last feature PR.
+lg-rs = { version = "2026.12.1", git = "https://github.com/Screenly-Labs/lg-rs", rev = "916f1e9918bccb9e28c3a83b7f1a4d322fd9ffff", default-features = false }
 
 [workspace.package]
 edition = "2024"
