@@ -40,6 +40,10 @@
    * (overflow-y: auto still clips children to the rounded corners.) */
   max-height: calc(100vh - var(--spacing) * 6 * 2);
   overflow-y: auto;
+  /* The sticky header and footer cover the top and bottom of the
+   * scrolling body; a field that takes focus stops clear of both
+   * (WCAG 2.4.11). Each is about 5rem tall. */
+  scroll-padding-block: 5.5rem;
   color: var(--color-fg);
   animation: modal-in 220ms var(--ease-standard) both;
 }
@@ -309,5 +313,17 @@
 @media (max-width: 24rem) {
   .modal-card .app-tabs .app-tab-link .ti {
     display: none;
+  }
+}
+/* Short viewports (a 720 px screen at 400 % zoom is 180 CSS px tall):
+ * a pinned header and footer would fill the whole card and leave the
+ * body unreachable (WCAG 1.4.10), so they scroll with it instead. */
+@media (max-height: 30rem) {
+  .modal-card {
+    scroll-padding-block: 0;
+  }
+  .modal-card__header,
+  .modal-card__footer {
+    position: static;
   }
 }

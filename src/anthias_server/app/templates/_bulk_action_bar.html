@@ -9,6 +9,7 @@
 <div
   class="bulk-bar"
   x-show="selectedIds.length"
+  x-effect="document.documentElement.classList.toggle('has-bulk-selection', selectedIds.length > 0)"
   x-cloak
   x-transition.opacity
   role="region"

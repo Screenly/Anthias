@@ -18,6 +18,25 @@
   pointer-events: none;
 }
 
+/* While the bar is up (html.has-bulk-selection, set by the bar's
+ * x-effect) it covers the bottom of the page, so anything that takes
+ * focus stops above it (WCAG 2.4.11). The bar is about 8rem from the
+ * bottom edge on desktop and 11rem on phones, where its buttons wrap.
+ * The page gets the same room at the end so the footer can scroll clear. */
+html.has-bulk-selection {
+  --bulk-bar-clearance: 9rem;
+  scroll-padding-bottom: var(--bulk-bar-clearance);
+}
+/* Room to scroll the footer clear of the bar, too. */
+html.has-bulk-selection body {
+  padding-bottom: var(--bulk-bar-clearance);
+}
+@media (max-width: 40rem) {
+  html.has-bulk-selection {
+    --bulk-bar-clearance: 12rem;
+  }
+}
+
 .bulk-bar__inner {
   pointer-events: auto;
   display: flex;

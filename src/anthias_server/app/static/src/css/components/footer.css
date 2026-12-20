@@ -8,6 +8,13 @@
   color: var(--color-on-chrome-muted);
 }
 #footer .links a {
+  /* At least 1.5rem square: a full 24 px target (WCAG 2.5.8) for the
+   * small caps, "API" included. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
   color: var(--color-on-chrome-muted);
   text-transform: uppercase;
   font-size: 0.7rem;

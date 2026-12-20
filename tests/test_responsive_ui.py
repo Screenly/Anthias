@@ -19,6 +19,7 @@ test_theme_switch.py; ANTHIAS_TEST_BASE_URL points them elsewhere.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterator
 from typing import Any
 
@@ -315,3 +316,150 @@ def test_add_asset_tabs_share_one_row(
     assert max(tops) - min(tops) < row, f'tabs wrap at {width}px: {boxes}'
     right = max(b['x'] + b['width'] for b in boxes if b)
     assert right <= strip['x'] + strip['width'] + 0.5
+
+
+# --- WCAG 2.2 checks axe can't make ---------------------------------------
+
+# The focused element is "obscured" (2.4.11) when none of five points in
+# it hit the element itself: something fixed or sticky is on top of it.
+_FOCUS_PROBE = """() => {
+  const el = document.activeElement;
+  if (!el || el === document.body) return null;
+  const r = el.getBoundingClientRect();
+  const seen = [[.5,.5],[.1,.1],[.9,.1],[.1,.9],[.9,.9]].some(([x, y]) => {
+    const px = r.left + r.width * x, py = r.top + r.height * y;
+    if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) return false;
+    const hit = document.elementFromPoint(px, py);
+    return !!hit && (el.contains(hit) || hit.contains(el));
+  });
+  const label = el.id || el.getAttribute('aria-label')
+    || (el.textContent || '').trim().slice(0, 30) || el.className;
+  return { key: el.tagName + ':' + label, seen };
+}"""
+
+
+def _obscured_focus_stops(
+    page: Page, limit: int = 200, *, close_pickers: bool = False
+) -> list[str]:
+    hidden: list[str] = []
+    seen: set[str] = set()
+    for _ in range(limit):
+        page.keyboard.press('Tab')
+        # A date picker's calendar is content the user opened, which
+        # 2.4.11 exempts; a keyboard user closes it with Escape.
+        if close_pickers and page.locator('.flatpickr-calendar.open').count():
+            page.keyboard.press('Escape')
+        stop = page.evaluate(_FOCUS_PROBE)
+        if stop is None:
+            continue
+        if stop['key'] in seen:
+            break
+        seen.add(stop['key'])
+        if not stop['seen']:
+            hidden.append(stop['key'])
+    assert seen, 'nothing took focus'
+    return hidden
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    'viewport',
+    [{'width': 1440, 'height': 600}, {'width': 390, 'height': 640}],
+    ids=['1440', '390'],
+)
+def test_focus_is_not_hidden_under_the_bulk_bar(
+    browser: Browser,
+    contexts: list[BrowserContext],
+    long_named_assets: None,
+    viewport: dict[str, int],
+) -> None:
+    """2.4.11: with rows selected the fixed bar covers the page bottom."""
+    page = _page(browser, contexts, viewport)
+    page.goto(BASE_URL)
+    page.locator('.js-row-select').first.check()
+    expect(page.locator('.bulk-bar')).to_be_visible()
+    page.evaluate('() => { document.activeElement.blur(); scrollTo(0, 0) }')
+
+    assert _obscured_focus_stops(page) == []
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ('viewport', 'scale'),
+    [
+        ({'width': 390, 'height': 640}, 1),
+        # 1280 x 720 at 400 % zoom: the sticky header and footer would
+        # cover the whole card.
+        ({'width': 320, 'height': 180}, 4),
+    ],
+    ids=['390', '1280x720-at-400pct'],
+)
+def test_edit_dialog_fields_stay_visible_when_focused(
+    browser: Browser,
+    contexts: list[BrowserContext],
+    long_named_assets: None,
+    viewport: dict[str, int],
+    scale: float,
+) -> None:
+    """2.4.11 and 1.4.10 inside the scrolling dialog."""
+    page = _page(browser, contexts, viewport, scale=scale)
+    page.goto(BASE_URL)
+    page.locator('tr[data-asset-id] button[title="Edit"]').first.click()
+    expect(page.get_by_role('dialog').first).to_be_visible()
+    assert _obscured_focus_stops(page, limit=40, close_pickers=True) == []
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+def test_escape_closes_the_date_picker_before_the_dialog(
+    browser: Browser,
+    contexts: list[BrowserContext],
+    long_named_assets: None,
+) -> None:
+    page = _page(browser, contexts, {'width': 1280, 'height': 800})
+    page.goto(BASE_URL)
+    page.locator('tr[data-asset-id] button[title="Edit"]').first.click()
+    start = page.locator('#edit-start')
+    # The pickers are bound a frame after the dialog opens.
+    expect(start).to_have_class(re.compile(r'\bflatpickr-input\b'))
+    start.focus()
+    expect(page.locator('.flatpickr-calendar.open')).to_have_count(1)
+
+    page.keyboard.press('Escape')
+    expect(page.locator('.flatpickr-calendar.open')).to_have_count(0)
+    expect(start).to_be_focused()
+    expect(page.get_by_role('dialog', name='Edit asset')).to_be_visible()
+
+    page.keyboard.press('Escape')
+    expect(page.get_by_role('dialog', name='Edit asset')).to_be_hidden()
+
+
+@pytest.mark.integration
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('width', [390, 1440])
+def test_small_controls_meet_the_target_size(
+    browser: Browser,
+    contexts: list[BrowserContext],
+    long_named_assets: None,
+    width: int,
+) -> None:
+    """2.5.8: 24 x 24 CSS px for the row checkboxes (their label is the
+    hit area), the footer links and every icon-only button."""
+    page = _page(browser, contexts, {'width': width, 'height': 900})
+    page.goto(BASE_URL)
+    small = page.evaluate(
+        """() => [
+          ...document.querySelectorAll('.asset-select'),
+          ...document.querySelectorAll('#footer .links a'),
+          ...document.querySelectorAll('.app-btn-icon, .drag-handle'),
+          ...document.querySelectorAll('[data-theme-choice]'),
+        ].filter((el) => el.getClientRects().length)
+         .map((el) => {
+           const r = el.getBoundingClientRect();
+           return [el.className || el.tagName, r.width, r.height];
+         })
+         .filter(([, w, h]) => w < 24 || h < 24)"""
+    )
+    assert small == []

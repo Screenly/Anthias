@@ -10,12 +10,13 @@
    home.ts bindFlatpickr() (re-run on the bulkEditOpen watch) wires the
    same date/time pickers the per-asset edit modal uses.
 {% endcomment %}
+{# An Escape the date picker already handled (closing its calendar) leaves the dialog open. #}
 <div
   x-show="bulkEditOpen"
   x-cloak
   x-trap="bulkEditOpen"
   class="modal-overlay"
-  @keydown.escape.window="closeBulkEdit()"
+  @keydown.escape.window="$event.defaultPrevented || closeBulkEdit()"
   @click.self="closeBulkEdit()"
 >
   <div class="modal-card" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="bulk-edit-modal-title">

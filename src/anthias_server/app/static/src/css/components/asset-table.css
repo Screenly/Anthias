@@ -196,6 +196,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* The label is the hit area: 1.5rem square around the 1rem box meets
+   * the WCAG 2.5.8 24 px minimum. */
+  min-width: 1.5rem;
+  min-height: 1.5rem;
   cursor: pointer;
   margin: 0;
 }

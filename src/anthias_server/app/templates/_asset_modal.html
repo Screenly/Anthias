@@ -5,12 +5,13 @@
    matches the delete + reboot/shutdown prompts. Each form renders its
    own footer so the Save button is always inside the right <form>.
 {% endcomment %}
+{# An Escape the date picker already handled (closing its calendar) leaves the dialog open. #}
 <div
   x-show="mode"
   x-cloak
   x-trap="mode"
   class="modal-overlay"
-  @keydown.escape.window="closeModal()"
+  @keydown.escape.window="$event.defaultPrevented || closeModal()"
   @click.self="closeModal()"
 >
   <div class="modal-card" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="asset-modal-title">
