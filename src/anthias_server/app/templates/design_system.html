@@ -312,13 +312,13 @@
         <div class="ds-spec__meta">{{ cls }}</div>
         <div class="ds-row">
           <button type="button" class="app-btn {{ cls }}">
-            <i class="ti ti-check"></i><span>Default</span>
+            <i class="ti ti-check" aria-hidden="true"></i><span>Default</span>
           </button>
           <button type="button" class="app-btn {{ cls }}" disabled>
-            <i class="ti ti-check"></i><span>Disabled</span>
+            <i class="ti ti-check" aria-hidden="true"></i><span>Disabled</span>
           </button>
           <button type="button" class="app-btn {{ cls }} app-btn-pill">
-            <i class="ti ti-check"></i><span>Pill</span>
+            <i class="ti ti-check" aria-hidden="true"></i><span>Pill</span>
           </button>
           <span style="font-size: var(--text-xs); color: var(--color-fg-muted)">{{ use }}</span>
         </div>
@@ -327,17 +327,17 @@
       <div class="ds-spec">
         <div class="ds-spec__meta">app-btn-icon</div>
         <div class="ds-row">
-          <button type="button" class="app-btn app-btn-icon" title="Preview"><i class="ti ti-eye"></i></button>
-          <button type="button" class="app-btn app-btn-icon" title="Edit"><i class="ti ti-pencil"></i></button>
-          <button type="button" class="app-btn app-btn-icon" title="Delete"><i class="ti ti-trash"></i></button>
-          <button type="button" class="app-btn app-btn-icon" title="Download" disabled><i class="ti ti-download"></i></button>
+          <button type="button" class="app-btn app-btn-icon" title="Preview" aria-label="Preview"><i class="ti ti-eye" aria-hidden="true"></i></button>
+          <button type="button" class="app-btn app-btn-icon" title="Edit" aria-label="Edit"><i class="ti ti-pencil" aria-hidden="true"></i></button>
+          <button type="button" class="app-btn app-btn-icon" title="Delete" aria-label="Delete"><i class="ti ti-trash" aria-hidden="true"></i></button>
+          <button type="button" class="app-btn app-btn-icon" title="Download" aria-label="Download" disabled><i class="ti ti-download" aria-hidden="true"></i></button>
         </div>
       </div>
       <div class="ds-spec">
         <div class="ds-spec__meta">app-btn-close</div>
         <div class="ds-row">
-          <button type="button" class="app-btn-close" aria-label="Dismiss"><i class="ti ti-x"></i></button>
-          <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x"></i></button>
+          <button type="button" class="app-btn-close" aria-label="Dismiss"><i class="ti ti-x" aria-hidden="true"></i></button>
+          <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x" aria-hidden="true"></i></button>
           <span style="font-size: var(--text-xs); color: var(--color-fg-muted)">Toasts and cards; --boxed in modal headers</span>
         </div>
       </div>
@@ -361,15 +361,15 @@
       <div class="ds-spec">
         <div class="ds-spec__meta">app-tabs / app-tab-link</div>
         <ul class="app-tabs" role="tablist" aria-label="Example tabs">
-          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="true" class="app-tab-link active"><i class="ti ti-link mr-1"></i>From URL</button></li>
-          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-cloud-upload mr-1"></i>Upload file</button></li>
-          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-apps mr-1"></i>Apps</button></li>
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="true" class="app-tab-link active"><i class="ti ti-link mr-1" aria-hidden="true"></i>From URL</button></li>
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-cloud-upload mr-1" aria-hidden="true"></i>Upload file</button></li>
+          <li class="app-tab-item" role="presentation"><button type="button" role="tab" aria-selected="false" tabindex="-1" class="app-tab-link"><i class="ti ti-apps mr-1" aria-hidden="true"></i>Apps</button></li>
         </ul>
       </div>
       <div class="ds-spec">
         <div class="ds-spec__meta">app-nav-toggler (on chrome)</div>
         <div class="ds-row" style="background: var(--color-chrome); padding: 0.75rem; border-radius: var(--radius-md)">
-          <button class="app-nav-toggler" type="button" aria-label="Toggle navigation"><i class="ti ti-menu-2"></i></button>
+          <button class="app-nav-toggler" type="button" aria-label="Toggle navigation"><i class="ti ti-menu-2" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -388,7 +388,7 @@
     <div class="ds-row" style="align-items: stretch; gap: 1.5rem">
       <section class="surface" style="flex: 1 1 22rem">
         <header class="surface__header">
-          <h2><i class="ti ti-playlist"></i>Default surface</h2>
+          <h2><i class="ti ti-playlist" aria-hidden="true"></i>Default surface</h2>
         </header>
         <div style="padding: 1rem 1.25rem 1.25rem">
           <p style="margin: 0 0 0.5rem">Body copy on a default surface.</p>
@@ -398,7 +398,7 @@
       </section>
       <section class="surface surface--active" style="flex: 1 1 22rem">
         <header class="surface__header">
-          <h2><i class="ti ti-star"></i>Feature surface</h2>
+          <h2><i class="ti ti-star" aria-hidden="true"></i>Feature surface</h2>
         </header>
         <div style="padding: 1rem 1.25rem 1.25rem">
           <p style="margin: 0 0 0.5rem">Same markup, same classes.</p>
@@ -518,8 +518,8 @@ of text</textarea>
       <div class="ds-spec">
         <div class="ds-spec__meta">schedule-chip</div>
         <div class="ds-row">
-          <span class="schedule-chip schedule-chip--all"><i class="ti ti-calendar"></i>Everyday</span>
-          <span class="schedule-chip schedule-chip--day"><i class="ti ti-calendar-event"></i>Mon</span>
+          <span class="schedule-chip schedule-chip--all"><i class="ti ti-calendar" aria-hidden="true"></i>Everyday</span>
+          <span class="schedule-chip schedule-chip--day"><i class="ti ti-calendar-event" aria-hidden="true"></i>Mon</span>
           <span class="schedule-chip">09:00 &ndash; 17:00</span>
         </div>
       </div>
@@ -571,9 +571,9 @@ of text</textarea>
       <div class="ds-spec">
         <div class="ds-spec__meta">app-toast</div>
         <div class="ds-row" style="flex-direction: column; align-items: stretch">
-          <div class="app-toast app-toast--success"><i class="ti ti-check"></i><span>Asset added.</span></div>
-          <div class="app-toast app-toast--error"><i class="ti ti-alert-triangle"></i><span>That file type is not supported.</span></div>
-          <div class="app-toast app-toast--info"><i class="ti ti-info-circle"></i><span>Reboot scheduled.</span></div>
+          <div class="app-toast app-toast--success"><i class="ti ti-check" aria-hidden="true"></i><span>Asset added.</span></div>
+          <div class="app-toast app-toast--error"><i class="ti ti-alert-triangle" aria-hidden="true"></i><span>That file type is not supported.</span></div>
+          <div class="app-toast app-toast--info"><i class="ti ti-info-circle" aria-hidden="true"></i><span>Reboot scheduled.</span></div>
         </div>
       </div>
       <div class="ds-spec">
@@ -618,13 +618,13 @@ of text</textarea>
         <div class="modal-card modal-card--sm" style="position: static; margin: 0; max-width: 28rem">
           <div class="modal-card__header">
             <h2>Delete asset?</h2>
-            <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x"></i></button>
+            <button type="button" class="app-btn-close app-btn-close--boxed" aria-label="Close"><i class="ti ti-x" aria-hidden="true"></i></button>
           </div>
           <div class="modal-card__body">
             <section class="modal-section modal-section--collapsible">
               <button type="button" class="modal-section__toggle" aria-expanded="false">
                 <span class="modal-section__title">Advanced</span>
-                <i class="ti ti-chevron-down modal-section__chevron"></i>
+                <i class="ti ti-chevron-down modal-section__chevron" aria-hidden="true"></i>
               </button>
             </section>
           </div>
@@ -637,14 +637,14 @@ of text</textarea>
     </div>
     <div style="margin-top: 1.5rem">
       <section class="device-alert device-alert--warning" aria-labelledby="ds-banner-title">
-        <div class="device-alert__icon" aria-hidden="true"><i class="ti ti-alert-triangle"></i></div>
+        <div class="device-alert__icon" aria-hidden="true"><i class="ti ti-alert-triangle" aria-hidden="true"></i></div>
         <div class="device-alert__body">
           <h2 class="device-alert__title" id="ds-banner-title">device-alert: a page banner</h2>
           <p class="device-alert__lede">Full-width, above the page content, for a device condition. Tones: default (danger), --warning, --info.</p>
         </div>
       </section>
       <section class="device-alert device-alert--info" aria-labelledby="ds-banner-info-title">
-        <div class="device-alert__icon" aria-hidden="true"><i class="ti ti-topology-star-3"></i></div>
+        <div class="device-alert__icon" aria-hidden="true"><i class="ti ti-topology-star-3" aria-hidden="true"></i></div>
         <div class="device-alert__body">
           <h2 class="device-alert__title" id="ds-banner-info-title">device-alert--info: managed by a controller</h2>
           <p class="device-alert__lede">State the operator should know about that is not a fault. Links in the lede keep the <a href="#feedback">link colour</a>.</p>

@@ -88,6 +88,14 @@
   box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-sun-400) 55%, transparent);
   animation: splash-pulse 1.6s ease-out infinite;
 }
+/* Reduced motion: the accent dot and the status text stay, the pulsing
+ * ring goes; a still ring marks it as the in-progress state. */
+@media (prefers-reduced-motion: reduce) {
+  .splash-status .app-badge__dot--pulse {
+    animation: none;
+    box-shadow: 0 0 0 0.25rem var(--color-warning-ring);
+  }
+}
 .splash-status .app-badge__dot--ok {
   background: var(--color-success-bright);
   box-shadow: 0 0 0 4px var(--color-success-ring);

@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
 {% load static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Schedule Overview{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Schedule overview{% endblock %}
 
 {% block extra_head %}
 <script src="{% static 'dist/js/home.js' %}" defer></script>
@@ -22,7 +22,7 @@
   @drop.window="onPageDrop($event)">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Schedule Overview</h1>
+      <h1 class="page-header">Schedule overview</h1>
       <p class="page-header-bar__lede">
         {% if player_name %}<strong>{{ player_name }}</strong> · {% endif %}Manage what plays on this screen.
       </p>
@@ -30,18 +30,18 @@
     <div class="page-header-bar__actions">
       <form method="post" action="{% url 'anthias_app:assets_control' command='previous' %}" class="inline m-0">
         {% csrf_token %}
-        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to previous asset">
-          <i class="ti ti-player-skip-back"></i><span class="hidden md:inline">Previous</span>
+        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to previous asset" aria-label="Previous asset">
+          <i class="ti ti-player-skip-back" aria-hidden="true"></i><span class="hidden md:inline">Previous</span>
         </button>
       </form>
       <form method="post" action="{% url 'anthias_app:assets_control' command='next' %}" class="inline m-0">
         {% csrf_token %}
-        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to next asset">
-          <i class="ti ti-player-skip-forward"></i><span class="hidden md:inline">Next</span>
+        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to next asset" aria-label="Next asset">
+          <i class="ti ti-player-skip-forward" aria-hidden="true"></i><span class="hidden md:inline">Next</span>
         </button>
       </form>
       <button type="button" id="add-asset-button" class="app-btn app-btn-primary app-btn-pill" @click="openAdd()">
-        <i class="ti ti-plus"></i><span>Add Asset</span>
+        <i class="ti ti-plus" aria-hidden="true"></i><span>Add asset</span>
       </button>
     </div>
   </div>
@@ -82,7 +82,7 @@
       <div class="modal-card__header">
         <h2 id="delete-modal-title">Delete asset?</h2>
         <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeDelete()" aria-label="Close">
-          <i class="ti ti-x"></i>
+          <i class="ti ti-x" aria-hidden="true"></i>
         </button>
       </div>
       <div class="modal-card__body">
@@ -97,7 +97,7 @@
         <form method="post" :action="`/assets/${pendingDeleteId}/delete/`" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-danger confirm-delete">
-            <i class="ti ti-trash"></i><span>Delete</span>
+            <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
           </button>
         </form>
       </div>
@@ -132,7 +132,7 @@
        upload can be seen.
     {% endcomment %}
     <div class="upload-drop-overlay__card">
-      <i class="ti" :class="uploadState ? 'ti-hourglass-high' : 'ti-cloud-upload'"></i>
+      <i class="ti" aria-hidden="true" :class="uploadState ? 'ti-hourglass-high' : 'ti-cloud-upload'"></i>
       <p
         class="upload-drop-overlay__title"
         x-text="uploadState ? 'Upload already in progress' : 'Drop to upload'"

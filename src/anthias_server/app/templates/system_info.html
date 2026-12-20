@@ -1,20 +1,20 @@
 {% extends "_layout.html" %}
 {% load humanize %}{% load badges %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}System Info{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}System info{% endblock %}
 
 {% block main %}
 <div class="app-container">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">System Info</h1>
+      <h1 class="page-header">System info</h1>
       <p class="page-header-bar__lede">Live diagnostics for this player. Refresh the page to update.</p>
     </div>
   </div>
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-activity mr-2"></i>Live diagnostics</h2>
+      <h2><i class="ti ti-activity mr-2" aria-hidden="true"></i>Live diagnostics</h2>
       <p class="info-section__lede">CPU load, memory and storage updated each refresh.</p>
     </header>
     <div class="stat-grid">
@@ -31,7 +31,7 @@
             {% endfor %}
           </div>
           <div class="loadavg-trend loadavg-trend--{{ load.trend }}">
-            <i class="ti {% if load.trend == 'up' %}ti-trending-up{% elif load.trend == 'down' %}ti-trending-down{% else %}ti-circle-minus{% endif %}"></i>
+            <i class="ti {% if load.trend == 'up' %}ti-trending-up{% elif load.trend == 'down' %}ti-trending-down{% else %}ti-circle-minus{% endif %}" aria-hidden="true"></i>
             <div>
               <p class="loadavg-trend__primary">
                 {% if load.trend == 'up' %}Trending up{% elif load.trend == 'down' %}Cooling off{% else %}Steady{% endif %}
@@ -81,7 +81,7 @@
         </div>
         {% if low_ram.active %}
         <p class="stat-card__meta stat-card__meta--warn">
-          <i class="ti ti-alert-triangle mr-1"></i>
+          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>
           <strong>Low-RAM mode:</strong> Chromium low-memory profile
           for web pages, 1080p upload cap on video. Engages
           below {{ low_ram.threshold_mib|intcomma }} MiB MemTotal.
@@ -170,7 +170,7 @@
 
         {% elif storage.kind == 'read_only' or storage.kind == 'write_failing' or storage.kind == 'errors_now' %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-alert-octagon mr-1"></i>Failing
+          <i class="ti ti-alert-octagon mr-1" aria-hidden="true"></i>Failing
         </div>
         <p class="stat-card__meta">
           {% if storage.kind == 'read_only' %}
@@ -187,7 +187,7 @@
 
         {% elif storage.kind == 'full' %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-database-off mr-1"></i>Out of space
+          <i class="ti ti-database-off mr-1" aria-hidden="true"></i>Out of space
         </div>
         <p class="stat-card__meta">
           Writes are failing because the drive is full. Remove content
@@ -196,7 +196,7 @@
 
         {% elif storage.kind == 'bad_sectors' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-alert-triangle mr-1"></i>Bad blocks
+          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>Bad blocks
         </div>
         <p class="stat-card__meta">
           {{ storage.bad_sectors|intcomma }}
@@ -207,7 +207,7 @@
 
         {% elif storage.kind == 'wear' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-hourglass-low mr-1"></i>Wearing out
+          <i class="ti ti-hourglass-low mr-1" aria-hidden="true"></i>Wearing out
         </div>
         <p class="stat-card__meta">
           {% if storage.media.wear_pct is None %}The drive reports it is near the end of its rated write life.{% elif storage.media.wear_is_exact %}{{ storage.media.wear_pct }}% of the rated write life used.{% else %}Up to {{ storage.media.wear_pct }}% of the rated write life used.{% endif %}
@@ -216,7 +216,7 @@
 
         {% elif storage.kind == 'errors_past' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-device-sd-card mr-1"></i>Errors recorded
+          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>Errors recorded
         </div>
         <p class="stat-card__meta">
           {{ storage.errors_count|intcomma }} storage
@@ -227,7 +227,7 @@
 
         {% else %}
         <div class="stat-card__value status-verdict status-verdict--ok">
-          <i class="ti ti-device-sd-card mr-1"></i>OK
+          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>OK
         </div>
         <div class="stat-card__meta">
           {% comment %}
@@ -338,7 +338,7 @@
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-device-desktop mr-2"></i>Display &amp; hardware</h2>
+      <h2><i class="ti ti-device-desktop mr-2" aria-hidden="true"></i>Display &amp; hardware</h2>
       <p class="info-section__lede">What this player is rendering to and what it's running on.</p>
     </header>
     <div class="stat-grid">
@@ -365,7 +365,7 @@
         </div>
         {% elif power.active %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-plug-off mr-1"></i>Not enough power
+          <i class="ti ti-plug-off mr-1" aria-hidden="true"></i>Not enough power
         </div>
         <p class="stat-card__meta">
           Happening right now.
@@ -375,7 +375,7 @@
         </p>
         {% elif power.seen_since_boot %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-alert-triangle mr-1"></i>Dropped earlier
+          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>Dropped earlier
         </div>
         <p class="stat-card__meta">
           Power dropped too low
@@ -385,7 +385,7 @@
         </p>
         {% else %}
         <div class="stat-card__value status-verdict status-verdict--ok">
-          <i class="ti ti-plug mr-1"></i>OK
+          <i class="ti ti-plug mr-1" aria-hidden="true"></i>OK
         </div>
         <div class="stat-card__meta">
           No power problems since this player last restarted.
@@ -425,8 +425,8 @@
         <p class="stat-card__label">Resolution</p>
         <div class="stat-card__value">{{ resolution.value }}</div>
         <div class="stat-card__meta">
-          {% if resolution.source == 'live' %}<i class="ti ti-broadcast mr-1"></i>Reported by viewer
-          {% else %}<i class="ti ti-settings mr-1"></i>Configured (no viewer report yet){% endif %}
+          {% if resolution.source == 'live' %}<i class="ti ti-broadcast mr-1" aria-hidden="true"></i>Reported by viewer
+          {% else %}<i class="ti ti-settings mr-1" aria-hidden="true"></i>Configured (no viewer report yet){% endif %}
         </div>
       </div>
       {% include "_stat_card.html" with label="Display Power" value=display_power|default:"None" meta=display_health.backend_label %}
@@ -436,7 +436,7 @@
   {% if display_health.backend == 'nec' %}
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-heartbeat mr-2"></i>Display health</h2>
+      <h2><i class="ti ti-heartbeat mr-2" aria-hidden="true"></i>Display health</h2>
       <p class="info-section__lede">Reported by the Sharp/NEC display itself{% if display_health.updated_at %}, refreshed every five minutes{% endif %}.</p>
     </header>
     <div class="stat-grid">
@@ -466,7 +466,7 @@
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-fingerprint mr-2"></i>Identity</h2>
+      <h2><i class="ti ti-fingerprint mr-2" aria-hidden="true"></i>Identity</h2>
       <p class="info-section__lede">Anthias build and host network identifiers.</p>
     </header>
     <div class="stat-grid">
@@ -483,7 +483,7 @@
           {% endif %}
           {% if not up_to_date and not is_balena %}
           <a class="app-badge app-badge--accent update-pill" href="https://github.com/Screenly/Anthias/releases/latest" rel="noopener noreferrer" target="_blank" title="A newer release is available">
-            <i class="ti ti-cloud-download"></i><span>Update available</span>
+            <i class="ti ti-cloud-download" aria-hidden="true"></i><span>Update available</span>
           </a>
           {% endif %}
         </div>

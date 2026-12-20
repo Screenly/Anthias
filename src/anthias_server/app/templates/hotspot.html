@@ -55,8 +55,8 @@
 
         <h1 class="splash-headline">Connect this screen to WiFi</h1>
         <p class="splash-subhead">
-          Join the WiFi network below from a phone or laptop &mdash; scan
-          the QR code to join without typing the passphrase &mdash; then open
+          Join the WiFi network below from a phone or laptop{% if qr_src %} &mdash; scan
+          the QR code to join without typing the passphrase &mdash;{% else %},{% endif %} then open
           <strong>{{ portal_url }}</strong> and pick the network this
           screen should use.
         </p>

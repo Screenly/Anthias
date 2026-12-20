@@ -20,7 +20,7 @@
   {# ===== Step 1: Token paste + validate ===== #}
   <section class="surface" x-show="step === 'token'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-key mr-2"></i>{{ provider.label }} API token</h2>
+      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>{{ provider.label }} API token</h2>
     </header>
     <div class="settings-stack">
       <p class="muted-label m-0">{{ provider.token_help }}</p>
@@ -44,7 +44,7 @@
           :aria-pressed="showToken"
           style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);"
         >
-          <i class="ti" :class="showToken ? 'ti-eye-off' : 'ti-eye'"></i>
+          <i class="ti" aria-hidden="true" :class="showToken ? 'ti-eye-off' : 'ti-eye'"></i>
         </button>
       </div>
       <div
@@ -59,7 +59,7 @@
       </div>
       <div class="flex justify-between">
         <a href="{% url 'anthias_app:settings' %}" class="app-btn app-btn-link">
-          <i class="ti ti-arrow-left"></i><span>Back to Settings</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Settings</span>
         </a>
         <button
           type="button"
@@ -67,7 +67,7 @@
           :disabled="!token || validating"
           @click="validate()"
         >
-          <i class="ti" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
+          <i class="ti" aria-hidden="true" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
           <span x-text="validating ? 'Checking…' : 'Continue'"></span>
         </button>
       </div>
@@ -77,7 +77,7 @@
   {# ===== Step 2: Media selection ===== #}
   <section class="surface" x-show="step === 'select'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-list mr-2"></i>Choose media to import</h2>
+      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>Choose media to import</h2>
       <p class="muted-label m-0" x-show="items.length">
         <span x-text="selectedCount()"></span> of <span x-text="importableCount()"></span> importable selected
         <template x-if="skippedCount()">
@@ -87,7 +87,7 @@
     </header>
 
     <div class="settings-stack" x-show="loadingItems" x-cloak>
-      <p class="muted-label"><i class="ti ti-loader animate-spin"></i> Loading media…</p>
+      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> Loading media…</p>
     </div>
 
     <div
@@ -96,13 +96,13 @@
       x-cloak
     >
       <div class="empty-state">
-        <div class="empty-state__icon"><i class="ti ti-photo-off"></i></div>
+        <div class="empty-state__icon"><i class="ti ti-photo-off" aria-hidden="true"></i></div>
         <p class="empty-state__title">No media to import</p>
         <p class="empty-state__description">This {{ provider.label }} account has no media yet.</p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
       </div>
     </div>
@@ -157,7 +157,7 @@
 
       <div class="flex justify-between mt-3">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
         </button>
         <button
           type="button"
@@ -165,7 +165,7 @@
           :disabled="!selectedCount()"
           @click="startImport()"
         >
-          <i class="ti ti-download"></i>
+          <i class="ti ti-download" aria-hidden="true"></i>
           <span>Import <span x-text="selectedCount()"></span> item<span x-show="selectedCount() !== 1">s</span></span>
         </button>
       </div>
@@ -175,12 +175,12 @@
   {# ===== Step 3 + 4: Progress and summary share the same surface ===== #}
   <section class="surface" x-show="step === 'running' || step === 'done'" x-cloak>
     <header class="surface__header">
-      <h2 x-show="step === 'running'"><i class="ti ti-download mr-2"></i>Importing…</h2>
+      <h2 x-show="step === 'running'"><i class="ti ti-download mr-2" aria-hidden="true"></i>Importing…</h2>
       <h2 x-show="step === 'done' && failureCount() === 0">
-        <i class="ti ti-circle-check mr-2 app-text-success"></i>Import complete
+        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>Import complete
       </h2>
       <h2 x-show="step === 'done' && failureCount() > 0">
-        <i class="ti ti-alert-triangle mr-2 app-text-warning"></i>Import finished with errors
+        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>Import finished with errors
       </h2>
       <p class="muted-label m-0">
         <span x-text="completedCount()"></span> of <span x-text="results.length"></span> done
@@ -245,7 +245,7 @@
 
       <div class="flex justify-end" x-show="step === 'done'" x-cloak>
         <a href="{% url 'anthias_app:home' %}" class="app-btn app-btn-outline-dark mr-2">
-          <i class="ti ti-list"></i><span>View schedule</span>
+          <i class="ti ti-list" aria-hidden="true"></i><span>View schedule</span>
         </a>
         <button
           type="button"
@@ -253,7 +253,7 @@
           x-show="failureCount() > 0"
           @click="retryFailed()"
         >
-          <i class="ti ti-refresh"></i>
+          <i class="ti ti-refresh" aria-hidden="true"></i>
           <span>Retry <span x-text="failureCount()"></span> failed</span>
         </button>
       </div>

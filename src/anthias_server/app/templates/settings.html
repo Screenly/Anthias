@@ -234,7 +234,7 @@
 
     <div class="flex justify-end">
       <button type="submit" class="app-btn app-btn-primary">
-        <i class="ti ti-check"></i><span>Save settings</span>
+        <i class="ti ti-check" aria-hidden="true"></i><span>Save settings</span>
       </button>
     </div>
   </form>
@@ -256,7 +256,7 @@
       </div>
       <div class="settings-section__actions">
         <a href="{% url 'anthias_app:migrate_to_screenly' %}" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-cloud-upload"></i><span>Start migration</span>
+          <i class="ti ti-cloud-upload" aria-hidden="true"></i><span>Start migration</span>
         </a>
       </div>
     </header>
@@ -283,7 +283,7 @@
       </div>
       <div class="settings-section__actions">
         <a href="{% url 'anthias_app:import_content' provider.key %}" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-download"></i><span>Import from {{ provider.label }}</span>
+          <i class="ti ti-download" aria-hidden="true"></i><span>Import from {{ provider.label }}</span>
         </a>
       </div>
     </div>
@@ -312,12 +312,12 @@
         <form method="post" action="{% url 'anthias_app:settings_certificate_revert' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" id="btn-certificate-revert" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-arrow-back-up"></i><span>Revert to default</span>
+            <i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>Revert to default</span>
           </button>
         </form>
         {% endif %}
         <button type="button" id="btn-certificate-upload" class="app-btn app-btn-primary" @click="uploading = !uploading">
-          <i class="ti ti-upload"></i><span>Upload certificate</span>
+          <i class="ti ti-upload" aria-hidden="true"></i><span>Upload certificate</span>
         </button>
       </div>
     </header>
@@ -375,7 +375,7 @@
       <input type="file" class="app-input" id="chain" name="chain" accept=".pem,.crt,.cer">
       <div>
         <button type="submit" id="btn-certificate-install" class="app-btn app-btn-primary">
-          <i class="ti ti-lock"></i><span>Check &amp; install</span>
+          <i class="ti ti-lock" aria-hidden="true"></i><span>Check &amp; install</span>
         </button>
       </div>
     </form>
@@ -392,12 +392,12 @@
         <form method="post" action="{% url 'anthias_app:settings_backup' %}" class="inline m-0" id="backup-form">
           {% csrf_token %}
           <button type="submit" id="btn-backup" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-download"></i><span>Get backup</span>
+            <i class="ti ti-download" aria-hidden="true"></i><span>Get backup</span>
           </button>
         </form>
         <button type="button" id="btn-upload" class="app-btn app-btn-primary"
           @click="$refs.backupUpload.click()">
-          <i class="ti ti-upload"></i><span>Upload &amp; recover</span>
+          <i class="ti ti-upload" aria-hidden="true"></i><span>Upload &amp; recover</span>
         </button>
       </div>
     </header>
@@ -480,10 +480,10 @@
       </div>
       <div class="settings-section__actions">
         <button type="button" class="app-btn app-btn-outline-dark" @click="pending = 'reboot'">
-          <i class="ti ti-rotate-clockwise"></i><span>Reboot</span>
+          <i class="ti ti-rotate-clockwise" aria-hidden="true"></i><span>Reboot</span>
         </button>
         <button type="button" class="app-btn app-btn-danger" @click="pending = 'shutdown'">
-          <i class="ti ti-power"></i><span>Shutdown</span>
+          <i class="ti ti-power" aria-hidden="true"></i><span>Shutdown</span>
         </button>
       </div>
     </header>
@@ -500,7 +500,7 @@
         <div class="modal-card__header">
           <h2 id="power-modal-title" x-text="pending === 'reboot' ? 'Reboot device?' : 'Shut down device?'">Reboot device?</h2>
           <button type="button" class="app-btn-close app-btn-close--boxed" @click="pending = null" aria-label="Close">
-            <i class="ti ti-x"></i>
+            <i class="ti ti-x" aria-hidden="true"></i>
           </button>
         </div>
         <div class="modal-card__body">
@@ -538,13 +538,13 @@
         <form method="post" action="{% url 'anthias_app:settings_display_power' state='on' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-bulb"></i><span>Turn display on</span>
+            <i class="ti ti-bulb" aria-hidden="true"></i><span>Turn display on</span>
           </button>
         </form>
         <form method="post" action="{% url 'anthias_app:settings_display_power' state='off' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-bulb-off"></i><span>Turn display off</span>
+            <i class="ti ti-bulb-off" aria-hidden="true"></i><span>Turn display off</span>
           </button>
         </form>
       </div>

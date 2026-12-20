@@ -25,7 +25,7 @@
         <span x-text="selectedIds.length === 1 ? 'asset' : 'assets'"></span>
       </h2>
       <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkEdit()" aria-label="Close">
-        <i class="ti ti-x"></i>
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -178,7 +178,7 @@
           <button type="button" class="app-btn app-btn-link" @click="closeBulkEdit()">Cancel</button>
           <button type="submit" class="app-btn app-btn-primary"
             :disabled="!(applyDates || applyDuration || applyTime || applyDays || applyNocache || applySkip)">
-            <i class="ti ti-check"></i><span>Apply to selected</span>
+            <i class="ti ti-check" aria-hidden="true"></i><span>Apply to selected</span>
           </button>
         </div>
       </form>

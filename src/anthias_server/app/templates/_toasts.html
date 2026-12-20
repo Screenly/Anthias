@@ -8,10 +8,10 @@
         resolves to no glyph at all and the toast renders with an empty
         icon slot.
       {% endcomment %}
-      <i class="ti" :class="t.kind === 'error' ? 'ti-alert-triangle' : t.kind === 'success' ? 'ti-circle-check' : 'ti-info-circle'"></i>
+      <i class="ti" aria-hidden="true" :class="t.kind === 'error' ? 'ti-alert-triangle' : t.kind === 'success' ? 'ti-circle-check' : 'ti-info-circle'"></i>
       <span class="app-toast__msg" x-text="t.message"></span>
       <button type="button" class="app-btn-close" @click="$store.toasts.dismiss(t.id)" aria-label="Dismiss">
-        <i class="ti ti-x"></i>
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
   </template>

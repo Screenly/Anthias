@@ -9,7 +9,7 @@ in Settings, not here, so it can't be clicked by accident.
 {% if managed_by %}
 <section class="device-alert device-alert--info" aria-labelledby="managed-alert-title">
   <div class="device-alert__icon" aria-hidden="true">
-    <i class="ti ti-topology-star-3"></i>
+    <i class="ti ti-topology-star-3" aria-hidden="true"></i>
   </div>
   <div class="device-alert__body">
     <h2 class="device-alert__title" id="managed-alert-title">Managed by {{ managed_by }}</h2>

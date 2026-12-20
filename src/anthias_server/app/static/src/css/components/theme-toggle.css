@@ -62,12 +62,18 @@
   }
 }
 
-/* Login, managed and error pages: top-right corner of the page. */
+/* Login, managed and error pages: its own row at the top right, above
+ * the centred card. It stays in the flow (not absolutely positioned) so
+ * the card can never slide under it on a short viewport or at 200 %
+ * zoom; .auth-page is a column and .auth-shell takes the rest of the
+ * height. The opaque chrome fill keeps all three options readable over
+ * whatever is behind them. */
 .auth-page {
-  position: relative;
+  display: flex;
+  flex-direction: column;
 }
 .auth-page .auth-page__theme {
-  position: absolute;
-  top: calc(var(--spacing) * 4);
-  right: calc(var(--spacing) * 4);
+  align-self: flex-end;
+  margin: calc(var(--spacing) * 4) calc(var(--spacing) * 4) 0 0;
+  background: var(--color-chrome-scrim);
 }

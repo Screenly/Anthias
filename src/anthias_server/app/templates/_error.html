@@ -35,7 +35,7 @@
       </div>
 
       <div class="error-card__icon" aria-hidden="true">
-        <i class="ti {% block error_icon %}ti-alert-triangle{% endblock %}"></i>
+        <i class="ti {% block error_icon %}ti-alert-triangle{% endblock %}" aria-hidden="true"></i>
       </div>
 
       <p class="error-card__code">{% block error_code %}{% endblock %}</p>
@@ -44,7 +44,7 @@
 
       {% block error_cta %}
       <a href="{% url 'anthias_app:home' %}" class="app-btn app-btn-primary auth-submit">
-        <i class="ti ti-home"></i><span>Back to dashboard</span>
+        <i class="ti ti-home" aria-hidden="true"></i><span>Back to dashboard</span>
       </a>
       {% endblock %}
     </div>

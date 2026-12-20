@@ -280,3 +280,34 @@
 .preview-media--frame.is-drag-shielded {
   pointer-events: none;
 }
+
+/* Phones: the 2rem side padding left 278 px at 390 px, so the Apps tab
+ * wrapped onto a row of its own. Tighter card padding and tab spacing
+ * keep the three sources on one row down to 320 px. After the base
+ * rules on purpose: same specificity, so this has to come later. */
+@media (max-width: 40rem) {
+  .modal-card__header {
+    padding-inline: calc(var(--spacing) * 5);
+  }
+  .modal-card__body {
+    padding: calc(var(--spacing) * 5);
+  }
+  .modal-card__footer {
+    padding-inline: calc(var(--spacing) * 5);
+  }
+  .modal-card .app-tabs {
+    flex-wrap: nowrap;
+  }
+  .modal-card .app-tabs .app-tab-link {
+    gap: 0.3rem;
+    padding-inline: 0.45rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+}
+/* 320 px: the icons go, the labels stay. */
+@media (max-width: 24rem) {
+  .modal-card .app-tabs .app-tab-link .ti {
+    display: none;
+  }
+}

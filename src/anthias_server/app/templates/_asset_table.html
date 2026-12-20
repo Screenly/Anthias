@@ -31,7 +31,7 @@
             aria-label="Select all enabled assets">
         </label>
         {% endif %}
-        <h2><i class="ti ti-toggle-right mr-2"></i>Enabled</h2>
+        <h2><i class="ti ti-toggle-right mr-2" aria-hidden="true"></i>Enabled</h2>
       </div>
       <span class="surface__count">{{ active_assets|length }} item{{ active_assets|length|pluralize }}</span>
     </header>
@@ -71,7 +71,7 @@
             aria-label="Select all inactive assets">
         </label>
         {% endif %}
-        <h2><i class="ti ti-player-pause mr-2"></i>Inactive</h2>
+        <h2><i class="ti ti-player-pause mr-2" aria-hidden="true"></i>Inactive</h2>
       </div>
       <span class="surface__count">{{ inactive_assets|length }} item{{ inactive_assets|length|pluralize }}</span>
     </header>

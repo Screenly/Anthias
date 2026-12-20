@@ -26,9 +26,9 @@
       </div>
       {% endif %}
       <span class="asset-cell-name__icon">
-        {% if asset.mimetype == 'image' %}<i class="ti ti-photo"></i>
-        {% elif asset.mimetype == 'video' %}<i class="ti ti-video"></i>
-        {% else %}<i class="ti ti-world"></i>
+        {% if asset.mimetype == 'image' %}<i class="ti ti-photo" aria-hidden="true"></i>
+        {% elif asset.mimetype == 'video' %}<i class="ti ti-video" aria-hidden="true"></i>
+        {% else %}<i class="ti ti-world" aria-hidden="true"></i>
         {% endif %}
       </span>
       <span class="asset-cell-name__title">
@@ -37,19 +37,19 @@
         <span class="schedule-chips">
           {% for pill in pills %}
           <span class="schedule-chip schedule-chip--{{ pill.kind }}">
-            {% if pill.kind == 'all' %}<i class="ti ti-calendar-check"></i>
-            {% elif pill.kind == 'time' %}<i class="ti ti-clock"></i>
-            {% else %}<i class="ti ti-calendar-event"></i>{% endif %}
+            {% if pill.kind == 'all' %}<i class="ti ti-calendar-check" aria-hidden="true"></i>
+            {% elif pill.kind == 'time' %}<i class="ti ti-clock" aria-hidden="true"></i>
+            {% else %}<i class="ti ti-calendar-event" aria-hidden="true"></i>{% endif %}
             <span>{{ pill.label }}</span>
           </span>
           {% endfor %}
           {% if asset|is_interactive_asset %}
           <span class="schedule-chip" title="Interactive: people can use this page on a touchscreen">
-            <i class="ti ti-hand-finger"></i><span>Touch</span>
+            <i class="ti ti-hand-finger" aria-hidden="true"></i><span>Touch</span>
           </span>
           {% if asset.touch_home %}
           <span class="schedule-chip" title="Start here on touch: a touch on any other asset jumps here">
-            <i class="ti ti-home"></i><span>Touch home</span>
+            <i class="ti ti-home" aria-hidden="true"></i><span>Touch home</span>
           </span>
           {% endif %}
           {% endif %}
@@ -72,7 +72,7 @@
   <td data-label="Duration">{{ asset.duration|humanize_duration }}</td>
   <td data-label="Enabled">
     {% if asset.is_processing %}
-    <span class="app-badge processing-pill"><i class="ti ti-refresh"></i>Processing</span>
+    <span class="app-badge processing-pill"><i class="ti ti-refresh" aria-hidden="true"></i>Processing</span>
     {% elif asset.metadata.error_message %}
     {% comment %} Processing failed and the celery task wrote
        metadata.error_message via _NormalizeAssetTask.on_failure.
@@ -86,7 +86,7 @@
           title="{{ asset.metadata.error_message }}"
           aria-label="Processing failed: {{ asset.metadata.error_message }} — click to view details"
           @click='openEdit({{ asset|to_json }})'>
-      <i class="ti ti-alert-triangle"></i>Failed
+      <i class="ti ti-alert-triangle" aria-hidden="true"></i>Failed
     </button>
     {% else %}
     <form method="post" action="{% url 'anthias_app:assets_toggle' asset_id=asset.asset_id %}" class="m-0">
@@ -111,27 +111,27 @@
         title="Preview"
         aria-label="Preview {{ asset.name|default:'asset' }}"
         @click='openPreview({{ asset|to_json }})'
-      ><i class="ti ti-eye"></i></button>
+      ><i class="ti ti-eye" aria-hidden="true"></i></button>
       <a
         href="{% url 'anthias_app:assets_download' asset_id=asset.asset_id %}"
         class="app-btn app-btn-icon"
         title="Download"
         aria-label="Download {{ asset.name|default:'asset' }}"
-      ><i class="ti ti-download"></i></a>
+      ><i class="ti ti-download" aria-hidden="true"></i></a>
       <button
         type="button"
         class="app-btn app-btn-icon"
         title="Edit"
         aria-label="Edit {{ asset.name|default:'asset' }}"
         @click='openEdit({{ asset|to_json }})'
-      ><i class="ti ti-pencil"></i></button>
+      ><i class="ti ti-pencil" aria-hidden="true"></i></button>
       <button
         type="button"
         class="app-btn app-btn-icon"
         title="Delete"
         aria-label="Delete {{ asset.name|default:'asset' }}"
         @click="openDelete('{{ asset.asset_id }}', '{{ asset.name|default:''|escapejs }}')"
-      ><i class="ti ti-trash"></i></button>
+      ><i class="ti ti-trash" aria-hidden="true"></i></button>
     </div>
   </td>
 </tr>

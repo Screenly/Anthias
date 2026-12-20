@@ -15,7 +15,7 @@ body.auth-body {
 /* The `main { min-height: auto; padding: 0 }` reset that used to live
  * inside the block above was neutralising the global `main` rule, but
  * `body.auth-body main` (0,1,2) also outranked `.auth-shell` (0,1,0) —
- * so the shell's `min-height: 100vh` never applied and the login and
+ * so the shell's own height never applied and the login and
  * error cards have been top-aligned rather than vertically centred.
  *
  * The reset is unnecessary: `.auth-shell` already outranks the bare
@@ -29,7 +29,10 @@ body.auth-body {
 }
 
 .auth-shell {
-  min-height: 100vh;
+  /* .auth-page (a flex column, theme-toggle.css) is at least 100vh and
+   * holds the theme switcher's row above this shell, so the shell takes
+   * the remaining height rather than a second full 100vh. */
+  flex: 1 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;

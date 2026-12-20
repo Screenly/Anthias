@@ -11,7 +11,7 @@
     <div class="modal-card__header">
       <h2 id="preview-modal-title" x-text="previewAsset && previewAsset.name ? previewAsset.name : 'Preview'">Preview</h2>
       <button type="button" class="app-btn-close app-btn-close--boxed" @click="closePreview()" aria-label="Close">
-        <i class="ti ti-x"></i>
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
     <div class="modal-card__body modal-card__body--preview">
@@ -57,10 +57,10 @@
         rel="noopener noreferrer"
         class="app-btn app-btn-link"
       >
-        <i class="ti ti-external-link"></i><span>Open in new tab</span>
+        <i class="ti ti-external-link" aria-hidden="true"></i><span>Open in new tab</span>
       </a>
       <button type="button" class="app-btn app-btn-primary" @click="closePreview()">
-        <i class="ti ti-check"></i><span>Done</span>
+        <i class="ti ti-check" aria-hidden="true"></i><span>Done</span>
       </button>
     </div>
   </div>

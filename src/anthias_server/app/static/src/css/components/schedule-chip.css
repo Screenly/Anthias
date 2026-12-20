@@ -118,6 +118,13 @@
   box-shadow: 0 0 0 var(--ring-width) var(--window-live-ring);
   animation: schedule-window-pulse 2.4s ease-in-out infinite;
 }
+/* The pulse is decoration: the green dot, its ring and the "Live" label
+ * already carry the state, so reduced motion keeps those and stops it. */
+@media (prefers-reduced-motion: reduce) {
+  .schedule-window--live .schedule-window__dot {
+    animation: none;
+  }
+}
 
 .schedule-window--upcoming .schedule-window__dot {
   background: var(--color-link);

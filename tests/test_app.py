@@ -326,7 +326,7 @@ def test_home_page_renders(reset_assets: None, page: Page) -> None:
     """Sanity: home loads, the homeApp x-data root mounts, no 5xx."""
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
     page.wait_for_function(
         '() => {'
@@ -358,7 +358,7 @@ def test_no_console_errors_on_load(reset_assets: None, page: Page) -> None:
     )
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
     assert errors == [], f'unexpected console errors: {errors!r}'
 
@@ -375,7 +375,7 @@ def test_alpine_click_handlers_fire_on_production_bundle(
     minification only, this test must pass."""
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
     page.locator('#add-asset-button').click()
     _wait_alpine(page, 'state.mode', 'add')
@@ -402,7 +402,7 @@ def test_home_renders_with_full_schedule(
 
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
 
     rows = page.locator('tr[data-asset-id]')
@@ -488,7 +488,7 @@ def test_add_asset_modal_layers_over_full_schedule(
 
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
     page.locator('#add-asset-button').click()
     _wait_alpine(page, 'state.mode', 'add')
@@ -572,7 +572,7 @@ def test_add_asset_modal_layers_over_full_schedule(
 def test_empty_state_when_no_assets(reset_assets: None, page: Page) -> None:
     page.goto(BASE_URL)
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
     expect(page.locator('tr[data-asset-id]')).to_have_count(0)
 
@@ -1847,12 +1847,12 @@ def test_navbar_links_navigate(reset_assets: None, page: Page) -> None:
         page.get_by_role('heading', name='Settings', exact=True)
     ).to_be_visible()
     page.get_by_role('link', name='System info').click()
-    expect(page.get_by_role('heading', name='System Info')).to_be_visible()
+    expect(page.get_by_role('heading', name='System info')).to_be_visible()
     # Not exact=True: the tabler icon's ::before glyph joins the
     # link's accessible name.
     page.get_by_role('link', name='Schedule').click()
     expect(
-        page.get_by_role('heading', name='Schedule Overview')
+        page.get_by_role('heading', name='Schedule overview')
     ).to_be_visible()
 
 
@@ -2130,7 +2130,7 @@ def test_system_info_page_renders(
     the slider tile is presentable; the mock never runs before the
     assertions, so this stays a real smoke test in CI."""
     page.goto(SYSTEM_INFO_URL)
-    expect(page.get_by_role('heading', name='System Info')).to_be_visible()
+    expect(page.get_by_role('heading', name='System info')).to_be_visible()
     assert 'Internal Server Error' not in page.content()
 
     if os.environ.get('MARKETING_SCREENSHOTS') == '1':
@@ -2196,7 +2196,7 @@ def test_skip_buttons_publish_correct_command(
 
         page.goto(BASE_URL)
         expect(
-            page.get_by_role('heading', name='Schedule Overview')
+            page.get_by_role('heading', name='Schedule overview')
         ).to_be_visible()
         _disable_asset_poll(page)
 
@@ -2204,7 +2204,7 @@ def test_skip_buttons_publish_correct_command(
         expect(btn).to_be_visible()
         btn.click()
         expect(
-            page.get_by_role('heading', name='Schedule Overview')
+            page.get_by_role('heading', name='Schedule overview')
         ).to_be_visible()
 
         published: str | None = None

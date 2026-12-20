@@ -1,6 +1,6 @@
 <div class="empty-state">
   <div class="empty-state__icon">
-    <i class="ti ti-{% if is_active %}playlist{% else %}archive{% endif %}"></i>
+    <i class="ti ti-{% if is_active %}playlist{% else %}archive{% endif %}" aria-hidden="true"></i>
   </div>
   <p class="empty-state__title">
     {% if is_active %}No active assets{% else %}No inactive assets{% endif %}
@@ -11,6 +11,6 @@
     {% endif %}
   </p>
   <button type="button" class="empty-state__action" @click="openAdd()">
-    <i class="ti ti-plus mr-1"></i>Add an asset
+    <i class="ti ti-plus mr-1" aria-hidden="true"></i>Add an asset
   </button>
 </div>

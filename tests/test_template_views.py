@@ -63,7 +63,7 @@ def test_home_renders(client: Client, asset: Asset) -> None:
     response = client.get(reverse('anthias_app:home'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'Schedule Overview' in body
+    assert 'Schedule overview' in body
     assert (asset.name or '') in body
 
 
@@ -106,7 +106,7 @@ def test_system_info_renders(client: Client) -> None:
     response = client.get(reverse('anthias_app:system_info'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'System Info' in body
+    assert 'System info' in body
     # The shared system_info() helper supplies these context keys; they
     # must show up in the rendered table even if the values themselves
     # are environment-dependent.

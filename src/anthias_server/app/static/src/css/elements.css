@@ -47,6 +47,10 @@ main:focus {
 html {
   position: relative;
   min-height: 100%;
+  /* The navbar is fixed, so a jump to #authentication (the auth-off
+   * warning's link) or focus moving to a control would otherwise land
+   * under it. Scroll targets stop a little below its bottom edge. */
+  scroll-padding-top: calc(var(--nav-height) + var(--spacing) * 4);
 }
 
 body {

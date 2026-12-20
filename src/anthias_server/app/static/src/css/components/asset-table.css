@@ -102,10 +102,18 @@
    * match. */
   .asset-table tbody tr[data-asset-id] {
     display: grid;
-    grid-template-columns: 1fr auto;
+    /* minmax(0, …) and min-width: 0 on the cells let the name and
+     * schedule cells shrink below their min-content (the long name
+     * ellipsises, the window wraps), so a long title can't push the
+     * row past the card at 320 px. */
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
     position: relative;
     padding-left: 1.9rem;
+  }
+  .asset-table tbody tr[data-asset-id] > td {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .asset-table tbody tr[data-asset-id] td.asset-select-col {
     position: absolute;
@@ -145,6 +153,20 @@
   }
   .asset-table tbody tr:hover td {
     background: transparent;
+  }
+}
+/* Narrowest phones (320 px, or 640 px at 200 % zoom): the four action
+ * icons no longer fit beside the Enabled switch, so they take a row of
+ * their own under it and the schedule window keeps a readable width. */
+@media (max-width: 30rem) {
+  .asset-table tbody tr[data-asset-id] td:nth-child(6) {
+    grid-column: 1/-1;
+  }
+  .asset-table tbody tr[data-asset-id] td:nth-child(6)::before {
+    text-align: left;
+  }
+  .asset-table tbody tr[data-asset-id] .action-group {
+    justify-content: flex-start;
   }
 }
 
