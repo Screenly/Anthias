@@ -1,4 +1,4 @@
-"""Sentry reporting for display control (HDMI-CEC and Sharp/NEC).
+"""Sentry reporting for display control (HDMI-CEC, Sharp/NEC, Samsung, LG).
 
 Display control runs on hardware the team cannot reach, so Sentry is
 the only view of what goes wrong in the field. The viewer turns every
@@ -9,7 +9,8 @@ without this module none of them would ever be reported. Rules:
   tags below: a port or socket that will not open or breaks mid-command
   (``NecTransportError``, whose ``__cause__`` is the ``OSError``), a
   malformed or mismatched reply (``NecProtocolError``), a panic in the
-  native code (``NecPanicError``), the extension failing to load
+  native code (``NecPanicError``), the same failures from the Samsung
+  and LG bindings (``Samsung*Error``, ``Lg*Error``), the extension failing to load
   (``ImportError``/``OSError``), a CEC adapter ioctl failing, backend
   selection failing, and a diagnostics snapshot that stopped early.
 * **Expected states are breadcrumbs**: an unsupported command, a
@@ -67,26 +68,55 @@ _EXPECTED_CEC_ERRNOS = frozenset({errno.ENONET, errno.EBUSY})
 #: Rate-limit clock; monotonic, so a clock step cannot reset windows.
 _clock = time.monotonic
 
+#: Backend names reported as they are; anything else is ``other``.
+_BACKENDS = ('cec', 'nec', 'samsung', 'lg', 'none')
+
+#: The native modules whose typed exceptions are classified here, with
+#: the prefix their exception names carry.
+_NATIVE_MODULES = (
+    ('anthias_native.necpd', 'Nec'),
+    ('anthias_native.samsung', 'Samsung'),
+    ('anthias_native.lg', 'Lg'),
+)
+
+
+def _native_types(*suffixes: str) -> tuple[type[BaseException], ...]:
+    """The loaded native exception classes named ``<prefix><suffix>``,
+    across every display binding. Read from ``sys.modules`` only, so a
+    binding that failed to load is skipped rather than imported."""
+    found: list[type[BaseException]] = []
+    for module_name, prefix in _NATIVE_MODULES:
+        module = sys.modules.get(module_name)
+        for suffix in suffixes:
+            cls = getattr(module, f'{prefix}{suffix}', None)
+            if isinstance(cls, type) and issubclass(cls, BaseException):
+                found.append(cls)
+    return tuple(found)
+
+
 _lock = threading.Lock()
 _last_sent: dict[tuple[str, ...], tuple[float, int]] = {}
 _selection: dict[str, str] = {}
 _identity: dict[str, str] = {}
 
 
-def redact_target(target: str | None) -> str:
+def redact_target(target: str | None, default_port: str = '7142') -> str:
     """A display target safe to send: serial paths as they are, a LAN
-    host replaced by ``<redacted>`` (the port is kept)."""
+    host replaced by ``<redacted>`` (the port is kept; ``default_port``
+    when none is given, 7142 for Sharp/NEC)."""
     if not target:
         return 'none'
     target = target.strip()
     if target.startswith('/'):
         return target
+    # A PIN (tcp://PIN@host) is dropped with the host.
     match = re.fullmatch(
-        r'(?:tcp://)?(?:\[[^\]]*\]|[^:/]*)(?::(\d+))?/?', target
+        r'(?:tcp://)?(?:[^@/]*@)?(?:\[[^\]]*\]|[^:/@]*)(?::(\d+))?/?',
+        target,
     )
     if match is None:
         return '<redacted>'
-    port = match.group(1) or '7142'
+    port = match.group(1) or default_port
     return f'tcp://<redacted>:{port}'
 
 
@@ -117,13 +147,11 @@ def _selection_info(summary: dict[str, Any]) -> dict[str, str]:
     backend = str(summary.get('backend') or 'none')
     mode = str(summary.get('mode') or '')
     return {
-        'display_backend': backend
-        if backend in ('cec', 'nec', 'none')
-        else 'other',
+        'display_backend': backend if backend in _BACKENDS else 'other',
         'display_mode': 'auto'
         if mode == 'auto'
         else 'forced'
-        if mode in ('cec', 'nec')
+        if mode in _BACKENDS
         else 'unknown',
         'cm_generation': display_stats.cm_generation(
             summary.get('compute_module')
@@ -177,32 +205,27 @@ def record_power(ok: bool) -> None:
 def error_category(exc: BaseException) -> str | None:
     """``display_stats.ERR_*`` for a failure, or ``None`` for one that
     is not a display error (preempted, cancelled, no display)."""
-    from anthias_server.lib import cec, necpd
+    from anthias_server.lib import cec, necpd, vendor_display
 
-    native = sys.modules.get('anthias_native.necpd')
-
-    def native_type(name: str) -> type[BaseException] | None:
-        cls = getattr(native, name, None)
-        return cls if isinstance(cls, type) else None
-
-    def is_native(*names: str) -> bool:
-        types = tuple(t for n in names if (t := native_type(n)) is not None)
+    def is_native(*suffixes: str) -> bool:
+        types = _native_types(*suffixes)
         return bool(types) and isinstance(exc, types)
 
-    if isinstance(exc, cec.CecBusyError | necpd.NecBusyError) or (
-        isinstance(exc, OSError) and exc.errno == errno.EBUSY
-    ):
+    if isinstance(
+        exc,
+        cec.CecBusyError
+        | necpd.NecBusyError
+        | vendor_display.DisplayBusyError,
+    ) or (isinstance(exc, OSError) and exc.errno == errno.EBUSY):
         return display_stats.ERR_BUSY
-    if is_native('NecNotSupportedError'):
+    if is_native('NotSupportedError'):
         return display_stats.ERR_UNSUPPORTED
-    if is_native('NecProtocolError', 'NecPanicError'):
+    if is_native('ProtocolError', 'PanicError'):
         return display_stats.ERR_PROTOCOL
     if isinstance(exc, OSError) and exc.errno == errno.ENONET:
         # No physical address: nothing plugged in, or off at the mains.
         return None
-    if is_native('NecTransportError', 'NecTimeoutError') or isinstance(
-        exc, OSError
-    ):
+    if is_native('TransportError', 'TimeoutError') or isinstance(exc, OSError):
         return display_stats.ERR_TRANSPORT
     return None
 
@@ -221,6 +244,10 @@ def _record_selection(summary: dict[str, Any]) -> None:
             _selection['nec_target'] = redact_target(summary.get('nec_target'))
             _selection['nec_monitor_id'] = str(
                 summary.get('nec_monitor_id') or '1'
+            )
+        elif summary.get('backend') in ('samsung', 'lg'):
+            _selection['vendor_target'] = str(
+                summary.get('vendor_target') or 'none'
             )
     scope = sentry_sdk.get_global_scope()
     for key, value in tags.items():
@@ -291,6 +318,10 @@ def context(
     )
     tags['display_operation'] = operation
     tags['necpd_version'] = necpd_version()
+    if tags['display_backend'] == 'samsung':
+        from anthias_server.lib import samsung
+
+        tags['samsung_rs_version'] = samsung.version()
     if tags['display_backend'] == 'nec' and 'nec_monitor_id' not in tags:
         monitor_id = _monitor_id()
         if monitor_id:
@@ -303,7 +334,12 @@ def context(
 
 def is_expected(exc: BaseException) -> bool:
     """Whether ``exc`` is a normal display state rather than a fault."""
-    from anthias_server.lib import cec, display_backend, necpd
+    from anthias_server.lib import (
+        cec,
+        display_backend,
+        necpd,
+        vendor_display,
+    )
 
     if isinstance(
         exc,
@@ -315,19 +351,15 @@ def is_expected(exc: BaseException) -> bool:
             necpd.NecPreemptedError,
             necpd.NecUnavailableError,
             necpd.NecConfigurationError,
+            vendor_display.DisplayBusyError,
+            vendor_display.DisplayNotConfiguredError,
+            vendor_display.DisplayConfigurationError,
             TimeoutError,
         ),
     ):
         return True
-    native = sys.modules.get('anthias_native.necpd')
-    expected_native = tuple(
-        cls
-        for name in (
-            'NecTimeoutError',
-            'NecNotSupportedError',
-            'NecCancelledError',
-        )
-        if isinstance(cls := getattr(native, name, None), type)
+    expected_native = _native_types(
+        'TimeoutError', 'NotSupportedError', 'CancelledError'
     )
     return bool(expected_native) and isinstance(exc, expected_native)
 

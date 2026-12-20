@@ -1945,8 +1945,8 @@ class DisplayDiagnosticsViewV2(APIView):
     """Health of the attached display, as the display itself reports it.
 
     Only Sharp/NEC displays report health (``lib/necpd``, over the
-    Compute Module UART or the display's control port); on CEC or with
-    no display control, ``data`` is ``null``. The report is refreshed
+    Compute Module UART or the display's control port); on CEC, Samsung,
+    LG or with no display control, ``data`` is ``null``. The report is refreshed
     every five minutes by a celery task, so this never waits on the
     display.
     """
@@ -1959,7 +1959,7 @@ class DisplayDiagnosticsViewV2(APIView):
                 'properties': {
                     'backend': {
                         'type': 'string',
-                        'enum': ['cec', 'nec', 'none'],
+                        'enum': ['cec', 'nec', 'samsung', 'lg', 'none'],
                         'description': 'Active display-control backend.',
                     },
                     'updated_at': {

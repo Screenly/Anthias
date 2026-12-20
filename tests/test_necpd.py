@@ -318,6 +318,10 @@ def conf() -> Iterator[dict[str, Any]]:
         'display_control': 'auto',
         'nec_display_target': '',
         'nec_monitor_id': '1',
+        'samsung_display_target': '',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
     }
     with mock.patch('anthias_server.settings.settings', values):
         yield values
@@ -1366,7 +1370,7 @@ def test_display_health_never_breaks_the_page() -> None:
     [
         ('nec', 'No Sharp/NEC display answered'),
         ('cec', 'No HDMI-CEC adapter detected'),
-        ('auto', 'No HDMI-CEC adapter or Sharp/NEC display'),
+        ('auto', 'No HDMI-CEC adapter or Sharp/NEC, Samsung or LG display'),
     ],
 )
 def test_no_display_control_message_names_the_configured_backend(

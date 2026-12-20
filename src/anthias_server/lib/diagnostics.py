@@ -69,12 +69,33 @@ _STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
 #: over its serial port or LAN would send support down the wrong path.
 _NEC_ERROR = 'Sharp/NEC error'
 _NEC_NO_DISPLAY = 'No Sharp/NEC display detected'
-_NEC_STATUS_TO_LEGACY: dict[cec.PowerStatus, str | bool] = {
-    **_STATUS_TO_LEGACY,
-    cec.PowerStatus.NO_ADAPTER: _NEC_NO_DISPLAY,
-    cec.PowerStatus.NO_LINK: _NEC_NO_DISPLAY,
-    cec.PowerStatus.NO_PEER: _NEC_NO_DISPLAY,
-    cec.PowerStatus.ERROR: _NEC_ERROR,
+
+
+def _vendor_table(
+    no_display: str, error: str
+) -> dict[cec.PowerStatus, str | bool]:
+    return {
+        **_STATUS_TO_LEGACY,
+        cec.PowerStatus.NO_ADAPTER: no_display,
+        cec.PowerStatus.NO_LINK: no_display,
+        cec.PowerStatus.NO_PEER: no_display,
+        cec.PowerStatus.ERROR: error,
+    }
+
+
+_NEC_STATUS_TO_LEGACY = _vendor_table(_NEC_NO_DISPLAY, _NEC_ERROR)
+
+#: Samsung and LG likewise get their own strings.
+_VENDOR_LEGACY: dict[str, tuple[dict[cec.PowerStatus, str | bool], str]] = {
+    'nec': (_NEC_STATUS_TO_LEGACY, _NEC_ERROR),
+    'samsung': (
+        _vendor_table('No Samsung display detected', 'Samsung error'),
+        'Samsung error',
+    ),
+    'lg': (
+        _vendor_table('No LG display detected', 'LG error'),
+        'LG error',
+    ),
 }
 
 
@@ -92,10 +113,11 @@ def get_display_power() -> str | bool:
     well under a second.
     """
     # The CEC strings are a published API value and stay as they were;
-    # only a device the viewer reports as Sharp/NEC gets its own.
-    nec = cec_client.backend() == 'nec'
-    table = _NEC_STATUS_TO_LEGACY if nec else _STATUS_TO_LEGACY
-    error = _NEC_ERROR if nec else _CEC_ERROR
+    # only a device the viewer reports as Sharp/NEC, Samsung or LG gets
+    # its own.
+    table, error = _VENDOR_LEGACY.get(
+        cec_client.backend() or '', (_STATUS_TO_LEGACY, _CEC_ERROR)
+    )
     try:
         status = cec_client.power_status()
     except cec_client.ViewerUnavailableError as exc:
@@ -143,9 +165,12 @@ def set_display_power(on: bool) -> tuple[bool, str]:
     return True, f'Display turn-{verb} command sent to {attempted} {plural}.'
 
 
+#: Backends with power control only: no input switching or remote keys.
+NO_REMOTE_KEYS_BACKENDS = ('nec', 'samsung', 'lg')
+
 NO_REMOTE_KEYS_MESSAGE = (
     'Input switching, volume and channel keys are only available over '
-    'HDMI-CEC, not for Sharp/NEC displays.'
+    'HDMI-CEC, not under Sharp/NEC, Samsung or LG control.'
 )
 
 #: Toast wording per key: ``(label, what happened)``.
@@ -244,7 +269,8 @@ DISPLAY_DIAGNOSTICS_TTL_S = 3600
 
 
 def display_control_backend() -> str:
-    """``cec``, ``nec`` or ``none`` — see ``lib/display_backend``."""
+    """``cec``, ``nec``, ``samsung``, ``lg`` or ``none`` — see
+    ``lib/display_backend``."""
     return cec_client.backend() or 'none'
 
 
@@ -263,9 +289,22 @@ def no_display_control_message() -> str:
             'No Sharp/NEC display answered on this device. Check the '
             "display's monitor control setting and nec_display_target."
         )
+    if mode == 'samsung':
+        return (
+            'No Samsung display answered on this device. Check the '
+            "display's MDC connection and ID, and samsung_display_target."
+        )
+    if mode == 'lg':
+        return (
+            'No LG display answered on this device. Check the cable, the '
+            "display's Set ID and lg_display_target."
+        )
     if mode == 'cec':
         return 'No HDMI-CEC adapter detected on this device.'
-    return 'No HDMI-CEC adapter or Sharp/NEC display detected on this device.'
+    return (
+        'No HDMI-CEC adapter or Sharp/NEC, Samsung or LG display detected '
+        'on this device.'
+    )
 
 
 def refresh_display_diagnostics() -> dict[str, Any] | None:

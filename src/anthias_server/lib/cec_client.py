@@ -51,7 +51,7 @@ import redis.exceptions
 
 from anthias_common.errors import ReplyTimeoutError
 from anthias_common.utils import connect_to_redis
-from anthias_server.lib import cec, necpd
+from anthias_server.lib import cec, lg, necpd, samsung
 from anthias_server.lib.cec import PowerStatus, RemoteKey
 from anthias_server.settings import ReplyCollector, ViewerPublisher
 
@@ -79,7 +79,16 @@ _BUS_SLACK_S = 3
 #: budget took 58.0s — see ``settings.ReplyCollector._blocking_connection``
 #: for how that ran ``get_display_power`` into its hard time limit.
 REPLY_TIMEOUT_MS = int(
-    (max(cec.MAX_OPERATION_S, necpd.MAX_OPERATION_S) + _BUS_SLACK_S) * 1000
+    (
+        max(
+            cec.MAX_OPERATION_S,
+            necpd.MAX_OPERATION_S,
+            samsung.MAX_OPERATION_S,
+            lg.MAX_OPERATION_S,
+        )
+        + _BUS_SLACK_S
+    )
+    * 1000
 )
 
 # Queries and commands share a budget: both fan out across every live
@@ -160,8 +169,9 @@ def _read_key(key: str) -> str | None:
 
 
 def backend() -> str | None:
-    """The viewer's display-control backend: ``cec``, ``nec``, ``none``,
-    or ``None`` when it has not reported (older viewer, still starting).
+    """The viewer's display-control backend: ``cec``, ``nec``,
+    ``samsung``, ``lg``, ``none``, or ``None`` when it has not reported
+    (older viewer, still starting).
     """
     return _read_key(BACKEND_KEY)
 
@@ -174,8 +184,8 @@ def available() -> bool:
     "the viewer has not reported yet" and is treated as unavailable —
     the controls appear once it has.
 
-    True for a Sharp/NEC display the viewer found, or for any CEC
-    adapter. The backend key decides when it is set: the viewer
+    True for a Sharp/NEC, Samsung or LG display the viewer found, or
+    for any CEC adapter. The backend key decides when it is set: the viewer
     publishes ``cec`` only after finding an adapter, and ``none`` when
     there is no display control or selection failed, so a left-over
     ``cec:available`` can neither hide nor show the controls against
@@ -183,7 +193,7 @@ def available() -> bool:
     viewers that predate it.
     """
     active = backend()
-    if active in ('nec', 'cec'):
+    if active in ('nec', 'samsung', 'lg', 'cec'):
         return True
     if active == 'none':
         return False

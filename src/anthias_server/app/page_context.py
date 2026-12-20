@@ -386,6 +386,8 @@ def _resolved_resolution() -> dict[str, Any]:
 _DISPLAY_BACKEND_LABELS = {
     'cec': 'HDMI-CEC',
     'nec': 'Sharp/NEC control',
+    'samsung': 'Samsung MDC',
+    'lg': 'LG RS-232C',
     'none': 'None',
 }
 
