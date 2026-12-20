@@ -334,15 +334,24 @@ _FOCUS_PROBE = """() => {
   });
   const label = el.id || el.getAttribute('aria-label')
     || (el.textContent || '').trim().slice(0, 30) || el.className;
-  return { key: el.tagName + ':' + label, seen };
+  // Identity, not label: repeated controls (one per row) share labels,
+  // and the walk must only stop when focus comes back to an element.
+  window.__focusWalk = window.__focusWalk || new WeakMap();
+  const revisit = window.__focusWalk.has(el);
+  if (!revisit) window.__focusWalk.set(el, true);
+  return { label: el.tagName + ':' + label, revisit, seen };
 }"""
 
 
-def _obscured_focus_stops(
+def _focus_walk(
     page: Page, limit: int = 200, *, close_pickers: bool = False
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
+    """Tab until focus returns to an element already visited.
+
+    Returns every stop's label, in order, and the obscured ones.
+    """
     hidden: list[str] = []
-    seen: set[str] = set()
+    visited: list[str] = []
     for _ in range(limit):
         page.keyboard.press('Tab')
         # A date picker's calendar is content the user opened, which
@@ -352,13 +361,19 @@ def _obscured_focus_stops(
         stop = page.evaluate(_FOCUS_PROBE)
         if stop is None:
             continue
-        if stop['key'] in seen:
+        if stop['revisit']:
             break
-        seen.add(stop['key'])
+        visited.append(stop['label'])
         if not stop['seen']:
-            hidden.append(stop['key'])
-    assert seen, 'nothing took focus'
-    return hidden
+            hidden.append(stop['label'])
+    assert visited, 'nothing took focus'
+    return visited, hidden
+
+
+def _obscured_focus_stops(
+    page: Page, limit: int = 200, *, close_pickers: bool = False
+) -> list[str]:
+    return _focus_walk(page, limit, close_pickers=close_pickers)[1]
 
 
 @pytest.mark.integration
@@ -381,7 +396,18 @@ def test_focus_is_not_hidden_under_the_bulk_bar(
     expect(page.locator('.bulk-bar')).to_be_visible()
     page.evaluate('() => { document.activeElement.blur(); scrollTo(0, 0) }')
 
-    assert _obscured_focus_stops(page) == []
+    visited, hidden = _focus_walk(page)
+    assert hidden == []
+    # The walk got past every row to the bottom of the page, where the
+    # bar sits: the last footer link was a stop.
+    assert any(label.endswith(':Support') for label in visited), visited
+    rows = page.locator('tr[data-asset-id]').count()
+    row_boxes = [
+        label
+        for label in visited
+        if ':Select ' in label and ':Select all' not in label
+    ]
+    assert len(row_boxes) == rows, visited
 
 
 @pytest.mark.integration
