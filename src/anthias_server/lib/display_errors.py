@@ -216,6 +216,8 @@ def failure(backend: str, exc: BaseException) -> dict[str, str]:
 
 _ADAPTER = re.compile(r'/dev/(tty(USB|ACM)|serial/)')
 
+_A_BRAND = {'nec': 'a Sharp/NEC', 'samsung': 'a Samsung', 'lg': 'an LG'}
+
 _ID_HINT = {
     'nec': 'the Monitor ID matches the one in its menu',
     'samsung': 'the Display ID matches the one in its menu',
@@ -306,7 +308,8 @@ def _serial_problem(cause: str, backend: str, port: str) -> Problem | None:
         )
     if cause == Cause.UNEXPECTED_REPLY:
         return Problem(
-            f'Something replied, but not the way a {label} display does.',
+            f'Something replied, but not the way {_A_BRAND[backend]} display '
+            'does.',
             'Check that you chose the right brand and port, and that the '
             "cable goes to the display's control port.",
         )
@@ -352,8 +355,8 @@ def _network_problem(cause: str, backend: str, host: str) -> Problem | None:
         )
     if cause == Cause.UNEXPECTED_REPLY:
         return Problem(
-            f'Something at {host} replied, but not the way a {label} '
-            'display does.',
+            f'Something at {host} replied, but not the way '
+            f'{_A_BRAND[backend]} display does.',
             'Check that you chose the right brand, and that this is the '
             "display's address.",
         )

@@ -419,6 +419,19 @@ def test_messages_are_whole_sentences(
     for part in (message.problem, message.hint):
         assert part[0].isupper() or part.startswith('/dev/')
         assert part.endswith('.')
+        assert not re.search(r'\ba LG\b|\ban (Samsung|Sharp)\b', part)
+
+
+@pytest.mark.parametrize('target', [USB, LAN])
+@pytest.mark.parametrize(
+    ('backend', 'brand'),
+    [('nec', 'a Sharp/NEC'), ('samsung', 'a Samsung'), ('lg', 'an LG')],
+)
+def test_an_unexpected_reply_names_the_brand(
+    backend: str, brand: str, target: str
+) -> None:
+    message = display_errors.describe(backend, Cause.UNEXPECTED_REPLY, target)
+    assert f'not the way {brand} display does.' in message.problem
 
 
 def test_a_missing_adapter_says_which_and_what_to_do() -> None:
