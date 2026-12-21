@@ -556,7 +556,7 @@
   <section class="settings-section mt-4">
     <header>
       <div>
-        <h2>Input, volume and channel <span class="settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <h2>Input, volume and channel <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
           Switch the display to Anthias, or send volume and channel keys,
           over HDMI-CEC. Switching also turns the display on. Volume goes to a
@@ -570,14 +570,14 @@
         <form method="post" action="{% url 'anthias_app:settings_display_input' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-device-tv"></i><span>Switch to Anthias</span>
+            <i class="ti ti-device-tv" aria-hidden="true"></i><span>Switch to Anthias</span>
           </button>
         </form>
         {% for action, icon, label in remote_volume_buttons %}
         <form method="post" action="{% url 'anthias_app:settings_display_volume' action=action %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti {{ icon }}"></i><span>{{ label }}</span>
+            <i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
           </button>
         </form>
         {% endfor %}
@@ -585,7 +585,7 @@
         <form method="post" action="{% url 'anthias_app:settings_display_channel' action=action %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti {{ icon }}"></i><span>{{ label }}</span>
+            <i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
           </button>
         </form>
         {% endfor %}
