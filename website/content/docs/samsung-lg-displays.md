@@ -86,5 +86,5 @@ Each module takes `status`, `on`, `off` or `diagnostics`. `diagnostics` prints w
 ## Troubleshooting
 
 - **The display never answers.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.
-- **Samsung over LAN reports that the display requires TLS.** Turn off Secured Protocol in the display's menu, or use the serial port.
+- **Samsung over LAN reports that TLS with a PIN is not supported.** Turn off Secured Protocol in the display's menu and leave the PIN out of the address, or use the serial port.
 - **An LG TV turns off but not back on.** See the USB converter note in [LG](#lg) above.

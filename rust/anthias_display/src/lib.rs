@@ -2,6 +2,8 @@
 
 pub mod cec;
 
+use std::time::{Duration, Instant};
+
 use necpd::{Monitor, PowerState, Transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,17 +115,25 @@ impl From<lg_rs::PowerState> for PowerStatus {
 /// uses) behind `Read + Write`. lg-rs writes a whole request and then
 /// flushes, so the request goes out on `flush`, after the transport
 /// has discarded any stale input.
+///
+/// lg-rs reads the acknowledgement a byte at a time, and the transport
+/// times each read separately. The timeout here covers the whole
+/// exchange instead, from the start of the flush to the last byte of
+/// the acknowledgement, so a display trickling bytes cannot stretch it.
 pub struct LgSerial<T = samsung_rs::SerialTransport> {
     port: T,
     pending: Vec<u8>,
+    timeout: Duration,
+    deadline: Option<Instant>,
 }
 
 impl LgSerial {
-    /// Open `path` with `timeout` for each read and write.
+    /// Open `path` with `timeout` for each request and its
+    /// acknowledgement together.
     ///
     /// # Errors
     /// The port could not be opened or configured.
-    pub fn open(path: &str, timeout: std::time::Duration) -> std::io::Result<Self> {
+    pub fn open(path: &str, timeout: Duration) -> std::io::Result<Self> {
         samsung_rs::SerialTransport::open(path, timeout)
             .map(Self::new)
             .map_err(samsung_to_io)
@@ -133,9 +143,23 @@ impl LgSerial {
 impl<T: samsung_rs::Transport> LgSerial<T> {
     pub fn new(port: T) -> Self {
         Self {
+            timeout: port.timeout(),
             port,
             pending: Vec::new(),
+            deadline: None,
         }
+    }
+
+    /// Limit the next transport call to what is left of the exchange.
+    fn limit_to_deadline(&mut self) -> std::io::Result<()> {
+        let now = Instant::now();
+        let deadline = *self.deadline.get_or_insert(now + self.timeout);
+        let left = deadline.saturating_duration_since(now);
+        if left.is_zero() {
+            return Err(std::io::ErrorKind::TimedOut.into());
+        }
+        self.port.set_timeout(left);
+        Ok(())
     }
 }
 
@@ -152,6 +176,7 @@ impl<T: samsung_rs::Transport> std::io::Read for LgSerial<T> {
         let Some(first) = buf.first_mut() else {
             return Ok(0);
         };
+        self.limit_to_deadline()?;
         let mut byte = [0];
         self.port
             .read_exact_timeout(&mut byte)
@@ -171,6 +196,9 @@ impl<T: samsung_rs::Transport> std::io::Write for LgSerial<T> {
         if self.pending.is_empty() {
             return Ok(());
         }
+        // A new request starts a new exchange.
+        self.deadline = None;
+        self.limit_to_deadline()?;
         let result = self.port.send(&self.pending).map_err(samsung_to_io);
         self.pending.clear();
         result
@@ -303,6 +331,79 @@ mod tests {
         match DisplayControl::power_status(&mut display) {
             Err(lg_rs::Error::Io(io)) => assert_eq!(io.kind(), std::io::ErrorKind::TimedOut),
             other => panic!("expected a timeout, got {other:?}"),
+        }
+    }
+
+    /// Sends `reply` one byte per `gap`, honoring the read timeout.
+    struct Trickle {
+        reply: std::vec::IntoIter<u8>,
+        gap: Duration,
+        timeout: Duration,
+    }
+
+    impl samsung_rs::protocol::ReadExact for Trickle {
+        fn read_exact_timeout(&mut self, buf: &mut [u8]) -> samsung_rs::Result<()> {
+            for byte in buf {
+                std::thread::sleep(self.gap.min(self.timeout));
+                if self.gap > self.timeout {
+                    return Err(samsung_rs::Error::Timeout);
+                }
+                *byte = self.reply.next().ok_or(samsung_rs::Error::Timeout)?;
+            }
+            Ok(())
+        }
+    }
+
+    impl samsung_rs::Transport for Trickle {
+        fn send(&mut self, _data: &[u8]) -> samsung_rs::Result<()> {
+            Ok(())
+        }
+
+        fn reopen(&mut self) -> samsung_rs::Result<()> {
+            Ok(())
+        }
+
+        fn timeout(&self) -> Duration {
+            self.timeout
+        }
+
+        fn set_timeout(&mut self, timeout: Duration) {
+            self.timeout = timeout;
+        }
+    }
+
+    #[test]
+    fn a_trickling_lg_display_gets_one_timeout_for_the_whole_reply() {
+        // Each byte is well within the timeout; ten of them are not.
+        let port = Trickle {
+            reply: b"a 01 OK01x".to_vec().into_iter(),
+            gap: Duration::from_millis(100),
+            timeout: Duration::from_millis(300),
+        };
+        let mut display = lg_rs::Monitor::new(LgSerial::new(port), 1).unwrap();
+        let started = Instant::now();
+        match DisplayControl::power_status(&mut display) {
+            Err(lg_rs::Error::Io(io)) => assert_eq!(io.kind(), std::io::ErrorKind::TimedOut),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+        assert!(started.elapsed() < Duration::from_millis(900));
+    }
+
+    #[test]
+    fn each_lg_request_gets_a_fresh_timeout() {
+        // Two replies of about 200 ms each: together over the timeout,
+        // separately within it.
+        let port = Trickle {
+            reply: b"a 01 OK01xa 01 OK01x".to_vec().into_iter(),
+            gap: Duration::from_millis(20),
+            timeout: Duration::from_millis(390),
+        };
+        let mut display = lg_rs::Monitor::new(LgSerial::new(port), 1).unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                DisplayControl::power_status(&mut display).unwrap(),
+                PowerStatus::On
+            );
         }
     }
 

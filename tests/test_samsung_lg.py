@@ -13,6 +13,7 @@ import os
 import pty
 import socket
 import threading
+import time
 import tty
 from collections.abc import Iterator
 from typing import Any
@@ -74,11 +75,13 @@ def _mdc_reply(display_id: int, ack: bool, command: int, data: bytes) -> bytes:
 
 class FakeSamsung:
     """Answers MDC requests from ``replies``: ``command -> data`` for an
-    ACK, or ``command -> int`` for a NAK with that error code. Anything
-    else is NAKed with code 0x01, as a model without it answers."""
+    ACK, ``command -> int`` for a NAK with that error code, or
+    ``command -> None`` to stay silent. Anything else is NAKed with code
+    0x01, as a model without it answers. ``banner`` is sent on connect."""
 
-    def __init__(self, replies: dict[int, bytes | int]) -> None:
+    def __init__(self, replies: dict[int, bytes | int | None]) -> None:
         self.replies = replies
+        self.banner = b''
         self.requests: list[tuple[int, int, bytes]] = []
         self.sock = socket.socket()
         self.sock.bind(('127.0.0.1', 0))
@@ -100,6 +103,7 @@ class FakeSamsung:
                 self._handle(conn)
 
     def _handle(self, conn: socket.socket) -> None:
+        conn.sendall(self.banner)
         buf = b''
         while True:
             try:
@@ -116,6 +120,8 @@ class FakeSamsung:
                 data = frame[4 : 4 + length]
                 self.requests.append((command, display_id, data))
                 reply = self.replies.get(command, 0x01)
+                if reply is None:
+                    continue
                 if isinstance(reply, int):
                     out = _mdc_reply(
                         display_id, False, command, bytes([reply])
@@ -219,9 +225,42 @@ def test_samsung_tls_targets_are_a_configuration_error(
     conf: dict[str, Any],
 ) -> None:
     """This build has no TLS, so a PIN target is refused up front."""
-    conf['samsung_display_target'] = 'tcp://0000@127.0.0.1'
-    with pytest.raises(samsung.errors()):
+    conf['samsung_display_target'] = 'tcp://4821@127.0.0.1'
+    with pytest.raises(
+        samsung.SamsungConfigurationError, match='Secured Protocol'
+    ) as info:
         samsung.power_status()
+    assert '4821' not in str(info.value)
+    assert display_telemetry.is_expected(info.value)
+    assert display_telemetry.error_category(info.value) is None
+
+
+def test_samsung_display_requiring_tls_is_a_configuration_error(
+    conf: dict[str, Any], samsung_display: FakeSamsung
+) -> None:
+    """A display with Secured Protocol on greets a plain connection
+    with a TLS banner."""
+    samsung_display.banner = b'MDCSTART<<TLS>>'
+    conf['samsung_display_target'] = samsung_display.target
+    for operation in (samsung.power_status, lambda: samsung.set_power(True)):
+        with pytest.raises(
+            samsung.SamsungConfigurationError, match='Secured Protocol'
+        ) as info:
+            operation()
+        assert display_telemetry.is_expected(info.value)
+
+
+def test_samsung_silent_display_is_no_peer(
+    conf: dict[str, Any], samsung_display: FakeSamsung
+) -> None:
+    samsung_display.replies[0x11] = None
+    conf['samsung_display_target'] = samsung_display.target
+    with mock.patch('anthias_server.lib.vendor_display.TIMEOUT_MS', 200):
+        assert samsung.power_status() is PowerStatus.NO_PEER
+        assert not samsung.probe()
+        # A command that got no answer is still a failure.
+        with pytest.raises(samsung_native.SamsungTimeoutError):
+            samsung.set_power(True)
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +277,8 @@ class FakeLg:
 
     def __init__(self, replies: dict[bytes, bytes | None]) -> None:
         self.replies = replies
+        #: Seconds before each byte of a reply.
+        self.gap = 0.0
         self.requests: list[bytes] = []
         self.master, slave = pty.openpty()
         tty.setraw(slave)
@@ -259,8 +300,15 @@ class FakeLg:
                 request, buf = buf.split(b'\r', 1)
                 self.requests.append(request)
                 reply = self.replies.get(request, b'a 01 NG00x')
-                if reply is not None:
+                if reply is None:
+                    continue
+                if not self.gap:
                     os.write(self.master, reply)
+                    continue
+                for byte in reply:
+                    if self._stop.wait(self.gap):
+                        return
+                    os.write(self.master, bytes([byte]))
 
     def close(self) -> None:
         self._stop.set()
@@ -303,6 +351,61 @@ def test_lg_native_silent_display_is_a_timeout(lg_display: FakeLg) -> None:
     lg_display.replies[b'ka 01 FF'] = None
     with pytest.raises(lg_native.LgTimeoutError):
         lg_native.display_power_status(lg_display.path, timeout_ms=200)
+
+
+def test_lg_native_timeout_covers_the_whole_reply(
+    lg_display: FakeLg,
+) -> None:
+    """Bytes trickling in, each within the timeout, do not extend it."""
+    lg_display.gap = 0.2
+    started = time.monotonic()
+    with pytest.raises(lg_native.LgTimeoutError):
+        lg_native.display_power_status(lg_display.path, timeout_ms=500)
+    # The whole reply takes 2 s.
+    assert time.monotonic() - started < 1.5
+
+
+def test_lg_silent_display_is_no_peer(
+    conf: dict[str, Any], lg_display: FakeLg
+) -> None:
+    lg_display.replies[b'ka 01 FF'] = None
+    lg_display.replies[b'ka 01 01'] = None
+    conf['lg_display_target'] = lg_display.path
+    with (
+        mock.patch('anthias_server.lib.vendor_display.TIMEOUT_MS', 200),
+        mock.patch.object(display_telemetry, 'report') as report,
+    ):
+        assert lg.power_status() is PowerStatus.NO_PEER
+        assert not lg.probe()
+        with pytest.raises(lg_native.LgTimeoutError):
+            lg.set_power(True)
+    # Still recorded, so an unresponsive display shows up in telemetry.
+    assert [call.kwargs for call in report.call_args_list] == [
+        {'operation': 'power_status', 'backend': 'lg'},
+        {'operation': 'probe', 'backend': 'lg'},
+    ]
+    assert all(
+        isinstance(call.args[0], lg_native.LgTimeoutError)
+        for call in report.call_args_list
+    )
+
+
+def test_viewer_replies_no_peer_for_a_silent_display(
+    conf: dict[str, Any], lg_display: FakeLg
+) -> None:
+    import anthias_viewer as viewer
+
+    lg_display.replies[b'ka 01 FF'] = None
+    conf['lg_display_target'] = lg_display.path
+    with (
+        mock.patch('anthias_server.lib.vendor_display.TIMEOUT_MS', 200),
+        mock.patch.object(
+            display_backend, 'active', return_value=display_backend.LgBackend()
+        ),
+        mock.patch.object(viewer, 'reply_sender') as reply_sender,
+    ):
+        viewer._reply_cec_status('corr')
+    reply_sender.send.assert_called_once_with('corr', {'status': 'no-peer'})
 
 
 def test_lg_native_refuses_network_targets() -> None:
@@ -558,6 +661,7 @@ def test_reply_budget_covers_the_vendor_worst_cases() -> None:
         ('samsung', PowerStatus.NO_PEER, 'No Samsung display detected'),
         ('lg', PowerStatus.STANDBY, False),
         ('lg', PowerStatus.ERROR, 'LG error'),
+        ('lg', PowerStatus.NO_PEER, 'No LG display detected'),
     ],
 )
 def test_display_power_strings_name_the_vendor(

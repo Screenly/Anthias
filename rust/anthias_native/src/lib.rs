@@ -911,9 +911,10 @@ mod anthias_native {
             anthias_native.samsung,
             SamsungTransportError,
             SamsungError,
-            "The port or socket could not be opened, read or written, or the \
-             display requires TLS. An underlying OSError (with its errno) is \
-             the __cause__."
+            "The port or socket could not be opened, read or written. The \
+             underlying OSError (with its errno) is the __cause__. A target \
+             or display that needs TLS, which this build does not have, is a \
+             ValueError."
         );
         create_exception!(
             anthias_native.samsung,
@@ -983,9 +984,17 @@ mod anthias_native {
                             };
                             (SamsungTransportError::new_err(message), Some(cause))
                         }
-                        Error::TransportUnavailable(_)
-                        | Error::TlsRequired
-                        | Error::AuthFailed(_) => (SamsungTransportError::new_err(message), None),
+                        // Settings the operator has to change, not faults.
+                        Error::TransportUnavailable("tls") | Error::TlsRequired => {
+                            return PyValueError::new_err(
+                                "TLS with a PIN is not supported; turn off Secured \
+                                 Protocol on the display and leave the PIN out of the \
+                                 address, or use the serial port",
+                            );
+                        }
+                        Error::TransportUnavailable(_) | Error::AuthFailed(_) => {
+                            return PyValueError::new_err(message);
+                        }
                         Error::UnexpectedReply(_) => (SamsungProtocolError::new_err(message), None),
                     };
                     (err, command, cause)

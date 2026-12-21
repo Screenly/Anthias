@@ -42,7 +42,8 @@ class LgConfigurationError(DisplayConfigurationError):
     """Invalid LG configuration."""
 
 
-#: Lock wait, then one reply: lg-rs does not retry.
+#: Lock wait, then one request and its reply, which share one timeout:
+#: lg-rs does not retry.
 MAX_OPERATION_S = 5 + 2
 
 display = VendorDisplay(

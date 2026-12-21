@@ -106,15 +106,18 @@ class VendorDisplay:
             self.not_configured,
             self.configuration,
         )
+        return (*base, *self._native_errors('Error'))
+
+    def _native_errors(self, suffix: str) -> tuple[type[BaseException], ...]:
+        """The loaded binding's ``<Vendor><suffix>`` exception, or
+        nothing when the extension is not loaded."""
         prefix = self.native_module.rsplit('.', 1)[-1].capitalize()
-        native_error = getattr(
-            sys.modules.get(self.native_module), f'{prefix}Error', None
+        found = getattr(
+            sys.modules.get(self.native_module), f'{prefix}{suffix}', None
         )
-        if isinstance(native_error, type) and issubclass(
-            native_error, BaseException
-        ):
-            return (*base, native_error)
-        return base
+        if isinstance(found, type) and issubclass(found, BaseException):
+            return (found,)
+        return ()
 
     def _settings(self) -> Any:
         from anthias_server.settings import settings
@@ -178,20 +181,37 @@ class VendorDisplay:
         backend, so it must not raise.
         """
         try:
-            self.power_status()
+            status = self._query_power('probe')
         except Exception as exc:
             from anthias_server.lib import display_telemetry
 
             logger.info('No %s display answered: %s', self.label, exc)
             display_telemetry.report(exc, operation='probe', backend=self.name)
             return False
-        return True
+        return status is not PowerStatus.NO_PEER
 
     def power_status(self) -> PowerStatus:
-        """The display's power state."""
-        raw = self._run(
-            lambda native, where, kw: native.display_power_status(where, **kw)
-        )
+        """The display's power state, ``NO_PEER`` when it did not
+        answer in time."""
+        return self._query_power('power_status')
+
+    def _query_power(self, operation: str) -> PowerStatus:
+        try:
+            raw = self._run(
+                lambda native, where, kw: native.display_power_status(
+                    where, **kw
+                )
+            )
+        except Exception as exc:
+            if not isinstance(exc, self._native_errors('TimeoutError')):
+                raise
+            from anthias_server.lib import display_telemetry
+
+            logger.info('No %s display answered: %s', self.label, exc)
+            display_telemetry.report(
+                exc, operation=operation, backend=self.name
+            )
+            return PowerStatus.NO_PEER
         return PowerStatus(raw)
 
     def set_power(self, on: bool) -> tuple[int, int]:
