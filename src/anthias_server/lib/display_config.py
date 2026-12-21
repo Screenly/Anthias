@@ -7,6 +7,7 @@ and ``lg``.
 """
 
 import ipaddress
+import posixpath
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -113,6 +114,7 @@ def _clean_target(vendor: str, value: str) -> str:
                 f'"{value}" is not a serial port. Use a path such as '
                 '/dev/ttyUSB0.'
             )
+        value = posixpath.normpath(value)
         if value.startswith('/dev/serial/'):
             # Links, which Docker leaves out of the viewer container.
             raise ValueError(

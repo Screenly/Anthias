@@ -125,6 +125,8 @@ def test_validate_accepts(key: str, value: str, stored: str | None) -> None:
         ('nec_display_target', '/dev/tty%USB0'),
         ('lg_display_target', '192.0.2.10'),
         ('lg_display_target', '/dev/serial/by-id/usb-FTDI_X-if00-port0'),
+        ('lg_display_target', '/dev//serial/by-id/usb-FTDI_X-if00-port0'),
+        ('lg_display_target', '/dev/./serial/by-id/usb-FTDI_X-if00-port0'),
         ('nec_monitor_id', '0'),
         ('nec_monitor_id', 'K'),
         ('samsung_display_id', '254'),
@@ -154,12 +156,12 @@ def test_validate_refuses_a_pin_without_repeating_it(target: str) -> None:
 def test_a_pin_in_the_configuration_file_is_not_shown(
     client: Client, scheme: str
 ) -> None:
-    settings['samsung_display_target'] = f'{scheme}4821@192.0.2.10'
+    settings['samsung_display_target'] = f'{scheme}48/21@192.0.2.10'
     body = APIClient().get(reverse('api:device_settings_v2')).data
     assert body['samsung_display_target'] == f'{scheme}192.0.2.10'
     page = client.get(reverse('anthias_app:settings')).content.decode()
     assert '192.0.2.10' in page
-    assert '4821' not in page
+    assert '48/21' not in page
 
 
 @pytest.mark.django_db

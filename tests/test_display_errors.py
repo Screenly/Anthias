@@ -444,8 +444,11 @@ def test_a_missing_adapter_says_which_and_what_to_do() -> None:
     )
 
 
-def test_an_adapter_serial_number_is_not_sent_or_shown() -> None:
-    settings['lg_display_target'] = '/dev/serial/by-id/usb-FTDI_A50285BI-if00'
+@pytest.mark.parametrize('directory', ['/dev/serial', '/dev//serial'])
+def test_an_adapter_serial_number_is_not_sent_or_shown(
+    directory: str,
+) -> None:
+    settings['lg_display_target'] = f'{directory}/by-id/usb-FTDI_A50285BI'
     exc = _native('lg', 'TransportError', number=errno.ENOENT)
     reply = display_errors.failure('lg', exc)
     assert reply['error'] == Cause.PORT_MISSING
@@ -455,18 +458,37 @@ def test_an_adapter_serial_number_is_not_sent_or_shown() -> None:
     )
 
 
-def test_an_address_without_a_scheme_is_not_a_serial_port() -> None:
-    settings['samsung_display_target'] = '192.0.2.10'
-    exc = _native('samsung', 'TransportError', number=errno.EHOSTUNREACH)
-    reply = display_errors.failure('samsung', exc)
+def test_a_bare_nec_address_is_a_network_address() -> None:
+    settings['nec_display_target'] = '192.0.2.10'
+    exc = _native('nec', 'TransportError', number=errno.EHOSTUNREACH)
+    reply = display_errors.failure('nec', exc)
     assert str(display_errors.from_reply(reply)).startswith(
         "Can't reach a display at 192.0.2.10."
+    )
+
+
+@pytest.mark.parametrize(
+    ('backend', 'native'), [('samsung', samsung_native), ('lg', lg_native)]
+)
+def test_a_bare_name_is_a_port_to_samsung_and_lg(
+    backend: str, native: Any
+) -> None:
+    """The real bindings open it as a file, unlike necpd."""
+    settings[display_config.TARGET_KEYS[backend]] = 'ttyNOPE0'
+    with pytest.raises(Exception) as info:
+        native.display_power_status('ttyNOPE0', timeout_ms=150)
+    reply = display_errors.failure(backend, info.value)
+    assert str(display_errors.from_reply(reply)).startswith(
+        "Can't find the serial port ttyNOPE0."
     )
 
 
 def test_redact_drops_a_pin() -> None:
     assert display_errors.redact('bad target "4821@192.0.2.10"') == (
         'bad target "****@192.0.2.10"'
+    )
+    assert display_errors.redact('tcp://48/21@192.0.2.10') == (
+        'tcp://****@192.0.2.10'
     )
     assert display_errors.redact('no host in tcp://4821@') == (
         'no host in tcp://****@'

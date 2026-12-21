@@ -8,6 +8,7 @@ never leaves the viewer: it goes to the viewer's log, through
 """
 
 import errno
+import posixpath
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -53,7 +54,7 @@ class Problem:
 # Viewer: exception to cause
 # ---------------------------------------------------------------------------
 
-_USERINFO = re.compile(r'[^\s/"\']+@')
+_USERINFO = re.compile(r'(?<=tcp://)[^\s"\']*@|[^\s/"\']+@')
 
 _SERIAL_ERRNOS = {
     errno.ENOENT: Cause.PORT_MISSING,
@@ -113,10 +114,12 @@ def _target(backend: str) -> str:
             where = necpd.target() or ''
         except Exception:
             where = ''
-    if where.startswith('/dev/serial/'):
-        return where.rpartition('/')[0]
-    if where and not where.startswith('/') and '://' not in where:
-        # The backends take a bare address too.
+    if where.startswith('/'):
+        where = posixpath.normpath(where)
+        if where.startswith('/dev/serial/'):
+            return where.rpartition('/')[0]
+    elif backend == 'nec' and where and '://' not in where:
+        # necpd looks a bare name up as a host; the others open it.
         where = f'tcp://{where}'
     return redact(where)
 
