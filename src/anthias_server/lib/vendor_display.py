@@ -85,9 +85,10 @@ class VendorDisplay:
         self.not_configured = not_configured
         self.configuration = configuration
         self._lock = threading.Lock()
-        #: Why the last ``probe()`` got no answer, for the connection
-        #: test in Settings.
-        self.probe_error = ''
+        #: Why the last ``probe()`` got no answer, and why the last
+        #: ``power_status()`` was ``NO_PEER``: ``display_errors.failure()``.
+        self.probe_error: dict[str, str] = {}
+        self.no_answer: dict[str, str] = {}
 
     def native(self) -> ModuleType:
         # Imported lazily so the server, which imports the backends for
@@ -183,18 +184,22 @@ class VendorDisplay:
         Asks for the power state. Used once at viewer start to pick the
         backend, so it must not raise.
         """
-        self.probe_error = ''
+        self.probe_error = {}
         try:
             status = self._query_power('probe')
         except Exception as exc:
-            from anthias_server.lib import display_telemetry
+            from anthias_server.lib import display_errors, display_telemetry
 
-            logger.info('No %s display answered: %s', self.label, exc)
+            logger.info(
+                'No %s display answered: %s',
+                self.label,
+                display_errors.redact(exc),
+            )
             display_telemetry.report(exc, operation='probe', backend=self.name)
-            self.probe_error = str(exc)
+            self.probe_error = display_errors.failure(self.name, exc)
             return False
         if status is PowerStatus.NO_PEER:
-            self.probe_error = 'the display did not answer'
+            self.probe_error = self.no_answer
             return False
         return True
 
@@ -204,6 +209,7 @@ class VendorDisplay:
         return self._query_power('power_status')
 
     def _query_power(self, operation: str) -> PowerStatus:
+        self.no_answer = {}
         try:
             raw = self._run(
                 lambda native, where, kw: native.display_power_status(
@@ -213,12 +219,13 @@ class VendorDisplay:
         except Exception as exc:
             if not isinstance(exc, self._native_errors('TimeoutError')):
                 raise
-            from anthias_server.lib import display_telemetry
+            from anthias_server.lib import display_errors, display_telemetry
 
             logger.info('No %s display answered: %s', self.label, exc)
             display_telemetry.report(
                 exc, operation=operation, backend=self.name
             )
+            self.no_answer = display_errors.failure(self.name, exc)
             return PowerStatus.NO_PEER
         return PowerStatus(raw)
 

@@ -553,6 +553,15 @@
         </form>
       </div>
     </header>
+    {% if display_power_problem %}
+    <div class="app-alert app-alert--warning">
+      <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+      <div class="app-alert__body">
+        <p class="app-alert__title">The last display check failed</p>
+        <p class="app-alert__text">{{ display_power_problem }}</p>
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   {% if display_remote_keys_available %}

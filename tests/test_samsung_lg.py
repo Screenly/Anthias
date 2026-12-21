@@ -485,7 +485,15 @@ def test_viewer_replies_no_peer_for_a_silent_display(
         mock.patch.object(viewer, 'reply_sender') as reply_sender,
     ):
         viewer._reply_cec_status('corr')
-    reply_sender.send.assert_called_once_with('corr', {'status': 'no-peer'})
+    reply_sender.send.assert_called_once_with(
+        'corr',
+        {
+            'status': 'no-peer',
+            'backend': 'lg',
+            'error': 'no-reply',
+            'target': lg_display.path,
+        },
+    )
 
 
 def test_lg_native_refuses_network_targets() -> None:
@@ -758,7 +766,9 @@ def test_display_power_strings_name_the_vendor(
 ) -> None:
     with (
         mock.patch.object(cec_client, 'backend', return_value=backend),
-        mock.patch.object(cec_client, 'power_status', return_value=status),
+        mock.patch.object(
+            cec_client, 'power_reading', return_value=(status, {})
+        ),
     ):
         assert diagnostics.get_display_power() == expected
 

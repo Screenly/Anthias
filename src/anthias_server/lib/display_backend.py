@@ -74,6 +74,12 @@ class DisplayBackend(Protocol):
 
     def power_status(self) -> PowerStatus: ...
 
+    def no_answer(self) -> dict[str, str]:
+        """Why the last ``power_status()`` was ``NO_PEER``, as
+        ``display_errors.failure()``; empty when there is no more to
+        say."""
+        ...
+
     def set_power(self, on: bool) -> tuple[int, int]:
         """Returns ``(acknowledged, attempted)``."""
         ...
@@ -107,6 +113,9 @@ class CecBackend:
 
     def power_status(self) -> PowerStatus:
         return cec.power_status()
+
+    def no_answer(self) -> dict[str, str]:
+        return {}
 
     def set_power(self, on: bool) -> tuple[int, int]:
         return cec.set_power(on)
@@ -147,6 +156,9 @@ class NecBackend:
     def power_status(self) -> PowerStatus:
         return necpd.power_status()
 
+    def no_answer(self) -> dict[str, str]:
+        return {}
+
     def set_power(self, on: bool) -> tuple[int, int]:
         return necpd.set_power(on)
 
@@ -180,6 +192,9 @@ class SamsungBackend:
     def power_status(self) -> PowerStatus:
         return samsung.power_status()
 
+    def no_answer(self) -> dict[str, str]:
+        return samsung.display.no_answer
+
     def set_power(self, on: bool) -> tuple[int, int]:
         return samsung.set_power(on)
 
@@ -212,6 +227,9 @@ class LgBackend:
 
     def power_status(self) -> PowerStatus:
         return lg.power_status()
+
+    def no_answer(self) -> dict[str, str]:
+        return lg.display.no_answer
 
     def set_power(self, on: bool) -> tuple[int, int]:
         return lg.set_power(on)
@@ -262,6 +280,9 @@ class UnavailableBackend:
     def power_status(self) -> PowerStatus:
         raise self._refuse()
 
+    def no_answer(self) -> dict[str, str]:
+        return {}
+
     def set_power(self, on: bool) -> tuple[int, int]:
         raise self._refuse()
 
@@ -299,22 +320,24 @@ _mode_used = 'auto'
 _configured_target = ''
 
 #: ``auto``: the displays the last ``select()`` tried that did not
-#: answer, and why.
-_unanswered: dict[str, str] = {}
+#: answer, and why (``display_errors.failure()``).
+_unanswered: dict[str, dict[str, str]] = {}
 
 
-def unanswered() -> dict[str, str]:
-    """Backend name to reason, for each display the last ``select()``
+def unanswered() -> dict[str, dict[str, str]]:
+    """Backend name to failure, for each display the last ``select()``
     tried without an answer. Empty unless the mode is ``auto``."""
     return dict(_unanswered)
 
 
 def _answers(
-    name: str, probe: Callable[[], bool], reason: Callable[[], str]
+    name: str,
+    probe: Callable[[], bool],
+    reason: Callable[[], dict[str, str]],
 ) -> bool:
     if probe():
         return True
-    _unanswered[name] = reason() or 'the display did not answer'
+    _unanswered[name] = reason()
     return False
 
 

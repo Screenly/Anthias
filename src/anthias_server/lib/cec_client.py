@@ -51,7 +51,7 @@ import redis.exceptions
 
 from anthias_common.errors import ReplyTimeoutError
 from anthias_common.utils import connect_to_redis
-from anthias_server.lib import cec, lg, necpd, samsung
+from anthias_server.lib import cec, display_errors, lg, necpd, samsung
 from anthias_server.lib.cec import PowerStatus, RemoteKey
 from anthias_server.settings import ReplyCollector, ViewerPublisher
 
@@ -119,6 +119,21 @@ class ViewerUnavailableError(Exception):
     delivered.
     """
 
+    #: For ``display_errors.describe``. The exception's own text is for
+    #: the log.
+    cause = display_errors.Cause.VIEWER
+
+    def message(self) -> str:
+        """What to tell the operator."""
+        return str(display_errors.describe('', self.cause))
+
+
+class ViewerBusyError(ViewerUnavailableError):
+    """The viewer answered, but was already using the display. Nothing
+    was sent."""
+
+    cause = display_errors.Cause.BUSY
+
 
 class UnsupportedOperationError(Exception):
     """The active display backend cannot do this (remote keys, input
@@ -132,8 +147,19 @@ class DisplayCommandError(Exception):
     port would not open, the display did not answer, or the
     configuration is invalid). Like ``ViewerUnavailableError``, callers
     that latch state must retry rather than record the command as
-    delivered.
+    delivered. ``reply`` is the viewer's, naming the cause.
     """
+
+    def __init__(self, reply: dict[str, Any]) -> None:
+        self.reply = reply
+        super().__init__(f'the viewer reported {reply.get("error")}')
+
+    def message(self) -> str:
+        """What to tell the operator."""
+        return str(
+            display_errors.from_reply(self.reply)
+            or display_errors.describe('', '')
+        )
 
 
 def _read_key(key: str) -> str | None:
@@ -221,15 +247,21 @@ def _ask(command: str, timeout_ms: int) -> dict[str, Any]:
     return reply
 
 
-def power_status() -> PowerStatus:
-    """Ask the viewer for the aggregated display power state."""
+def power_reading() -> tuple[PowerStatus, dict[str, Any]]:
+    """Ask the viewer for the aggregated display power state. Returns
+    it with the whole reply, whose ``error`` says why there is none."""
     reply = _ask('display_power_status', QUERY_TIMEOUT_MS)
     raw = reply.get('status')
     try:
-        return PowerStatus(str(raw))
+        return PowerStatus(str(raw)), reply
     except ValueError:
         logger.warning('Viewer reported unknown CEC status %r', raw)
-        return PowerStatus.ERROR
+        return PowerStatus.ERROR, reply
+
+
+def power_status() -> PowerStatus:
+    """The aggregated display power state."""
+    return power_reading()[0]
 
 
 def set_power(on: bool) -> tuple[int, int]:
@@ -273,13 +305,11 @@ def _command_result(reply: dict[str, Any]) -> tuple[int, int]:
         # The viewer had another display operation in flight, on
         # whichever backend is active, and skipped this one. Nothing
         # was transmitted.
-        raise ViewerUnavailableError(
-            'display control was busy; nothing was sent'
-        )
+        raise ViewerBusyError('display control was busy; nothing was sent')
     if reply.get('error'):
         # The backend failed. Reporting ``(0, 0)`` here would read as
         # "no display attached", which a scheduler may latch.
-        raise DisplayCommandError(str(reply['error']))
+        raise DisplayCommandError(reply)
     return int(reply.get('acknowledged', 0)), int(reply.get('attempted', 0))
 
 

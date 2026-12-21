@@ -391,9 +391,9 @@ def test_viewer_replies_to_an_invalid_monitor_id(conf: dict[str, Any]) -> None:
     status_reply, power_reply = send.call_args_list
     assert status_reply.args[0] == 'status'
     assert status_reply.args[1]['status'] == 'error'
-    assert 'monitor ID' in status_reply.args[1]['error']
+    assert status_reply.args[1]['error'] == 'settings-invalid'
     assert power_reply.args[0] == 'power'
-    assert 'monitor ID' in power_reply.args[1]['error']
+    assert power_reply.args[1]['error'] == 'settings-invalid'
 
 
 def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
@@ -638,7 +638,12 @@ def test_backend_key_matches_the_server_copy() -> None:
 @pytest.fixture
 def nec_active() -> Iterator[display_backend.NecBackend]:
     backend = display_backend.NecBackend()
-    with mock.patch.object(display_backend, '_active', backend):
+    from anthias_server.settings import settings
+
+    with (
+        mock.patch.object(display_backend, '_active', backend),
+        mock.patch.dict(settings.data, {'nec_display_target': '/dev/ttyAMA0'}),
+    ):
         yield backend
 
 
@@ -668,7 +673,13 @@ def test_viewer_power_status_error(
     ):
         viewer._reply_cec_status('corr')
     sender.send.assert_called_once_with(
-        'corr', {'status': 'error', 'error': 'x'}
+        'corr',
+        {
+            'status': 'error',
+            'backend': 'nec',
+            'error': 'no-reply',
+            'target': '/dev/ttyAMA0',
+        },
     )
 
 
@@ -688,7 +699,13 @@ def test_viewer_power_status_reports_a_missing_extension(
         assert ImportError in necpd.errors()
         viewer._reply_cec_status('corr')
     sender.send.assert_called_once_with(
-        'corr', {'status': 'error', 'error': 'cannot load anthias_native'}
+        'corr',
+        {
+            'status': 'error',
+            'backend': 'nec',
+            'error': 'unknown',
+            'target': '/dev/ttyAMA0',
+        },
     )
 
 
@@ -702,7 +719,13 @@ def test_viewer_power_status_reports_a_missing_extension(
         ),
         (
             OSError('gone'),
-            {'acknowledged': 0, 'attempted': 0, 'error': 'gone'},
+            {
+                'acknowledged': 0,
+                'attempted': 0,
+                'backend': 'nec',
+                'error': 'unknown',
+                'target': '/dev/ttyAMA0',
+            },
         ),
     ],
 )
@@ -772,7 +795,12 @@ def test_viewer_diagnostics_error(
     ):
         viewer._reply_display_diagnostics('corr')
     sender.send.assert_called_once_with(
-        'corr', {'backend': 'nec', 'error': 'no'}
+        'corr',
+        {
+            'backend': 'nec',
+            'error': 'not-configured',
+            'target': '/dev/ttyAMA0',
+        },
     )
 
 
@@ -959,10 +987,7 @@ def test_diagnostics_runs_off_the_subscriber_with_one_snapshot_at_a_time() -> (
             assert started.wait(timeout=1)
             viewer.commands['display_diagnostics']('second')
             assert send.call_args.args[0] == 'second'
-            assert (
-                send.call_args.args[1]['error']
-                == 'diagnostics already running'
-            )
+            assert send.call_args.args[1]['error'] == 'busy'
         finally:
             release.set()
             assert viewer._display_diagnostics_lock.acquire(timeout=1)
@@ -1044,8 +1069,8 @@ def test_refresh_caches_the_report() -> None:
 @pytest.mark.parametrize(
     ('reply', 'error'),
     [
-        ({'backend': 'nec', 'error': 'gone'}, 'gone'),
-        (cec_client.ViewerUnavailableError('silent'), 'silent'),
+        ({'backend': 'nec', 'error': 'gone'}, 'Something went wrong'),
+        (cec_client.ViewerUnavailableError('silent'), "isn't responding"),
     ],
 )
 def test_refresh_records_why_there_is_no_report(
@@ -1068,7 +1093,9 @@ def test_refresh_records_why_there_is_no_report(
     ):
         report = diagnostics.refresh_display_diagnostics()
     assert report is not None
-    assert report['error'] == error
+    assert error in report['error']
+    assert 'gone' not in report['error']
+    assert 'silent' not in report['error']
 
 
 @pytest.mark.parametrize(

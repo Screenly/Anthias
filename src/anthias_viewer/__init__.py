@@ -39,6 +39,7 @@ from anthias_server.lib import (
     cec_client,
     display_backend,
     display_config,
+    display_errors,
     display_telemetry,
 )
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
@@ -877,7 +878,7 @@ def send_current_asset_id_to_server(correlation_id: str | None) -> None:
 #: may be the wrong backend.
 _display_backend_selecting = Event()
 
-_DISPLAY_CONTROL_STARTING = 'display control is starting'
+_DISPLAY_CONTROL_STARTING = str(display_errors.Cause.STARTING)
 
 #: One backend selection at a time: at startup, after a settings change
 #: and for a connection test.
@@ -959,12 +960,25 @@ def _display_test_result() -> dict[str, Any]:
     try:
         status = backend.power_status()
     except backend.errors() as exc:
-        logger.warning('%s connection test failed: %s', backend.name, exc)
+        logger.warning(
+            '%s connection test failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
         display_telemetry.report(exc, operation='test', backend=backend.name)
-        result['error'] = str(exc)
+        result.update(display_errors.failure(backend.name, exc))
     else:
-        result['status'] = str(status)
+        result.update(_power_reading(backend, status))
     return result
+
+
+def _power_reading(
+    backend: display_backend.DisplayBackend, status: cec.PowerStatus
+) -> dict[str, Any]:
+    reading: dict[str, Any] = {'status': str(status)}
+    if status is cec.PowerStatus.NO_PEER:
+        reading.update(backend.no_answer())
+    return reading
 
 
 def _start_display_test(correlation_id: str | None) -> None:
@@ -980,14 +994,14 @@ def _start_display_test(correlation_id: str | None) -> None:
     def reply() -> None:
         try:
             payload = _display_test_result()
-        except Exception as exc:
+        except Exception:
             logger.exception('Display connection test failed')
-            payload = {'error': str(exc)}
+            payload = {'error': str(display_errors.Cause.UNKNOWN)}
         reply_sender.send(correlation_id, payload)
 
     if not _reselect_display_backend(then=reply):
         reply_sender.send(
-            correlation_id, {'error': 'could not start the test'}
+            correlation_id, {'error': str(display_errors.Cause.UNKNOWN)}
         )
 
 
@@ -1019,13 +1033,20 @@ def _reply_cec_status(correlation_id: str | None) -> None:
     try:
         status = backend.power_status()
     except backend.errors() as exc:
-        logger.warning('%s power query failed: %s', backend.name, exc)
+        logger.warning(
+            '%s power query failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
         display_telemetry.report(
             exc, operation='power_status', backend=backend.name
         )
-        payload = {'status': str(cec.PowerStatus.ERROR), 'error': str(exc)}
+        payload = {
+            'status': str(cec.PowerStatus.ERROR),
+            **display_errors.failure(backend.name, exc),
+        }
     else:
-        payload = {'status': str(status)}
+        payload = _power_reading(backend, status)
     reply_sender.send(correlation_id, payload)
 
 
@@ -1060,12 +1081,20 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
         )
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
     except backend.errors() as exc:
-        logger.warning('%s power command failed: %s', backend.name, exc)
+        logger.warning(
+            '%s power command failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
         display_telemetry.report(
             exc, operation='set_power', backend=backend.name
         )
         display_telemetry.record_power(False)
-        payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            **display_errors.failure(backend.name, exc),
+        }
     reply_sender.send(correlation_id, payload)
 
 
@@ -1111,11 +1140,20 @@ def _reply_display_command(
         )
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
     except backend.errors() as exc:
-        logger.warning('%s %s failed: %s', backend.name, operation, exc)
+        logger.warning(
+            '%s %s failed: %s',
+            backend.name,
+            operation,
+            display_errors.redact(exc),
+        )
         display_telemetry.report(
             exc, operation=operation, backend=backend.name
         )
-        payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            **display_errors.failure(backend.name, exc),
+        }
     reply_sender.send(correlation_id, payload)
 
 
@@ -1162,12 +1200,16 @@ def _reply_display_diagnostics(correlation_id: str | None) -> None:
         display_telemetry.record_snapshot(display_stats.SNAP_PREEMPTED)
         payload['preempted'] = True
     except backend.errors() as exc:
-        logger.warning('%s diagnostics failed: %s', backend.name, exc)
+        logger.warning(
+            '%s diagnostics failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
         display_telemetry.report(
             exc, operation='diagnostics', backend=backend.name
         )
         display_telemetry.record_snapshot(display_stats.SNAP_FAILED)
-        payload['error'] = str(exc)
+        payload.update(display_errors.failure(backend.name, exc))
     else:
         payload['data'] = data
         display_telemetry.record_snapshot(
@@ -1191,7 +1233,7 @@ def _start_display_diagnostics(correlation_id: str | None) -> None:
             correlation_id,
             {
                 'backend': display_backend.active().name,
-                'error': 'diagnostics already running',
+                'error': str(display_errors.Cause.BUSY),
             },
         )
         return
@@ -1213,7 +1255,7 @@ def _start_display_diagnostics(correlation_id: str | None) -> None:
             correlation_id,
             {
                 'backend': display_backend.active().name,
-                'error': 'could not start diagnostics',
+                'error': str(display_errors.Cause.UNKNOWN),
             },
         )
 
@@ -4688,6 +4730,9 @@ def _select_display_backend_once() -> None:
         # was active before (the CEC default), which Redis would no
         # longer advertise.
         display_backend.set_unavailable()
+        # Not applied, so the next reload tries again. Not ``None``,
+        # which means the first selection is still to come.
+        _display_config_applied = ()
         try:
             display_backend.publish('none')
         except Exception:

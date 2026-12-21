@@ -39,7 +39,7 @@ Everything is done in the web interface, on every kind of install, including bal
 4. Enter the **display ID** (Samsung, 0-253) or **Set ID** (LG, 1-99) from the display's menu.
 5. Select **Save & test connection**.
 
-The test shows which control is in use, the display's power status, and the error if something went wrong. Changes apply right away, so there is nothing to restart. If you plug in a serial adapter while Anthias is running, wait a few seconds and reload the page to see it in the list.
+The test shows which control is in use, the display's power status, and, if something went wrong, what the problem is and what to do about it. Changes apply right away, so there is nothing to restart. If you plug in a serial adapter while Anthias is running, wait a few seconds and reload the page to see it in the list.
 
 If the screen is managed by a [multi-screen controller](/docs/multi-screen/), its own Settings page is locked. Set up display control before the screen joins.
 
@@ -58,7 +58,7 @@ Anthias never sends Samsung or LG commands to a port you haven't configured, bec
 
 ## Check the connection
 
-**System Info → Display Power** shows the state Anthias last read from the display. With Samsung or LG control in use, a display that doesn't answer shows `No Samsung display detected` or `No LG display detected`, and a failed query shows `Samsung error` or `LG error`.
+**System Info → Display Power** shows the state Anthias last read from the display. With Samsung or LG control in use, a display that doesn't answer shows `No Samsung display detected` or `No LG display detected`, and a failed query shows `Samsung error` or `LG error`. The reason appears below the state and in **Settings → Display power**.
 
 To check again at any time, select **Save & test connection** in **Settings → Display control**.
 
@@ -66,11 +66,11 @@ The API reports the backend in use as `backend` in `GET /api/v2/display-diagnost
 
 ## Troubleshooting
 
-Start with **Save & test connection** in **Settings → Display control**, which shows the error.
+Start with **Save & test connection** in **Settings → Display control**, which says what went wrong and what to try. The most common causes:
 
-- **The adapter isn't in the list.** Unplug it, plug it back in, and reload the page after a few seconds. You can also type its path after choosing **Network, or another port…** (Samsung) or **Another port…** (LG).
-- **The display never answers.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.
-- **Samsung over LAN reports that TLS with a PIN is not supported.** Turn off Secured Protocol in the display's menu and leave the PIN out of the address, or use the serial port.
+- **The adapter isn't in the list, or Anthias can't find it.** Unplug it, plug it back in, and reload the page after a few seconds. You can also type its path after choosing **Network, or another port…** (Samsung) or **Another port…** (LG).
+- **The display didn't reply.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.
+- **The Samsung display has Secured Protocol turned on.** Turn off Secured Protocol in the display's menu and leave the PIN out of the address, or use the serial port.
 - **An LG TV turns off but not back on.** See the USB converter note in [LG](#lg) above.
 
 ## Optional: API, configuration file and command line

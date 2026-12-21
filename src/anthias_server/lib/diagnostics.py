@@ -7,6 +7,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+import redis.exceptions
+
 from anthias_common import device_helper, utils
 
 # Re-exported from ``anthias_common.version`` (the ``as`` form marks
@@ -16,7 +18,7 @@ from anthias_common import device_helper, utils
 from anthias_common.version import (
     get_anthias_release as get_anthias_release,  # noqa: PLC0414
 )
-from anthias_server.lib import cec, cec_client
+from anthias_server.lib import cec, cec_client, display_errors
 
 logger = logging.getLogger(__name__)
 
@@ -119,14 +121,41 @@ def get_display_power() -> str | bool:
         cec_client.backend() or '', (_STATUS_TO_LEGACY, _CEC_ERROR)
     )
     try:
-        status = cec_client.power_status()
+        status, reply = cec_client.power_reading()
     except cec_client.ViewerUnavailableError as exc:
         # The viewer owns the hardware; if it did not answer we know
         # nothing about the display. Reported as an error rather than
         # "no display", because this one really is a fault.
         logger.warning('Display power query failed: %s', exc)
+        _record_power_problem(exc.message())
         return error
+    problem = display_errors.from_reply(reply)
+    _record_power_problem(str(problem) if problem else '')
     return table.get(status, error)
+
+
+#: Redis key holding why the last power query failed, in plain words.
+#: Beside ``display_power``, whose strings are part of the API.
+DISPLAY_POWER_PROBLEM_KEY = 'display_power_problem'
+
+
+def _record_power_problem(message: str) -> None:
+    try:
+        r = utils.connect_to_redis()
+        if message:
+            r.set(DISPLAY_POWER_PROBLEM_KEY, message, ex=3600)
+        else:
+            r.delete(DISPLAY_POWER_PROBLEM_KEY)
+    except (redis.exceptions.RedisError, OSError) as exc:
+        logger.warning('Could not record the display problem: %s', exc)
+
+
+def get_display_power_problem() -> str:
+    """Why the last power query failed, or an empty string."""
+    if not cec_available():
+        return ''
+    raw = utils.connect_to_redis().get(DISPLAY_POWER_PROBLEM_KEY)
+    return raw if isinstance(raw, str) else ''
 
 
 def set_display_power(on: bool) -> tuple[bool, str]:
@@ -148,8 +177,9 @@ def set_display_power(on: bool) -> tuple[bool, str]:
         cec_client.ViewerUnavailableError,
         cec_client.DisplayCommandError,
     ) as exc:
-        return False, f'Display turn-{verb} failed: {exc}'
+        return False, f'Display turn-{verb} failed. {exc.message()}'
 
+    _record_power_problem('')
     if not attempted:
         return False, (
             f'Display turn-{verb} failed: no CEC link on any HDMI port.'
@@ -218,13 +248,13 @@ def _command_outcome(
 ) -> tuple[bool, str]:
     try:
         acknowledged, attempted = command()
-    except cec_client.UnsupportedOperationError as exc:
-        return False, f'{label} failed: {exc}.'
+    except cec_client.UnsupportedOperationError:
+        return False, f'{label} failed. {NO_REMOTE_KEYS_MESSAGE}'
     except (
         cec_client.ViewerUnavailableError,
         cec_client.DisplayCommandError,
     ) as exc:
-        return False, f'{label} failed: {exc}'
+        return False, f'{label} failed. {exc.message()}'
     if not attempted:
         return False, f'{label} failed: no CEC link on any HDMI port.'
     if not acknowledged:
@@ -332,7 +362,7 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
     try:
         reply = cec_client.diagnostics()
     except cec_client.ViewerUnavailableError as exc:
-        report['error'] = str(exc)
+        report['error'] = exc.message()
     else:
         if reply.get('backend') != backend:
             r.delete(DISPLAY_DIAGNOSTICS_KEY)
@@ -343,7 +373,10 @@ def refresh_display_diagnostics() -> dict[str, Any] | None:
         if 'data' in reply:
             report['data'] = reply['data']
         else:
-            report['error'] = str(reply.get('error') or 'no data')
+            report['error'] = str(
+                display_errors.from_reply(reply)
+                or display_errors.describe(backend, '')
+            )
     r.set(
         DISPLAY_DIAGNOSTICS_KEY,
         json.dumps(report),

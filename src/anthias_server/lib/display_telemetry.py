@@ -80,7 +80,7 @@ _NATIVE_MODULES = (
 )
 
 
-def _native_types(*suffixes: str) -> tuple[type[BaseException], ...]:
+def native_types(*suffixes: str) -> tuple[type[BaseException], ...]:
     """The loaded native exception classes named ``<prefix><suffix>``,
     across every display binding. Read from ``sys.modules`` only, so a
     binding that failed to load is skipped rather than imported."""
@@ -101,14 +101,18 @@ _identity: dict[str, str] = {}
 
 
 def redact_target(target: str | None, default_port: str = '7142') -> str:
-    """A display target safe to send: serial paths as they are, a LAN
+    """A display target safe to send: port names (``/dev/ttyUSB0``) as they
+    are, any other path and a LAN
     host replaced by ``<redacted>`` (the port is kept; ``default_port``
     when none is given, 7142 for Sharp/NEC)."""
     if not target:
         return 'none'
     target = target.strip()
     if target.startswith('/'):
-        return target
+        # /dev/serial/by-id/... carries the adapter's serial number.
+        if re.fullmatch(r'/dev/tty[A-Z]+\d+', target):
+            return target
+        return '/dev/<redacted>'
     # A PIN (tcp://PIN@host) is dropped with the host.
     match = re.fullmatch(
         r'(?:tcp://)?(?:[^@/]*@)?(?:\[[^\]]*\]|[^:/@]*)(?::(\d+))?/?',
@@ -208,7 +212,7 @@ def error_category(exc: BaseException) -> str | None:
     from anthias_server.lib import cec, necpd, vendor_display
 
     def is_native(*suffixes: str) -> bool:
-        types = _native_types(*suffixes)
+        types = native_types(*suffixes)
         return bool(types) and isinstance(exc, types)
 
     if isinstance(
@@ -358,7 +362,7 @@ def is_expected(exc: BaseException) -> bool:
         ),
     ):
         return True
-    expected_native = _native_types(
+    expected_native = native_types(
         'TimeoutError', 'NotSupportedError', 'CancelledError'
     )
     return bool(expected_native) and isinstance(exc, expected_native)

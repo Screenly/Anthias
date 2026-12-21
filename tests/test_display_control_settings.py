@@ -121,6 +121,8 @@ def test_validate_accepts(key: str, value: str, stored: str | None) -> None:
         ('samsung_display_target', 'tcp://'),
         ('samsung_display_target', '192.0.2.10:0'),
         ('samsung_display_target', '192.0.2.10:70000'),
+        ('samsung_display_target', '192.0.2.10:00008080123'),
+        ('samsung_display_id', '000001999'),
         ('samsung_display_target', 'a b'),
         ('samsung_display_target', '/dev/../etc/passwd'),
         ('samsung_display_target', '/etc/passwd'),
@@ -149,6 +151,16 @@ def test_validate_refuses_a_pin_without_repeating_it(target: str) -> None:
     ) as info:
         display_config.validate({'samsung_display_target': target}, DEFAULTS)
     assert '4821' not in str(info.value)
+
+
+@pytest.mark.django_db
+def test_a_pin_in_the_configuration_file_is_not_shown(client: Client) -> None:
+    settings['samsung_display_target'] = 'tcp://4821@192.0.2.10'
+    body = APIClient().get(reverse('api:device_settings_v2')).data
+    assert body['samsung_display_target'] == 'tcp://192.0.2.10'
+    page = client.get(reverse('anthias_app:settings')).content.decode()
+    assert '192.0.2.10' in page
+    assert '4821' not in page
 
 
 @pytest.mark.parametrize('mode', ['samsung', 'lg'])
@@ -398,7 +410,7 @@ def test_connection_test_gives_up_on_a_silent_viewer(client: Client) -> None:
     url = reverse('anthias_app:settings_display_test', args=[uuid.uuid4(), 1])
     with mock.patch.object(cec_client, 'test_result', return_value=None):
         page = client.get(url).content.decode()
-    assert 'The viewer did not answer' in page
+    assert 'responding' in page
     assert 'hx-get' not in page
 
 
@@ -408,9 +420,9 @@ def test_connection_test_gives_up_on_a_silent_viewer(client: Client) -> None:
         ({'backend': 'lg', 'status': 'standby'}, 'success', 'LG display'),
         ({'backend': 'nec', 'status': 'unknown'}, 'warning', 'Sharp/NEC'),
         ({'backend': 'cec', 'status': 'no-adapter'}, 'warning', 'No display'),
-        ({'backend': 'samsung', 'status': 'no-peer'}, 'warning', 'No Samsung'),
-        ({'backend': 'lg', 'status': 'error'}, 'danger', 'failed'),
-        ({'error': 'boom'}, 'danger', 'failed'),
+        ({'backend': 'cec', 'status': 'no-peer'}, 'warning', 'No HDMI-CEC'),
+        ({'backend': 'lg', 'status': 'error'}, 'danger', 'problem'),
+        ({'error': 'boom'}, 'danger', 'Something went wrong'),
     ],
 )
 def test_describe_test(result: dict[str, Any], kind: str, title: str) -> None:
@@ -426,11 +438,19 @@ def test_describe_test_explains_every_status() -> None:
                 'mode': 'auto',
                 'backend': 'cec',
                 'status': str(status),
-                'unanswered': {'lg': 'no reply'},
+                'unanswered': {
+                    'lg': {
+                        'backend': 'lg',
+                        'error': 'no-reply',
+                        'target': '/dev/ttyUSB0',
+                    }
+                },
             }
         )
         assert view['automatic']
-        assert view['unanswered'] == [{'label': 'LG', 'reason': 'no reply'}]
+        ((label, problem),) = [tuple(i.values()) for i in view['unanswered']]
+        assert label == 'LG'
+        assert problem.startswith("The LG display didn't reply.")
 
 
 # ---------------------------------------------------------------------------
@@ -529,6 +549,18 @@ def test_viewer_selects_again_only_when_the_settings_changed() -> None:
         assert select.call_count == 2
 
 
+@pytest.mark.usefixtures('replies')
+def test_viewer_retries_a_failed_selection_on_the_next_reload() -> None:
+    with mock.patch.object(
+        display_backend, 'select', side_effect=RuntimeError('boom')
+    ) as select:
+        viewer._begin_display_selection()
+        viewer._select_display_backend()
+        viewer._maybe_reselect_display_backend()
+        _wait_for_selection()
+    assert select.call_count == 2
+
+
 def test_commands_wait_until_every_selection_is_done(
     replies: list[tuple[str, dict[str, Any]]],
 ) -> None:
@@ -566,7 +598,7 @@ def test_viewer_answers_a_connection_test(
     assert key == 'id'
     assert body['backend'] == 'samsung'
     if fails:
-        assert 'port in use' in body['error']
+        assert body['error'] == 'busy'
     else:
         assert body['status'] == 'on'
 
@@ -576,8 +608,10 @@ def test_auto_reports_the_displays_that_did_not_answer() -> None:
     with (
         mock.patch.object(display_backend, '_detect', return_value={}),
         mock.patch.object(samsung, 'probe', return_value=False),
-        mock.patch.object(samsung.display, 'probe_error', 'timed out'),
+        mock.patch.object(
+            samsung.display, 'probe_error', {'error': 'no-reply'}
+        ),
         mock.patch.object(display_backend, '_active', display_backend._active),
     ):
         assert display_backend.select().name == 'cec'
-    assert display_backend.unanswered() == {'samsung': 'timed out'}
+    assert display_backend.unanswered() == {'samsung': {'error': 'no-reply'}}

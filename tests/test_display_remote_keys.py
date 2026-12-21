@@ -161,7 +161,7 @@ def test_viewer_reports_a_failed_key_press() -> None:
         cec, 'press_key', side_effect=TimeoutError('adapter stalled')
     ):
         payload = _viewer_reply(backend, cec.RemoteKey.CHANNEL_DOWN)
-    assert payload['error'] == 'adapter stalled'
+    assert payload['error'] == 'no-reply'
     assert payload['_reported'] == 1
 
 
@@ -277,7 +277,7 @@ def test_press_display_key_messages(
     'error',
     [
         cec_client.ViewerUnavailableError('viewer did not answer'),
-        cec_client.DisplayCommandError('viewer did not answer'),
+        cec_client.DisplayCommandError({'error': 'viewer did not answer'}),
         cec_client.UnsupportedOperationError('viewer did not answer'),
     ],
 )
@@ -286,7 +286,7 @@ def test_press_display_key_surfaces_failures(error: Exception) -> None:
         ok, message = diagnostics.press_display_key(cec.RemoteKey.MUTE)
     assert ok is False
     assert message.startswith('Mute failed')
-    assert 'viewer did not answer' in message
+    assert 'viewer did not answer' not in message
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +549,7 @@ def test_viewer_reports_a_failed_switch() -> None:
         cec, 'switch_input', side_effect=TimeoutError('adapter stalled')
     ):
         payload = _viewer_input_reply(display_backend.CecBackend())
-    assert payload['error'] == 'adapter stalled'
+    assert payload['error'] == 'no-reply'
     assert payload['_reported'] == 1
 
 
@@ -609,7 +609,8 @@ def test_switch_display_input_surfaces_failures() -> None:
     ):
         ok, message = diagnostics.switch_display_input()
     assert ok is False
-    assert message == 'Switch to Anthias failed: no viewer'
+    assert message.startswith('Switch to Anthias failed. The part of')
+    assert 'no viewer' not in message
 
 
 @pytest.mark.django_db

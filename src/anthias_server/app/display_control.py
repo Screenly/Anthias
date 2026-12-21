@@ -10,7 +10,7 @@ from typing import Any
 
 from django.http import QueryDict
 
-from anthias_server.lib import display_config, serial_ports
+from anthias_server.lib import display_config, display_errors, serial_ports
 from anthias_server.lib.cec import PowerStatus
 from anthias_server.settings import settings
 
@@ -121,7 +121,7 @@ def context(
     for vendor in display_config.VENDORS:
         target_key = display_config.TARGET_KEYS[vendor]
         id_key = display_config.ID_KEYS[vendor]
-        target = str(values[target_key] or '').strip()
+        target = display_config.without_pin(values[target_key])
         custom = bool(target and target not in paths)
         if post is not None:
             custom = post.get(f'{vendor}_connection') == CUSTOM
@@ -164,69 +164,72 @@ _POWER_LABELS: dict[str, str] = {
     PowerStatus.TRANSITIONING: 'turning on or off',
 }
 
-_CHECKS = {
-    'nec': (
-        "Check the display's Monitor Control setting, the cable or network, "
-        'and the Monitor ID.'
-    ),
-    'samsung': (
-        "Check the display's MDC connection setting, the cable or network, "
-        'and the display ID.'
-    ),
-    'lg': 'Check the cable or adapter, and the Set ID.',
-    'cec': (
-        "Check the HDMI cable and that HDMI-CEC is on in the display's menu. "
-        'Many monitors do not support it.'
-    ),
-}
-
 
 def describe_test(result: Mapping[str, Any]) -> dict[str, Any]:
     """A viewer's ``display_test`` reply as the page shows it."""
     backend = str(result.get('backend') or 'none')
     label = display_config.LABELS.get(backend, '')
-    error = str(result.get('error') or '')
     status = str(result.get('status') or '')
     view: dict[str, Any] = {
         'kind': 'danger',
-        'title': 'The connection test failed',
-        'backend': label or 'None',
+        'title': '',
+        'backend': label,
         'automatic': result.get('mode') == 'auto',
         'power': '',
-        'error': error,
-        'check': _CHECKS.get(backend, ''),
+        'hint': '',
         'unanswered': [
-            {'label': display_config.LABELS.get(name, name), 'reason': reason}
-            for name, reason in dict(result.get('unanswered') or {}).items()
+            {
+                'label': display_config.LABELS.get(name, ''),
+                'problem': str(
+                    display_errors.from_reply(reply)
+                    or display_errors.describe(name, '')
+                ),
+            }
+            for name, reply in dict(result.get('unanswered') or {}).items()
         ],
     }
-    if error or status == PowerStatus.ERROR:
-        view['error'] = error or 'The display could not be asked.'
-        return view
-    if status in _POWER_LABELS:
+    problem = display_errors.from_reply(result)
+    if status == PowerStatus.ERROR and problem is None:
+        problem = display_errors.describe(
+            backend, display_errors.Cause.DISPLAY_FAULT
+        )
+    if problem is not None:
+        view.update(title=problem.problem, hint=problem.hint)
+    elif status in _POWER_LABELS:
         view.update(
             kind='success',
             title=f'The {label} display answered',
             power=_POWER_LABELS[status],
-            check='',
         )
     elif status == PowerStatus.UNKNOWN:
         view.update(
             kind='warning',
             title=f'The {label} display answered',
             power='unclear (several displays disagree, or an unknown state)',
-            check='',
         )
     elif status == PowerStatus.NO_ADAPTER:
         view.update(
             kind='warning',
             title='No display to control was found',
-            backend='None',
-            check=(
+            backend='',
+            hint=(
                 'This device has no HDMI-CEC adapter. Choose a Sharp/NEC, '
                 'Samsung or LG display above if you have one.'
             ),
         )
+    elif backend == 'cec' and status in (
+        PowerStatus.NO_PEER,
+        PowerStatus.NO_LINK,
+    ):
+        view.update(
+            kind='warning',
+            title='No HDMI-CEC display answered',
+            hint=(
+                'Check the HDMI cable and that HDMI-CEC is on in the '
+                "display's menu. Many monitors do not support it."
+            ),
+        )
     else:
-        view.update(kind='warning', title=f'No {label} display answered')
+        fallback = display_errors.describe(backend, '')
+        view.update(title=fallback.problem, hint=fallback.hint)
     return view

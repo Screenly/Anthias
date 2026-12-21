@@ -619,6 +619,7 @@ mod anthias_native {
         /// and ``command`` attributes for crash reports and, for an I/O
         /// error, the ``OSError`` (errno kept) as its ``__cause__``.
         fn to_py(py: Python<'_>, operation: &str, failure: Failure) -> PyErr {
+            let mut code = None;
             let (err, command, cause) = match failure {
                 Failure::Panic(message) => (
                     NecPanicError::new_err(format!("{operation} panicked: {message}")),
@@ -644,7 +645,9 @@ mod anthias_native {
                         Error::TransportUnavailable(_) => {
                             (NecTransportError::new_err(message), None)
                         }
-                        Error::UnexpectedReply(_) | Error::CommandStatus(_) => {
+                        Error::UnexpectedReply(_) => (NecProtocolError::new_err(message), None),
+                        Error::CommandStatus(status) => {
+                            code = Some(status);
                             (NecProtocolError::new_err(message), None)
                         }
                     };
@@ -656,6 +659,7 @@ mod anthias_native {
             // instance; if one did, the exception still says what failed.
             drop(value.setattr("operation", operation));
             drop(value.setattr("command", command));
+            drop(value.setattr("code", code));
             if cause.is_some() {
                 err.set_cause(py, cause);
             }
@@ -925,6 +929,13 @@ mod anthias_native {
         );
         create_exception!(
             anthias_native.samsung,
+            SamsungSecuredProtocolError,
+            PyValueError,
+            "The display has Secured Protocol on, or the target carries a \
+             PIN. Either needs TLS, which this build does not have."
+        );
+        create_exception!(
+            anthias_native.samsung,
             SamsungPanicError,
             SamsungError,
             "The native code panicked (a bug). The panic was contained; the \
@@ -950,6 +961,10 @@ mod anthias_native {
             m.add(
                 "SamsungProtocolError",
                 py.get_type::<SamsungProtocolError>(),
+            )?;
+            m.add(
+                "SamsungSecuredProtocolError",
+                py.get_type::<SamsungSecuredProtocolError>(),
             )?;
             m.add("SamsungPanicError", py.get_type::<SamsungPanicError>())?;
             m.add("SAMSUNG_RS_VERSION", samsung_rs::VERSION)
@@ -988,15 +1003,16 @@ mod anthias_native {
                         }
                         // Settings the operator has to change, not faults.
                         Error::TransportUnavailable("tls") | Error::TlsRequired => {
-                            return PyValueError::new_err(
+                            return SamsungSecuredProtocolError::new_err(
                                 "TLS with a PIN is not supported; turn off Secured \
                                  Protocol on the display and leave the PIN out of the \
                                  address, or use the serial port",
                             );
                         }
-                        Error::TransportUnavailable(_) | Error::AuthFailed(_) => {
-                            return PyValueError::new_err(message);
+                        Error::AuthFailed(_) => {
+                            return SamsungSecuredProtocolError::new_err(message);
                         }
+                        Error::TransportUnavailable(_) => return PyValueError::new_err(message),
                         Error::UnexpectedReply(_) => (SamsungProtocolError::new_err(message), None),
                     };
                     (err, command, cause)

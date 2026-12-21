@@ -22,12 +22,13 @@
     <div class="app-alert__body">
       <p class="app-alert__title">{{ display_test.title }}</p>
       <p class="app-alert__text">
-        Control in use: <strong>{{ display_test.backend }}</strong>{% if display_test.automatic %} (chosen automatically){% endif %}
-        {% if display_test.power %}<br>Power: <strong>{{ display_test.power }}</strong>{% endif %}
-        {% if display_test.error %}<br>Error: <strong>{{ display_test.error }}</strong>{% endif %}
-        {% for item in display_test.unanswered %}<br>{{ item.label }} did not answer: {{ item.reason }}{% endfor %}
-        {% if display_test.check %}<br>{{ display_test.check }}{% endif %}
+        {% if display_test.hint %}{{ display_test.hint }}<br>{% endif %}
+        {% if display_test.power %}Power: <strong>{{ display_test.power }}</strong><br>{% endif %}
+        Control in use: <strong>{{ display_test.backend|default:"None" }}</strong>{% if display_test.automatic %} (chosen automatically){% endif %}
       </p>
+      {% for item in display_test.unanswered %}
+      <p class="app-alert__text mt-2"><strong>{{ item.label }} didn't work.</strong> {{ item.problem }}</p>
+      {% endfor %}
     </div>
   </div>
   {% endif %}

@@ -94,7 +94,7 @@ A display with the Compute Module inside needs no settings. For a Sharp/NEC disp
 2. Under **Control the display with**, choose **Sharp/NEC**.
 3. Under **Connection**, pick a detected serial port, or choose **Network, or another port…** and enter the display's address, such as `192.0.2.10`. Port 7142 is used unless you add another.
 4. Enter the display's **Monitor ID**: 1-100, `all`, or a group letter A-J.
-5. Select **Save & test connection**. The result shows the control in use, the power status and any error.
+5. Select **Save & test connection**. The result shows the control in use, the power status and, if something went wrong, what to do about it.
 
 Changes apply right away, without a restart.
 

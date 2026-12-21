@@ -777,7 +777,7 @@ class DeviceSettingsViewV2(APIView):
                 'display_power_days': settings['display_power_days'],
                 'display_control': display_config.mode_of(settings),
                 **{
-                    key: str(settings[key])
+                    key: display_config.without_pin(settings[key])
                     for key in display_config.KEYS
                     if key != 'display_control'
                 },

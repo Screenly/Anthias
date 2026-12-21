@@ -65,6 +65,7 @@ from anthias_server.lib import (
     cec_client,
     diagnostics,
     display_config,
+    display_errors,
     management,
 )
 from anthias_server.lib.auth import (
@@ -2719,7 +2720,8 @@ def settings_display_test(
     try:
         result = cec_client.test_result(test_id.hex)
     except cec_client.ViewerUnavailableError as exc:
-        result = {'error': str(exc)}
+        logger.warning('Connection test failed: %s', exc)
+        result = {'error': str(exc.cause)}
     if result is not None:
         context = {'display_test': display_control.describe_test(result)}
         # System Info otherwise shows the previous reading for minutes.
@@ -2727,10 +2729,7 @@ def settings_display_test(
     elif timezone.now().timestamp() >= deadline:
         context = {
             'display_test': display_control.describe_test(
-                {
-                    'error': 'The viewer did not answer. It may still be '
-                    'starting; try again in a minute.'
-                }
+                {'error': str(display_errors.Cause.VIEWER)}
             )
         }
     else:

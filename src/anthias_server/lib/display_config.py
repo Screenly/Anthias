@@ -74,6 +74,12 @@ def mode_of(settings: Mapping[str, Any]) -> str:
     return mode if mode in MODES else 'auto'
 
 
+def without_pin(target: object) -> str:
+    """A stored target to show or return. One written by hand into
+    ``anthias.conf`` can carry a PIN (``tcp://PIN@host``)."""
+    return re.sub(r'^tcp://[^/]*@', 'tcp://', str(target or '').strip())
+
+
 def _is_host(host: str) -> bool:
     if host.startswith('['):
         try:
@@ -124,7 +130,7 @@ def _clean_target(vendor: str, value: str) -> str:
             'address such as 192.0.2.10, or a path such as /dev/ttyUSB0.'
         )
     port = match.group(2)
-    if port is not None and not 1 <= int(port[:6]) <= 65535:
+    if port is not None and not (len(port) <= 5 and 1 <= int(port) <= 65535):
         raise ValueError(f'Port {port} is not between 1 and 65535.')
     return f'tcp://{address}'
 
@@ -133,7 +139,12 @@ def _clean_id(vendor: str, value: str) -> str:
     if not value:
         return ID_DEFAULTS[vendor]
     allowed = _ID_RANGES[vendor]
-    if value.isascii() and value.isdigit() and int(value[:6]) in allowed:
+    if (
+        value.isascii()
+        and value.isdigit()
+        and len(value) <= 6
+        and int(value) in allowed
+    ):
         return str(int(value))
     hint = f'a number from {allowed.start} to {allowed.stop - 1}'
     if vendor == 'nec':
@@ -145,6 +156,14 @@ def _clean_id(vendor: str, value: str) -> str:
     raise ValueError(
         f'The {LABELS[vendor]} {ID_NAMES[vendor]} must be {hint}.'
     )
+
+
+def id_is_valid(vendor: str, value: str) -> bool:
+    try:
+        _clean_id(vendor, value.strip())
+    except ValueError:
+        return False
+    return True
 
 
 def validate(
