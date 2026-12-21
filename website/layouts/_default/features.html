@@ -2,7 +2,7 @@
 <header class="bg-brand-dark py-16 md:py-20 px-6 md:px-12 lg:px-20">
     <div class="max-w-7xl mx-auto">
         <h1 class="text-white text-4xl md:text-5xl font-extrabold tracking-tight">Features</h1>
-        <p class="text-white/60 text-lg mt-4 max-w-xl">Schedule what plays, set up touchscreen kiosks, manage multiple screens, and check the health of compatible Sharp/NEC displays.</p>
+        <p class="text-white/60 text-lg mt-4 max-w-xl">Schedule what plays, set up touchscreen kiosks, manage multiple screens, check the health of compatible Sharp/NEC displays, and switch Samsung and LG displays on and off.</p>
         {{ partial "page-tools.html" . }}
     </div>
 </header>
@@ -237,13 +237,30 @@
                 </div>
                 <div class="feature-card flex flex-col">
                     <h4 class="text-lg font-bold">Check and schedule display power</h4>
-                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed"><strong>System Info</strong> shows the monitor’s power state and the active control backend. <strong>Settings</strong> has power buttons and a separate schedule for turning the monitor on and off around opening hours. Anthias uses native NEC commands on supported displays and HDMI-CEC on compatible TVs. Both control backends are implemented in Rust.</p>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed"><strong>System Info</strong> shows the monitor’s power state and the active control backend. <strong>Settings</strong> has power buttons and a separate schedule for turning the monitor on and off around opening hours. Anthias uses native NEC commands on supported displays and HDMI-CEC on compatible TVs. Every control backend is implemented in Rust.</p>
                     {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-power" "alt" "Anthias Display Power card showing the display powered on under Sharp/NEC control" "caption" "System Info shows a simulated Sharp/NEC display powered on." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
                     {{ partial "screenshot-figure.html" (dict "directory" "images/sharp-nec" "name" "display-schedule" "alt" "Anthias display schedule in Settings, turning the display on at 8:00 AM and off at 6:00 PM, Monday to Friday" "caption" "Set on and off times and select days in Settings." "class" "mt-6" "sizes" "(min-width: 80rem) 36rem, (min-width: 64rem) 45vw, 90vw") }}
                 </div>
             </div>
             <p class="text-zinc-500 mt-6 max-w-3xl text-sm leading-relaxed">The Rust <code>necpd</code> command-line tool covers NEC's external control SDK commands, including input selection, picture and audio settings, timers and holidays, remote key emulation, security and watchdog settings, proof of play, and tile matrix and multi-picture layouts. Available commands depend on the display model and firmware.</p>
             <a class="inline-block mt-4 text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/sharp-nec-displays/">Set up a Sharp/NEC Compute Module &rarr;</a>
+        </section>
+
+        <section class="mt-12 border-t border-zinc-200 pt-6 scroll-mt-24" id="samsung-lg" aria-labelledby="samsung-lg-heading">
+            <h3 class="text-2xl font-bold" id="samsung-lg-heading">Samsung and LG display power control</h3>
+            <p class="text-zinc-500 mt-2 max-w-2xl">On displays where HDMI-CEC is missing, unreliable or switched off, Anthias can power Samsung and LG displays through their control ports instead. The power buttons in <strong>Settings</strong> and the display schedule work the same way as on any other display.</p>
+            <div class="grid lg:grid-cols-2 gap-8 mt-8">
+                <div class="feature-card">
+                    <h4 class="text-lg font-bold">Samsung commercial displays</h4>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Uses Samsung MDC (Multiple Display Control) over the display&rsquo;s RS-232C port, through a USB serial adapter, or over the network on TCP port 1515. Pick the port or enter the address in <strong>Settings</strong>, then test the connection.</p>
+                </div>
+                <div class="feature-card">
+                    <h4 class="text-lg font-bold">LG TVs, monitors and signage</h4>
+                    <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Uses LG&rsquo;s RS-232C external control, the same two-letter commands LG documents in the &ldquo;External Control Device Setup&rdquo; section of its manuals. Connect the display&rsquo;s RS-232C port to a USB serial adapter and set its Set ID.</p>
+                </div>
+            </div>
+            <p class="text-zinc-500 mt-6 max-w-3xl text-sm leading-relaxed">Both protocols come from open-source Rust libraries built from Samsung&rsquo;s and LG&rsquo;s documentation: <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="https://github.com/Screenly-Labs/samsung-rs" target="_blank" rel="noopener">samsung-rs</a> and <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="https://github.com/Screenly-Labs/lg-rs" target="_blank" rel="noopener">lg-rs</a>. Supported commands depend on the display model.</p>
+            <a class="inline-block mt-4 text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/samsung-lg-displays/">Set up Samsung or LG display control &rarr;</a>
         </section>
     </div>
 </section>

@@ -57,6 +57,13 @@ def test_get_device_settings(
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
+        'display_control': 'samsung',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
+        'samsung_display_target': 'tcp://192.0.2.10',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
     }[key]
 
     response = api_client.get(device_settings_url)
@@ -81,6 +88,13 @@ def test_get_device_settings(
         'verify_ssl': True,
         'screen_rotation': 90,
         'username': '',
+        'display_control': 'samsung',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
+        'samsung_display_target': 'tcp://192.0.2.10',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
     }
 
     for key, expected_value in expected_values.items():
@@ -383,6 +397,13 @@ def test_disable_basic_auth(
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
+        'display_control': 'samsung',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
+        'samsung_display_target': 'tcp://192.0.2.10',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
     }[key]
     settings_mock.__setitem__ = mock.MagicMock()
 

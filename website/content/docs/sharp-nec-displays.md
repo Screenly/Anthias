@@ -75,30 +75,30 @@ Then remove `console=serial0,115200` (or `console=ttyS0,…` / `console=ttyAMA0,
 
 > Before rerunning the Anthias installer, including for an upgrade, disable **Monitor Control** on the display. The installer rewrites both files and restores `console=serial0,115200`. Reapply the UART settings in `config.txt`, remove the serial console argument from `cmdline.txt`, and reboot before enabling **Monitor Control** again.
 
-Reboot. Anthias logs a warning in the `anthias-viewer` log if it finds a Compute Module but no usable link, or if the boot console is still on it.
+Reboot, then open **Settings → Display control** and select **Save & test connection**. With **Automatic** chosen and the Sharp/NEC connection left on **Detect (Compute Module)**, the test should say that the Sharp/NEC display answered.
+
+This boot configuration is part of the operating system, so it is the one step that can't be done in the Anthias web interface. On balena, set it through the device configuration in the balenaCloud dashboard.
 
 ## Verify setup and troubleshoot
 
 - **The computer cannot see the eMMC.** Check for a direct USB data connection and confirm the module is powered. On CM4, check the switch before applying power. On CM3/CM3+, recheck **USB Boot Mode**.
 - **The display stays blank after flashing.** Select the **Compute Module** input, confirm normal boot mode, and check module power in the display menu.
-- **Anthias shows HDMI-CEC or no display health.** Verify that **Monitor Control** is enabled, the UART options match your module, and the boot console is off that UART. Reboot, then check **System Info** and the [viewer diagnostics](#checking-a-display-by-hand).
+- **Anthias shows HDMI-CEC or no display health.** Verify that **Monitor Control** is enabled, the UART options match your module, and the boot console is off that UART. Reboot, then select **Save & test connection** in **Settings → Display control**.
 - **The schedule turns the display off but it never comes back on.** Check the display's **Auto Shutdown** setting and keep the Compute Module powered in standby.
 
-## How Anthias picks CEC or Sharp/NEC
+## Choose the display and its connection
 
-In the default `auto` mode, the viewer checks for a Sharp/NEC display at startup. If the display answers, Anthias uses Sharp/NEC control. Otherwise, it uses HDMI-CEC.
+A display with the Compute Module inside needs no settings. For a Sharp/NEC display connected by RS-232C or over the network, use the web interface:
 
-When `nec_display_target` is empty, Anthias looks for the internal UART only on a Raspberry Pi Compute Module. This applies in both `auto` and forced `nec` mode. On other hardware, set an explicit serial or LAN target to use Sharp/NEC control.
+1. Open **Settings** and find **Display control**.
+2. Under **Control the display with**, choose **Sharp/NEC**.
+3. Under **Connection**, pick a detected serial port, or choose **Network, or another port…** and enter the display's address, such as `192.0.2.10`. Port 7142 is used unless you add another.
+4. Enter the display's **Monitor ID**: 1-100, `all`, or a group letter A-J.
+5. Select **Save & test connection**. The result shows the control in use, the power status and, if something went wrong, what to do about it.
 
-You can override this in `~/.anthias/anthias.conf`, under `[main]`:
+Changes apply right away, without a restart.
 
-| Setting | Default | Meaning |
-| ------- | ------- | ------- |
-| `display_control` | `auto` | `auto`, `cec` or `nec` |
-| `nec_display_target` | empty | Leave empty to detect the internal UART on a Compute Module, or specify a serial device such as `/dev/ttyUSB0`, or a LAN address such as `tcp://192.0.2.10` (port 7142 is the default) |
-| `nec_monitor_id` | `1` | The display's Monitor ID: 1-100, `all`, or a group letter A-J |
-
-Restart the viewer after changing these.
+With **Automatic**, the default, Anthias checks for a Sharp/NEC display first and uses it if it answers. Otherwise it tries any [Samsung or LG display](/docs/samsung-lg-displays/) you've set up, then HDMI-CEC. With the connection on **Detect**, Anthias looks for the internal link only on a Raspberry Pi Compute Module. On other hardware, choose a serial port or enter an address.
 
 ## Display health
 
@@ -143,9 +143,21 @@ $ curl -sk -H "Authorization: Bearer ${TOKEN}" \
 
 A reading the display doesn't support shows up as `{"error": "..."}` instead of a value. Older firmware lacks some of them. On a device using CEC, `data` is `null`.
 
-## Checking a display by hand
+## Optional: API, configuration file and command line
 
-Inside the viewer container, with the same settings the viewer uses:
+You don't need any of this to set up a display.
+
+**API.** `PATCH /api/v2/device_settings` accepts the settings below and applies them right away.
+
+**Configuration file.** On installs where you can edit files (not balena), the same settings are in `~/.anthias/anthias.conf`, under `[main]`. Restart the viewer after editing the file by hand.
+
+| Setting | Default | Meaning |
+| ------- | ------- | ------- |
+| `display_control` | `auto` | `auto`, `cec` or `nec` (`samsung` and `lg` select [Samsung and LG control](/docs/samsung-lg-displays/)) |
+| `nec_display_target` | empty | Leave empty to detect the internal UART on a Compute Module, or specify a serial device such as `/dev/ttyUSB0`, or a LAN address such as `tcp://192.0.2.10` (port 7142 is the default) |
+| `nec_monitor_id` | `1` | The display's Monitor ID: 1-100, `all`, or a group letter A-J |
+
+**Command line.** With shell access, you can also query the display inside the viewer container, with the same settings the viewer uses:
 
 ```bash
 $ docker exec -it anthias-anthias-viewer-1 \

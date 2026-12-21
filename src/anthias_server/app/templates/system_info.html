@@ -429,7 +429,7 @@
           {% else %}<i class="ti ti-settings mr-1" aria-hidden="true"></i>Configured (no viewer report yet){% endif %}
         </div>
       </div>
-      {% include "_stat_card.html" with label="Display Power" value=display_power|default:"None" meta=display_health.backend_label %}
+      {% include "_stat_card.html" with label="Display Power" value=display_power|default:"None" meta=display_health.backend_label note=display_power_problem %}
     </div>
   </section>
 
@@ -455,7 +455,7 @@
           A fault the display reports itself (temperature, fan or other) overrides the readings.
         </p>
         {% elif display_health.error %}
-        <p class="readout__note">The display did not answer: {{ display_health.error }}</p>
+        <p class="readout__note">No report from the display. {{ display_health.error }}</p>
         {% else %}
         <p class="readout__note">Waiting for the first report from the display.</p>
         {% endif %}

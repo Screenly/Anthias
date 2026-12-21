@@ -30,8 +30,10 @@ dependencies = [
 name = "anthias_display"
 version = "0.1.0"
 dependencies = [
+ "lg-rs",
  "necpd",
  "rustix",
+ "samsung-rs",
 ]
 
 [[package]]
@@ -54,12 +56,14 @@ dependencies = [
  "image-webp",
  "jpeg-decoder",
  "jpeg-encoder",
+ "lg-rs",
  "log",
  "necpd",
  "png",
  "pyo3",
  "pyo3-log",
  "rustix",
+ "samsung-rs",
  "tempfile",
 ]
 
@@ -487,6 +491,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lg-rs"
+version = "2026.12.1"
+source = "git+https://github.com/Screenly-Labs/lg-rs?rev=916f1e9918bccb9e28c3a83b7f1a4d322fd9ffff#916f1e9918bccb9e28c3a83b7f1a4d322fd9ffff"
+dependencies = [
+ "roxmltree",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -789,6 +803,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "rustc-demangle"
 version = "0.1.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -812,6 +835,16 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "samsung-rs"
+version = "2026.12.0"
+source = "git+https://github.com/Screenly-Labs/samsung-rs?tag=v2026.12.0#a4c20e4abfe7d35179e8417d738f04f00a961c43"
+dependencies = [
+ "log",
+ "rustix",
+ "thiserror",
+]
 
 [[package]]
 name = "sentry"

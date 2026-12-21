@@ -80,6 +80,7 @@ from anthias_server.app.helpers import (
 from anthias_server.app.models import Asset
 from anthias_server.lib import (
     diagnostics,
+    display_config,
     management,
     system_logs,
     wifi_connect,
@@ -774,6 +775,12 @@ class DeviceSettingsViewV2(APIView):
                 'display_power_on_time': settings['display_power_on_time'],
                 'display_power_off_time': settings['display_power_off_time'],
                 'display_power_days': settings['display_power_days'],
+                'display_control': display_config.mode_of(settings),
+                **{
+                    key: display_config.without_pin(settings[key])
+                    for key in display_config.KEYS
+                    if key != 'display_control'
+                },
             }
         )
 
@@ -800,6 +807,17 @@ class DeviceSettingsViewV2(APIView):
 
             data = serializer.validated_data
             settings.load()
+
+            display_settings: dict[str, str] = {}
+            if any(key in data for key in display_config.KEYS):
+                # Before the auth settings, which are written at once.
+                try:
+                    display_settings = display_config.validate(data, settings)
+                except display_config.DisplayConfigError as exc:
+                    return Response(
+                        {key: [text] for key, text in exc.errors.items()},
+                        status=400,
+                    )
 
             current_password = data.get('current_password', '')
             auth_backend = data.get('auth_backend', settings['auth_backend'])
@@ -866,6 +884,7 @@ class DeviceSettingsViewV2(APIView):
             ):
                 if field in data:
                     settings[field] = data[field]
+            settings.update(display_settings)
 
             # Narrow on purpose: it guards the conf write, which is the
             # only thing here that can fail *after* apply_auth_settings()
@@ -1945,10 +1964,13 @@ class DisplayDiagnosticsViewV2(APIView):
     """Health of the attached display, as the display itself reports it.
 
     Only Sharp/NEC displays report health (``lib/necpd``, over the
-    Compute Module UART or the display's control port); on CEC or with
-    no display control, ``data`` is ``null``. The report is refreshed
-    every five minutes by a celery task, so this never waits on the
-    display.
+    Compute Module UART or the display's control port); on CEC, Samsung,
+    LG or with no display control, ``data`` is ``null``. The report is
+    refreshed every five minutes by a celery task, so this never waits
+    on the display.
+
+    ``backend`` gains a value when Anthias learns to control another
+    kind of display, so clients must accept values they do not know.
     """
 
     @extend_schema(
@@ -1959,8 +1981,17 @@ class DisplayDiagnosticsViewV2(APIView):
                 'properties': {
                     'backend': {
                         'type': 'string',
-                        'enum': ['cec', 'nec', 'none'],
-                        'description': 'Active display-control backend.',
+                        'enum': ['cec', 'nec', 'samsung', 'lg', 'none'],
+                        'description': (
+                            'Active display-control backend: cec '
+                            '(HDMI-CEC), nec (Sharp/NEC), samsung '
+                            '(Samsung MDC), lg (LG RS-232C) or none. '
+                            'More values may be added in v2 as Anthias '
+                            'supports more displays. Clients must '
+                            'accept values they do not know, and treat '
+                            'them as a backend without a health report '
+                            'unless data is set.'
+                        ),
                     },
                     'updated_at': {
                         'type': 'string',

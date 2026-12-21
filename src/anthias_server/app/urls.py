@@ -89,6 +89,16 @@ urlpatterns = [
         name='settings_display_volume',
     ),
     path(
+        'settings/display-control/',
+        views.settings_display_control,
+        name='settings_display_control',
+    ),
+    path(
+        'settings/display-control/test/<uuid:test_id>/<int:deadline>/',
+        views.settings_display_test,
+        name='settings_display_test',
+    ),
+    path(
         'settings/display/<str:state>/',
         views.settings_display_power,
         name='settings_display_power',

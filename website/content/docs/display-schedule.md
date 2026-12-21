@@ -115,8 +115,10 @@ See the [API page](/api/) for the full endpoint reference.
 
 **Settings → Display power** (marked *Experimental*) has "Turn display
 on" / "Turn display off" buttons for a one-off change. That section is
-shown on devices with a CEC adapter or a
-[Sharp/NEC display](/docs/sharp-nec-displays/), so it is not a
+shown on devices with a CEC adapter, a
+[Sharp/NEC display](/docs/sharp-nec-displays/) or a
+[Samsung or LG display](/docs/samsung-lg-displays/) under serial or LAN
+control, so it is not a
 substitute for the schedule on a plain monitor.
 
 A manual change is temporary while the schedule is enabled. The schedule
@@ -139,9 +141,14 @@ feature survive a viewer restart: without it, a viewer that restarted at
 - On a Sharp/NEC display with a Compute Module inside, Anthias switches
   the display directly instead of over CEC, and the manual buttons work
   there too. See [Sharp/NEC Displays](/docs/sharp-nec-displays/).
+- Samsung and LG displays can be switched the same way over their
+  RS-232C (or, for Samsung, LAN) control port. See
+  [Samsung and LG Display Control](/docs/samsung-lg-displays/).
+- Choose what Anthias controls, and test the connection, under
+  **Settings → Display control**.
 - The **System Info** page has a "Display Power" card showing what the
-  device last read back from the display (over CEC, or from a Sharp/NEC
-  display):
+  device last read back from the display (over CEC, or from a Sharp/NEC,
+  Samsung or LG display):
 
   | Reading | Meaning |
   | ------- | ------- |
@@ -153,6 +160,8 @@ feature survive a viewer restart: without it, a viewer that restarted at
   | `CEC error` | The query could not be completed. The only reading that means something is wrong |
   | `No Sharp/NEC display detected` | Sharp/NEC control is in use, but the display did not answer |
   | `Sharp/NEC error` | Sharp/NEC control is in use and the query could not be completed |
+  | `No Samsung display detected` / `No LG display detected` | Samsung or LG control is in use, but the display did not answer |
+  | `Samsung error` / `LG error` | Samsung or LG control is in use and the query could not be completed |
 
 ## Related documentation
 

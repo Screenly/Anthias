@@ -51,7 +51,7 @@ import redis.exceptions
 
 from anthias_common.errors import ReplyTimeoutError
 from anthias_common.utils import connect_to_redis
-from anthias_server.lib import cec, necpd
+from anthias_server.lib import cec, display_errors, lg, necpd, samsung
 from anthias_server.lib.cec import PowerStatus, RemoteKey
 from anthias_server.settings import ReplyCollector, ViewerPublisher
 
@@ -79,7 +79,16 @@ _BUS_SLACK_S = 3
 #: budget took 58.0s — see ``settings.ReplyCollector._blocking_connection``
 #: for how that ran ``get_display_power`` into its hard time limit.
 REPLY_TIMEOUT_MS = int(
-    (max(cec.MAX_OPERATION_S, necpd.MAX_OPERATION_S) + _BUS_SLACK_S) * 1000
+    (
+        max(
+            cec.MAX_OPERATION_S,
+            necpd.MAX_OPERATION_S,
+            samsung.MAX_OPERATION_S,
+            lg.MAX_OPERATION_S,
+        )
+        + _BUS_SLACK_S
+    )
+    * 1000
 )
 
 # Queries and commands share a budget: both fan out across every live
@@ -110,6 +119,21 @@ class ViewerUnavailableError(Exception):
     delivered.
     """
 
+    #: For ``display_errors.describe``. The exception's own text is for
+    #: the log.
+    cause = display_errors.Cause.VIEWER
+
+    def message(self) -> str:
+        """What to tell the operator."""
+        return str(display_errors.describe('', self.cause))
+
+
+class ViewerBusyError(ViewerUnavailableError):
+    """The viewer answered, but was already using the display. Nothing
+    was sent."""
+
+    cause = display_errors.Cause.BUSY
+
 
 class UnsupportedOperationError(Exception):
     """The active display backend cannot do this (remote keys, input
@@ -123,8 +147,19 @@ class DisplayCommandError(Exception):
     port would not open, the display did not answer, or the
     configuration is invalid). Like ``ViewerUnavailableError``, callers
     that latch state must retry rather than record the command as
-    delivered.
+    delivered. ``reply`` is the viewer's, naming the cause.
     """
+
+    def __init__(self, reply: dict[str, Any]) -> None:
+        self.reply = reply
+        super().__init__(f'the viewer reported {reply.get("error")}')
+
+    def message(self) -> str:
+        """What to tell the operator."""
+        return str(
+            display_errors.from_reply(self.reply)
+            or display_errors.describe('', '')
+        )
 
 
 def _read_key(key: str) -> str | None:
@@ -160,8 +195,9 @@ def _read_key(key: str) -> str | None:
 
 
 def backend() -> str | None:
-    """The viewer's display-control backend: ``cec``, ``nec``, ``none``,
-    or ``None`` when it has not reported (older viewer, still starting).
+    """The viewer's display-control backend: ``cec``, ``nec``,
+    ``samsung``, ``lg``, ``none``, or ``None`` when it has not reported
+    (older viewer, still starting).
     """
     return _read_key(BACKEND_KEY)
 
@@ -174,8 +210,8 @@ def available() -> bool:
     "the viewer has not reported yet" and is treated as unavailable —
     the controls appear once it has.
 
-    True for a Sharp/NEC display the viewer found, or for any CEC
-    adapter. The backend key decides when it is set: the viewer
+    True for a Sharp/NEC, Samsung or LG display the viewer found, or
+    for any CEC adapter. The backend key decides when it is set: the viewer
     publishes ``cec`` only after finding an adapter, and ``none`` when
     there is no display control or selection failed, so a left-over
     ``cec:available`` can neither hide nor show the controls against
@@ -183,7 +219,7 @@ def available() -> bool:
     viewers that predate it.
     """
     active = backend()
-    if active in ('nec', 'cec'):
+    if active in ('nec', 'samsung', 'lg', 'cec'):
         return True
     if active == 'none':
         return False
@@ -211,15 +247,21 @@ def _ask(command: str, timeout_ms: int) -> dict[str, Any]:
     return reply
 
 
-def power_status() -> PowerStatus:
-    """Ask the viewer for the aggregated display power state."""
+def power_reading() -> tuple[PowerStatus, dict[str, Any]]:
+    """Ask the viewer for the aggregated display power state. Returns
+    it with the whole reply, whose ``error`` says why there is none."""
     reply = _ask('display_power_status', QUERY_TIMEOUT_MS)
     raw = reply.get('status')
     try:
-        return PowerStatus(str(raw))
+        return PowerStatus(str(raw)), reply
     except ValueError:
         logger.warning('Viewer reported unknown CEC status %r', raw)
-        return PowerStatus.ERROR
+        return PowerStatus.ERROR, reply
+
+
+def power_status() -> PowerStatus:
+    """The aggregated display power state."""
+    return power_reading()[0]
 
 
 def set_power(on: bool) -> tuple[int, int]:
@@ -260,13 +302,14 @@ def switch_input() -> tuple[int, int]:
 
 def _command_result(reply: dict[str, Any]) -> tuple[int, int]:
     if reply.get('busy'):
-        # The viewer had another CEC operation in flight and skipped
-        # this one. Nothing was transmitted.
-        raise ViewerUnavailableError('viewer CEC bus was busy')
+        # The viewer had another display operation in flight, on
+        # whichever backend is active, and skipped this one. Nothing
+        # was transmitted.
+        raise ViewerBusyError('display control was busy; nothing was sent')
     if reply.get('error'):
         # The backend failed. Reporting ``(0, 0)`` here would read as
         # "no display attached", which a scheduler may latch.
-        raise DisplayCommandError(str(reply['error']))
+        raise DisplayCommandError(reply)
     return int(reply.get('acknowledged', 0)), int(reply.get('attempted', 0))
 
 
@@ -278,6 +321,34 @@ def diagnostics() -> dict[str, Any]:
     when a power request cancelled the snapshot.
     """
     return _ask('display_diagnostics', DIAGNOSTICS_TIMEOUT_MS)
+
+
+#: Longest a connection test takes: a probe of every backend in turn,
+#: then one query to the one it settled on, behind another test.
+TEST_TIMEOUT_S = 80
+
+
+def start_test() -> str:
+    """Have the viewer pick its backend again, with the saved settings,
+    and query the display. Returns the ID to poll ``test_result`` with."""
+    correlation_id = uuid.uuid4().hex
+    ViewerPublisher.get_instance().send_to_viewer(
+        f'display_test&{correlation_id}'
+    )
+    return correlation_id
+
+
+def test_result(correlation_id: str) -> dict[str, Any] | None:
+    """The outcome of a test, once, or ``None`` until there is one."""
+    try:
+        reply = ReplyCollector.get_instance().recv_json(correlation_id, 0)
+    except ReplyTimeoutError:
+        return None
+    if not isinstance(reply, dict):
+        raise ViewerUnavailableError(
+            f'malformed reply to display_test: {reply!r}'
+        )
+    return reply
 
 
 def publish_availability(value: bool) -> None:

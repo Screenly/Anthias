@@ -396,7 +396,7 @@ class DisplayPowerViewMixin(APIView):
                 enum=['on', 'off'],
                 description=(
                     'Desired power state for a display controlled over '
-                    'HDMI-CEC or Sharp/NEC.'
+                    'HDMI-CEC, Sharp/NEC, Samsung MDC or LG RS-232C.'
                 ),
             ),
         ],
@@ -453,7 +453,10 @@ def _run_cec_only(command: Callable[[], tuple[bool, str]]) -> Response:
             {'message': diagnostics.no_display_control_message()},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-    if diagnostics.display_control_backend() == 'nec':
+    if (
+        diagnostics.display_control_backend()
+        in diagnostics.NO_REMOTE_KEYS_BACKENDS
+    ):
         return Response(
             {'message': diagnostics.NO_REMOTE_KEYS_MESSAGE},
             status=status.HTTP_409_CONFLICT,
@@ -479,7 +482,8 @@ class DisplayInputViewMixin(APIView):
             '`<Active Source>` so it switches to the HDMI input Anthias '
             'is connected to. A 200 means the TV acknowledged and no '
             'device rejected the broadcast; CEC does not confirm the '
-            'switch itself. Not available for Sharp/NEC displays (409).'
+            'switch itself. Not available for Sharp/NEC, Samsung or LG '
+            'control (409).'
         ),
         request=None,
         responses=_REMOTE_KEY_RESPONSES,
@@ -499,7 +503,8 @@ class DisplayVolumeViewMixin(_RemoteKeyViewMixin):
             'AV receiver when one answers, otherwise to the TV. CEC '
             'reports no volume level, so a 200 means the key was '
             'acknowledged, not that the volume changed. `mute` toggles '
-            'mute. Not available for Sharp/NEC displays (409).'
+            'mute. Not available for Sharp/NEC, Samsung or LG control '
+            '(409).'
         ),
         parameters=[
             OpenApiParameter(
@@ -527,7 +532,8 @@ class DisplayChannelViewMixin(_RemoteKeyViewMixin):
             "steps the TV's own tuner, so it only has an effect while "
             'the TV is showing a broadcast input, and some TVs ignore '
             'channel keys from other devices. A 200 means the key was '
-            'acknowledged. Not available for Sharp/NEC displays (409).'
+            'acknowledged. Not available for Sharp/NEC, Samsung or LG '
+            'control (409).'
         ),
         parameters=[
             OpenApiParameter(

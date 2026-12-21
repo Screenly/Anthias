@@ -1,0 +1,127 @@
+{% comment %}
+  Display control section of the settings page: which display Anthias
+  switches, how it is connected, and a connection test. Rendered in full
+  on GET and swapped in place (hx-swap="outerHTML") after a save.
+
+  Fields the chosen mode doesn't use are hidden, not removed, so
+  switching modes keeps what was entered for another display. Elements
+  with x-show have no id: htmx restores the style attribute of an
+  element that keeps its id across a swap, which would undo the hiding.
+{% endcomment %}
+<section class="settings-section mt-4" id="display-control">
+  <header>
+    <div>
+      <h2>Display control</h2>
+      <p class="settings-section__lede">How Anthias switches the display on and off: over HDMI-CEC, or through the control port of a Sharp/NEC, Samsung or LG display. Changes apply right away.</p>
+    </div>
+  </header>
+
+  <form
+    method="post"
+    action="{% url 'anthias_app:settings_display_control' %}"
+    hx-post="{% url 'anthias_app:settings_display_control' %}"
+    hx-target="#display-control"
+    hx-swap="outerHTML"
+    hx-disabled-elt="#btn-display-control-test, #btn-display-control-save"
+    x-data="{ mode: '{{ display_control_mode }}' }"
+  >
+    {% csrf_token %}
+
+    {% if display_control_errors %}
+    <p class="app-alert app-alert--danger mb-4" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">Nothing was saved. {% for message in display_control_errors.values %}{{ message }} {% endfor %}</span></p>
+    {% endif %}
+
+    <div class="app-floating">
+      <select class="app-select" id="display_control" name="display_control" x-model="mode">
+        {% for option in display_control_modes %}
+        <option value="{{ option.value }}" {% if option.value == display_control_mode %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+      </select>
+      <label for="display_control">Control the display with</label>
+    </div>
+    {% for option in display_control_modes %}
+    <p class="settings-section__lede" x-show="mode === '{{ option.value }}'" {% if option.value != display_control_mode %}x-cloak{% endif %}>{{ option.hint }}</p>
+    {% endfor %}
+
+    {% for vendor in display_control_vendors %}
+    <fieldset
+      class="mt-4"
+      x-data="{ connection: '{{ vendor.connection|escapejs }}' }"
+      x-show="mode === 'auto' || mode === '{{ vendor.key }}'"
+      {% if display_control_mode != 'auto' and display_control_mode != vendor.key %}x-cloak{% endif %}
+    >
+      <legend><strong>{{ vendor.label }} display</strong></legend>
+      <p class="settings-section__lede mb-3">{{ vendor.hint }}</p>
+      <div class="app-form-grid">
+        <div>
+          <div class="app-floating">
+            <select
+              class="app-select"
+              id="{{ vendor.key }}_connection"
+              name="{{ vendor.key }}_connection"
+              x-model="connection"
+              {% if vendor.target_error %}aria-invalid="true" aria-describedby="{{ vendor.key }}_target_error"{% endif %}
+            >
+              <option value="" {% if not vendor.connection %}selected{% endif %}>{{ vendor.empty_label }}</option>
+              {% for port in display_control_ports %}
+              <option value="{{ port.path }}" {% if vendor.connection == port.path %}selected{% endif %}>{{ port.label }}</option>
+              {% endfor %}
+              <option value="{{ display_control_custom }}" {% if vendor.connection == display_control_custom %}selected{% endif %}>{{ vendor.custom_label }}</option>
+            </select>
+            <label for="{{ vendor.key }}_connection">Connection</label>
+          </div>
+          <div class="app-floating mt-2" x-show="connection === '{{ display_control_custom }}'" {% if vendor.connection != display_control_custom %}x-cloak{% endif %}>
+            <input
+              type="text"
+              class="app-input"
+              id="{{ vendor.key }}_address"
+              name="{{ vendor.key }}_address"
+              value="{{ vendor.address }}"
+              placeholder=" "
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              aria-describedby="display-control-ports{% if vendor.target_error %} {{ vendor.key }}_target_error{% endif %}"
+              {% if vendor.target_error %}aria-invalid="true"{% endif %}
+            >
+            <label for="{{ vendor.key }}_address">{{ vendor.address_label }}</label>
+          </div>
+          {% if vendor.target_error %}<p class="app-text-danger mt-1 mb-0" id="{{ vendor.key }}_target_error">{{ vendor.target_error }}</p>{% endif %}
+        </div>
+        <div>
+          <div class="app-floating">
+            <input
+              type="text"
+              class="app-input"
+              id="{{ vendor.key }}_id"
+              name="{{ vendor.key }}_id"
+              value="{{ vendor.id }}"
+              placeholder=" "
+              autocomplete="off"
+              {% if vendor.id_error %}aria-invalid="true" aria-describedby="{{ vendor.key }}_id_error"{% endif %}
+            >
+            <label for="{{ vendor.key }}_id">{{ vendor.id_label }}</label>
+          </div>
+          {% if vendor.id_error %}<p class="app-text-danger mt-1 mb-0" id="{{ vendor.key }}_id_error">{{ vendor.id_error }}</p>{% endif %}
+        </div>
+      </div>
+    </fieldset>
+    {% endfor %}
+
+    <div x-show="mode !== 'cec'"><p class="settings-section__lede mt-4" id="display-control-ports">
+      {% if display_control_ports %}Detected serial ports: {% for port in display_control_ports %}{{ port.path }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% else %}No serial ports detected.{% endif %}
+      Plugged an adapter in just now? Reload this page to see it. For a display on the network, enter its address, such as 192.0.2.10.
+    </p></div>
+
+    <div class="flex flex-wrap justify-end gap-2 mt-4">
+      <button type="submit" name="action" value="test" id="btn-display-control-test" class="app-btn app-btn-outline-dark">
+        <i class="ti ti-plug-connected" aria-hidden="true"></i><span>Save &amp; test connection</span>
+      </button>
+      <button type="submit" name="action" value="save" id="btn-display-control-save" class="app-btn app-btn-primary">
+        <i class="ti ti-check" aria-hidden="true"></i><span>Save display control</span>
+      </button>
+    </div>
+  </form>
+
+  <div aria-live="polite">{% include "_display_control_test.html" %}</div>
+</section>

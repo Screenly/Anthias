@@ -1,0 +1,35 @@
+{% comment %}
+  A connection test: running (polls until the viewer has answered) or
+  its result. Swapped inside the live region in _display_control.html.
+{% endcomment %}
+<div id="display-control-test"
+  {% if display_test_id %}
+  hx-get="{% url 'anthias_app:settings_display_test' display_test_id display_test_deadline %}"
+  hx-trigger="load delay:1s"
+  hx-swap="outerHTML"
+  {% endif %}>
+  {% if display_test_id %}
+  <div class="app-alert app-alert--info mt-4">
+    <i class="ti ti-hourglass app-alert__icon" aria-hidden="true"></i>
+    <div class="app-alert__body">
+      <p class="app-alert__title">Testing the connection…</p>
+      <p class="app-alert__text">The settings are saved. A display that doesn't answer can take up to a minute.</p>
+    </div>
+  </div>
+  {% elif display_test %}
+  <div class="app-alert {% if display_test.kind == 'success' %}app-alert--success{% elif display_test.kind == 'warning' %}app-alert--warning{% else %}app-alert--danger{% endif %} mt-4">
+    <i class="ti {% if display_test.kind == 'success' %}ti-circle-check{% else %}ti-alert-triangle{% endif %} app-alert__icon" aria-hidden="true"></i>
+    <div class="app-alert__body">
+      <p class="app-alert__title">{{ display_test.title }}</p>
+      <p class="app-alert__text">
+        {% if display_test.hint %}{{ display_test.hint }}<br>{% endif %}
+        {% if display_test.power %}Power: <strong>{{ display_test.power }}</strong><br>{% endif %}
+        Control in use: <strong>{{ display_test.backend|default:"None" }}</strong>{% if display_test.automatic %} (chosen automatically){% endif %}
+      </p>
+      {% for item in display_test.unanswered %}
+      <p class="app-alert__text mt-2"><strong>{{ item.label }} didn't work.</strong> {{ item.problem }}</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>

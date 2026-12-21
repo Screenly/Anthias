@@ -163,7 +163,8 @@
           <h2>Display schedule</h2>
           <p class="settings-section__lede">
             Switch the screen off outside opening hours. Compatible displays
-            power down over HDMI-CEC or Sharp/NEC control. Other displays go black.
+            power down over HDMI-CEC, or Sharp/NEC, Samsung or LG display control.
+            Other displays go black.
           </p>
         </div>
       </header>
@@ -240,6 +241,9 @@
   </form>
 
   <div id="upgrade-section"></div>
+
+  {# ===== Display control ===== #}
+  {% include "_display_control.html" %}
 
   {# ===== Multi-screen management ===== #}
   {% include "_management.html" %}
@@ -530,8 +534,8 @@
       <div>
         <h2>Display power <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
-          Turn a compatible display on or off using HDMI-CEC or Sharp/NEC
-          display control. The outcome will appear as a toast.
+          Turn a compatible display on or off using HDMI-CEC, or Sharp/NEC,
+          Samsung or LG display control. The outcome will appear as a toast.
         </p>
       </div>
       <div class="settings-section__actions">
@@ -549,6 +553,15 @@
         </form>
       </div>
     </header>
+    {% if display_power_problem %}
+    <div class="app-alert app-alert--warning">
+      <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
+      <div class="app-alert__body">
+        <p class="app-alert__title">The last display check failed</p>
+        <p class="app-alert__text">{{ display_power_problem }}</p>
+      </div>
+    </div>
+    {% endif %}
   </section>
 
   {% if display_remote_keys_available %}

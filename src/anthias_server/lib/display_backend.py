@@ -1,4 +1,5 @@
-"""Display-control backends: HDMI-CEC or Sharp/NEC, behind one interface.
+"""Display-control backends: HDMI-CEC, Sharp/NEC, Samsung or LG, behind
+one interface.
 
 Everything that powers the display, switches its input, presses its remote keys or asks about it — the settings
 page's on/off buttons, the power schedule, the controller, the v2
@@ -13,24 +14,33 @@ active here, so callers never know which one it is.
   or the display's RS-232C / LAN control port. It turns the display on
   and off natively and, unlike CEC, reports health: temperatures, fans,
   self-diagnosis, operating hours, model, serial and firmware.
+* **Samsung** (``lib/samsung``): MDC over the display's RS-232C or LAN
+  port, for Samsung's commercial displays.
+* **LG** (``lib/lg``): LG's RS-232C external control, for LG TVs,
+  monitors and signage.
 
 ``display_control`` in ``anthias.conf`` picks one:
 
 * ``auto`` (default): Sharp/NEC when a display answers at the
   configured target, or — on a Raspberry Pi Compute Module only — at
-  the UART wired to it; CEC otherwise. A plain Pi is never probed over
-  its UART, which may be driving something else entirely.
-* ``cec`` / ``nec``: that backend, whatever answers.
+  the UART wired to it; then Samsung or LG when a display answers at
+  ``samsung_display_target`` / ``lg_display_target`` (only probed when
+  set); CEC otherwise. A plain Pi is never probed over its UART, which
+  may be driving something else entirely.
+* ``cec`` / ``nec`` / ``samsung`` / ``lg``: that backend, whatever
+  answers.
 
-The choice is made once, when the viewer starts, and published to
-Redis (``BACKEND_KEY``) so the server can label and gate its controls
+The choice is made when the viewer starts, and again when these settings
+change or the operator tests the connection in Settings. It is published
+to Redis (``BACKEND_KEY``) so the server can label and gate its controls
 without asking the viewer.
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any, Protocol
 
-from anthias_server.lib import cec, necpd
+from anthias_server.lib import cec, display_config, lg, necpd, samsung
 from anthias_server.lib.cec import PowerStatus, RemoteKey
 
 logger = logging.getLogger(__name__)
@@ -38,7 +48,7 @@ logger = logging.getLogger(__name__)
 #: Redis key holding the active backend's name, or ``none``.
 BACKEND_KEY = 'display_control:backend'
 
-MODES = ('auto', 'cec', 'nec')
+MODES = display_config.MODES
 
 
 class DisplayBackend(Protocol):
@@ -63,6 +73,12 @@ class DisplayBackend(Protocol):
         ...
 
     def power_status(self) -> PowerStatus: ...
+
+    def no_answer(self) -> dict[str, str]:
+        """Why the last ``power_status()`` was ``NO_PEER``, as
+        ``display_errors.failure()``; empty when there is no more to
+        say."""
+        ...
 
     def set_power(self, on: bool) -> tuple[int, int]:
         """Returns ``(acknowledged, attempted)``."""
@@ -97,6 +113,9 @@ class CecBackend:
 
     def power_status(self) -> PowerStatus:
         return cec.power_status()
+
+    def no_answer(self) -> dict[str, str]:
+        return {}
 
     def set_power(self, on: bool) -> tuple[int, int]:
         return cec.set_power(on)
@@ -137,6 +156,9 @@ class NecBackend:
     def power_status(self) -> PowerStatus:
         return necpd.power_status()
 
+    def no_answer(self) -> dict[str, str]:
+        return {}
+
     def set_power(self, on: bool) -> tuple[int, int]:
         return necpd.set_power(on)
 
@@ -153,6 +175,77 @@ class NecBackend:
 
     def diagnostics(self) -> dict[str, Any]:
         return necpd.diagnostics()
+
+
+class SamsungBackend:
+    name = 'samsung'
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return samsung.errors()
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return (samsung.SamsungBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def power_status(self) -> PowerStatus:
+        return samsung.power_status()
+
+    def no_answer(self) -> dict[str, str]:
+        return samsung.display.no_answer
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        return samsung.set_power(on)
+
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'volume and channel keys are not available for Samsung '
+            'displays yet'
+        )
+
+    def switch_input(self) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'input switching is not available for Samsung displays yet'
+        )
+
+    def diagnostics(self) -> dict[str, Any]:
+        return samsung.diagnostics()
+
+
+class LgBackend:
+    name = 'lg'
+
+    def errors(self) -> tuple[type[BaseException], ...]:
+        return lg.errors()
+
+    def busy_errors(self) -> tuple[type[BaseException], ...]:
+        return (lg.LgBusyError,)
+
+    def preempted_errors(self) -> tuple[type[BaseException], ...]:
+        return ()
+
+    def power_status(self) -> PowerStatus:
+        return lg.power_status()
+
+    def no_answer(self) -> dict[str, str]:
+        return lg.display.no_answer
+
+    def set_power(self, on: bool) -> tuple[int, int]:
+        return lg.set_power(on)
+
+    def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'volume and channel keys are not available for LG displays yet'
+        )
+
+    def switch_input(self) -> tuple[int, int]:
+        raise UnsupportedOperationError(
+            'input switching is not available for LG displays yet'
+        )
+
+    def diagnostics(self) -> dict[str, Any]:
+        return lg.diagnostics()
 
 
 class DisplayUnavailableError(Exception):
@@ -186,6 +279,9 @@ class UnavailableBackend:
 
     def power_status(self) -> PowerStatus:
         raise self._refuse()
+
+    def no_answer(self) -> dict[str, str]:
+        return {}
 
     def set_power(self, on: bool) -> tuple[int, int]:
         raise self._refuse()
@@ -223,6 +319,27 @@ _detection: dict[str, Any] = {}
 _mode_used = 'auto'
 _configured_target = ''
 
+#: ``auto``: the displays the last ``select()`` tried that did not
+#: answer, and why (``display_errors.failure()``).
+_unanswered: dict[str, dict[str, str]] = {}
+
+
+def unanswered() -> dict[str, dict[str, str]]:
+    """Backend name to failure, for each display the last ``select()``
+    tried without an answer. Empty unless the mode is ``auto``."""
+    return dict(_unanswered)
+
+
+def _answers(
+    name: str,
+    probe: Callable[[], bool],
+    reason: Callable[[], dict[str, str]],
+) -> bool:
+    if probe():
+        return True
+    _unanswered[name] = reason()
+    return False
+
 
 def _detect() -> dict[str, Any]:
     """``necpd.detect()``, or ``{}`` (reported) when it fails."""
@@ -245,20 +362,36 @@ def _nec_found(configured: str, found: dict[str, Any]) -> bool:
         # other board the UART is not ours to write to.
         if not found.get('compute_module') or not found.get('serial_port'):
             return False
-    return necpd.probe()
+    return _answers('nec', necpd.probe, lambda: necpd.probe_error)
 
 
 def select() -> DisplayBackend:
-    """Choose the backend for this device. Called once by the viewer."""
+    """Choose the backend for this device. Called by the viewer, one
+    call at a time."""
     global _active, _detection, _mode_used, _configured_target
     from anthias_server.settings import settings
 
     mode = _mode()
     configured = str(settings['nec_display_target'] or '').strip()
     found = _detect()
+    _unanswered.clear()
     _detection, _mode_used, _configured_target = found, mode, configured
     if mode == 'nec' or (mode == 'auto' and _nec_found(configured, found)):
         _active = NecBackend()
+    elif mode == 'samsung' or (
+        mode == 'auto'
+        and samsung.target()
+        and _answers(
+            'samsung', samsung.probe, lambda: samsung.display.probe_error
+        )
+    ):
+        _active = SamsungBackend()
+    elif mode == 'lg' or (
+        mode == 'auto'
+        and lg.target()
+        and _answers('lg', lg.probe, lambda: lg.display.probe_error)
+    ):
+        _active = LgBackend()
     else:
         _active = CecBackend()
     logger.info('Display control: %s (display_control=%s)', _active.name, mode)
@@ -273,12 +406,27 @@ def _detection_outcome(published: str) -> str:
         return 'forced'
     if published == 'nec':
         return 'nec_found'
+    if published in ('samsung', 'lg'):
+        return f'{published}_found'
     if not _configured_target:
         if not _detection.get('compute_module'):
             return 'not_cm'
         if not _detection.get('serial_port'):
             return 'no_uart'
     return 'nec_absent'
+
+
+def _vendor_target(published: str) -> str:
+    """The redacted Samsung/LG target, when one of them was picked."""
+    from anthias_server.lib import display_telemetry
+
+    if published == 'samsung':
+        return display_telemetry.redact_target(
+            samsung.target(), default_port='1515'
+        )
+    if published == 'lg':
+        return display_telemetry.redact_target(lg.target())
+    return ''
 
 
 def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
@@ -306,6 +454,7 @@ def log_selection(published: str, cec_adapters: int) -> dict[str, Any]:
         if _configured_target
         else 'detected',
         'nec_monitor_id': necpd.monitor_id() if published == 'nec' else '',
+        'vendor_target': _vendor_target(published),
         'cec_adapters': cec_adapters,
         'necpd_version': display_telemetry.necpd_version(),
         'warnings': list(detection.get('warnings') or []),
@@ -326,7 +475,8 @@ def set_unavailable() -> None:
 
 
 def publish(name: str) -> None:
-    """Record the active backend (``cec``, ``nec`` or ``none``)."""
+    """Record the active backend (``cec``, ``nec``, ``samsung``, ``lg``
+    or ``none``)."""
     from anthias_common.utils import connect_to_redis
 
     connect_to_redis().set(BACKEND_KEY, name)

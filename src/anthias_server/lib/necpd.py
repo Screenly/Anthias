@@ -69,6 +69,10 @@ _lock = threading.Lock()
 _snapshot_cancels: set[Any] = set()
 _snapshot_lock = threading.Lock()
 
+#: Why the last ``probe()`` got no answer, for the connection test in
+#: Settings (``display_errors.failure()``).
+probe_error: dict[str, str] = {}
+
 
 class NecBusyError(Exception):
     """Another command was on the wire; nothing was sent."""
@@ -188,6 +192,8 @@ def probe() -> bool:
     Asks for the power state, which every model supports. Used once at
     viewer start to pick the backend, so it must not raise.
     """
+    global probe_error
+    probe_error = {}
     try:
         _run(
             lambda where, mid: _native().power_status(
@@ -195,13 +201,14 @@ def probe() -> bool:
             )
         )
     except Exception as exc:
-        from anthias_server.lib import display_telemetry
+        from anthias_server.lib import display_errors, display_telemetry
 
         logger.info('No Sharp/NEC display answered: %s', exc)
         # A silent or absent display is the normal answer on most
         # devices (a breadcrumb); a port that will not open, a garbled
         # reply or a missing extension is reported.
         display_telemetry.report(exc, operation='probe', backend='nec')
+        probe_error = display_errors.failure('nec', exc)
         return False
     return True
 

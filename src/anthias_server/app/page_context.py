@@ -386,6 +386,8 @@ def _resolved_resolution() -> dict[str, Any]:
 _DISPLAY_BACKEND_LABELS = {
     'cec': 'HDMI-CEC',
     'nec': 'Sharp/NEC control',
+    'samsung': 'Samsung MDC',
+    'lg': 'LG RS-232C',
     'none': 'None',
 }
 
@@ -700,6 +702,7 @@ def system_info() -> dict[str, Any]:
             'offset': format_utc_offset(now_local),
         },
         'display_power': _redis.get('display_power'),
+        'display_power_problem': diagnostics.get_display_power_problem(),
         'resolution': _resolved_resolution(),
         'device_model': device_model,
         'device_model_detail': device_model_detail,
@@ -819,6 +822,7 @@ def device_settings() -> dict[str, Any]:
         # to the viewer — so it stays cheap enough to call on every
         # settings render.
         'cec_available': diagnostics.cec_available(),
+        'display_power_problem': diagnostics.get_display_power_problem(),
         # Input switching and remote keys exist only on the CEC backend.
         'display_remote_keys_available': (
             diagnostics.display_control_backend() == 'cec'

@@ -10,11 +10,17 @@ instructions: [Developer documentation: the Rust extension](https://anthias.scre
 [`anthias_host_agent/README.md`](anthias_host_agent/README.md).
 
 - `anthias_native/`: the crate and its maturin `pyproject.toml`.
-- `anthias_display/`: shared display power interface and the Linux HDMI-CEC backend.
+- `anthias_display/`: shared display power interface, the Linux HDMI-CEC backend,
+  and the Sharp/NEC, Samsung and LG mappings into it.
 - `anthias_host_agent/`: the host agent binary.
 - [`necpd`](https://github.com/Screenly-Labs/necpd): Sharp/NEC display
   control, diagnostics, and CLI. Cargo pins the Git revision, and
   `anthias_native.necpd` exposes device operations to Python.
+- [`samsung-rs`](https://github.com/Screenly-Labs/samsung-rs) and
+  [`lg-rs`](https://github.com/Screenly-Labs/lg-rs): Samsung MDC and LG
+  RS-232C display control, pinned to a release tag (samsung-rs) and a
+  Git revision (lg-rs, which has no tag yet). `anthias_native.samsung`
+  and `anthias_native.lg` expose power control and a status report.
 - `scripts/check_wheel.py`: checks an installed wheel against the Python code.
 - `scripts/check_host_agent.py`: checks the host agent writes the same Redis
   bytes as the Python agent.

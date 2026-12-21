@@ -39,7 +39,7 @@ from anthias_server.app.models import (
     validate_asset_headers,
 )
 from anthias_server.django_project.settings import is_valid_time_zone
-from anthias_server.lib import display_power
+from anthias_server.lib import display_config, display_power
 
 
 def _validate_hhmm(value: str) -> str:
@@ -600,6 +600,20 @@ class DeviceSettingsSerializerV2(Serializer[Any]):
     display_power_on_time = CharField()
     display_power_off_time = CharField()
     display_power_days = CharField(allow_blank=True)
+    display_control = ChoiceField(
+        choices=display_config.MODES,
+        help_text=(
+            'How the display is controlled. More values may be added in v2 '
+            'as Anthias supports more displays; clients must accept values '
+            'they do not know.'
+        ),
+    )
+    nec_display_target = CharField(allow_blank=True)
+    nec_monitor_id = CharField()
+    samsung_display_target = CharField(allow_blank=True)
+    samsung_display_id = CharField()
+    lg_display_target = CharField(allow_blank=True)
+    lg_set_id = CharField()
 
 
 class UpdateDeviceSettingsSerializerV2(Serializer[Any]):
@@ -644,6 +658,30 @@ class UpdateDeviceSettingsSerializerV2(Serializer[Any]):
         ],
     )
     current_password = CharField(required=False, allow_blank=True)
+    # Display control. Checked together by lib/display_config.validate,
+    # as what is valid depends on display_control.
+    display_control = ChoiceField(required=False, choices=display_config.MODES)
+    nec_display_target = CharField(
+        required=False,
+        allow_blank=True,
+        help_text=(
+            'A serial port (/dev/ttyUSB0), a network address '
+            '(tcp://192.0.2.10), or blank to detect a Compute Module slot.'
+        ),
+    )
+    nec_monitor_id = CharField(
+        required=False, help_text='1-100, all, or a group letter A-J.'
+    )
+    samsung_display_target = CharField(
+        required=False,
+        allow_blank=True,
+        help_text='A serial port or a network address (tcp://192.0.2.10).',
+    )
+    samsung_display_id = CharField(required=False, help_text='0-253.')
+    lg_display_target = CharField(
+        required=False, allow_blank=True, help_text='A serial port.'
+    )
+    lg_set_id = CharField(required=False, help_text='1-99.')
     # Scheduled display power — mirrors the HTML form path in
     # anthias_app.views._apply_display_power_schedule_settings.
     display_power_schedule_enabled = BooleanField(required=False)

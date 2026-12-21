@@ -112,7 +112,7 @@ def test_a_transport_failure_is_an_event_with_tags_and_its_cause(
             'display_backend': 'nec',
             'compute_module': 'true',
             'cm_generation': 'cm4',
-            'nec_target': '/dev/does-not-exist-necpd',
+            'nec_target': '/dev/<redacted>',
             'nec_monitor_id': '7',
             'display_model': 'MA551',
             'display_firmware': 'R2.000,R1.000',
@@ -302,6 +302,12 @@ def test_cec_busy_query_raises_busy() -> None:
     ('target', 'sent'),
     [
         ('/dev/ttyS0', '/dev/ttyS0'),
+        ('/dev/ttyAMA0', '/dev/ttyAMA0'),
+        (
+            '/dev/serial/by-id/usb-FTDI_FT232R_A50285BI-if00-port0',
+            '/dev/<redacted>',
+        ),
+        ('/dev/pts/3', '/dev/<redacted>'),
         ('tcp://192.0.2.10', 'tcp://<redacted>:7142'),
         ('tcp://display.example:7000', 'tcp://<redacted>:7000'),
         ('192.0.2.10:7142', 'tcp://<redacted>:7142'),
@@ -439,7 +445,7 @@ def test_a_failed_selection_refuses_commands_instead_of_using_cec(
         viewer._reply_cec_status('status')
     cec_power.assert_not_called()
     power_reply = sender.send.call_args_list[0].args[1]
-    assert 'backend selection failed' in power_reply['error']
+    assert power_reply['error'] == 'unknown'
     status_reply = sender.send.call_args_list[1].args[1]
     assert status_reply['status'] == 'error'
     # Only the selection failure itself is an event.
@@ -708,7 +714,7 @@ def test_a_stalled_cec_command_is_an_error_reply_not_a_result(
     ):
         viewer._reply_cec_set_power('corr', on=False)
     reply = sender.send.call_args.args[1]
-    assert reply['error'].startswith('CEC transmit on /dev/cec0 timed out')
+    assert reply['error'] == 'no-reply'
     assert reply['attempted'] == 0
     # A timeout is an expected state: a breadcrumb, not an event.
     assert events == []

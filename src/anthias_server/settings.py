@@ -82,16 +82,28 @@ DEFAULTS = {
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
-        # Display control backend (see lib/display_backend.py): 'auto'
+        # Display control backend, set under Display control in Settings
+        # (see lib/display_backend.py and lib/display_config.py): 'auto'
         # picks Sharp/NEC when such a display answers (on a Compute
         # Module, over the UART it shares with the display) and CEC
         # otherwise; 'cec' and 'nec' force one. nec_display_target is
         # empty to detect the UART, or a serial device or
         # tcp://host[:port] (lib/necpd.py); nec_monitor_id is the
         # display's Monitor ID (1-100, 'all' or a group A-J).
+        # 'samsung' and 'lg' force those backends; 'auto' also picks
+        # one when a display answers at its target, which is only
+        # probed when set (lib/samsung.py, lib/lg.py).
+        # samsung_display_target is a serial device or tcp://host[:port]
+        # (MDC, port 1515); samsung_display_id is the display's ID
+        # (0-253). lg_display_target is a serial device; lg_set_id is
+        # the display's Set ID (1-99).
         'display_control': 'auto',
         'nec_display_target': '',
         'nec_monitor_id': '1',
+        'samsung_display_target': '',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
         # Multi-screen (see lib/management.py). management_enabled is
         # set while this screen is joined to a controller and
         # controller_mode while this node is one. Either

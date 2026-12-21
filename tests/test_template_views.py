@@ -5619,13 +5619,21 @@ def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
     'anthias_server.app.page_context.diagnostics.cec_available',
     return_value=True,
 )
+@mock.patch(
+    'anthias_server.app.page_context.diagnostics.display_control_backend',
+    return_value='cec',
+)
 @mock.patch('anthias_server.app.views._web_tls_context')
 def test_settings_badges_are_design_system_badges(
-    web_tls_mock: Any, _cec_available_mock: Any, client: Client
+    web_tls_mock: Any,
+    _backend_mock: Any,
+    _cec_available_mock: Any,
+    client: Client,
 ) -> None:
-    """Self-signed (certificate) and Experimental (Display power).
+    """Self-signed (certificate) and Experimental (both display
+    sections).
 
-    Both need hardware or a certificate on a real device, so the probes
+    They need hardware or a certificate on a real device, so the probes
     are mocked; the view and template are real.
     """
     web_tls_mock.return_value = {
@@ -5645,7 +5653,10 @@ def test_settings_badges_are_design_system_badges(
         '<span class="app-badge settings-section__badge">Self-signed</span>'
         in body
     )
-    assert (
-        '<span class="app-badge app-badge--accent settings-section__badge" '
-        'aria-label="Experimental feature">Experimental</span>'
-    ) in body
+    for heading in ('Display power', 'Input, volume and channel'):
+        assert (
+            f'<h2>{heading} '
+            '<span class="app-badge app-badge--accent '
+            'settings-section__badge" '
+            'aria-label="Experimental feature">Experimental</span></h2>'
+        ) in body, heading

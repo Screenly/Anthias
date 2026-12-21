@@ -183,6 +183,16 @@
         * **Your display supports CEC.** Most TVs and signage displays do (sometimes under a brand name such as Anynet+ or SimpLink, and occasionally switched off by default). Most desktop monitors do not, and an adaptor cannot add CEC to a display that lacks it. On those, Anthias blanks the screen instead.
         * **Linux recognises the adaptor.** Anthias talks to CEC through the standard Linux CEC interface, so the adaptor only works if it shows up as a `/dev/cec*` device. Look for one listed as supported on Linux, and after plugging it in, run `ls /dev/cec*` on the device to confirm. If nothing appears, Anthias cannot use it.
 
+    - question: My display doesn't support HDMI CEC. Can Anthias still turn it on and off?
+      answer: |
+        Often, yes. Many commercial displays have a separate control port, and Anthias can use it instead of CEC:
+
+        * **Sharp/NEC** displays, over the built-in Compute Module slot, the RS-232C port or the network. See [Sharp/NEC displays](/docs/sharp-nec-displays/).
+        * **Samsung** commercial displays, over MDC on the RS-232C port or the network.
+        * **LG** TVs, monitors and signage displays, over the RS-232C port.
+
+        For Samsung and LG, connect the display's control port with a USB serial adapter (or, for Samsung, over the network), then choose the port under **Settings → Display control** and test the connection there. See [Samsung and LG display control](/docs/samsung-lg-displays/).
+
     - question: Does Anthias work on Rock Pi, Orange Pi, Banana Pi, and other non-Pi single-board computers?
       answer: |
         Yes, on a best-effort basis. If you flash a **Debian-based [Armbian](https://www.armbian.com)** image (Bookworm / Trixie) onto a 64-bit ARM board (Rock Pi, Orange Pi, Banana Pi and similar), the Anthias installer recognises it and sets things up the same way it does on a Raspberry Pi. The dashboard, scheduling, and asset library all work exactly as you'd expect.

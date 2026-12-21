@@ -42,7 +42,7 @@ from anthias_common.utils import (
     is_disk_full,
 )
 from anthias_server.api.views.v2 import wifi_setup_state
-from anthias_server.app import page_context
+from anthias_server.app import display_control, page_context
 from anthias_server.app.models import (
     clamp_duration,
     clamp_idle_timeout,
@@ -52,13 +52,20 @@ from anthias_server.app.models import (
     parse_header_lines,
     set_touch_home,
 )
-from anthias_server.celery_tasks import reboot_anthias, shutdown_anthias
+from anthias_server.celery_tasks import (
+    get_display_power,
+    reboot_anthias,
+    shutdown_anthias,
+)
 from anthias_server.django_project.settings import is_valid_time_zone
 from anthias_server.lib import (
     api_tokens,
     backup_helper,
     cec,
+    cec_client,
     diagnostics,
+    display_config,
+    display_errors,
     management,
 )
 from anthias_server.lib.auth import (
@@ -1974,6 +1981,7 @@ def _settings_page(
     context['web_tls'] = _web_tls_context()
     context.update(_api_tokens_context())
     context.update(_management_context())
+    context.update(display_control.context())
     if extra:
         context.update(extra)
     return template(request, 'settings.html', context)
@@ -2644,6 +2652,93 @@ def settings_shutdown(request: HttpRequest) -> HttpResponse:
     return redirect(reverse('anthias_app:settings'))
 
 
+def _display_control_response(
+    request: HttpRequest, extra: dict[str, Any]
+) -> HttpResponse:
+    if request.headers.get('HX-Request'):
+        response = template(request, '_display_control.html', extra)
+    else:
+        response = _settings_page(request, extra)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@authorized
+@require_http_methods(['POST'])
+def settings_display_control(request: HttpRequest) -> HttpResponse:
+    """Save the display control settings and, with ``action=test``, test
+    the connection. The viewer applies them without a restart."""
+    settings.load()
+    try:
+        clean = display_control.validate_form(request.POST)
+    except display_config.DisplayConfigError as exc:
+        # Not the values: a rejected address can hold a PIN.
+        logger.warning(
+            'Display control settings rejected: %s', ', '.join(exc.errors)
+        )
+        return _display_control_response(
+            request, display_control.context(request.POST, exc.errors)
+        )
+    settings.update(clean)
+    settings.save()
+    extra = display_control.context()
+    if request.POST.get('action') == 'test':
+        extra.update(_display_test_pending(uuid.UUID(cec_client.start_test())))
+        message = ''
+    else:
+        ViewerPublisher.get_instance().send_to_viewer('reload')
+        message = 'Display control settings were saved.'
+    if message and not request.headers.get('HX-Request'):
+        messages.success(request, message)
+        return redirect(reverse('anthias_app:settings'))
+    response = _display_control_response(request, extra)
+    if message:
+        _merge_hx_trigger(
+            response, 'toast', {'kind': 'success', 'message': message}
+        )
+    return response
+
+
+def _display_test_pending(
+    test_id: uuid.UUID, deadline: float | None = None
+) -> dict[str, Any]:
+    if deadline is None:
+        deadline = timezone.now().timestamp() + cec_client.TEST_TIMEOUT_S
+    return {
+        'display_test_id': test_id,
+        'display_test_deadline': int(deadline),
+    }
+
+
+@authorized
+@require_http_methods(['GET'])
+def settings_display_test(
+    request: HttpRequest, test_id: uuid.UUID, deadline: int
+) -> HttpResponse:
+    """The state of a connection test; polled until it has a result."""
+    context: dict[str, Any]
+    try:
+        result = cec_client.test_result(test_id.hex)
+    except cec_client.ViewerUnavailableError as exc:
+        logger.warning('Connection test failed: %s', exc)
+        result = {'error': str(exc.cause)}
+    if result is not None:
+        context = {'display_test': display_control.describe_test(result)}
+        # System Info otherwise shows the previous reading for minutes.
+        get_display_power.delay()
+    elif timezone.now().timestamp() >= deadline:
+        context = {
+            'display_test': display_control.describe_test(
+                {'error': str(display_errors.Cause.VIEWER)}
+            )
+        }
+    else:
+        context = _display_test_pending(test_id, deadline)
+    response = template(request, '_display_control_test.html', context)
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
 @authorized
 @require_http_methods(['POST'])
 def settings_display_power(request: HttpRequest, state: str) -> HttpResponse:
@@ -2669,7 +2764,10 @@ def _settings_display_key(
         messages.error(request, 'Invalid action.')
     elif not diagnostics.cec_available():
         messages.error(request, diagnostics.no_display_control_message())
-    elif diagnostics.display_control_backend() == 'nec':
+    elif (
+        diagnostics.display_control_backend()
+        in diagnostics.NO_REMOTE_KEYS_BACKENDS
+    ):
         messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
     else:
         ok, msg = diagnostics.press_display_key(key)
@@ -2682,7 +2780,10 @@ def _settings_display_key(
 def settings_display_input(request: HttpRequest) -> HttpResponse:
     if not diagnostics.cec_available():
         messages.error(request, diagnostics.no_display_control_message())
-    elif diagnostics.display_control_backend() == 'nec':
+    elif (
+        diagnostics.display_control_backend()
+        in diagnostics.NO_REMOTE_KEYS_BACKENDS
+    ):
         messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
     else:
         ok, msg = diagnostics.switch_display_input()
