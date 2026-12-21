@@ -85,6 +85,9 @@ class VendorDisplay:
         self.not_configured = not_configured
         self.configuration = configuration
         self._lock = threading.Lock()
+        #: Why the last ``probe()`` got no answer, for the connection
+        #: test in Settings.
+        self.probe_error = ''
 
     def native(self) -> ModuleType:
         # Imported lazily so the server, which imports the backends for
@@ -180,6 +183,7 @@ class VendorDisplay:
         Asks for the power state. Used once at viewer start to pick the
         backend, so it must not raise.
         """
+        self.probe_error = ''
         try:
             status = self._query_power('probe')
         except Exception as exc:
@@ -187,8 +191,12 @@ class VendorDisplay:
 
             logger.info('No %s display answered: %s', self.label, exc)
             display_telemetry.report(exc, operation='probe', backend=self.name)
+            self.probe_error = str(exc)
             return False
-        return status is not PowerStatus.NO_PEER
+        if status is PowerStatus.NO_PEER:
+            self.probe_error = 'the display did not answer'
+            return False
+        return True
 
     def power_status(self) -> PowerStatus:
         """The display's power state, ``NO_PEER`` when it did not

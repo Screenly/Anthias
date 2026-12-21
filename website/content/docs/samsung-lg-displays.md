@@ -29,11 +29,57 @@ These protocols are implemented from Samsung's and LG's documentation by the [sa
 - LG doesn't document a general LAN control protocol for these displays, so LG control is serial only.
 - Over a USB converter, some LG TVs stop answering while in standby, so they can be turned off but not back on. Use the display's RS-232C port where it has one, and test turning the display on from standby before relying on the schedule.
 
-Plug the serial adapter in before Anthias starts, or restart Anthias after plugging it in, so the viewer can see the new device.
+## Set up display control
 
-## Configure Anthias
+Everything is done in the web interface, on every kind of install, including balena:
 
-Set these in `~/.anthias/anthias.conf`, under `[main]`:
+1. Open **Settings** and find **Display control**.
+2. Under **Control the display with**, choose **Samsung** or **LG**. **Automatic** also works; see [How Anthias picks a backend](#how-anthias-picks-a-backend).
+3. Under **Connection**, pick the serial port. Anthias lists the ports it detects, with USB adapters first. For a Samsung display on the network, choose **Network, or another port…** and enter its address, such as `192.0.2.10`. Add the port if it isn't 1515.
+4. Enter the **display ID** (Samsung, 0-253) or **Set ID** (LG, 1-99) from the display's menu.
+5. Select **Save & test connection**.
+
+The test shows which control is in use, the display's power status, and the error if something went wrong. Changes apply right away, so there is nothing to restart. If you plug in a serial adapter while Anthias is running, wait a few seconds and reload the page to see it in the list.
+
+If the screen is managed by a [multi-screen controller](/docs/multi-screen/), its own Settings page is locked. Set up display control before the screen joins.
+
+### How Anthias picks a backend
+
+With **Samsung** or **LG** chosen, Anthias uses that backend whether or not the display answers.
+
+With **Automatic**, the default, Anthias tries each option when it starts, when you save a change and when you test the connection. It uses the first that answers:
+
+1. A [Sharp/NEC display](/docs/sharp-nec-displays/).
+2. A Samsung display, if you've set its connection.
+3. An LG display, if you've set its connection.
+4. HDMI-CEC.
+
+Anthias never sends Samsung or LG commands to a port you haven't configured, because a USB serial adapter could be connected to something else.
+
+## Check the connection
+
+**System Info → Display Power** shows the state Anthias last read from the display. With Samsung or LG control in use, a display that doesn't answer shows `No Samsung display detected` or `No LG display detected`, and a failed query shows `Samsung error` or `LG error`.
+
+To check again at any time, select **Save & test connection** in **Settings → Display control**.
+
+The API reports the backend in use as `backend` in `GET /api/v2/display-diagnostics`: `cec`, `nec`, `samsung`, `lg` or `none`. More values may be added as Anthias supports more displays, so API clients should accept values they don't know. Samsung and LG displays have no health report, so `data` is `null`.
+
+## Troubleshooting
+
+Start with **Save & test connection** in **Settings → Display control**, which shows the error.
+
+- **The adapter isn't in the list.** Unplug it, plug it back in, and reload the page after a few seconds. You can also type its path after choosing **Network, or another port…** (Samsung) or **Another port…** (LG).
+- **The display never answers.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.
+- **Samsung over LAN reports that TLS with a PIN is not supported.** Turn off Secured Protocol in the display's menu and leave the PIN out of the address, or use the serial port.
+- **An LG TV turns off but not back on.** See the USB converter note in [LG](#lg) above.
+
+## Optional: API, configuration file and command line
+
+You don't need any of this to set up a display.
+
+**API.** `PATCH /api/v2/device_settings` accepts the settings below and applies them right away. Invalid values are rejected with a `400` that names each field.
+
+**Configuration file.** On installs where you can edit files (not balena), the same settings are in `~/.anthias/anthias.conf`, under `[main]`. Restart the viewer after editing the file by hand.
 
 | Setting | Default | Meaning |
 | ------- | ------- | ------- |
@@ -43,35 +89,7 @@ Set these in `~/.anthias/anthias.conf`, under `[main]`:
 | `lg_display_target` | empty | A serial device such as `/dev/ttyUSB0` |
 | `lg_set_id` | `1` | The display's Set ID, 1-99 |
 
-For example, for an LG display on the first USB serial adapter:
-
-```ini
-[main]
-display_control = lg
-lg_display_target = /dev/ttyUSB0
-lg_set_id = 1
-```
-
-Restart the viewer after changing these.
-
-### How Anthias picks a backend
-
-With `display_control = samsung` or `lg`, Anthias uses that backend whether or not the display answers at startup.
-
-In the default `auto` mode, the viewer tries each option at startup and uses the first that answers:
-
-1. A [Sharp/NEC display](/docs/sharp-nec-displays/).
-2. A Samsung display at `samsung_display_target`, if that's set.
-3. An LG display at `lg_display_target`, if that's set.
-4. HDMI-CEC.
-
-Anthias never sends Samsung or LG commands to a port you haven't configured, because a USB serial adapter could be connected to something else.
-
-## Check the connection
-
-**System Info → Display Power** shows the state Anthias last read from the display. With Samsung or LG control in use, a display that doesn't answer shows `No Samsung display detected` or `No LG display detected`, and a failed query shows `Samsung error` or `LG error`.
-
-To test by hand, run a command in the viewer container. It uses the same settings as the viewer:
+**Command line.** With shell access, you can also query the display from the viewer container:
 
 ```bash
 $ docker exec -it anthias-anthias-viewer-1 \
@@ -82,11 +100,3 @@ $ docker exec -it anthias-anthias-viewer-1 \
 ```
 
 Each module takes `status`, `on`, `off` or `diagnostics`. `diagnostics` prints what the display reports about itself, such as its model, serial number and firmware.
-
-The API reports the backend in use as `backend` in `GET /api/v2/display-diagnostics`: `cec`, `nec`, `samsung`, `lg` or `none`. More values may be added as Anthias supports more displays, so API clients should accept values they don't know. Samsung and LG displays have no health report, so `data` is `null`.
-
-## Troubleshooting
-
-- **The display never answers.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.
-- **Samsung over LAN reports that TLS with a PIN is not supported.** Turn off Secured Protocol in the display's menu and leave the PIN out of the address, or use the serial port.
-- **An LG TV turns off but not back on.** See the USB converter note in [LG](#lg) above.

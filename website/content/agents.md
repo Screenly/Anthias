@@ -369,7 +369,7 @@ Four habits make this reliable:
 | `GET /api/v2/system/logs` | A snapshot of the host's system journal, for diagnosing a misbehaving player |
 | `GET /api/v2/assets` | What is on this device right now |
 | `DELETE /api/v2/assets/<asset_id>` | Remove an item |
-| `PATCH /api/v2/device_settings` | Player name, timezone, default durations, screen rotation, authentication |
+| `PATCH /api/v2/device_settings` | Player name, timezone, default durations, screen rotation, authentication, and display control (`display_control`, plus a target and ID for Sharp/NEC, Samsung and LG; accept `display_control` values you don't know) |
 | `GET /api/v2/display-diagnostics` | The active display backend (`cec`, `nec`, `samsung`, `lg` or `none`) and the display's health report (Sharp/NEC only). More backends may be added, so accept values you don't know |
 | `POST /api/v2/display/{on,off}` | Switch the display (experimental, needs HDMI-CEC or Sharp/NEC, Samsung or LG control) |
 | `POST /api/v2/backup` / `POST /api/v2/recover` | Snapshot a configured device and clone it onto the next one |

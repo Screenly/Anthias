@@ -30,15 +30,17 @@ active here, so callers never know which one it is.
 * ``cec`` / ``nec`` / ``samsung`` / ``lg``: that backend, whatever
   answers.
 
-The choice is made once, when the viewer starts, and published to
-Redis (``BACKEND_KEY``) so the server can label and gate its controls
+The choice is made when the viewer starts, and again when these settings
+change or the operator tests the connection in Settings. It is published
+to Redis (``BACKEND_KEY``) so the server can label and gate its controls
 without asking the viewer.
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any, Protocol
 
-from anthias_server.lib import cec, lg, necpd, samsung
+from anthias_server.lib import cec, display_config, lg, necpd, samsung
 from anthias_server.lib.cec import PowerStatus, RemoteKey
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,7 @@ logger = logging.getLogger(__name__)
 #: Redis key holding the active backend's name, or ``none``.
 BACKEND_KEY = 'display_control:backend'
 
-MODES = ('auto', 'cec', 'nec', 'samsung', 'lg')
+MODES = display_config.MODES
 
 
 class DisplayBackend(Protocol):
@@ -296,6 +298,25 @@ _detection: dict[str, Any] = {}
 _mode_used = 'auto'
 _configured_target = ''
 
+#: ``auto``: the displays the last ``select()`` tried that did not
+#: answer, and why.
+_unanswered: dict[str, str] = {}
+
+
+def unanswered() -> dict[str, str]:
+    """Backend name to reason, for each display the last ``select()``
+    tried without an answer. Empty unless the mode is ``auto``."""
+    return dict(_unanswered)
+
+
+def _answers(
+    name: str, probe: Callable[[], bool], reason: Callable[[], str]
+) -> bool:
+    if probe():
+        return True
+    _unanswered[name] = reason() or 'the display did not answer'
+    return False
+
 
 def _detect() -> dict[str, Any]:
     """``necpd.detect()``, or ``{}`` (reported) when it fails."""
@@ -318,25 +339,35 @@ def _nec_found(configured: str, found: dict[str, Any]) -> bool:
         # other board the UART is not ours to write to.
         if not found.get('compute_module') or not found.get('serial_port'):
             return False
-    return necpd.probe()
+    return _answers('nec', necpd.probe, lambda: necpd.probe_error)
 
 
 def select() -> DisplayBackend:
-    """Choose the backend for this device. Called once by the viewer."""
+    """Choose the backend for this device. Called by the viewer, one
+    call at a time."""
     global _active, _detection, _mode_used, _configured_target
     from anthias_server.settings import settings
 
     mode = _mode()
     configured = str(settings['nec_display_target'] or '').strip()
     found = _detect()
+    _unanswered.clear()
     _detection, _mode_used, _configured_target = found, mode, configured
     if mode == 'nec' or (mode == 'auto' and _nec_found(configured, found)):
         _active = NecBackend()
     elif mode == 'samsung' or (
-        mode == 'auto' and samsung.target() and samsung.probe()
+        mode == 'auto'
+        and samsung.target()
+        and _answers(
+            'samsung', samsung.probe, lambda: samsung.display.probe_error
+        )
     ):
         _active = SamsungBackend()
-    elif mode == 'lg' or (mode == 'auto' and lg.target() and lg.probe()):
+    elif mode == 'lg' or (
+        mode == 'auto'
+        and lg.target()
+        and _answers('lg', lg.probe, lambda: lg.display.probe_error)
+    ):
         _active = LgBackend()
     else:
         _active = CecBackend()

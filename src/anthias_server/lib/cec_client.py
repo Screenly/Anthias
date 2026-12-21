@@ -293,6 +293,34 @@ def diagnostics() -> dict[str, Any]:
     return _ask('display_diagnostics', DIAGNOSTICS_TIMEOUT_MS)
 
 
+#: Longest a connection test takes: a probe of every backend in turn,
+#: then one query to the one it settled on, behind another test.
+TEST_TIMEOUT_S = 80
+
+
+def start_test() -> str:
+    """Have the viewer pick its backend again, with the saved settings,
+    and query the display. Returns the ID to poll ``test_result`` with."""
+    correlation_id = uuid.uuid4().hex
+    ViewerPublisher.get_instance().send_to_viewer(
+        f'display_test&{correlation_id}'
+    )
+    return correlation_id
+
+
+def test_result(correlation_id: str) -> dict[str, Any] | None:
+    """The outcome of a test, once, or ``None`` until there is one."""
+    try:
+        reply = ReplyCollector.get_instance().recv_json(correlation_id, 0)
+    except ReplyTimeoutError:
+        return None
+    if not isinstance(reply, dict):
+        raise ViewerUnavailableError(
+            f'malformed reply to display_test: {reply!r}'
+        )
+    return reply
+
+
 def publish_availability(value: bool) -> None:
     """Record whether this device has a CEC adapter. Called by the viewer.
 

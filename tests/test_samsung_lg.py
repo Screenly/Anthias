@@ -763,15 +763,13 @@ def test_display_power_strings_name_the_vendor(
         assert diagnostics.get_display_power() == expected
 
 
-@pytest.mark.parametrize(
-    ('mode', 'needle'),
-    [('samsung', 'samsung_display_target'), ('lg', 'lg_display_target')],
-)
-def test_no_display_control_message_names_the_vendor_setting(
-    conf: dict[str, Any], mode: str, needle: str
+@pytest.mark.parametrize('mode', ['samsung', 'lg'])
+def test_no_display_control_message_points_at_the_settings_page(
+    conf: dict[str, Any], mode: str
 ) -> None:
     conf['display_control'] = mode
-    assert needle in diagnostics.no_display_control_message()
+    message = diagnostics.no_display_control_message()
+    assert 'Display control in Settings' in message
 
 
 def test_vendor_backends_have_no_health_report() -> None:

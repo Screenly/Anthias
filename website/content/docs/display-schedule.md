@@ -144,6 +144,8 @@ feature survive a viewer restart: without it, a viewer that restarted at
 - Samsung and LG displays can be switched the same way over their
   RS-232C (or, for Samsung, LAN) control port. See
   [Samsung and LG Display Control](/docs/samsung-lg-displays/).
+- Choose what Anthias controls, and test the connection, under
+  **Settings → Display control**.
 - The **System Info** page has a "Display Power" card showing what the
   device last read back from the display (over CEC, or from a Sharp/NEC,
   Samsung or LG display):

@@ -255,6 +255,14 @@ module is still the public interface and calls into Rust, with Python fallbacks 
   PIN-authenticated MDC is not available. Like `necpd`, these require
   the native extension.
 
+Operators choose between these under **Settings → Display control**, or
+through `PATCH /api/v2/device_settings`. Both validate with
+`lib/display_config.py`, and the viewer picks the backend again when the
+settings change. Serial ports are listed from `/sys/class/tty`
+(`lib/serial_ports.py`); `viewer_sync_serial_ports` in
+`bin/lib/viewer/common.sh` creates the matching device nodes in the viewer
+container and gives the viewer access to them.
+
 The restore is where a device reads a file a user uploaded, so it is the part
 that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`
 reads the tar stream with a fixed memory ceiling, and `restore.rs` writes each

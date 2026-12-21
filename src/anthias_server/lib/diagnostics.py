@@ -278,7 +278,7 @@ def no_display_control_message() -> str:
     """Why the display can't be switched, for the configured backend.
 
     Shown when :func:`cec_available` is false. Names what the operator
-    chose in ``display_control``, so a device set to Sharp/NEC is not
+    chose under Display control, so a device set to Sharp/NEC is not
     told it lacks an HDMI-CEC adapter.
     """
     from anthias_server.settings import settings
@@ -287,17 +287,19 @@ def no_display_control_message() -> str:
     if mode == 'nec':
         return (
             'No Sharp/NEC display answered on this device. Check the '
-            "display's monitor control setting and nec_display_target."
+            "display's monitor control setting, and Display control in "
+            'Settings.'
         )
     if mode == 'samsung':
         return (
             'No Samsung display answered on this device. Check the '
-            "display's MDC connection and ID, and samsung_display_target."
+            "display's MDC connection and ID, and Display control in "
+            'Settings.'
         )
     if mode == 'lg':
         return (
             'No LG display answered on this device. Check the cable, the '
-            "display's Set ID and lg_display_target."
+            "display's Set ID, and Display control in Settings."
         )
     if mode == 'cec':
         return 'No HDMI-CEC adapter detected on this device.'

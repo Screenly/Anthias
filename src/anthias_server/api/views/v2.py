@@ -80,6 +80,7 @@ from anthias_server.app.helpers import (
 from anthias_server.app.models import Asset
 from anthias_server.lib import (
     diagnostics,
+    display_config,
     management,
     system_logs,
     wifi_connect,
@@ -774,6 +775,12 @@ class DeviceSettingsViewV2(APIView):
                 'display_power_on_time': settings['display_power_on_time'],
                 'display_power_off_time': settings['display_power_off_time'],
                 'display_power_days': settings['display_power_days'],
+                'display_control': display_config.mode_of(settings),
+                **{
+                    key: str(settings[key])
+                    for key in display_config.KEYS
+                    if key != 'display_control'
+                },
             }
         )
 
@@ -800,6 +807,17 @@ class DeviceSettingsViewV2(APIView):
 
             data = serializer.validated_data
             settings.load()
+
+            display_settings: dict[str, str] = {}
+            if any(key in data for key in display_config.KEYS):
+                # Before the auth settings, which are written at once.
+                try:
+                    display_settings = display_config.validate(data, settings)
+                except display_config.DisplayConfigError as exc:
+                    return Response(
+                        {key: [text] for key, text in exc.errors.items()},
+                        status=400,
+                    )
 
             current_password = data.get('current_password', '')
             auth_backend = data.get('auth_backend', settings['auth_backend'])
@@ -866,6 +884,7 @@ class DeviceSettingsViewV2(APIView):
             ):
                 if field in data:
                     settings[field] = data[field]
+            settings.update(display_settings)
 
             # Narrow on purpose: it guards the conf write, which is the
             # only thing here that can fail *after* apply_auth_settings()

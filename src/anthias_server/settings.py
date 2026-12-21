@@ -82,7 +82,8 @@ DEFAULTS = {
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
-        # Display control backend (see lib/display_backend.py): 'auto'
+        # Display control backend, set under Display control in Settings
+        # (see lib/display_backend.py and lib/display_config.py): 'auto'
         # picks Sharp/NEC when such a display answers (on a Compute
         # Module, over the UART it shares with the display) and CEC
         # otherwise; 'cec' and 'nec' force one. nec_display_target is

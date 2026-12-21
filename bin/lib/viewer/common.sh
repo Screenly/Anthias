@@ -314,6 +314,66 @@ if [ -e /dev/dri/renderD128 ]; then
 fi
 }
 
+# Give the unprivileged viewer the serial ports a Sharp/NEC, Samsung or
+# LG display can be controlled over (anthias_server/lib/serial_ports.py
+# lists the same ports from the same directory).
+#
+# Two things stand in the way otherwise. The nodes are root:dialout 0660
+# and the viewer is not in that group. And this container's /dev is a
+# snapshot taken when it started, so an adapter plugged in later has no
+# node here; on balena there is no shell to restart the container from.
+# sysfs is live, and the container is privileged, so the missing node
+# can be made from the device number sysfs gives. Repeated by
+# viewer_setup_serial_ports, as an adapter can come and go at any time.
+viewer_sync_serial_ports() {
+    local sys="${VIEWER_SYS_TTY:-/sys/class/tty}" dev="${VIEWER_DEV:-/dev}"
+    local entry name type numbers node
+    for entry in "$sys"/ttyUSB* "$sys"/ttyACM* "$sys"/ttyAMA* "$sys"/ttyS*; do
+        [ -e "$entry/device" ] || continue
+        name="${entry##*/}"
+        # Spare ttyS entries with no UART behind them have type 0.
+        type=''
+        [ -r "$entry/type" ] && read -r type < "$entry/type"
+        [ "$type" = 0 ] && continue
+        numbers=''
+        [ -r "$entry/dev" ] && read -r numbers < "$entry/dev"
+        [[ "$numbers" =~ ^[0-9]+:[0-9]+$ ]] || continue
+        node="$dev/$name"
+        # A replugged adapter can come back under the same name with
+        # another number.
+        if [ "$(viewer_node_numbers "$node")" != "$numbers" ]; then
+            rm -f "$node"
+            mknod -m 660 "$node" c "${numbers%:*}" "${numbers#*:}" || continue
+            echo "start_viewer: serial port $node is available"
+        fi
+        if [ "$(stat -c '%G %a' "$node" 2>/dev/null)" != 'dialout 660' ]; then
+            chgrp dialout "$node" && chmod 660 "$node"
+        fi
+    done
+    # Unplugged adapters, so that opening one says it is gone.
+    for node in "$dev"/ttyUSB* "$dev"/ttyACM*; do
+        [ -e "$node" ] || continue
+        [ -e "$sys/${node##*/}" ] || rm -f "$node"
+    done
+}
+
+# "major:minor" of a character device, in decimal; empty if it is not one.
+viewer_node_numbers() {
+    [ -c "$1" ] || return 0
+    local hex
+    hex=$(stat -c '%t:%T' "$1") || return 0
+    echo "$((16#${hex%:*})):$((16#${hex#*:}))"
+}
+
+viewer_setup_serial_ports() {
+    # Before launch: a running process keeps the groups it started with.
+    usermod -aG dialout viewer
+    viewer_sync_serial_ports
+    while sleep "${VIEWER_SERIAL_INTERVAL_S:-5}"; do
+        viewer_sync_serial_ports
+    done &
+}
+
 # Release the Plymouth boot splash before launching the display.
 #
 # On a normal systemd host — including our Debian/apt install —

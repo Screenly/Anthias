@@ -191,7 +191,7 @@
         * **Samsung** commercial displays, over MDC on the RS-232C port or the network.
         * **LG** TVs, monitors and signage displays, over the RS-232C port.
 
-        For Samsung and LG, connect the display's control port with a USB serial adapter (or, for Samsung, over the network), then tell Anthias which port to use. See [Samsung and LG display control](/docs/samsung-lg-displays/).
+        For Samsung and LG, connect the display's control port with a USB serial adapter (or, for Samsung, over the network), then choose the port under **Settings → Display control** and test the connection there. See [Samsung and LG display control](/docs/samsung-lg-displays/).
 
     - question: Does Anthias work on Rock Pi, Orange Pi, Banana Pi, and other non-Pi single-board computers?
       answer: |

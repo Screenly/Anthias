@@ -38,6 +38,7 @@ from anthias_server.lib import (
     cec,
     cec_client,
     display_backend,
+    display_config,
     display_telemetry,
 )
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
@@ -878,6 +879,117 @@ _display_backend_selecting = Event()
 
 _DISPLAY_CONTROL_STARTING = 'display control is starting'
 
+#: One backend selection at a time: at startup, after a settings change
+#: and for a connection test.
+_display_selection_lock = Lock()
+#: Selections running or waiting; the backend is settled at zero.
+#: Guarded by ``_display_pending_lock``.
+_display_selections_pending = 0
+_display_pending_lock = Lock()
+#: ``display_config.current()`` as the last selection read it, or
+#: ``None`` before the first.
+_display_config_applied: tuple[str, ...] | None = None
+
+
+def _begin_display_selection() -> None:
+    """Refuse display commands until ``_end_display_selection()``."""
+    global _display_selections_pending
+    with _display_pending_lock:
+        _display_selections_pending += 1
+        _display_backend_selecting.set()
+
+
+def _end_display_selection() -> None:
+    global _display_selections_pending
+    with _display_pending_lock:
+        _display_selections_pending = max(0, _display_selections_pending - 1)
+        if not _display_selections_pending:
+            _display_backend_selecting.clear()
+
+
+def _reselect_display_backend(
+    then: Callable[[], None] | None = None,
+) -> bool:
+    """Pick the display backend again on a thread of its own, as
+    probing a silent display takes seconds the command subscriber
+    can't spare. ``then`` runs after it, before another selection can
+    start. Returns whether the thread started."""
+
+    def run() -> None:
+        try:
+            with _display_selection_lock:
+                try:
+                    _select_display_backend_once()
+                finally:
+                    _end_display_selection()
+                if then is not None:
+                    then()
+        except Exception:
+            logger.exception('Could not apply the display settings')
+
+    _begin_display_selection()
+    try:
+        Thread(target=run, name='display-selection', daemon=True).start()
+    except RuntimeError:
+        _end_display_selection()
+        logger.exception('Could not start the display selection')
+        return False
+    return True
+
+
+def _maybe_reselect_display_backend() -> None:
+    """Apply the display control settings if they changed, so saving
+    them needs no viewer restart. Before the first selection there is
+    nothing to redo: it reads the current settings itself."""
+    if _display_config_applied in (None, display_config.current(settings)):
+        return
+    logger.info('Display control settings changed; selecting again')
+    _reselect_display_backend()
+
+
+def _display_test_result() -> dict[str, Any]:
+    """What the connection test shows: the backend in use, the power
+    state it reads and why anything failed."""
+    backend = display_backend.active()
+    result: dict[str, Any] = {
+        'mode': display_config.mode_of(settings),
+        'backend': backend.name,
+        'unanswered': display_backend.unanswered(),
+    }
+    try:
+        status = backend.power_status()
+    except backend.errors() as exc:
+        logger.warning('%s connection test failed: %s', backend.name, exc)
+        display_telemetry.report(exc, operation='test', backend=backend.name)
+        result['error'] = str(exc)
+    else:
+        result['status'] = str(status)
+    return result
+
+
+def _start_display_test(correlation_id: str | None) -> None:
+    """Answer ``display_test``: pick the backend again with the settings
+    on disk, then ask the display for its power state."""
+    if not correlation_id:
+        logger.warning(
+            'display_test received without a correlation ID; dropping reply.'
+        )
+        return
+    load_settings()
+
+    def reply() -> None:
+        try:
+            payload = _display_test_result()
+        except Exception as exc:
+            logger.exception('Display connection test failed')
+            payload = {'error': str(exc)}
+        reply_sender.send(correlation_id, payload)
+
+    if not _reselect_display_backend(then=reply):
+        reply_sender.send(
+            correlation_id, {'error': 'could not start the test'}
+        )
+
 
 def _reply_cec_status(correlation_id: str | None) -> None:
     """Answer a ``display_power_status`` request.
@@ -1220,6 +1332,7 @@ commands: dict[str, Callable[[str | None], Any]] = {
         for key in cec.RemoteKey
     },
     'display_diagnostics': _start_display_diagnostics,
+    'display_test': _start_display_test,
 }
 
 
@@ -3002,6 +3115,7 @@ def _catch_up_settings() -> None:
     load_settings()
     _maybe_reapply_rotation()
     _maybe_reapply_dark_mode()
+    _maybe_reselect_display_backend()
 
 
 def _handle_reload() -> None:
@@ -3015,6 +3129,7 @@ def _handle_reload() -> None:
     load_settings()
     _maybe_reapply_rotation()
     _maybe_reapply_dark_mode()
+    _maybe_reselect_display_backend()
     _skip_if_current_asset_inactive()
 
 
@@ -4524,9 +4639,10 @@ def _select_display_backend() -> None:
     commands through once it is done, whatever it chose.
     """
     try:
-        _select_display_backend_once()
+        with _display_selection_lock:
+            _select_display_backend_once()
     finally:
-        _display_backend_selecting.clear()
+        _end_display_selection()
 
 
 def _withdraw_display_backend() -> None:
@@ -4544,6 +4660,10 @@ def _withdraw_display_backend() -> None:
 
 
 def _select_display_backend_once() -> None:
+    global _display_config_applied
+    # Noted first: a change that lands while this runs then still
+    # differs, and is applied by the reload that announced it.
+    _display_config_applied = display_config.current(settings)
     try:
         backend = display_backend.select()
         name = backend.name
@@ -4590,7 +4710,7 @@ def main() -> None:
 
     # Display commands wait for this run's backend; see
     # _display_backend_selecting.
-    _display_backend_selecting.set()
+    _begin_display_selection()
     _withdraw_display_backend()
 
     subscriber = ViewerSubscriber(
