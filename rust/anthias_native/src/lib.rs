@@ -1022,7 +1022,15 @@ mod anthias_native {
         ) -> PyResult<R> {
             py.detach(|| {
                 catch_unwind(AssertUnwindSafe(|| {
+                    // The parse error quotes the target, PIN included.
                     let port = Target::parse(target)
+                        .map_err(|_| {
+                            Error::InvalidArgument(
+                                "the display target is not a serial port or \
+                                 tcp://host[:port]"
+                                    .into(),
+                            )
+                        })
                         .and_then(|t| t.open(Duration::from_millis(timeout_ms)))
                         .map_err(|e| Failure::Samsung(e, None))?;
                     let mut d = Display::new(RequestDeadline::new(port));
