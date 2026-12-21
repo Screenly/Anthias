@@ -9,6 +9,8 @@ the serial transport opens and configures exactly like a USB adapter.
 """
 
 import errno
+import io
+import json
 import os
 import pty
 import socket
@@ -21,6 +23,7 @@ from unittest import mock
 
 import pytest
 from django.contrib.messages import get_messages
+from django.core.management import call_command
 from django.test import Client
 from django.urls import reverse
 
@@ -783,6 +786,17 @@ def test_vendor_backends_have_no_health_report() -> None:
             'backend': 'samsung',
             'data': None,
         }
+
+
+def test_api_schema_lists_the_backends_as_an_open_set() -> None:
+    out = io.StringIO()
+    call_command('spectacular', format='openapi-json', stdout=out)
+    schema = json.loads(out.getvalue())
+    operation = schema['paths']['/api/v2/display-diagnostics']['get']
+    content = operation['responses']['200']['content']['application/json']
+    backend = content['schema']['properties']['backend']
+    assert backend['enum'] == ['cec', 'nec', 'samsung', 'lg', 'none']
+    assert 'must accept values they do not know' in backend['description']
 
 
 # ---------------------------------------------------------------------------

@@ -83,6 +83,8 @@ $ docker exec -it anthias-anthias-viewer-1 \
 
 Each module takes `status`, `on`, `off` or `diagnostics`. `diagnostics` prints what the display reports about itself, such as its model, serial number and firmware.
 
+The API reports the backend in use as `backend` in `GET /api/v2/display-diagnostics`: `cec`, `nec`, `samsung`, `lg` or `none`. More values may be added as Anthias supports more displays, so API clients should accept values they don't know. Samsung and LG displays have no health report, so `data` is `null`.
+
 ## Troubleshooting
 
 - **The display never answers.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.

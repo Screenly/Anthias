@@ -1946,9 +1946,12 @@ class DisplayDiagnosticsViewV2(APIView):
 
     Only Sharp/NEC displays report health (``lib/necpd``, over the
     Compute Module UART or the display's control port); on CEC, Samsung,
-    LG or with no display control, ``data`` is ``null``. The report is refreshed
-    every five minutes by a celery task, so this never waits on the
-    display.
+    LG or with no display control, ``data`` is ``null``. The report is
+    refreshed every five minutes by a celery task, so this never waits
+    on the display.
+
+    ``backend`` gains a value when Anthias learns to control another
+    kind of display, so clients must accept values they do not know.
     """
 
     @extend_schema(
@@ -1960,7 +1963,16 @@ class DisplayDiagnosticsViewV2(APIView):
                     'backend': {
                         'type': 'string',
                         'enum': ['cec', 'nec', 'samsung', 'lg', 'none'],
-                        'description': 'Active display-control backend.',
+                        'description': (
+                            'Active display-control backend: cec '
+                            '(HDMI-CEC), nec (Sharp/NEC), samsung '
+                            '(Samsung MDC), lg (LG RS-232C) or none. '
+                            'More values may be added in v2 as Anthias '
+                            'supports more displays. Clients must '
+                            'accept values they do not know, and treat '
+                            'them as a backend without a health report '
+                            'unless data is set.'
+                        ),
                     },
                     'updated_at': {
                         'type': 'string',
