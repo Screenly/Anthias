@@ -77,12 +77,20 @@ class FakeSamsung:
     """Answers MDC requests from ``replies``: ``command -> data`` for an
     ACK, ``command -> int`` for a NAK with that error code, or
     ``command -> None`` to stay silent. Anything else is NAKed with code
-    0x01, as a model without it answers. ``banner`` is sent on connect."""
+    0x01, as a model without it answers. ``banner`` is sent on connect,
+    ``noise`` before each reply, and ``gap`` seconds pass before each
+    byte."""
 
     def __init__(self, replies: dict[int, bytes | int | None]) -> None:
         self.replies = replies
         self.banner = b''
+        self.noise = b''
+        self.gap = 0.0
         self.requests: list[tuple[int, int, bytes]] = []
+        self._stop = threading.Event()
+        self._listen()
+
+    def _listen(self) -> None:
         self.sock = socket.socket()
         self.sock.bind(('127.0.0.1', 0))
         self.sock.listen()
@@ -100,14 +108,23 @@ class FakeSamsung:
             except OSError:
                 return
             with conn:
-                self._handle(conn)
+                conn.sendall(self.banner)
+                self._handle(conn.fileno())
 
-    def _handle(self, conn: socket.socket) -> None:
-        conn.sendall(self.banner)
+    def _write(self, fd: int, data: bytes) -> None:
+        if not self.gap:
+            os.write(fd, data)
+            return
+        for byte in data:
+            if self._stop.wait(self.gap):
+                return
+            os.write(fd, bytes([byte]))
+
+    def _handle(self, fd: int) -> None:
         buf = b''
         while True:
             try:
-                chunk = conn.recv(256)
+                chunk = os.read(fd, 256)
             except OSError:
                 return
             if not chunk:
@@ -128,10 +145,34 @@ class FakeSamsung:
                     )
                 else:
                     out = _mdc_reply(display_id, True, command, reply)
-                conn.sendall(out)
+                try:
+                    self._write(fd, self.noise + out)
+                except OSError:
+                    return
 
     def close(self) -> None:
+        self._stop.set()
         self.sock.close()
+
+
+class FakeSamsungSerial(FakeSamsung):
+    """The same display on its RS-232C port, here a pseudo-terminal."""
+
+    def _listen(self) -> None:
+        self.master, self.slave = pty.openpty()
+        tty.setraw(self.slave)
+        threading.Thread(
+            target=self._handle, args=(self.master,), daemon=True
+        ).start()
+
+    @property
+    def target(self) -> str:
+        return os.ttyname(self.slave)
+
+    def close(self) -> None:
+        self._stop.set()
+        os.close(self.master)
+        os.close(self.slave)
 
 
 @pytest.fixture
@@ -156,6 +197,42 @@ def test_samsung_native_power_round_trip(
     assert samsung_native.display_power_status(target) == 'on'
     assert samsung_native.display_set_power(target, False) == (1, 1)
     assert samsung_display.requests[-1] == (0x11, 0, b'\x00')
+
+
+@pytest.fixture(params=[FakeSamsung, FakeSamsungSerial])
+def any_samsung(request: pytest.FixtureRequest) -> Iterator[FakeSamsung]:
+    """A display that is on, over the LAN and over a serial port."""
+    display = request.param({0x11: b'\x01'})
+    yield display
+    display.close()
+
+
+@pytest.mark.parametrize(
+    ('noise', 'gap'),
+    [
+        # Each part of the reply fits the timeout; all of it does not.
+        pytest.param(b'', 0.1, id='slow-reply'),
+        # The noise alone would take 2 s.
+        pytest.param(b'\x00' * 40, 0.05, id='stray-bytes'),
+    ],
+)
+def test_samsung_native_timeout_covers_the_whole_reply(
+    any_samsung: FakeSamsung, noise: bytes, gap: float
+) -> None:
+    any_samsung.noise = noise
+    any_samsung.gap = gap
+    started = time.monotonic()
+    with pytest.raises(samsung_native.SamsungTimeoutError):
+        samsung_native.display_power_status(any_samsung.target, timeout_ms=450)
+    assert time.monotonic() - started < 1.5
+
+
+def test_samsung_native_reads_a_reply_after_stray_bytes(
+    any_samsung: FakeSamsung,
+) -> None:
+    any_samsung.noise = b'\x00' * 5
+    any_samsung.gap = 0.005
+    assert samsung_native.display_power_status(any_samsung.target) == 'on'
 
 
 def test_samsung_native_addresses_the_configured_display_id(
@@ -646,6 +723,15 @@ def test_available_counts_a_vendor_display(backend: bytes) -> None:
         return_value=_Redis({cec_client.BACKEND_KEY: backend}),
     ):
         assert cec_client.available() is True
+
+
+def test_a_busy_reply_does_not_blame_cec() -> None:
+    """The same reply comes from every backend."""
+    with pytest.raises(
+        cec_client.ViewerUnavailableError, match='display control was busy'
+    ) as info:
+        cec_client._command_result({'busy': True})
+    assert 'CEC' not in str(info.value)
 
 
 def test_reply_budget_covers_the_vendor_worst_cases() -> None:

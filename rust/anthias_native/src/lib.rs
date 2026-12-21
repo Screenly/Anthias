@@ -879,11 +879,11 @@ mod anthias_native {
         use std::panic::{AssertUnwindSafe, catch_unwind};
         use std::time::Duration;
 
-        use anthias_display::{DisplayControl, PowerStatus};
+        use anthias_display::{DisplayControl, PowerStatus, RequestDeadline};
         use pyo3::create_exception;
         use pyo3::exceptions::{PyException, PyOSError, PyValueError};
         use pyo3::prelude::*;
-        use samsung_rs::{Display, Error, Transport};
+        use samsung_rs::{Display, Error, Target, Transport};
 
         use crate::panic_message;
 
@@ -955,6 +955,8 @@ mod anthias_native {
             m.add("SAMSUNG_RS_VERSION", samsung_rs::VERSION)
         }
 
+        type SamsungDisplay = Display<RequestDeadline<Box<dyn Transport>>>;
+
         enum Failure {
             Samsung(Error, Option<String>),
             Panic(String),
@@ -1016,16 +1018,15 @@ mod anthias_native {
             target: &str,
             display_id: u8,
             timeout_ms: u64,
-            op: impl FnOnce(&mut Display<Box<dyn Transport>>) -> samsung_rs::Result<R> + Send,
+            op: impl FnOnce(&mut SamsungDisplay) -> samsung_rs::Result<R> + Send,
         ) -> PyResult<R> {
             py.detach(|| {
                 catch_unwind(AssertUnwindSafe(|| {
-                    let mut d = Display::open_with_timeout(
-                        target,
-                        display_id,
-                        Duration::from_millis(timeout_ms),
-                    )
-                    .map_err(|e| Failure::Samsung(e, None))?;
+                    let port = Target::parse(target)
+                        .and_then(|t| t.open(Duration::from_millis(timeout_ms)))
+                        .map_err(|e| Failure::Samsung(e, None))?;
+                    let mut d = Display::new(RequestDeadline::new(port));
+                    d.set_display_id(display_id);
                     op(&mut d).map_err(|e| Failure::Samsung(e, d.last_command().map(str::to_owned)))
                 }))
                 .unwrap_or_else(|payload| Err(Failure::Panic(panic_message(&*payload))))

@@ -5,6 +5,8 @@ pub mod cec;
 use std::time::{Duration, Instant};
 
 use necpd::{Monitor, PowerState, Transport};
+use samsung_rs::Transport as _;
+use samsung_rs::protocol::ReadExact as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerStatus {
@@ -110,21 +112,80 @@ impl From<lg_rs::PowerState> for PowerStatus {
     }
 }
 
+/// A display connection whose timeout covers a whole request: sending
+/// it and reading every byte of the reply.
+///
+/// samsung-rs and lg-rs read a reply in several steps, and a plain
+/// transport gives each step the full timeout, so a display trickling
+/// bytes, or noise on the line, could hold a command for many times
+/// that. Each `send` starts a new request here.
+pub struct RequestDeadline<T> {
+    port: T,
+    timeout: Duration,
+    deadline: Option<Instant>,
+}
+
+impl<T: samsung_rs::Transport> RequestDeadline<T> {
+    /// Give each request over `port` the port's current timeout.
+    pub fn new(port: T) -> Self {
+        Self {
+            timeout: port.timeout(),
+            port,
+            deadline: None,
+        }
+    }
+
+    /// Limit the next transport call to what is left of the request.
+    fn limit(&mut self) -> samsung_rs::Result<()> {
+        let now = Instant::now();
+        let deadline = *self.deadline.get_or_insert(now + self.timeout);
+        let left = deadline.saturating_duration_since(now);
+        if left.is_zero() {
+            return Err(samsung_rs::Error::Timeout);
+        }
+        self.port.set_timeout(left);
+        Ok(())
+    }
+}
+
+impl<T: samsung_rs::Transport> samsung_rs::protocol::ReadExact for RequestDeadline<T> {
+    fn read_exact_timeout(&mut self, buf: &mut [u8]) -> samsung_rs::Result<()> {
+        self.limit()?;
+        self.port.read_exact_timeout(buf)
+    }
+}
+
+impl<T: samsung_rs::Transport> samsung_rs::Transport for RequestDeadline<T> {
+    fn send(&mut self, data: &[u8]) -> samsung_rs::Result<()> {
+        self.deadline = None;
+        self.limit()?;
+        self.port.send(data)
+    }
+
+    fn reopen(&mut self) -> samsung_rs::Result<()> {
+        self.deadline = None;
+        self.port.set_timeout(self.timeout);
+        self.port.reopen()
+    }
+
+    fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    fn set_timeout(&mut self, timeout: Duration) {
+        self.timeout = timeout;
+    }
+}
+
 /// A serial port for lg-rs: samsung-rs's POSIX transport (9600 baud,
 /// 8N1, no flow control, the framing every two-character LG profile
 /// uses) behind `Read + Write`. lg-rs writes a whole request and then
 /// flushes, so the request goes out on `flush`, after the transport
-/// has discarded any stale input.
-///
-/// lg-rs reads the acknowledgement a byte at a time, and the transport
-/// times each read separately. The timeout here covers the whole
-/// exchange instead, from the start of the flush to the last byte of
-/// the acknowledgement, so a display trickling bytes cannot stretch it.
+/// has discarded any stale input. The port's timeout covers the
+/// request and its acknowledgement together ([`RequestDeadline`]).
 pub struct LgSerial<T = samsung_rs::SerialTransport> {
-    port: T,
+    port: RequestDeadline<T>,
     pending: Vec<u8>,
-    timeout: Duration,
-    deadline: Option<Instant>,
 }
 
 impl LgSerial {
@@ -143,23 +204,9 @@ impl LgSerial {
 impl<T: samsung_rs::Transport> LgSerial<T> {
     pub fn new(port: T) -> Self {
         Self {
-            timeout: port.timeout(),
-            port,
+            port: RequestDeadline::new(port),
             pending: Vec::new(),
-            deadline: None,
         }
-    }
-
-    /// Limit the next transport call to what is left of the exchange.
-    fn limit_to_deadline(&mut self) -> std::io::Result<()> {
-        let now = Instant::now();
-        let deadline = *self.deadline.get_or_insert(now + self.timeout);
-        let left = deadline.saturating_duration_since(now);
-        if left.is_zero() {
-            return Err(std::io::ErrorKind::TimedOut.into());
-        }
-        self.port.set_timeout(left);
-        Ok(())
     }
 }
 
@@ -176,7 +223,6 @@ impl<T: samsung_rs::Transport> std::io::Read for LgSerial<T> {
         let Some(first) = buf.first_mut() else {
             return Ok(0);
         };
-        self.limit_to_deadline()?;
         let mut byte = [0];
         self.port
             .read_exact_timeout(&mut byte)
@@ -196,9 +242,6 @@ impl<T: samsung_rs::Transport> std::io::Write for LgSerial<T> {
         if self.pending.is_empty() {
             return Ok(());
         }
-        // A new request starts a new exchange.
-        self.deadline = None;
-        self.limit_to_deadline()?;
         let result = self.port.send(&self.pending).map_err(samsung_to_io);
         self.pending.clear();
         result
@@ -321,7 +364,7 @@ mod tests {
             DisplayControl::set_power(&mut display, false).unwrap(),
             (1, 1)
         );
-        display.into_inner().port.assert_done();
+        display.into_inner().port.port.assert_done();
     }
 
     #[test]
@@ -405,6 +448,71 @@ mod tests {
                 PowerStatus::On
             );
         }
+    }
+
+    /// A power-on reply after `noise` stray bytes, a byte per `gap`.
+    fn samsung_trickle(
+        noise: usize,
+        gap: u64,
+        timeout: u64,
+    ) -> samsung_rs::Display<RequestDeadline<Trickle>> {
+        let mut wire = vec![0x00; noise];
+        wire.extend(samsung_rs::protocol::encode_reply(0, true, 0x11, &[1]).unwrap());
+        samsung_rs::Display::new(RequestDeadline::new(Trickle {
+            reply: wire.into_iter(),
+            gap: Duration::from_millis(gap),
+            timeout: Duration::from_millis(timeout),
+        }))
+    }
+
+    #[test]
+    fn a_slow_samsung_reply_gets_one_timeout() {
+        // Header, head and body each fit the timeout; together they
+        // take 800 ms.
+        let mut display = samsung_trickle(0, 100, 450);
+        let started = Instant::now();
+        assert!(matches!(
+            DisplayControl::power_status(&mut display),
+            Err(samsung_rs::Error::Timeout)
+        ));
+        assert!(started.elapsed() < Duration::from_millis(750));
+    }
+
+    #[test]
+    fn stray_bytes_do_not_extend_the_samsung_timeout() {
+        // 40 stray bytes would take 2 s before the reply starts.
+        let mut display = samsung_trickle(40, 50, 300);
+        let started = Instant::now();
+        assert!(matches!(
+            DisplayControl::power_status(&mut display),
+            Err(samsung_rs::Error::Timeout)
+        ));
+        assert!(started.elapsed() < Duration::from_millis(1000));
+    }
+
+    #[test]
+    fn a_samsung_reply_after_stray_bytes_is_read_within_the_timeout() {
+        let mut display = samsung_trickle(5, 5, 2000);
+        assert_eq!(
+            DisplayControl::power_status(&mut display).unwrap(),
+            PowerStatus::On
+        );
+    }
+
+    #[test]
+    fn reopening_restores_the_full_timeout() {
+        let mut port = RequestDeadline::new(Trickle {
+            reply: vec![0; 2].into_iter(),
+            gap: Duration::from_millis(20),
+            timeout: Duration::from_millis(500),
+        });
+        port.send(&[0]).unwrap();
+        port.read_exact_timeout(&mut [0; 2]).unwrap();
+        port.read_exact_timeout(&mut [0]).unwrap_err();
+        assert!(port.port.timeout() < Duration::from_millis(500));
+        port.reopen().unwrap();
+        assert_eq!(port.port.timeout(), Duration::from_millis(500));
+        assert_eq!(port.timeout(), Duration::from_millis(500));
     }
 
     #[test]

@@ -44,7 +44,8 @@ class SamsungConfigurationError(DisplayConfigurationError):
 
 
 #: Lock wait, DNS and TCP connect (each bounded by the reply timeout),
-#: then one reply: samsung-rs does not retry.
+#: then one request and its reply, which share one timeout: samsung-rs
+#: does not retry.
 MAX_OPERATION_S = 5 + 3 * 2
 
 display = VendorDisplay(

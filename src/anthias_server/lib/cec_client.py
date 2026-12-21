@@ -270,9 +270,12 @@ def switch_input() -> tuple[int, int]:
 
 def _command_result(reply: dict[str, Any]) -> tuple[int, int]:
     if reply.get('busy'):
-        # The viewer had another CEC operation in flight and skipped
-        # this one. Nothing was transmitted.
-        raise ViewerUnavailableError('viewer CEC bus was busy')
+        # The viewer had another display operation in flight, on
+        # whichever backend is active, and skipped this one. Nothing
+        # was transmitted.
+        raise ViewerUnavailableError(
+            'display control was busy; nothing was sent'
+        )
     if reply.get('error'):
         # The backend failed. Reporting ``(0, 0)`` here would read as
         # "no display attached", which a scheduler may latch.
