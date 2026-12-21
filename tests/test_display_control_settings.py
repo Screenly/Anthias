@@ -96,11 +96,6 @@ def ports(tmp_path: Path) -> Iterator[Path]:
         ('nec_display_target', '[2001:db8::1]:7142', None),
         ('nec_display_target', 'lobby-display.example', None),
         ('lg_display_target', '/dev/ttyUSB0', '/dev/ttyUSB0'),
-        (
-            'lg_display_target',
-            '/dev/serial/by-id/usb-FTDI_X-if00-port0',
-            '/dev/serial/by-id/usb-FTDI_X-if00-port0',
-        ),
         ('nec_monitor_id', 'ALL', 'all'),
         ('nec_monitor_id', 'c', 'C'),
         ('nec_monitor_id', '100', '100'),
@@ -129,6 +124,7 @@ def test_validate_accepts(key: str, value: str, stored: str | None) -> None:
         ('nec_display_target', '[fe80::1%eth0]'),
         ('nec_display_target', '/dev/tty%USB0'),
         ('lg_display_target', '192.0.2.10'),
+        ('lg_display_target', '/dev/serial/by-id/usb-FTDI_X-if00-port0'),
         ('nec_monitor_id', '0'),
         ('nec_monitor_id', 'K'),
         ('samsung_display_id', '254'),
@@ -154,12 +150,35 @@ def test_validate_refuses_a_pin_without_repeating_it(target: str) -> None:
 
 
 @pytest.mark.django_db
-def test_a_pin_in_the_configuration_file_is_not_shown(client: Client) -> None:
-    settings['samsung_display_target'] = 'tcp://4821@192.0.2.10'
+@pytest.mark.parametrize('scheme', ['tcp://', ''])
+def test_a_pin_in_the_configuration_file_is_not_shown(
+    client: Client, scheme: str
+) -> None:
+    settings['samsung_display_target'] = f'{scheme}4821@192.0.2.10'
     body = APIClient().get(reverse('api:device_settings_v2')).data
-    assert body['samsung_display_target'] == 'tcp://192.0.2.10'
+    assert body['samsung_display_target'] == f'{scheme}192.0.2.10'
     page = client.get(reverse('anthias_app:settings')).content.decode()
     assert '192.0.2.10' in page
+    assert '4821' not in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('scheme', ['tcp://', 'TCP://', ''])
+def test_a_refused_pin_is_not_repeated_in_the_form(
+    client: Client, scheme: str
+) -> None:
+    page = client.post(
+        reverse('anthias_app:settings_display_control'),
+        {
+            'display_control': 'samsung',
+            'samsung_connection': 'custom',
+            'samsung_address': f'{scheme}4821@192.0.2.10',
+            'samsung_id': '0',
+            'action': 'save',
+        },
+        follow=True,
+    ).content.decode()
+    assert 'Leave the PIN out' in page
     assert '4821' not in page
 
 

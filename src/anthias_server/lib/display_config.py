@@ -75,9 +75,13 @@ def mode_of(settings: Mapping[str, Any]) -> str:
 
 
 def without_pin(target: object) -> str:
-    """A stored target to show or return. One written by hand into
-    ``anthias.conf`` can carry a PIN (``tcp://PIN@host``)."""
-    return re.sub(r'^tcp://[^/]*@', 'tcp://', str(target or '').strip())
+    """A target to show or return. One written by hand into
+    ``anthias.conf``, or typed and refused, can carry a PIN
+    (``tcp://PIN@host`` or ``PIN@host``)."""
+    text = str(target or '').strip()
+    if text.startswith('/'):
+        return text
+    return re.sub(r'^(tcp://)?.*@', r'\1', text, flags=re.IGNORECASE)
 
 
 def _is_host(host: str) -> bool:
@@ -108,6 +112,12 @@ def _clean_target(vendor: str, value: str) -> str:
             raise ValueError(
                 f'"{value}" is not a serial port. Use a path such as '
                 '/dev/ttyUSB0.'
+            )
+        if value.startswith('/dev/serial/'):
+            # Links, which Docker leaves out of the viewer container.
+            raise ValueError(
+                "Anthias can't use the names under /dev/serial. Choose a "
+                'detected port, or use a path such as /dev/ttyUSB0.'
             )
         return value
     if vendor not in NETWORK_VENDORS:

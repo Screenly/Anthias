@@ -53,7 +53,7 @@ class Problem:
 # Viewer: exception to cause
 # ---------------------------------------------------------------------------
 
-_USERINFO = re.compile(r'tcp://[^\s/]*@')
+_USERINFO = re.compile(r'[^\s/"\']+@')
 
 _SERIAL_ERRNOS = {
     errno.ENOENT: Cause.PORT_MISSING,
@@ -93,13 +93,14 @@ _CEC_ERRNOS = {
 
 
 def redact(text: object) -> str:
-    """``text`` for the log, without the PIN of a ``tcp://PIN@host``
-    address."""
-    return _USERINFO.sub('tcp://****@', str(text))
+    """``text`` for the log, without the PIN of a ``tcp://PIN@host`` or
+    ``PIN@host`` address."""
+    return _USERINFO.sub('****@', str(text))
 
 
 def _target(backend: str) -> str:
-    """Where the backend talks to its display, without any PIN."""
+    """Where the backend talks to its display, without any PIN or
+    adapter serial number (``/dev/serial/by-id/...`` carries one)."""
     from anthias_server.lib import display_config, necpd
     from anthias_server.settings import settings
 
@@ -112,6 +113,11 @@ def _target(backend: str) -> str:
             where = necpd.target() or ''
         except Exception:
             where = ''
+    if where.startswith('/dev/serial/'):
+        return where.rpartition('/')[0]
+    if where and not where.startswith('/') and '://' not in where:
+        # The backends take a bare address too.
+        where = f'tcp://{where}'
     return redact(where)
 
 

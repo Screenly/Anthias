@@ -240,6 +240,7 @@ def test_every_page_explains_the_failure(
     [
         (LAN, Cause.SECURED),
         ('tcp://4821@192.0.2.10', Cause.PIN_ADDRESS),
+        ('4821@192.0.2.10', Cause.PIN_ADDRESS),
     ],
 )
 def test_samsung_secured_protocol(
@@ -443,7 +444,30 @@ def test_a_missing_adapter_says_which_and_what_to_do() -> None:
     )
 
 
+def test_an_adapter_serial_number_is_not_sent_or_shown() -> None:
+    settings['lg_display_target'] = '/dev/serial/by-id/usb-FTDI_A50285BI-if00'
+    exc = _native('lg', 'TransportError', number=errno.ENOENT)
+    reply = display_errors.failure('lg', exc)
+    assert reply['error'] == Cause.PORT_MISSING
+    assert 'A50285BI' not in str(reply)
+    assert str(display_errors.from_reply(reply)).startswith(
+        "Can't find the serial adapter at /dev/serial/by-id."
+    )
+
+
+def test_an_address_without_a_scheme_is_not_a_serial_port() -> None:
+    settings['samsung_display_target'] = '192.0.2.10'
+    exc = _native('samsung', 'TransportError', number=errno.EHOSTUNREACH)
+    reply = display_errors.failure('samsung', exc)
+    assert str(display_errors.from_reply(reply)).startswith(
+        "Can't reach a display at 192.0.2.10."
+    )
+
+
 def test_redact_drops_a_pin() -> None:
+    assert display_errors.redact('bad target "4821@192.0.2.10"') == (
+        'bad target "****@192.0.2.10"'
+    )
     assert display_errors.redact('no host in tcp://4821@') == (
         'no host in tcp://****@'
     )
