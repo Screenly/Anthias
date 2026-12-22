@@ -367,6 +367,13 @@ services:
       # Read by anthias_server.lib.wifi_connect; the path is asserted
       # against that module in tests/test_wifi_connect.py.
       - WIFI_CONNECT_STATE_FILE=/data/hotspot/state.json
+      # Why this device can never host the portal (an adapter without
+      # access-point mode, no adapter, a blocked radio), so the splash
+      # can say so instead of promising setup instructions. Left in
+      # place between runs; read by anthias_server.lib.wifi_connect and
+      # asserted in tests/test_wifi_connect.py. Ignored by images older
+      # than the flag.
+      - WIFI_CONNECT_STATUS_FILE=/data/hotspot/status.json
       # The same QR also goes to stdout as Unicode blocks, which is a
       # genuine fallback on a plain console but is unreadable once
       # journald has line-wrapped it, and it is pure noise in

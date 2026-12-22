@@ -369,6 +369,21 @@ def _format_ip_urls(node_ip: str) -> list[str]:
     return out
 
 
+# OpenAPI shape of ``wifi_connect.SetupUnavailable.as_dict()``, shared by
+# the two endpoints that carry it.
+_WIFI_SETUP_UNAVAILABLE_SCHEMA = {
+    'type': 'object',
+    'nullable': True,
+    'properties': {
+        'code': {'type': 'string'},
+        'message': {'type': 'string'},
+        'interface': {'type': 'string', 'nullable': True},
+        'driver': {'type': 'string', 'nullable': True},
+        'hint': {'type': 'string'},
+    },
+}
+
+
 def wifi_setup_state() -> dict[str, Any]:
     """Current state of the wifi-connect setup portal.
 
@@ -391,6 +406,9 @@ def wifi_setup_state() -> dict[str, Any]:
         _resolve_node_ip(refresh=_publish_wifi_setup_refresh),
         portal.gateway,
     )
+    # Only consulted when no portal is up: a live portal is proof the
+    # radio can host one, whatever a leftover file says.
+    unavailable = None if active else wifi_connect.read_setup_unavailable()
 
     return {
         'active': active,
@@ -403,6 +421,11 @@ def wifi_setup_state() -> dict[str, Any]:
         # it can tell, once the portal has ended, that a lagging address
         # cache still listing it is not the device being online.
         'gateway': portal.gateway if active and portal else None,
+        # Set when wifi-connect has reported that this device cannot
+        # host a setup portal at all (an adapter without access-point
+        # mode, no adapter, ...), so a screen waiting for setup can say
+        # why it is not coming. None otherwise.
+        'unavailable': unavailable.as_dict() if unavailable else None,
     }
 
 
@@ -477,12 +500,26 @@ class NetworkIpAddressesViewV2(APIView):
                         'type': 'array',
                         'items': {'type': 'string'},
                     },
+                    'wifi_setup_unavailable': _WIFI_SETUP_UNAVAILABLE_SCHEMA,
                 },
             },
         },
     )
     def get(self, request: Request) -> Response:
-        return Response({'ip_addresses': _safe_ip_addresses()})
+        # The splash page's "no network yet" hint promises WiFi setup is
+        # on its way; on a device whose adapter cannot host the setup
+        # network, wifi-connect says so in a small file on the shared
+        # volume, and the splash shows that instead. A single stat on
+        # the ordinary path, so it stays within this endpoint's budget.
+        unavailable = wifi_connect.read_setup_unavailable()
+        return Response(
+            {
+                'ip_addresses': _safe_ip_addresses(),
+                'wifi_setup_unavailable': (
+                    unavailable.as_dict() if unavailable else None
+                ),
+            }
+        )
 
 
 class WifiSetupViewV2(APIView):
@@ -513,6 +550,7 @@ class WifiSetupViewV2(APIView):
                     'passphrase': {'type': 'string', 'nullable': True},
                     'portal_url': {'type': 'string'},
                     'gateway': {'type': 'string', 'nullable': True},
+                    'unavailable': _WIFI_SETUP_UNAVAILABLE_SCHEMA,
                 },
             },
         },

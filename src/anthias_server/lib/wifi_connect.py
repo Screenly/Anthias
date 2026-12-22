@@ -80,6 +80,10 @@ QR_DIRECTORY = Path('/data/hotspot')
 
 QR_SVG_FILENAME = 'wifi-connect-qr.svg'
 STATE_FILENAME = 'state.json'
+# Written by wifi-connect's --status-file (2026.12.1+) when a run ends
+# because this device can never host a setup portal; see
+# ``read_setup_unavailable``.
+STATUS_FILENAME = 'status.json'
 
 PORTAL_URL = f'http://{DEFAULT_PORTAL_GATEWAY}:{DEFAULT_PORTAL_PORT}/'  # NOSONAR (S5332)
 
@@ -104,6 +108,31 @@ _DEFAULT_HEARTBEAT_INTERVAL_S = 15
 _MAX_STATE_BYTES = 64 * 1024
 
 _MAX_SVG_BYTES = 256 * 1024
+
+# What to tell the person in front of the screen, per wifi-connect
+# ``code``. Phrased for the splash page, which is what a device in this
+# state shows forever: it says what is wrong and the one thing they can
+# do about it. An unknown code falls back to wifi-connect's own message.
+_UNAVAILABLE_HINTS = {
+    'ap-unsupported': (
+        "This screen's WiFi adapter{adapter} can't create a setup network, "
+        'so WiFi setup is not available. Connect an Ethernet cable, or use '
+        'a WiFi adapter that supports access-point mode.'
+    ),
+    'no-wifi-device': (
+        'No WiFi adapter was found, so WiFi setup is not available. '
+        'Connect an Ethernet cable, or plug in a supported WiFi adapter.'
+    ),
+    'radio-blocked': (
+        'WiFi is switched off on this device (rfkill or a hardware switch), '
+        'so WiFi setup is not available. Unblock it, or connect an '
+        'Ethernet cable.'
+    ),
+    'unmanaged': (
+        'The WiFi adapter{adapter} is not managed by NetworkManager, so '
+        'WiFi setup is not available. Connect an Ethernet cable.'
+    ),
+}
 
 
 class PortalState(NamedTuple):
@@ -197,6 +226,111 @@ def read_portal_state(directory: Path | None = None) -> PortalState | None:
         gateway=gateway,
         interface=interface,
     )
+
+
+class SetupUnavailable(NamedTuple):
+    """Why wifi-connect cannot raise a setup portal on this device."""
+
+    #: wifi-connect's stable identifier: ``ap-unsupported``,
+    #: ``no-wifi-device``, ``unmanaged``, ``radio-blocked``, or one added
+    #: later.
+    code: str
+    #: wifi-connect's own one-line English explanation, for logs.
+    message: str
+    interface: str | None
+    driver: str | None
+    #: What to show the person in front of the screen.
+    hint: str
+
+    def as_dict(self) -> dict[str, str | None]:
+        return dict(self._asdict())
+
+
+def read_setup_unavailable(
+    directory: Path | None = None,
+) -> SetupUnavailable | None:
+    """Read wifi-connect's status file: is setup impossible here?
+
+    The counterpart to ``read_portal_state`` for the runs that never
+    get that far. An adapter whose driver cannot run as an access point
+    (rtl8xxxu, Screenly-Labs/wifi-connect WIFI-CONNECT-C), no adapter,
+    an unmanaged one or a blocked radio ends wifi-connect in preflight
+    with exit 3 or 4, before any state file exists -- so without this,
+    the splash page promises WiFi setup instructions that never come.
+
+    Unlike the state file, this one is left in place after the run: it
+    describes the hardware, not a process, and wifi-connect removes it
+    as soon as a run finds a radio able to host a portal. So there is
+    no heartbeat to check.
+
+    ``None`` when there is no such file (the ordinary case, and every
+    wifi-connect older than the field), or when it is unusable. Never
+    raises, for the same reason as ``read_portal_state``.
+    """
+    path = (directory or QR_DIRECTORY) / STATUS_FILENAME
+
+    try:
+        if path.stat().st_size > _MAX_STATE_BYTES:
+            logger.warning(
+                'Ignoring %s: %s bytes is far larger than a status file.',
+                path,
+                path.stat().st_size,
+            )
+            return None
+        document = json.loads(path.read_text(encoding='utf-8'))
+    except OSError:
+        return None
+    except ValueError:
+        logger.warning('Could not parse %s as JSON.', path, exc_info=True)
+        return None
+
+    if not isinstance(document, dict):
+        logger.warning('%s is not a JSON object.', path)
+        return None
+
+    # Written out by wifi-connect so that parsing a file is never taken
+    # as the answer by itself, the same way ``portal_active`` is.
+    if document.get('portal_possible') is not False:
+        return None
+
+    code = document.get('code')
+    if not isinstance(code, str) or not code:
+        logger.warning('%s carries no code.', path)
+        return None
+
+    def _text(key: str) -> str | None:
+        value = document.get(key)
+        return value if isinstance(value, str) and value else None
+
+    message = _text('message') or 'WiFi setup is not available.'
+    interface = _text('interface')
+    driver = _text('driver')
+
+    return SetupUnavailable(
+        code=code,
+        message=message,
+        interface=interface,
+        driver=driver,
+        hint=_hint(code, message, interface, driver),
+    )
+
+
+def _hint(
+    code: str, message: str, interface: str | None, driver: str | None
+) -> str:
+    template = _UNAVAILABLE_HINTS.get(code)
+    if template is None:
+        # A code newer than this module: wifi-connect's sentence is
+        # still better than a generic one.
+        first = message[:1].upper() + message[1:]
+        return f'{first.rstrip(".")}. Connect an Ethernet cable to continue.'
+
+    details = ', '.join(
+        part
+        for part in (interface, f'driver {driver}' if driver else None)
+        if part
+    )
+    return template.format(adapter=f' ({details})' if details else '')
 
 
 def _heartbeat_is_stale(document: dict[str, object]) -> bool:

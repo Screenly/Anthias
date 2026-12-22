@@ -254,6 +254,13 @@ services:
       # How anthias-server learns the SSID, passphrase and portal
       # address to put on the screen, and whether a portal is live.
       - WIFI_CONNECT_STATE_FILE=/data/hotspot/state.json
+      # Why this device can never host the portal (an adapter without
+      # access-point mode, no adapter, a blocked radio), so the splash
+      # can say so instead of promising setup instructions. Left in
+      # place between runs; read by anthias_server.lib.wifi_connect and
+      # asserted in tests/test_wifi_connect.py. Ignored by images older
+      # than the flag.
+      - WIFI_CONNECT_STATUS_FILE=/data/hotspot/status.json
       - WIFI_CONNECT_NO_QR_STDOUT=true
       # Idle, not a session cap, as of 2026.10.9.
       - ACTIVITY_TIMEOUT=900

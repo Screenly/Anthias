@@ -264,6 +264,129 @@ def test_a_state_file_with_no_heartbeat_is_trusted(tmp_path: Path) -> None:
     assert wifi_connect.read_portal_state(tmp_path) is not None
 
 
+# ---------------------------------------------------------------------------
+# read_setup_unavailable: wifi-connect's --status-file contract
+# ---------------------------------------------------------------------------
+
+
+def _status_document(**overrides: object) -> dict[str, object]:
+    """A status file as wifi-connect writes one for WIFI-CONNECT-C."""
+    document: dict[str, object] = {
+        'schema': 1,
+        'portal_possible': False,
+        'code': 'ap-unsupported',
+        'message': (
+            'the WiFi adapter wlan0 cannot operate as an access point '
+            '(driver: rtl8xxxu)'
+        ),
+        'interface': 'wlan0',
+        'driver': 'rtl8xxxu',
+        'exit_code': 4,
+        'observed_at_unix': int(time.time()),
+    }
+    document.update(overrides)
+    return document
+
+
+def _write_status(directory: Path, **overrides: object) -> None:
+    (directory / wifi_connect.STATUS_FILENAME).write_text(
+        json.dumps(_status_document(**overrides))
+    )
+
+
+def test_an_adapter_without_ap_mode_is_reported(tmp_path: Path) -> None:
+    _write_status(tmp_path)
+
+    status = wifi_connect.read_setup_unavailable(tmp_path)
+
+    assert status is not None
+    assert status.code == 'ap-unsupported'
+    assert status.interface == 'wlan0'
+    assert status.driver == 'rtl8xxxu'
+    assert 'rtl8xxxu' in status.message
+    # What the person in front of the screen reads: what is wrong, the
+    # adapter by name, and what to do instead.
+    assert "can't create a setup network" in status.hint
+    assert '(wlan0, driver rtl8xxxu)' in status.hint
+    assert 'Ethernet' in status.hint
+
+
+def test_no_status_file_means_nothing_to_report(tmp_path: Path) -> None:
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    'code',
+    ['ap-unsupported', 'no-wifi-device', 'radio-blocked', 'unmanaged'],
+)
+def test_every_documented_code_has_its_own_hint(
+    tmp_path: Path, code: str
+) -> None:
+    _write_status(tmp_path, code=code, interface=None, driver=None)
+
+    status = wifi_connect.read_setup_unavailable(tmp_path)
+
+    assert status is not None
+    assert status.hint
+    # Nothing left over from the template when there is no adapter to
+    # name.
+    assert '{' not in status.hint
+    assert '()' not in status.hint
+    assert status.message not in status.hint
+
+
+def test_an_unknown_code_falls_back_to_wifi_connects_message(
+    tmp_path: Path,
+) -> None:
+    _write_status(
+        tmp_path, code='regulatory-domain', message='no country is set'
+    )
+
+    status = wifi_connect.read_setup_unavailable(tmp_path)
+
+    assert status is not None
+    assert status.code == 'regulatory-domain'
+    assert status.hint.startswith('No country is set.')
+
+
+def test_a_status_file_that_allows_a_portal_is_ignored(
+    tmp_path: Path,
+) -> None:
+    _write_status(tmp_path, portal_possible=True)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+    _write_status(tmp_path, portal_possible=None)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+def test_a_status_file_without_a_code_is_ignored(tmp_path: Path) -> None:
+    _write_status(tmp_path, code='')
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+@pytest.mark.parametrize('contents', ['{not json', '[]', '"x"'])
+def test_a_malformed_status_file_is_not_an_error(
+    tmp_path: Path, contents: str
+) -> None:
+    (tmp_path / wifi_connect.STATUS_FILENAME).write_text(contents)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+def test_an_implausibly_large_status_file_is_ignored(tmp_path: Path) -> None:
+    (tmp_path / wifi_connect.STATUS_FILENAME).write_text(
+        json.dumps(_status_document(message='x' * 70_000))
+    )
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+def test_the_status_file_carries_no_heartbeat_and_needs_none(
+    tmp_path: Path,
+) -> None:
+    """It describes the hardware, not a process, and outlives the run."""
+    _write_status(tmp_path, observed_at_unix=0)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is not None
+
+
 def test_anthias_does_not_probe_the_portal_listener() -> None:
     """The reason the state file exists at all.
 
@@ -489,6 +612,20 @@ def test_compose_qr_directory_matches_this_module(
     assert f'WIFI_CONNECT_STATE_FILE={state_path}' in body, (
         f'{template_name} and anthias_server.lib.wifi_connect disagree '
         f'about where the portal state file lives'
+    )
+
+
+@pytest.mark.parametrize('template_name', COMPOSE_TEMPLATES + BALENA_TEMPLATES)
+def test_compose_status_file_matches_this_module(template_name: str) -> None:
+    """A status file written where nobody reads it is a splash that keeps
+    promising WiFi setup on a device that will never offer it."""
+    service = _service_block(
+        (REPO_ROOT / template_name).read_text(), 'anthias-wifi-connect'
+    )
+    status_path = wifi_connect.QR_DIRECTORY / wifi_connect.STATUS_FILENAME
+    assert f'WIFI_CONNECT_STATUS_FILE={status_path}' in service, (
+        f'{template_name} and anthias_server.lib.wifi_connect disagree '
+        f'about where the status file lives'
     )
 
 
@@ -2376,3 +2513,112 @@ def test_the_setup_ssid_is_a_prefix_not_the_whole_name() -> None:
     assert tuple(int(g) for g in tag.groups()) >= (2026, 10, 6)
     # Not set to 0 anywhere: that would opt back into the collision.
     assert 'PORTAL_SSID_SUFFIX' not in compose
+
+
+# ---------------------------------------------------------------------------
+# Surfacing "setup is not possible here"
+# ---------------------------------------------------------------------------
+
+_UNAVAILABLE = wifi_connect.SetupUnavailable(
+    code='ap-unsupported',
+    message=(
+        'the WiFi adapter wlan0 cannot operate as an access point '
+        '(driver: rtl8xxxu)'
+    ),
+    interface='wlan0',
+    driver='rtl8xxxu',
+    hint='hint',
+)
+
+
+def test_wifi_setup_state_reports_why_setup_is_unavailable() -> None:
+    from anthias_server.api.views import v2 as v2_views
+
+    with (
+        mock.patch.object(
+            v2_views, '_resolve_node_ip', return_value=_FIXTURE_IPV4
+        ),
+        mock.patch(
+            'anthias_server.lib.wifi_connect.read_portal_state',
+            return_value=None,
+        ),
+        mock.patch(
+            'anthias_server.lib.wifi_connect.read_setup_unavailable',
+            return_value=_UNAVAILABLE,
+        ),
+    ):
+        state = v2_views.wifi_setup_state()
+
+    assert state['active'] is False
+    assert state['unavailable'] == {
+        'code': 'ap-unsupported',
+        'message': _UNAVAILABLE.message,
+        'interface': 'wlan0',
+        'driver': 'rtl8xxxu',
+        'hint': 'hint',
+    }
+
+
+def test_a_live_portal_overrides_a_leftover_status_file() -> None:
+    """A portal on the air is proof the radio can host one."""
+    from anthias_server.api.views import v2 as v2_views
+
+    with (
+        mock.patch.object(
+            v2_views,
+            '_resolve_node_ip',
+            return_value=f'{_FIXTURE_IPV4} {wifi_connect.DEFAULT_PORTAL_GATEWAY}',
+        ),
+        mock.patch(
+            'anthias_server.lib.wifi_connect.read_portal_state',
+            return_value=wifi_connect.PortalState(
+                'Anthias Setup-G4VV',
+                'brave-plum-42',
+                wifi_connect.PORTAL_URL,
+                wifi_connect.DEFAULT_PORTAL_GATEWAY,
+                'wlan0',
+            ),
+        ),
+        mock.patch(
+            'anthias_server.lib.wifi_connect.read_setup_unavailable',
+            return_value=_UNAVAILABLE,
+        ),
+    ):
+        state = v2_views.wifi_setup_state()
+
+    assert state['active'] is True
+    assert state['unavailable'] is None
+
+
+@pytest.mark.django_db
+def test_the_splash_poll_carries_why_setup_is_unavailable() -> None:
+    from anthias_server.api.views import v2 as v2_views
+
+    with (
+        mock.patch.object(v2_views, '_safe_ip_addresses', return_value=[]),
+        mock.patch(
+            'anthias_server.lib.wifi_connect.read_setup_unavailable',
+            return_value=_UNAVAILABLE,
+        ),
+    ):
+        response = Client().get('/api/v2/network/ip-addresses')
+
+    assert response.status_code == 200
+    assert response.json() == {
+        'ip_addresses': [],
+        'wifi_setup_unavailable': _UNAVAILABLE.as_dict(),
+    }
+
+
+def test_the_splash_replaces_its_promise_when_setup_is_unavailable() -> None:
+    """The splash's "WiFi setup instructions will appear" must give way.
+
+    A Python-side check on the TypeScript, because the alternative is
+    a device that tells its owner, forever, to wait for something the
+    hardware cannot do.
+    """
+    source = (
+        REPO_ROOT / 'src/anthias_server/app/static/src/splash.ts'
+    ).read_text()
+    assert 'wifi_setup_unavailable' in source
+    assert 'showSetupUnavailable' in source
