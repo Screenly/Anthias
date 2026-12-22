@@ -102,7 +102,9 @@ A display with the Compute Module inside needs no settings. For a Sharp/NEC disp
 
 Changes apply right away, without a restart.
 
-<!-- TODO #3633: Add the Sharp/NEC volume and mute screenshot here once the controls are final. -->
+{{< screenshot directory="images/sharp-nec" name="display-volume"
+    alt="The Volume section in Settings under Sharp/NEC control, with Volume down, Volume up and Mute / unmute buttons."
+    caption="Under Sharp/NEC control, Settings has volume and mute buttons. A message shows whether each one worked." >}}
 
 With **Automatic**, the default, Anthias checks for a Sharp/NEC display first and uses it if it answers. Otherwise it tries any [Samsung or LG display](/docs/samsung-lg-displays/) you've set up, then HDMI-CEC. With the connection on **Detect**, Anthias looks for the internal link only on a Raspberry Pi Compute Module. On other hardware, choose a serial port or enter an address.
 
