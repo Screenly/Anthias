@@ -7,6 +7,7 @@ volume) is covered by the Rust tests in
 ``rust/anthias_display/src/cec.rs``.
 """
 
+import json
 from typing import Any
 from unittest import mock
 
@@ -572,6 +573,83 @@ def test_settings_volume_buttons_work_for_cec_and_nec(
     assert [str(m) for m in get_messages(response.wsgi_request)] == [
         f'{label}: {done} on 1 display.'
     ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('backend', ['cec', 'nec'])
+@pytest.mark.parametrize(
+    ('result', 'kind'),
+    [
+        ((True, 'Mute: toggled mute on 1 display.'), 'success'),
+        ((False, 'Mute was not acknowledged.'), 'error'),
+    ],
+)
+def test_settings_key_over_htmx_answers_with_a_toast_and_no_content(
+    client: Client, backend: str, result: tuple[bool, str], kind: str
+) -> None:
+    """The buttons post over htmx: no redirect or page reload, so
+    focus stays on the button, and the outcome comes back as a toast,
+    the same for both backends."""
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=True),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value=backend),
+        mock.patch(f'{_VIEWS}.press_display_key', return_value=result),
+    ):
+        response = client.post(
+            reverse('anthias_app:settings_display_volume', args=['mute']),
+            HTTP_HX_REQUEST='true',
+        )
+    assert response.status_code == 204
+    assert json.loads(response['HX-Trigger']) == {
+        'toast': {'kind': kind, 'message': result[1]}
+    }
+
+
+@pytest.mark.django_db
+def test_refused_key_over_htmx_is_an_error_toast(client: Client) -> None:
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=True),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value='nec'),
+        mock.patch(f'{_VIEWS}.press_display_key') as press,
+    ):
+        response = client.post(
+            reverse('anthias_app:settings_display_channel', args=['up']),
+            HTTP_HX_REQUEST='true',
+        )
+    assert response.status_code == 204
+    assert json.loads(response['HX-Trigger'])['toast'] == {
+        'kind': 'error',
+        'message': diagnostics.NO_REMOTE_KEYS_MESSAGE,
+    }
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('backend', ['cec', 'nec'])
+def test_settings_key_buttons_post_in_place_one_at_a_time(
+    client: Client, backend: str
+) -> None:
+    with (
+        mock.patch(
+            'anthias_server.app.page_context.diagnostics.cec_available',
+            return_value=True,
+        ),
+        mock.patch(
+            'anthias_server.app.page_context.diagnostics.'
+            'display_control_backend',
+            return_value=backend,
+        ),
+    ):
+        body = client.get(reverse('anthias_app:settings')).content.decode()
+    for action in ('up', 'down', 'mute'):
+        url = reverse('anthias_app:settings_display_volume', args=[action])
+        assert f'hx-post="{url}"' in body
+    assert body.count('hx-sync="closest #display-keys:drop"') == (
+        6 if backend == 'cec' else 3
+    )
+    assert 'x-data="{ busy: false }"' in body
+    assert 'The outcome will appear as a toast' not in body
+    assert 'A message shows whether each one worked.' in body
 
 
 @pytest.mark.django_db

@@ -535,7 +535,7 @@
         <h2>Display power <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
           Turn a compatible display on or off using HDMI-CEC, or Sharp/NEC,
-          Samsung or LG display control. The outcome will appear as a toast.
+          Samsung or LG display control. A message shows whether it worked.
         </p>
       </div>
       <div class="settings-section__actions">
@@ -568,7 +568,13 @@
   {% comment %}
     Input, volume and channel (experimental). Volume and mute work over
     HDMI-CEC and Sharp/NEC control; input switching and channel keys
-    over HDMI-CEC only.
+    over HDMI-CEC only. Each button posts over htmx and gets a toast
+    and no content back, so the page stays put and keyboard focus
+    stays on the button. While a request is in flight the group is
+    marked disabled (the .disabled class and aria-disabled, not the
+    disabled attribute, which would take focus away), clicks are
+    ignored and hx-sync drops any that slip through, so one press is
+    one change: mute can't be toggled twice by a double click.
   {% endcomment %}
   <section class="settings-section mt-4">
     <header>
@@ -581,42 +587,36 @@
           connected soundbar or AV receiver if there is one, otherwise to
           the display. Channel keys change the display's own TV channel, so
           they only work while it shows a TV broadcast. Some displays
-          ignore these keys.
+          ignore these keys. A message shows whether each one worked.
         </p>
         {% else %}
         <h2>Volume <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
           Turn the display's volume up or down one step, or mute and
-          unmute it, over Sharp/NEC display control. The outcome will
-          appear as a toast.
+          unmute it, over Sharp/NEC display control.
+          A message shows whether each one worked.
         </p>
         {% endif %}
       </div>
-      <div class="settings-section__actions">
+      <div
+        class="settings-section__actions"
+        id="display-keys"
+        x-data="{ busy: false }"
+        @htmx:before-request="busy = true"
+        @htmx:after-request="busy = false"
+      >
         {% if display_remote_keys_available %}
-        <form method="post" action="{% url 'anthias_app:settings_display_input' %}" class="inline m-0">
-          {% csrf_token %}
-          <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-device-tv" aria-hidden="true"></i><span>Switch to Anthias</span>
-          </button>
-        </form>
+        {% url 'anthias_app:settings_display_input' as key_url %}
+        {% include "_display_key_button.html" with url=key_url icon="ti-device-tv" label="Switch to Anthias" %}
         {% endif %}
         {% for action, icon, label in remote_volume_buttons %}
-        <form method="post" action="{% url 'anthias_app:settings_display_volume' action=action %}" class="inline m-0">
-          {% csrf_token %}
-          <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
-          </button>
-        </form>
+        {% url 'anthias_app:settings_display_volume' action=action as key_url %}
+        {% include "_display_key_button.html" with url=key_url icon=icon label=label %}
         {% endfor %}
         {% if display_remote_keys_available %}
         {% for action, icon, label in remote_channel_buttons %}
-        <form method="post" action="{% url 'anthias_app:settings_display_channel' action=action %}" class="inline m-0">
-          {% csrf_token %}
-          <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
-          </button>
-        </form>
+        {% url 'anthias_app:settings_display_channel' action=action as key_url %}
+        {% include "_display_key_button.html" with url=key_url icon=icon label=label %}
         {% endfor %}
         {% endif %}
       </div>
