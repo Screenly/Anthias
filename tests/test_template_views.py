@@ -5601,6 +5601,152 @@ def test_display_health_card_grades_fans_and_self_diagnosis(
     assert 'data-health' not in model
 
 
+def _row(card: str, label: str) -> str:
+    """The value cell's text for the row labelled ``label``."""
+    row = card[card.index(f'>{label}<') :]
+    return row[: row.index('</dd>')].rsplit('>', 1)[-1].strip()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('power', 'expected'),
+    [
+        ('on', 'On'),
+        ('off', 'Off'),
+        ('standby', 'Standby'),
+        ('No Sharp/NEC display detected', 'No Sharp/NEC display detected'),
+        ('CEC error', 'CEC error'),
+    ],
+)
+def test_display_health_card_power_label(
+    client: Client, power: str, expected: str
+) -> None:
+    card = _system_info_with_display({'power': power}, client)
+    assert _row(card, 'Power') == expected
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_nec_settings(client: Client) -> None:
+    # As a V404 reports them, with necpd's automatic brightness.
+    card = _system_info_with_display(
+        {
+            'settings': {
+                'input': {'value': 136, 'max': 136, 'text': 'Compute Module'},
+                'brightness': {
+                    'automatic': True,
+                    'controlled_by': 'room_light_sensing',
+                    'text': 'Set by Room Light Sensing (Mode 1)',
+                },
+                'volume': {'value': 40, 'max': 100},
+                'mute': {'value': 2, 'max': 2, 'text': 'Unmute'},
+                'screen_mute': {'value': 2, 'max': 2, 'text': 'Off'},
+                'power_save': {
+                    'error': 'command not supported by this display'
+                },
+            },
+            'lan_mac': '74-3A-65-A0-65-27',
+            'clock': '2026-12-22 01:48',
+        },
+        client,
+    )
+    assert 'Compute Module' in _row(card, 'Input')
+    assert 'Set by Room Light Sensing (Mode 1)' in _row(card, 'Brightness')
+    assert '40%' in _row(card, 'Volume')
+    # NEC calls the unmuted state "Unmute"; the card states the setting.
+    assert _row(card, 'Audio mute') == 'Off'
+    assert 'Off' in _row(card, 'Screen mute')
+    # An unsupported setting is left out, like other fields.
+    assert '>Power save<' not in card
+    assert '74:3a:65:a0:65:27' in _row(card, 'Display MAC address')
+    assert '2026-12-22 01:48' in _row(card, 'Display clock')
+    assert _row(card, 'Power') == 'On'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('text', [[], {}])
+def test_display_health_card_handles_malformed_settings(
+    client: Client, text: object
+) -> None:
+    card = _system_info_with_display(
+        {
+            'settings': {
+                'mute': {'text': text},
+                'brightness': {'value': True, 'max': 100},
+                'screen_mute': {'value': False, 'max': 2},
+                'volume': {'value': 40, 'max': True},
+            },
+        },
+        client,
+    )
+    assert '>Audio mute<' not in card
+    assert '>Brightness<' not in card
+    assert '>Screen mute<' not in card
+    assert _row(card, 'Volume') == '40'
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_compute_module_settings(
+    client: Client,
+) -> None:
+    locked = {
+        'locked': True,
+        'text': "Hidden while the Compute Module Service Menu's "
+        'Setting Lock is on',
+    }
+    card = _system_info_with_display(
+        {
+            'compute_module': {
+                'power_supply': {'value': 2, 'max': 2, 'text': 'On'},
+                'auto_power_on': {'value': 2, 'max': 2, 'text': 'Enable'},
+                'monitor_control': locked,
+                'shutdown_signal': locked,
+                'ir_signal': locked,
+                'watchdog_enable': locked,
+            },
+        },
+        client,
+    )
+    assert 'On' in _row(card, 'Compute Module power')
+    assert 'Enable' in _row(card, 'Compute Module auto power on')
+    # One row for the locked Service Menu, not one per hidden field.
+    assert 'Setting Lock is on' in _row(card, 'Compute Module service menu')
+    assert '>Monitor control<' not in card
+    assert card.count('Setting Lock') == 1
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_unlocked_compute_module_settings(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {
+            'compute_module': {
+                'monitor_control': {'value': 2, 'max': 2, 'text': 'Enable'},
+                'watchdog_enable': {'value': 1, 'max': 2, 'text': 'Disable'},
+            },
+        },
+        client,
+    )
+    assert 'Enable' in _row(card, 'Monitor control')
+    assert 'Disable' in _row(card, 'Watchdog timer')
+    assert 'service menu' not in card
+
+
+@pytest.mark.parametrize(
+    ('stored', 'shown'),
+    [
+        ('True', 'On'),
+        ('False', 'Standby'),
+        ('Not available', 'Not available'),
+        (None, None),
+    ],
+)
+def test_display_power_label(stored: str | None, shown: str | None) -> None:
+    from anthias_server.app.page_context import _display_power_label
+
+    assert _display_power_label(stored) == shown
+
+
 @pytest.mark.django_db
 def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
     card = _system_info_with_display(
