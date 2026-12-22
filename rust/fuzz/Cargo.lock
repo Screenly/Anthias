@@ -327,8 +327,8 @@ dependencies = [
 
 [[package]]
 name = "necpd"
-version = "2026.12.2"
-source = "git+https://github.com/Screenly-Labs/necpd?tag=v2026.12.2#f61faf4dce91b2fca8b82185e29014b337214037"
+version = "2026.12.3"
+source = "git+https://github.com/Screenly-Labs/necpd?tag=v2026.12.3#985a06e5241b795716f720d76ba94a108b6bffc5"
 dependencies = [
  "log",
  "rustix",
