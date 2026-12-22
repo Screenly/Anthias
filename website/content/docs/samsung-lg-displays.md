@@ -37,7 +37,7 @@ Everything is done in the web interface, on every kind of install, including bal
 2. Under **Control the display with**, choose **Samsung** or **LG**. **Automatic** also works; see [How Anthias picks a backend](#how-anthias-picks-a-backend).
 3. Under **Connection**, pick the serial port. Anthias lists the ports it detects, with USB adapters first. For a Samsung display on the network, choose **Network, or another port…** and enter its address, such as `192.0.2.10`. Add the port if it isn't 1515.
 4. Enter the **display ID** (Samsung, 0-253) or **Set ID** (LG, 1-99) from the display's menu.
-5. Select **Save & test connection**.
+5. Select **Save and test connection**.
 
 The test shows which control is in use, the display's power status, and, if something went wrong, what the problem is and what to do about it. Changes apply right away, so there is nothing to restart. If you plug in a serial adapter while Anthias is running, wait a few seconds and reload the page to see it in the list.
 
@@ -60,13 +60,13 @@ Anthias never sends Samsung or LG commands to a port you haven't configured, bec
 
 **System Info → Display Power** shows the state Anthias last read from the display. With Samsung or LG control in use, a display that doesn't answer shows `No Samsung display detected` or `No LG display detected`, and a failed query shows `Samsung error` or `LG error`. The reason appears below the state and in **Settings → Display power**.
 
-To check again at any time, select **Save & test connection** in **Settings → Display control**.
+To check again at any time, select **Save and test connection** in **Settings → Display control**.
 
 The API reports the backend in use as `backend` in `GET /api/v2/display-diagnostics`: `cec`, `nec`, `samsung`, `lg` or `none`. More values may be added as Anthias supports more displays, so API clients should accept values they don't know. Samsung and LG displays have no health report, so `data` is `null`.
 
 ## Troubleshooting
 
-Start with **Save & test connection** in **Settings → Display control**, which says what went wrong and what to try. The most common causes:
+Start with **Save and test connection** in **Settings → Display control**, which says what went wrong and what to try. The most common causes:
 
 - **The adapter isn't in the list, or Anthias can't find it.** Unplug it, plug it back in, and reload the page after a few seconds. You can also type its path after choosing **Network, or another port…** (Samsung) or **Another port…** (LG).
 - **The display didn't reply.** Check that the cable is a crossed (null-modem) cable where the manual asks for one, that the ID matches the display's menu, and on Samsung that the MDC connection is set to the port you're using.

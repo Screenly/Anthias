@@ -10,4 +10,4 @@
 {{- if not (.Get "alt") -}}
   {{- errorf "screenshot %q needs alt text (%s)" (.Get "name") .Position -}}
 {{- end -}}
-{{- partial "screenshot-figure.html" (dict "name" (.Get "name") "alt" (.Get "alt") "caption" (.Get "caption")) -}}
+{{- partial "screenshot-figure.html" (dict "directory" (.Get "directory") "name" (.Get "name") "alt" (.Get "alt") "caption" (.Get "caption")) -}}
