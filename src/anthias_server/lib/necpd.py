@@ -255,82 +255,52 @@ def set_power(on: bool) -> tuple[int, int]:
     )
 
 
-#: Audio / Audio Volume, 0 to the maximum the display reports (100).
+#: Audio / Audio Volume (0 to the maximum the display reports) and
+#: Audio / Mute (1 mute, 2 unmute), for logs and tests.
 VOLUME_OPCODE = 0x0062
-#: Audio / Mute: 1 is mute, 2 unmute (0 also unmutes, set only).
 MUTE_OPCODE = 0x008D
-_MUTED = 1
-_UNMUTED = 2
-
-
-def _read(
-    native: ModuleType, where: str, mid: str, opcode: int, what: str
-) -> Any:
-    """Read ``opcode``. A display without it answers with a result
-    code rather than an error reply; raise that as one, like a write."""
-    current = native.get_parameter(
-        where, opcode, monitor_id=mid, timeout_ms=TIMEOUT_MS
-    )
-    if current['result'] != 0:
-        raise native.NecNotSupportedError(
-            f'the display does not support {what} ({opcode:#06x})'
-        )
-    return current
 
 
 def step_volume(up: bool) -> tuple[int, int]:
     """Turn the volume up or down one step, like the remote's keys.
 
-    Reads the level and writes it back one higher or lower, clamped
-    to what the display allows, under one hold of the wire so nothing
-    else lands in between. Returns ``(acknowledged, attempted)`` like
-    ``cec.press_key``: one display, acknowledged when it took the
-    write.
+    The native call reads the level and writes it one step higher or
+    lower over a single open connection, kept within the display's
+    range and never moving the other way; at the end of the range it
+    writes nothing. NEC has no relative volume command that a display
+    honours under every lock setting: an emulated remote key is
+    acknowledged and then dropped while IR Lock is on. So a change
+    from the physical remote can still land between the read and the
+    write, at worst costing that one key press. Returns ``(acknowledged,
+    attempted)`` like ``cec.press_key``.
     """
     native = _native()
-
-    def step(where: str, mid: str) -> tuple[int, int]:
-        current = _read(native, where, mid, VOLUME_OPCODE, 'volume')
-        level = int(current['current_value'])
-        highest = int(current['max_value'])
-        wanted = min(level + 1, highest) if up else max(level - 1, 0)
-        native.set_parameter(
-            where,
-            VOLUME_OPCODE,
-            wanted,
-            monitor_id=mid,
-            timeout_ms=TIMEOUT_MS,
-        )
-        logger.info('Sharp/NEC volume %d -> %d', level, wanted)
-        return 1, 1
-
     _preempt_diagnostics()
-    return _run(step)
+    before, after = _run(
+        lambda where, mid: native.step_volume(
+            where, up, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    logger.info('Sharp/NEC volume %d -> %d', before, after)
+    return 1, 1
 
 
 def toggle_mute() -> tuple[int, int]:
     """Mute the display's audio, or unmute it when it is muted.
 
-    A toggle, like the remote's mute key and CEC's. Returns
-    ``(acknowledged, attempted)`` like :func:`step_volume`.
+    A toggle, like the remote's mute key and CEC's, read and written
+    over one open connection (see :func:`step_volume`). Returns
+    ``(acknowledged, attempted)``.
     """
     native = _native()
-
-    def toggle(where: str, mid: str) -> tuple[int, int]:
-        current = _read(native, where, mid, MUTE_OPCODE, 'audio mute')
-        muted = int(current['current_value']) == _MUTED
-        native.set_parameter(
-            where,
-            MUTE_OPCODE,
-            _UNMUTED if muted else _MUTED,
-            monitor_id=mid,
-            timeout_ms=TIMEOUT_MS,
-        )
-        logger.info('Sharp/NEC audio %s', 'unmuted' if muted else 'muted')
-        return 1, 1
-
     _preempt_diagnostics()
-    return _run(toggle)
+    muted = _run(
+        lambda where, mid: native.toggle_mute(
+            where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    logger.info('Sharp/NEC audio %s', 'muted' if muted else 'unmuted')
+    return 1, 1
 
 
 def diagnostics() -> dict[str, Any]:

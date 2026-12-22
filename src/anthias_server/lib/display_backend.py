@@ -163,9 +163,9 @@ class NecBackend:
         return necpd.set_power(on)
 
     def press_key(self, key: RemoteKey) -> tuple[int, int]:
-        # Emulated over the volume and mute parameters rather than
-        # sent as remote-control (IR) key presses, which an IR lock on
-        # the display would swallow without an error.
+        # Set through the volume and mute parameters rather than sent
+        # as emulated remote keys, which a display with IR Lock on
+        # acknowledges and then ignores.
         if key == RemoteKey.VOLUME_UP:
             return necpd.step_volume(up=True)
         if key == RemoteKey.VOLUME_DOWN:
