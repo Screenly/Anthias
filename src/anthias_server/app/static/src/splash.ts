@@ -143,10 +143,17 @@ function poll(): void {
   const url = g.__splashIpsUrl
   if (!url) return
   fetch(url, { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : ({ ip_addresses: [] } as IpResponse)))
-    .then((data: IpResponse) =>
-      render(data.ip_addresses || [], data.wifi_setup_unavailable?.hint || ''),
-    )
+    // A non-OK response is a failed poll, not an answer: rendering it
+    // as "no addresses, no hint" would flip the page back to the
+    // "setup instructions will appear" promise on one transient 5xx.
+    .then((r) => (r.ok ? (r.json() as Promise<IpResponse>) : null))
+    .then((data) => {
+      if (!data) return
+      return render(
+        data.ip_addresses || [],
+        data.wifi_setup_unavailable?.hint || '',
+      )
+    })
     .catch(() => {
       /* keep polling on transient errors */
     })

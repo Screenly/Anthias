@@ -214,6 +214,24 @@ def test_an_implausibly_large_state_file_is_ignored(tmp_path: Path) -> None:
     assert wifi_connect.read_portal_state(tmp_path) is None
 
 
+def test_a_state_file_exactly_at_the_cap_is_read(tmp_path: Path) -> None:
+    """The cap is on the bytes read, and it is inclusive."""
+    body = json.dumps(_state_document())
+    padded = body + ' ' * (wifi_connect._MAX_STATE_BYTES - len(body))
+    (tmp_path / wifi_connect.STATE_FILENAME).write_text(padded)
+
+    assert wifi_connect.read_portal_state(tmp_path) is not None
+
+
+def test_a_state_file_that_is_not_utf8_is_not_an_error(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / wifi_connect.STATE_FILENAME).write_bytes(b'{"ssid": "\xff"}')
+
+    assert wifi_connect.read_portal_state(tmp_path) is None
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
 def test_a_portal_that_stopped_beating_is_gone(tmp_path: Path) -> None:
     """The case the address check cannot see.
 

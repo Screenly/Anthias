@@ -159,14 +159,20 @@ def _read_state_document(path: Path) -> dict[str, object] | None:
     raises; a missing file is the ordinary case.
     """
     try:
-        if path.stat().st_size > _MAX_STATE_BYTES:
+        # One bounded read rather than stat-then-read: the cap applies to
+        # the bytes actually parsed, even if the file is replaced in
+        # between (wifi-connect rewrites it atomically every heartbeat).
+        with path.open('rb') as handle:
+            raw = handle.read(_MAX_STATE_BYTES + 1)
+        if len(raw) > _MAX_STATE_BYTES:
             logger.warning(
-                'Ignoring %s: %s bytes is far larger than a portal state file.',
+                'Ignoring %s: more than %s bytes is far larger than a '
+                'portal state file.',
                 path,
-                path.stat().st_size,
+                _MAX_STATE_BYTES,
             )
             return None
-        document = json.loads(path.read_text(encoding='utf-8'))
+        document = json.loads(raw.decode('utf-8'))
     except OSError:
         return None
     except ValueError:
