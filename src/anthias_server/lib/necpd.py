@@ -255,6 +255,84 @@ def set_power(on: bool) -> tuple[int, int]:
     )
 
 
+#: Audio / Audio Volume, 0 to the maximum the display reports (100).
+VOLUME_OPCODE = 0x0062
+#: Audio / Mute: 1 is mute, 2 unmute (0 also unmutes, set only).
+MUTE_OPCODE = 0x008D
+_MUTED = 1
+_UNMUTED = 2
+
+
+def _read(
+    native: ModuleType, where: str, mid: str, opcode: int, what: str
+) -> Any:
+    """Read ``opcode``. A display without it answers with a result
+    code rather than an error reply; raise that as one, like a write."""
+    current = native.get_parameter(
+        where, opcode, monitor_id=mid, timeout_ms=TIMEOUT_MS
+    )
+    if current['result'] != 0:
+        raise native.NecNotSupportedError(
+            f'the display does not support {what} ({opcode:#06x})'
+        )
+    return current
+
+
+def step_volume(up: bool) -> tuple[int, int]:
+    """Turn the volume up or down one step, like the remote's keys.
+
+    Reads the level and writes it back one higher or lower, clamped
+    to what the display allows, under one hold of the wire so nothing
+    else lands in between. Returns ``(acknowledged, attempted)`` like
+    ``cec.press_key``: one display, acknowledged when it took the
+    write.
+    """
+    native = _native()
+
+    def step(where: str, mid: str) -> tuple[int, int]:
+        current = _read(native, where, mid, VOLUME_OPCODE, 'volume')
+        level = int(current['current_value'])
+        highest = int(current['max_value'])
+        wanted = min(level + 1, highest) if up else max(level - 1, 0)
+        native.set_parameter(
+            where,
+            VOLUME_OPCODE,
+            wanted,
+            monitor_id=mid,
+            timeout_ms=TIMEOUT_MS,
+        )
+        logger.info('Sharp/NEC volume %d -> %d', level, wanted)
+        return 1, 1
+
+    _preempt_diagnostics()
+    return _run(step)
+
+
+def toggle_mute() -> tuple[int, int]:
+    """Mute the display's audio, or unmute it when it is muted.
+
+    A toggle, like the remote's mute key and CEC's. Returns
+    ``(acknowledged, attempted)`` like :func:`step_volume`.
+    """
+    native = _native()
+
+    def toggle(where: str, mid: str) -> tuple[int, int]:
+        current = _read(native, where, mid, MUTE_OPCODE, 'audio mute')
+        muted = int(current['current_value']) == _MUTED
+        native.set_parameter(
+            where,
+            MUTE_OPCODE,
+            _UNMUTED if muted else _MUTED,
+            monitor_id=mid,
+            timeout_ms=TIMEOUT_MS,
+        )
+        logger.info('Sharp/NEC audio %s', 'unmuted' if muted else 'muted')
+        return 1, 1
+
+    _preempt_diagnostics()
+    return _run(toggle)
+
+
 def diagnostics() -> dict[str, Any]:
     """Everything the display reports about itself, plus detection.
 

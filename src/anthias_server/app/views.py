@@ -2764,11 +2764,8 @@ def _settings_display_key(
         messages.error(request, 'Invalid action.')
     elif not diagnostics.cec_available():
         messages.error(request, diagnostics.no_display_control_message())
-    elif (
-        diagnostics.display_control_backend()
-        in diagnostics.NO_REMOTE_KEYS_BACKENDS
-    ):
-        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
+    elif refusal := diagnostics.remote_key_refusal(key):
+        messages.error(request, refusal)
     else:
         ok, msg = diagnostics.press_display_key(key)
         (messages.success if ok else messages.error)(request, msg)
@@ -2780,11 +2777,8 @@ def _settings_display_key(
 def settings_display_input(request: HttpRequest) -> HttpResponse:
     if not diagnostics.cec_available():
         messages.error(request, diagnostics.no_display_control_message())
-    elif (
-        diagnostics.display_control_backend()
-        in diagnostics.NO_REMOTE_KEYS_BACKENDS
-    ):
-        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
+    elif refusal := diagnostics.remote_key_refusal():
+        messages.error(request, refusal)
     else:
         ok, msg = diagnostics.switch_display_input()
         (messages.success if ok else messages.error)(request, msg)

@@ -163,9 +163,17 @@ class NecBackend:
         return necpd.set_power(on)
 
     def press_key(self, key: RemoteKey) -> tuple[int, int]:
+        # Emulated over the volume and mute parameters rather than
+        # sent as remote-control (IR) key presses, which an IR lock on
+        # the display would swallow without an error.
+        if key == RemoteKey.VOLUME_UP:
+            return necpd.step_volume(up=True)
+        if key == RemoteKey.VOLUME_DOWN:
+            return necpd.step_volume(up=False)
+        if key == RemoteKey.MUTE:
+            return necpd.toggle_mute()
         raise UnsupportedOperationError(
-            'volume and channel keys are not available for Sharp/NEC '
-            'displays yet'
+            'channel keys are not available for Sharp/NEC displays'
         )
 
     def switch_input(self) -> tuple[int, int]:

@@ -564,11 +564,16 @@
     {% endif %}
   </section>
 
-  {% if display_remote_keys_available %}
-  {# ===== Input, volume and channel (experimental, HDMI-CEC only) ===== #}
+  {% if display_remote_keys_available or display_volume_available %}
+  {% comment %}
+    Input, volume and channel (experimental). Volume and mute work over
+    HDMI-CEC and Sharp/NEC control; input switching and channel keys
+    over HDMI-CEC only.
+  {% endcomment %}
   <section class="settings-section mt-4">
     <header>
       <div>
+        {% if display_remote_keys_available %}
         <h2>Input, volume and channel <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
         <p class="settings-section__lede">
           Switch the display to Anthias, or send volume and channel keys,
@@ -578,14 +583,24 @@
           they only work while it shows a TV broadcast. Some displays
           ignore these keys.
         </p>
+        {% else %}
+        <h2>Volume <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <p class="settings-section__lede">
+          Turn the display's volume up or down one step, or mute and
+          unmute it, over Sharp/NEC display control. The outcome will
+          appear as a toast.
+        </p>
+        {% endif %}
       </div>
       <div class="settings-section__actions">
+        {% if display_remote_keys_available %}
         <form method="post" action="{% url 'anthias_app:settings_display_input' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
             <i class="ti ti-device-tv" aria-hidden="true"></i><span>Switch to Anthias</span>
           </button>
         </form>
+        {% endif %}
         {% for action, icon, label in remote_volume_buttons %}
         <form method="post" action="{% url 'anthias_app:settings_display_volume' action=action %}" class="inline m-0">
           {% csrf_token %}
@@ -594,6 +609,7 @@
           </button>
         </form>
         {% endfor %}
+        {% if display_remote_keys_available %}
         {% for action, icon, label in remote_channel_buttons %}
         <form method="post" action="{% url 'anthias_app:settings_display_channel' action=action %}" class="inline m-0">
           {% csrf_token %}
@@ -602,6 +618,7 @@
           </button>
         </form>
         {% endfor %}
+        {% endif %}
       </div>
     </header>
   </section>

@@ -195,13 +195,49 @@ def set_display_power(on: bool) -> tuple[bool, str]:
     return True, f'Display turn-{verb} command sent to {attempted} {plural}.'
 
 
-#: Backends with power control only: no input switching or remote keys.
+#: Backends with no input switching or channel keys.
 NO_REMOTE_KEYS_BACKENDS = ('nec', 'samsung', 'lg')
 
 NO_REMOTE_KEYS_MESSAGE = (
-    'Input switching, volume and channel keys are only available over '
+    'Input switching and channel keys are only available over '
     'HDMI-CEC, not under Sharp/NEC, Samsung or LG control.'
 )
+
+#: Backends with no volume or mute: CEC presses the keys, Sharp/NEC
+#: sets the level.
+NO_VOLUME_KEYS_BACKENDS = ('samsung', 'lg')
+
+NO_VOLUME_KEYS_MESSAGE = (
+    'Volume and mute are only available over HDMI-CEC or Sharp/NEC '
+    'control, not under Samsung or LG control.'
+)
+
+VOLUME_KEYS = frozenset(cec.VOLUME_ACTIONS.values())
+
+
+def remote_key_refusal(key: cec.RemoteKey | None = None) -> str | None:
+    """Why the active backend can't press ``key``, or ``None`` if it
+    can. ``None`` for ``key`` asks about input switching.
+
+    A gate in front of the viewer, so an unsupported request is
+    refused at once instead of travelling to the viewer and back.
+    """
+    backend = display_control_backend()
+    if key in VOLUME_KEYS:
+        if backend in NO_VOLUME_KEYS_BACKENDS:
+            return NO_VOLUME_KEYS_MESSAGE
+        return None
+    if backend in NO_REMOTE_KEYS_BACKENDS:
+        return NO_REMOTE_KEYS_MESSAGE
+    return None
+
+
+def volume_keys_available() -> bool:
+    """Whether the active backend has volume and mute, for the
+    settings page."""
+    backend = display_control_backend()
+    return backend != 'none' and backend not in NO_VOLUME_KEYS_BACKENDS
+
 
 #: Toast wording per key: ``(label, what happened)``.
 _KEY_WORDING = {
@@ -214,19 +250,29 @@ _KEY_WORDING = {
 
 
 def press_display_key(key: cec.RemoteKey) -> tuple[bool, str]:
-    """Press a volume or channel key over CEC on every display with a
-    live link.
+    """Press a volume or channel key through the active backend.
 
-    Volume keys go to a soundbar or AV receiver when one answers on the
-    HDMI-CEC bus, otherwise to the TV; channel keys go to the TV.
-    Returns ``(ok, message)`` like :func:`set_display_power`. CEC
-    reports neither the volume nor the channel back, so success means
-    the key was acknowledged, not that anything changed: some TVs
-    ignore these keys from a playback device, and a channel key only
-    does something while the TV shows its own tuner.
+    Over HDMI-CEC the key goes to every display with a live link:
+    volume keys to a soundbar or AV receiver when one answers on the
+    bus, otherwise to the TV; channel keys to the TV. CEC reports
+    neither the volume nor the channel back, so success means the key
+    was acknowledged, not that anything changed: some TVs ignore these
+    keys from a playback device, and a channel key only does something
+    while the TV shows its own tuner.
+
+    Under Sharp/NEC control the volume keys step the display's volume
+    level by one and mute toggles its audio mute; there are no channel
+    keys. Returns ``(ok, message)`` like :func:`set_display_power`,
+    with the same wording for both backends.
     """
-    label, done = _KEY_WORDING[cec.RemoteKey(key)]
-    return _command_outcome(label, done, lambda: cec_client.press_key(key))
+    key = cec.RemoteKey(key)
+    label, done = _KEY_WORDING[key]
+    return _command_outcome(
+        label,
+        done,
+        lambda: cec_client.press_key(key),
+        NO_VOLUME_KEYS_MESSAGE if key in VOLUME_KEYS else None,
+    )
 
 
 def switch_display_input() -> tuple[bool, str]:
@@ -244,12 +290,18 @@ def switch_display_input() -> tuple[bool, str]:
 
 
 def _command_outcome(
-    label: str, done: str, command: Callable[[], tuple[int, int]]
+    label: str,
+    done: str,
+    command: Callable[[], tuple[int, int]],
+    unsupported: str | None = None,
 ) -> tuple[bool, str]:
     try:
         acknowledged, attempted = command()
     except cec_client.UnsupportedOperationError:
-        return False, f'{label} failed. {NO_REMOTE_KEYS_MESSAGE}'
+        return (
+            False,
+            f'{label} failed. {unsupported or NO_REMOTE_KEYS_MESSAGE}',
+        )
     except (
         cec_client.ViewerUnavailableError,
         cec_client.DisplayCommandError,

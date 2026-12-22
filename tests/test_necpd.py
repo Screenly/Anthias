@@ -500,6 +500,112 @@ def test_errors_never_import_the_extension() -> None:
     assert native.NecError in necpd.errors()
 
 
+# ---------------------------------------------------------------------------
+# Volume and mute, end to end
+# ---------------------------------------------------------------------------
+
+
+def _volume_display(level: int, muted: bool) -> FakeDisplay:
+    mute = 1 if muted else 2
+    return FakeDisplay(
+        dict(
+            [
+                _get(necpd.VOLUME_OPCODE, level, maximum=100),
+                *(
+                    _set(necpd.VOLUME_OPCODE, v, maximum=100)
+                    for v in (level - 1, level, level + 1)
+                    if 0 <= v <= 100
+                ),
+                _get(necpd.MUTE_OPCODE, mute, maximum=2),
+                _set(necpd.MUTE_OPCODE, 1, maximum=2),
+                _set(necpd.MUTE_OPCODE, 2, maximum=2),
+            ]
+        )
+    )
+
+
+def _writes(display: FakeDisplay) -> list[bytes]:
+    return [payload for kind, payload in display.requests if kind == b'E']
+
+
+@pytest.mark.parametrize(
+    ('level', 'up', 'written'),
+    [(40, True, 41), (40, False, 39), (100, True, 100), (0, False, 0)],
+)
+def test_step_volume_writes_one_step_within_range(
+    conf: dict[str, Any], level: int, up: bool, written: int
+) -> None:
+    display = _volume_display(level, muted=False)
+    conf['nec_display_target'] = display.target
+    try:
+        assert necpd.step_volume(up=up) == (1, 1)
+    finally:
+        display.close()
+    assert _writes(display) == [f'0062{written:04X}'.encode()]
+
+
+@pytest.mark.parametrize(('muted', 'written'), [(False, 1), (True, 2)])
+def test_toggle_mute_flips_the_display_mute(
+    conf: dict[str, Any], muted: bool, written: int
+) -> None:
+    display = _volume_display(40, muted=muted)
+    conf['nec_display_target'] = display.target
+    try:
+        assert necpd.toggle_mute() == (1, 1)
+    finally:
+        display.close()
+    assert _writes(display) == [f'008D{written:04X}'.encode()]
+
+
+@pytest.mark.parametrize('command', [necpd.toggle_mute, necpd.step_volume])
+def test_volume_on_a_display_without_audio_is_an_error(
+    conf: dict[str, Any], display: FakeDisplay, command: Any
+) -> None:
+    # HEALTHY answers neither opcode: the result code is "unsupported".
+    conf['nec_display_target'] = display.target
+    with pytest.raises(native.NecNotSupportedError):
+        command() if command is necpd.toggle_mute else command(up=True)
+    assert _writes(display) == []
+
+
+def test_volume_preempts_a_running_snapshot(conf: dict[str, Any]) -> None:
+    conf['nec_display_target'] = '/dev/ttyS0'
+    with (
+        mock.patch.object(necpd, '_preempt_diagnostics') as preempt,
+        mock.patch.object(necpd, '_run', return_value=(1, 1)),
+    ):
+        necpd.step_volume(up=True)
+        necpd.toggle_mute()
+    assert preempt.call_count == 2
+
+
+def test_viewer_presses_volume_keys_on_a_nec_display(
+    conf: dict[str, Any],
+) -> None:
+    """The viewer's ``display_key_*`` handler with the NEC backend
+    active answers like CEC's, so the server needs no NEC branch."""
+    import anthias_viewer as viewer
+
+    display = _volume_display(40, muted=False)
+    conf['nec_display_target'] = display.target
+    try:
+        with (
+            mock.patch.object(
+                display_backend,
+                'active',
+                return_value=display_backend.NecBackend(),
+            ),
+            mock.patch.object(viewer, 'reply_sender') as sender,
+        ):
+            viewer._reply_display_key('corr', cec.RemoteKey.VOLUME_UP)
+    finally:
+        display.close()
+    assert sender.send.call_args.args == (
+        'corr',
+        {'acknowledged': 1, 'attempted': 1},
+    )
+
+
 def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:
     conf['nec_display_target'] = '/dev/ttyS0'
     conf['nec_monitor_id'] = ' 7 '

@@ -7,6 +7,7 @@ slug: "sharp-nec-displays"
 Set up Anthias digital signage on a compatible Sharp/NEC display with a Raspberry Pi Compute Module 3 (CM3), 3+ (CM3+), or 4 (CM4). Start by flashing Raspberry Pi OS to the module's onboard storage, then install Anthias and enable the display's internal serial connection. If Anthias is already installed, jump to [Enable Sharp/NEC monitor control](#enable-sharpnec-monitor-control).
 
 - **Native power control.** Use the power buttons and schedule in **Settings** to switch the display between on and standby.
+- **Volume and mute.** Turn the display's volume up or down, or mute it, from **Settings** or the API, just as you would over HDMI-CEC.
 - **Display health.** The display reports its temperatures, fans, self-diagnosis results, operating hours, model, serial number and firmware. You'll find them on the **System Info** page and through the API.
 
 The same commands work over a display's RS-232C port or its LAN control port, so you can also point Anthias at a Sharp/NEC display it isn't plugged into.

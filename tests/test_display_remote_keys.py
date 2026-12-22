@@ -22,6 +22,7 @@ from anthias_server.lib import (
     diagnostics,
     display_backend,
     display_telemetry,
+    necpd,
 )
 
 
@@ -107,9 +108,29 @@ def test_cec_backend_presses_the_key() -> None:
     press.assert_called_once_with(cec.RemoteKey.CHANNEL_UP)
 
 
-def test_nec_backend_has_no_remote_keys() -> None:
+@pytest.mark.parametrize(
+    'key', [cec.RemoteKey.CHANNEL_UP, cec.RemoteKey.CHANNEL_DOWN]
+)
+def test_nec_backend_has_no_channel_keys(key: cec.RemoteKey) -> None:
     with pytest.raises(display_backend.UnsupportedOperationError):
-        display_backend.NecBackend().press_key(cec.RemoteKey.VOLUME_UP)
+        display_backend.NecBackend().press_key(key)
+
+
+@pytest.mark.parametrize(
+    ('key', 'call'),
+    [
+        (cec.RemoteKey.VOLUME_UP, ('step_volume', {'up': True})),
+        (cec.RemoteKey.VOLUME_DOWN, ('step_volume', {'up': False})),
+        (cec.RemoteKey.MUTE, ('toggle_mute', {})),
+    ],
+)
+def test_nec_backend_sets_volume_and_mute(
+    key: cec.RemoteKey, call: tuple[str, dict[str, bool]]
+) -> None:
+    name, kwargs = call
+    with mock.patch.object(necpd, name, return_value=(1, 1)) as command:
+        assert display_backend.NecBackend().press_key(key) == (1, 1)
+    command.assert_called_once_with(**kwargs)
 
 
 def test_unavailable_backend_refuses_remote_keys() -> None:
@@ -167,7 +188,7 @@ def test_viewer_reports_a_failed_key_press() -> None:
 
 def test_viewer_marks_unsupported_backends() -> None:
     payload = _viewer_reply(
-        display_backend.NecBackend(), cec.RemoteKey.VOLUME_UP
+        display_backend.NecBackend(), cec.RemoteKey.CHANNEL_UP
     )
     assert payload['unsupported'] is True
     assert 'Sharp/NEC' in payload['error']
@@ -372,15 +393,76 @@ def test_api_returns_503_without_display_control(
 
 
 @pytest.mark.django_db
-def test_api_returns_409_for_sharp_nec(api_client: APIClient) -> None:
+@pytest.mark.parametrize('action', ['up', 'down'])
+def test_api_channel_keys_return_409_for_sharp_nec(
+    api_client: APIClient, action: str
+) -> None:
     with (
         mock.patch(f'{_MIXINS}.cec_available', return_value=True),
         mock.patch(f'{_MIXINS}.display_control_backend', return_value='nec'),
         mock.patch(f'{_MIXINS}.press_display_key') as press,
     ):
-        response = _post(api_client, 'api:display_volume_v2', 'down')
+        response = _post(api_client, 'api:display_channel_v2', action)
     assert response.status_code == status.HTTP_409_CONFLICT
-    assert 'Sharp/NEC' in response.data['message']
+    assert response.data == {'message': diagnostics.NO_REMOTE_KEYS_MESSAGE}
+    press.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_api_input_returns_409_for_sharp_nec(api_client: APIClient) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value='nec'),
+        mock.patch(f'{_MIXINS}.switch_display_input') as switch,
+    ):
+        response = api_client.post(reverse('api:display_input_v2'))
+    assert response.status_code == status.HTTP_409_CONFLICT
+    switch.assert_not_called()
+
+
+_VOLUME_ROUTES = [r for r in _ROUTES if r[0] == 'api:display_volume_v2']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('backend', ['cec', 'nec'])
+@pytest.mark.parametrize(('route', 'action', 'key'), _VOLUME_ROUTES)
+def test_api_volume_goes_through_the_active_backend(
+    api_client: APIClient,
+    backend: str,
+    route: str,
+    action: str,
+    key: cec.RemoteKey,
+) -> None:
+    """CEC and Sharp/NEC share the route, the viewer round trip and
+    the response: only the viewer's backend differs."""
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value=backend),
+        mock.patch.object(
+            cec_client, 'press_key', return_value=(1, 1)
+        ) as press,
+    ):
+        response = _post(api_client, route, action)
+    assert response.status_code == status.HTTP_200_OK
+    label, done = diagnostics._KEY_WORDING[key]
+    assert response.data == {'message': f'{label}: {done} on 1 display.'}
+    press.assert_called_once_with(key)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('backend', ['samsung', 'lg'])
+@pytest.mark.parametrize('action', ['up', 'down', 'mute'])
+def test_api_volume_returns_409_for_samsung_and_lg(
+    api_client: APIClient, backend: str, action: str
+) -> None:
+    with (
+        mock.patch(f'{_MIXINS}.cec_available', return_value=True),
+        mock.patch(f'{_MIXINS}.display_control_backend', return_value=backend),
+        mock.patch(f'{_MIXINS}.press_display_key') as press,
+    ):
+        response = _post(api_client, 'api:display_volume_v2', action)
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.data == {'message': diagnostics.NO_VOLUME_KEYS_MESSAGE}
     press.assert_not_called()
 
 
@@ -437,7 +519,12 @@ def test_settings_button_presses_the_key(
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ('action', 'available', 'backend'),
-    [('louder', True, 'cec'), ('up', False, 'cec'), ('up', True, 'nec')],
+    [
+        ('louder', True, 'cec'),
+        ('up', False, 'cec'),
+        ('up', True, 'samsung'),
+        ('mute', True, 'lg'),
+    ],
 )
 def test_settings_key_is_refused(
     client: Client, action: str, available: bool, backend: str
@@ -458,14 +545,54 @@ def test_settings_key_is_refused(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(('backend', 'shown'), [('cec', True), ('nec', False)])
-def test_settings_page_shows_keys_only_for_cec(
-    client: Client, backend: str, shown: bool
+@pytest.mark.parametrize('backend', ['cec', 'nec'])
+@pytest.mark.parametrize(
+    ('route', 'action', 'key'),
+    [
+        ('anthias_app:settings_display_volume', 'up', 'volume_up'),
+        ('anthias_app:settings_display_volume', 'mute', 'mute'),
+    ],
+)
+def test_settings_volume_buttons_work_for_cec_and_nec(
+    client: Client, backend: str, route: str, action: str, key: str
+) -> None:
+    from django.contrib.messages import get_messages
+
+    with (
+        mock.patch(f'{_VIEWS}.cec_available', return_value=True),
+        mock.patch(f'{_VIEWS}.display_control_backend', return_value=backend),
+        mock.patch.object(
+            cec_client, 'press_key', return_value=(1, 1)
+        ) as press,
+    ):
+        response = client.post(reverse(route, kwargs={'action': action}))
+    assert response.status_code == 302
+    press.assert_called_once_with(cec.RemoteKey(key))
+    label, done = diagnostics._KEY_WORDING[cec.RemoteKey(key)]
+    assert [str(m) for m in get_messages(response.wsgi_request)] == [
+        f'{label}: {done} on 1 display.'
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('backend', 'available', 'volume', 'cec_only'),
+    [
+        ('cec', True, True, True),
+        ('nec', True, True, False),
+        ('samsung', True, False, False),
+        ('lg', True, False, False),
+        ('cec', False, False, False),
+        ('nec', False, False, False),
+    ],
+)
+def test_settings_page_shows_the_controls_the_backend_has(
+    client: Client, backend: str, available: bool, volume: bool, cec_only: bool
 ) -> None:
     with (
         mock.patch(
             'anthias_server.app.page_context.diagnostics.cec_available',
-            return_value=True,
+            return_value=available,
         ),
         mock.patch(
             'anthias_server.app.page_context.diagnostics.'
@@ -476,11 +603,13 @@ def test_settings_page_shows_keys_only_for_cec(
         response = client.get(reverse('anthias_app:settings'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert ('Switch to Anthias' in body) is shown
-    assert (reverse('anthias_app:settings_display_input') in body) is shown
+    for action in ('up', 'down', 'mute'):
+        url = reverse('anthias_app:settings_display_volume', args=[action])
+        assert (url in body) is volume
+    assert ('Switch to Anthias' in body) is cec_only
     assert (
         reverse('anthias_app:settings_display_channel', args=['up']) in body
-    ) is shown
+    ) is cec_only
 
 
 # ---------------------------------------------------------------------------

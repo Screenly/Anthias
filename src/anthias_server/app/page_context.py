@@ -917,10 +917,12 @@ def device_settings() -> dict[str, Any]:
         # settings render.
         'cec_available': diagnostics.cec_available(),
         'display_power_problem': diagnostics.get_display_power_problem(),
-        # Input switching and remote keys exist only on the CEC backend.
+        # Input switching and channel keys exist only on the CEC
+        # backend; volume and mute on CEC and Sharp/NEC.
         'display_remote_keys_available': (
             diagnostics.display_control_backend() == 'cec'
         ),
+        'display_volume_available': diagnostics.volume_keys_available(),
         'remote_volume_buttons': (
             ('down', 'ti-volume-2', 'Volume down'),
             ('up', 'ti-volume', 'Volume up'),
