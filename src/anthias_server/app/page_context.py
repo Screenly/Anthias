@@ -441,7 +441,8 @@ def _display_health() -> dict[str, Any]:
         rows.append((label, str(value), level))
 
     if isinstance(data, dict) and data:
-        add('Power', data.get('power'))
+        power = data.get('power')
+        add('Power', power.capitalize() if isinstance(power, str) else power)
         add('Model', data.get('model'))
         add('Serial number', data.get('serial_number'))
         firmware = data.get('firmware')
@@ -481,8 +482,15 @@ def _display_health() -> dict[str, Any]:
             hours = data.get(key)
             if isinstance(hours, int | float):
                 add(label, f'{hours:,.1f}')
+        _setting_rows(data, add)
         add('Input signal', data.get('timing'))
         add('Display IP', data.get('lan_ip'))
+        mac = data.get('lan_mac')
+        if isinstance(mac, str):
+            # The display reports 74-3A-65-...; show it like the
+            # player's own MAC address.
+            add('Display MAC address', mac.replace('-', ':').lower())
+        add('Display clock', data.get('clock'))
     return {
         'backend': backend,
         'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
@@ -493,6 +501,88 @@ def _display_health() -> dict[str, Any]:
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }
+
+
+def _display_power_label(value: str | None) -> str | None:
+    """The stored display power state in words. ``True``/``False`` are
+    the published API values (``str()`` of a bool) and stay as they are
+    there; the page says On / Standby. Diagnostic strings pass through.
+    """
+    return {'True': 'On', 'False': 'Standby'}.get(value or '', value)
+
+
+#: Sharp/NEC picture and sound settings, in the order shown.
+_NEC_SETTINGS = (
+    ('input', 'Input'),
+    ('brightness', 'Brightness'),
+    ('volume', 'Volume'),
+    ('mute', 'Audio mute'),
+    ('screen_mute', 'Screen mute'),
+    ('power_save', 'Power save'),
+)
+
+#: Compute Module slot settings, in the order shown.
+_NEC_COMPUTE_MODULE = (
+    ('power_supply', 'Compute Module power'),
+    ('auto_power_on', 'Compute Module auto power on'),
+    ('monitor_control', 'Monitor control'),
+    ('shutdown_signal', 'Shutdown signal'),
+    ('ir_signal', 'IR signal'),
+    ('watchdog_enable', 'Watchdog timer'),
+)
+
+#: NEC's names for the mute settings read as commands ("Unmute"); the
+#: card states the setting instead.
+_MUTE_STATES = {'Mute': 'On', 'Unmute': 'Off'}
+
+
+def _setting_value(key: str, setting: Any) -> str | None:
+    """A Sharp/NEC setting as the card shows it, or ``None`` to leave
+    the row out (an error, or nothing readable).
+
+    necpd reports ``{value, max, text?}``, or for a setting the display
+    hides or sets itself, ``{text}`` with ``locked``/``automatic``.
+    """
+    if not isinstance(setting, dict) or 'error' in setting:
+        return None
+    text = setting.get('text')
+    if key == 'mute' and text in _MUTE_STATES:
+        return _MUTE_STATES[text]
+    if isinstance(text, str) and text:
+        return text
+    value, maximum = setting.get('value'), setting.get('max')
+    if not isinstance(value, int):
+        return None
+    if maximum == 100:
+        return f'{value}%'
+    if isinstance(maximum, int) and maximum > 0:
+        return f'{value} of {maximum}'
+    return str(value)
+
+
+def _setting_rows(data: dict[str, Any], add: Any) -> None:
+    """Picture, sound and Compute Module rows from a Sharp/NEC report."""
+    settings = data.get('settings')
+    if isinstance(settings, dict):
+        for key, label in _NEC_SETTINGS:
+            add(label, _setting_value(key, settings.get(key)))
+    module = data.get('compute_module')
+    if not isinstance(module, dict):
+        return
+    locked = False
+    for key, label in _NEC_COMPUTE_MODULE:
+        setting = module.get(key)
+        if isinstance(setting, dict) and setting.get('locked'):
+            # One row for the whole Service Menu rather than one
+            # "hidden" per field.
+            locked = True
+            continue
+        add(label, _setting_value(key, setting))
+    if locked:
+        add(
+            'Compute Module service menu',
+            'Locked (Setting Lock is on), so its settings are hidden',
+        )
 
 
 def _temperature_scale() -> str:
@@ -701,7 +791,7 @@ def system_info() -> dict[str, Any]:
             'timezone_label': tz_name.replace('_', ' '),
             'offset': format_utc_offset(now_local),
         },
-        'display_power': _redis.get('display_power'),
+        'display_power': _display_power_label(_redis.get('display_power')),
         'display_power_problem': diagnostics.get_display_power_problem(),
         'resolution': _resolved_resolution(),
         'device_model': device_model,
