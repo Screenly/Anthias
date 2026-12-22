@@ -648,6 +648,11 @@ def test_settings_key_buttons_post_in_place_one_at_a_time(
         6 if backend == 'cec' else 3
     )
     assert 'x-data="{ busy: false }"' in body
+    # Set once the request is sent (nothing can cancel it after that)
+    # and cleared on after-request, which htmx fires for every sent
+    # request: reply, error, abort or timeout.
+    assert '@htmx:before-send="busy = true"' in body
+    assert '@htmx:after-request="busy = false"' in body
     assert 'The outcome will appear as a toast' not in body
     assert 'A message shows whether each one worked.' in body
 

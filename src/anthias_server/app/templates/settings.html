@@ -574,7 +574,11 @@
     marked disabled (the .disabled class and aria-disabled, not the
     disabled attribute, which would take focus away), clicks are
     ignored and hx-sync drops any that slip through, so one press is
-    one change: mute can't be toggled twice by a double click.
+    one change: mute can't be toggled twice by a double click. busy is
+    set on before-send, once nothing can cancel the request any more,
+    because htmx ends every request it sends with after-request: on a
+    reply, an error, an abort or a timeout. A request hx-sync drops
+    never gets as far as either event.
   {% endcomment %}
   <section class="settings-section mt-4">
     <header>
@@ -602,7 +606,7 @@
         class="settings-section__actions"
         id="display-keys"
         x-data="{ busy: false }"
-        @htmx:before-request="busy = true"
+        @htmx:before-send="busy = true"
         @htmx:after-request="busy = false"
       >
         {% if display_remote_keys_available %}
