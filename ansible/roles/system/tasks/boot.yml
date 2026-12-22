@@ -4,6 +4,27 @@
     system_config_path: "{{ '/boot/config.txt' if ansible_facts['distribution_major_version'] | int <= 11 else '/boot/firmware/config.txt' }}"
     system_cmdline_path: "{{ '/boot/cmdline.txt' if ansible_facts['distribution_major_version'] | int <= 11 else '/boot/firmware/cmdline.txt' }}"
 
+# Sharp/NEC displays with a Compute Module slot wire the module's GPIO
+# 14/15 UART to the display's control input (see
+# src/anthias_server/lib/necpd.py). The firmware has no config.txt
+# filter for a CM3 alone ([pi3] covers every Pi 3 and the CM3), and the
+# kernel console must stay off that UART on any Compute Module, so the
+# templates need the board model.
+- name: Read the board model
+  ansible.builtin.slurp:
+    src: /proc/device-tree/model
+  register: system_board_model_raw
+  failed_when: false
+
+- name: Detect a Compute Module
+  ansible.builtin.set_fact:
+    # 0: not a Compute Module; 1 for the unnumbered first generation.
+    system_compute_module: >-
+      {{ (system_board_model | regex_search('Compute Module (\d+)', '\1') or ['1'])[0] | int
+         if 'Compute Module' in system_board_model else 0 }}
+  vars:
+    system_board_model: "{{ (system_board_model_raw.content | default('') | b64decode).replace('\u0000', '') }}"
+
 # Render config.txt from a vanilla template that owns the whole file.
 # Pi firmware sections ([cm4], [cm5], etc.) handle per-model variants
 # at boot time, so the template stays mostly static; the only Jinja
