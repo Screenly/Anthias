@@ -5608,6 +5608,24 @@ def _row(card: str, label: str) -> str:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('power', 'expected'),
+    [
+        ('on', 'On'),
+        ('off', 'Off'),
+        ('standby', 'Standby'),
+        ('No Sharp/NEC display detected', 'No Sharp/NEC display detected'),
+        ('CEC error', 'CEC error'),
+    ],
+)
+def test_display_health_card_power_label(
+    client: Client, power: str, expected: str
+) -> None:
+    card = _system_info_with_display({'power': power}, client)
+    assert _row(card, 'Power') == expected
+
+
+@pytest.mark.django_db
 def test_display_health_card_shows_nec_settings(client: Client) -> None:
     # As a V404 reports them, with necpd's automatic brightness.
     card = _system_info_with_display(

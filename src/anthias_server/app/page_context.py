@@ -442,7 +442,10 @@ def _display_health() -> dict[str, Any]:
 
     if isinstance(data, dict) and data:
         power = data.get('power')
-        add('Power', power.capitalize() if isinstance(power, str) else power)
+        if isinstance(power, str):
+            labels = {'on': 'On', 'off': 'Off', 'standby': 'Standby'}
+            power = labels.get(power, power)
+        add('Power', power)
         add('Model', data.get('model'))
         add('Serial number', data.get('serial_number'))
         firmware = data.get('firmware')
