@@ -4,7 +4,7 @@ members = ["anthias_display", "anthias_host_agent", "anthias_native"]
 exclude = ["fuzz"]
 
 [workspace.dependencies]
-necpd = { version = "2026.12.3", git = "https://github.com/Screenly-Labs/necpd", tag = "v2026.12.3", default-features = false }
+necpd = { version = "2026.12.4", git = "https://github.com/Screenly-Labs/necpd", tag = "v2026.12.4", default-features = false }
 samsung-rs = { version = "2026.12.0", git = "https://github.com/Screenly-Labs/samsung-rs", tag = "v2026.12.0", default-features = false }
 # lg-rs has no release tag yet; pinned to the master commit that merged
 # its last feature PR.
