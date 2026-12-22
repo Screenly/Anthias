@@ -7,9 +7,12 @@ atomic JSON write on the shared ``resin-data`` volume, mounted at
 ``/data`` here, carrying the SSID actually on the air, the per-run
 passphrase, the join payload and the portal's address.
 
-**Its presence is the liveness signal.** wifi-connect writes it once a
-run has committed to raising the access point and removes it when the
-run ends, on every exit. The ``--qr-output`` files are not used for
+**``portal_active: true`` is the liveness signal.** wifi-connect writes
+such a file once a run has committed to raising the access point and
+removes it when the run ends, on every exit. (Since schema 2 the file
+can also exist with ``portal_active: false`` and an ``unavailable``
+reason, on a device that can never host a portal; see
+``read_setup_unavailable``.) The ``--qr-output`` files are not used for
 this: before 2026.12.0 they were written *before* the portal's own
 preflight decided whether a portal was needed, so a device that turned
 out to be online had them too. Newer releases publish them only once
@@ -80,10 +83,6 @@ QR_DIRECTORY = Path('/data/hotspot')
 
 QR_SVG_FILENAME = 'wifi-connect-qr.svg'
 STATE_FILENAME = 'state.json'
-# Written by wifi-connect's --status-file (2026.12.1+) when a run ends
-# because this device can never host a setup portal; see
-# ``read_setup_unavailable``.
-STATUS_FILENAME = 'status.json'
 
 PORTAL_URL = f'http://{DEFAULT_PORTAL_GATEWAY}:{DEFAULT_PORTAL_PORT}/'  # NOSONAR (S5332)
 
@@ -91,8 +90,10 @@ PORTAL_URL = f'http://{DEFAULT_PORTAL_GATEWAY}:{DEFAULT_PORTAL_PORT}/'  # NOSONA
 # removed field or one that changes meaning, and promises that added
 # fields will not, so a higher number is read rather than refused: a
 # screen that shows the passphrase is worth more than one that is
-# correct about a version.
-STATE_SCHEMA = 1
+# correct about a version. 2 added the ``portal_active: false`` file
+# read by ``read_setup_unavailable``; ``read_portal_state`` already
+# refused it.
+STATE_SCHEMA = 2
 
 # How many missed beats before a state file is a leftover rather than a
 # live portal. The interval itself comes from the file, so upstream can
@@ -150,19 +151,13 @@ class PortalState(NamedTuple):
     interface: str
 
 
-def read_portal_state(directory: Path | None = None) -> PortalState | None:
-    """Read wifi-connect's state file.
+def _read_state_document(path: Path) -> dict[str, object] | None:
+    """wifi-connect's state file as a JSON object, or ``None``.
 
-    ``None`` when no portal run is live: either the file was never
-    written (a device that has not been offline since the volume was
-    created) or the run that wrote it has ended and removed it.
-
-    Never raises. A missing file is the ordinary case, and a malformed
-    one is worth a log line and a setup screen without credentials
-    rather than a 500 on the only page a stranded device can show.
+    Shared by ``read_portal_state`` and ``read_setup_unavailable``: the
+    same file answers both, told apart by ``portal_active``. Never
+    raises; a missing file is the ordinary case.
     """
-    path = (directory or QR_DIRECTORY) / STATE_FILENAME
-
     try:
         if path.stat().st_size > _MAX_STATE_BYTES:
             logger.warning(
@@ -180,6 +175,24 @@ def read_portal_state(directory: Path | None = None) -> PortalState | None:
 
     if not isinstance(document, dict):
         logger.warning('%s is not a JSON object.', path)
+        return None
+    return document
+
+
+def read_portal_state(directory: Path | None = None) -> PortalState | None:
+    """Read wifi-connect's state file.
+
+    ``None`` when no portal run is live: either the file was never
+    written (a device that has not been offline since the volume was
+    created) or the run that wrote it has ended and removed it.
+
+    Never raises. A missing file is the ordinary case, and a malformed
+    one is worth a log line and a setup screen without credentials
+    rather than a 500 on the only page a stranded device can show.
+    """
+    path = (directory or QR_DIRECTORY) / STATE_FILENAME
+    document = _read_state_document(path)
+    if document is None:
         return None
 
     # The field exists so that a partial or substituted file fails
@@ -249,57 +262,49 @@ class SetupUnavailable(NamedTuple):
 def read_setup_unavailable(
     directory: Path | None = None,
 ) -> SetupUnavailable | None:
-    """Read wifi-connect's status file: is setup impossible here?
+    """Read wifi-connect's state file: is setup impossible here?
 
     The counterpart to ``read_portal_state`` for the runs that never
     get that far. An adapter whose driver cannot run as an access point
     (rtl8xxxu, Screenly-Labs/wifi-connect WIFI-CONNECT-C), no adapter,
     an unmanaged one or a blocked radio ends wifi-connect in preflight
-    with exit 3 or 4, before any state file exists -- so without this,
-    the splash page promises WiFi setup instructions that never come.
+    with exit 3 or 4. Since state file schema 2, that run writes the
+    state file with ``portal_active: false`` and an ``unavailable``
+    object saying why -- without it, the splash page promises WiFi
+    setup instructions that never come.
 
-    Unlike the state file, this one is left in place after the run: it
-    describes the hardware, not a process, and wifi-connect removes it
-    as soon as a run finds a radio able to host a portal. So there is
-    no heartbeat to check.
+    That file is left in place after the run: it describes the
+    hardware, not a process, and wifi-connect removes or replaces it as
+    soon as a run finds a radio able to host a portal. So there is no
+    heartbeat to check.
 
-    ``None`` when there is no such file (the ordinary case, and every
-    wifi-connect older than the field), or when it is unusable. Never
-    raises, for the same reason as ``read_portal_state``.
+    ``None`` when the file is absent, describes a portal, or is
+    unusable -- and on every wifi-connect older than the field, which
+    never writes it. Never raises, for the same reason as
+    ``read_portal_state``.
     """
-    path = (directory or QR_DIRECTORY) / STATUS_FILENAME
-
-    try:
-        if path.stat().st_size > _MAX_STATE_BYTES:
-            logger.warning(
-                'Ignoring %s: %s bytes is far larger than a status file.',
-                path,
-                path.stat().st_size,
-            )
-            return None
-        document = json.loads(path.read_text(encoding='utf-8'))
-    except OSError:
-        return None
-    except ValueError:
-        logger.warning('Could not parse %s as JSON.', path, exc_info=True)
+    path = (directory or QR_DIRECTORY) / STATE_FILENAME
+    document = _read_state_document(path)
+    if document is None:
         return None
 
-    if not isinstance(document, dict):
-        logger.warning('%s is not a JSON object.', path)
+    # A live portal's file says ``true`` here; anything but an explicit
+    # ``false`` is not a claim that setup is impossible.
+    if document.get('portal_active') is not False:
         return None
 
-    # Written out by wifi-connect so that parsing a file is never taken
-    # as the answer by itself, the same way ``portal_active`` is.
-    if document.get('portal_possible') is not False:
+    unavailable = document.get('unavailable')
+    if not isinstance(unavailable, dict):
+        logger.warning('%s says no portal is up but not why.', path)
         return None
 
-    code = document.get('code')
+    code = unavailable.get('code')
     if not isinstance(code, str) or not code:
-        logger.warning('%s carries no code.', path)
+        logger.warning('%s carries no unavailable code.', path)
         return None
 
     def _text(key: str) -> str | None:
-        value = document.get(key)
+        value = unavailable.get(key)
         return value if isinstance(value, str) and value else None
 
     message = _text('message') or 'WiFi setup is not available.'

@@ -265,15 +265,20 @@ def test_a_state_file_with_no_heartbeat_is_trusted(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# read_setup_unavailable: wifi-connect's --status-file contract
+# read_setup_unavailable: the state file of a device that cannot host
+# a portal (wifi-connect state file schema 2)
 # ---------------------------------------------------------------------------
 
+_UNAVAILABLE_KEYS = {'code', 'message', 'interface', 'driver', 'exit_code'}
 
-def _status_document(**overrides: object) -> dict[str, object]:
-    """A status file as wifi-connect writes one for WIFI-CONNECT-C."""
-    document: dict[str, object] = {
-        'schema': 1,
-        'portal_possible': False,
+
+def _unavailable_document(**overrides: object) -> dict[str, object]:
+    """The state file wifi-connect writes for WIFI-CONNECT-C.
+
+    Overrides named after a field of ``unavailable`` go there; the rest
+    replace top-level fields.
+    """
+    unavailable: dict[str, object] = {
         'code': 'ap-unsupported',
         'message': (
             'the WiFi adapter wlan0 cannot operate as an access point '
@@ -282,15 +287,21 @@ def _status_document(**overrides: object) -> dict[str, object]:
         'interface': 'wlan0',
         'driver': 'rtl8xxxu',
         'exit_code': 4,
+    }
+    document: dict[str, object] = {
+        'schema': 2,
+        'portal_active': False,
+        'unavailable': unavailable,
         'observed_at_unix': int(time.time()),
     }
-    document.update(overrides)
+    for key, value in overrides.items():
+        (unavailable if key in _UNAVAILABLE_KEYS else document)[key] = value
     return document
 
 
 def _write_status(directory: Path, **overrides: object) -> None:
-    (directory / wifi_connect.STATUS_FILENAME).write_text(
-        json.dumps(_status_document(**overrides))
+    (directory / wifi_connect.STATE_FILENAME).write_text(
+        json.dumps(_unavailable_document(**overrides))
     )
 
 
@@ -349,37 +360,56 @@ def test_an_unknown_code_falls_back_to_wifi_connects_message(
     assert status.hint.startswith('No country is set.')
 
 
-def test_a_status_file_that_allows_a_portal_is_ignored(
+def test_a_live_portals_state_file_is_not_unavailable(
     tmp_path: Path,
 ) -> None:
-    _write_status(tmp_path, portal_possible=True)
-    assert wifi_connect.read_setup_unavailable(tmp_path) is None
-
-    _write_status(tmp_path, portal_possible=None)
+    _write_state(tmp_path)
     assert wifi_connect.read_setup_unavailable(tmp_path) is None
 
 
-def test_a_status_file_without_a_code_is_ignored(tmp_path: Path) -> None:
+def test_only_an_explicit_false_claims_setup_is_impossible(
+    tmp_path: Path,
+) -> None:
+    _write_status(tmp_path, portal_active=None)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+def test_an_unavailable_state_file_is_not_a_portal(tmp_path: Path) -> None:
+    """The other reader must keep refusing it: no SSID, no setup screen."""
+    _write_status(tmp_path)
+    assert wifi_connect.read_portal_state(tmp_path) is None
+
+
+def test_no_portal_without_a_reason_is_ignored(tmp_path: Path) -> None:
+    _write_status(tmp_path, unavailable=None)
+    assert wifi_connect.read_setup_unavailable(tmp_path) is None
+
+
+def test_an_unavailable_state_without_a_code_is_ignored(
+    tmp_path: Path,
+) -> None:
     _write_status(tmp_path, code='')
     assert wifi_connect.read_setup_unavailable(tmp_path) is None
 
 
 @pytest.mark.parametrize('contents', ['{not json', '[]', '"x"'])
-def test_a_malformed_status_file_is_not_an_error(
+def test_a_malformed_state_file_is_not_unavailable(
     tmp_path: Path, contents: str
 ) -> None:
-    (tmp_path / wifi_connect.STATUS_FILENAME).write_text(contents)
+    (tmp_path / wifi_connect.STATE_FILENAME).write_text(contents)
     assert wifi_connect.read_setup_unavailable(tmp_path) is None
 
 
-def test_an_implausibly_large_status_file_is_ignored(tmp_path: Path) -> None:
-    (tmp_path / wifi_connect.STATUS_FILENAME).write_text(
-        json.dumps(_status_document(message='x' * 70_000))
+def test_an_implausibly_large_unavailable_state_is_ignored(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / wifi_connect.STATE_FILENAME).write_text(
+        json.dumps(_unavailable_document(message='x' * 70_000))
     )
     assert wifi_connect.read_setup_unavailable(tmp_path) is None
 
 
-def test_the_status_file_carries_no_heartbeat_and_needs_none(
+def test_an_unavailable_state_needs_no_heartbeat(
     tmp_path: Path,
 ) -> None:
     """It describes the hardware, not a process, and outlives the run."""
@@ -612,20 +642,6 @@ def test_compose_qr_directory_matches_this_module(
     assert f'WIFI_CONNECT_STATE_FILE={state_path}' in body, (
         f'{template_name} and anthias_server.lib.wifi_connect disagree '
         f'about where the portal state file lives'
-    )
-
-
-@pytest.mark.parametrize('template_name', COMPOSE_TEMPLATES + BALENA_TEMPLATES)
-def test_compose_status_file_matches_this_module(template_name: str) -> None:
-    """A status file written where nobody reads it is a splash that keeps
-    promising WiFi setup on a device that will never offer it."""
-    service = _service_block(
-        (REPO_ROOT / template_name).read_text(), 'anthias-wifi-connect'
-    )
-    status_path = wifi_connect.QR_DIRECTORY / wifi_connect.STATUS_FILENAME
-    assert f'WIFI_CONNECT_STATUS_FILE={status_path}' in service, (
-        f'{template_name} and anthias_server.lib.wifi_connect disagree '
-        f'about where the status file lives'
     )
 
 

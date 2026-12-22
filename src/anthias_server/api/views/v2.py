@@ -508,7 +508,7 @@ class NetworkIpAddressesViewV2(APIView):
     def get(self, request: Request) -> Response:
         # The splash page's "no network yet" hint promises WiFi setup is
         # on its way; on a device whose adapter cannot host the setup
-        # network, wifi-connect says so in a small file on the shared
+        # network, wifi-connect says so in its state file on the shared
         # volume, and the splash shows that instead. A single stat on
         # the ordinary path, so it stays within this endpoint's budget.
         unavailable = wifi_connect.read_setup_unavailable()
