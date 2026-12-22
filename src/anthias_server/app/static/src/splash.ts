@@ -6,8 +6,18 @@
 
 import QRCode from 'qrcode'
 
+interface WifiSetupUnavailable {
+  code?: string
+  hint?: string
+}
+
 interface IpResponse {
   ip_addresses?: string[]
+  // Set when wifi-connect has reported that this device cannot host the
+  // WiFi setup network at all (e.g. an adapter without access-point
+  // mode). The "setup instructions will appear" hint would then be a
+  // promise nobody keeps, so the page says why instead.
+  wifi_setup_unavailable?: WifiSetupUnavailable | null
 }
 
 interface SplashGlobal {
@@ -37,6 +47,10 @@ let lastSig = ''
 // its first boot, waiting for the WiFi setup network to come up.
 const stillLookingAfterMs = 15 * 1000
 let stillLooking = false
+// wifi-connect's explanation, while it says setup cannot happen here.
+let unavailableHint = ''
+const defaultHint = noNetworkHint?.textContent ?? ''
+const defaultDetecting = detectingText?.textContent ?? ''
 
 function svgFor(url: string): Promise<string> {
   // Browser build of `qrcode` only emits SVG from `toString`. Margin 1
@@ -55,9 +69,23 @@ function showStillLooking(): void {
   if (noNetworkHint) noNetworkHint.hidden = false
 }
 
+// No waiting period here: the device has already told us WiFi setup is
+// not coming, and the person in front of it should hear that now
+// rather than after a pulse that suggests otherwise.
+function showSetupUnavailable(): void {
+  if (detectingText) detectingText.textContent = 'No network'
+  if (noNetworkHint) {
+    noNetworkHint.textContent = unavailableHint
+    noNetworkHint.hidden = false
+  }
+}
+
 function showEmpty(): void {
   if (detecting) detecting.hidden = false
-  if (stillLooking) showStillLooking()
+  if (detectingText) detectingText.textContent = defaultDetecting
+  if (noNetworkHint) noNetworkHint.textContent = defaultHint
+  if (unavailableHint) showSetupUnavailable()
+  else if (stillLooking) showStillLooking()
   if (ready) ready.hidden = true
   if (prompt) prompt.hidden = true
   if (list) list.innerHTML = ''
@@ -95,10 +123,11 @@ async function paintQr(url: string): Promise<void> {
   }
 }
 
-async function render(ips: string[]): Promise<void> {
-  const sig = ips.join('|')
+async function render(ips: string[], hint: string): Promise<void> {
+  const sig = `${ips.join('|')}#${hint}`
   if (sig === lastSig) return
   lastSig = sig
+  unavailableHint = hint
 
   if (!ips.length) {
     showEmpty()
@@ -114,8 +143,17 @@ function poll(): void {
   const url = g.__splashIpsUrl
   if (!url) return
   fetch(url, { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : ({ ip_addresses: [] } as IpResponse)))
-    .then((data: IpResponse) => render(data.ip_addresses || []))
+    // A non-OK response is a failed poll, not an answer: rendering it
+    // as "no addresses, no hint" would flip the page back to the
+    // "setup instructions will appear" promise on one transient 5xx.
+    .then((r) => (r.ok ? (r.json() as Promise<IpResponse>) : null))
+    .then((data) => {
+      if (!data) return
+      return render(
+        data.ip_addresses || [],
+        data.wifi_setup_unavailable?.hint || '',
+      )
+    })
     .catch(() => {
       /* keep polling on transient errors */
     })
@@ -131,7 +169,7 @@ function poll(): void {
 
 globalThis.setTimeout(() => {
   stillLooking = true
-  if (!lastSig) showStillLooking()
+  if (!lastSig.split('#')[0] && !unavailableHint) showStillLooking()
 }, stillLookingAfterMs)
 
 poll()
