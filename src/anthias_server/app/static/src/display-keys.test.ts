@@ -5,72 +5,108 @@
 //
 // This drives the real htmx and Alpine against the markup the templates
 // ship: the wrapper's opening tag is lifted from settings.html and each
-// button from _display_key_button.html, so renaming an event (htmx 2
-// dispatches every event as both `htmx:beforeSend` and the kebab-case
-// `htmx:before-send`, which is the only form an HTML attribute can
-// name) or dropping a guard fails here.
+// button from _display_key_button.html, so renaming an event or dropping
+// a guard fails here. htmx 2 dispatches every event as both
+// `htmx:beforeSend` and the kebab-case `htmx:before-send`; only the
+// kebab-case form can be named in an HTML attribute, because attribute
+// names are lowercased (`@htmx:beforeSend` would listen for
+// `htmx:beforesend`, which is never dispatched).
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 
 import Alpine from 'alpinejs'
 
+declare global {
+  interface Window {
+    happyDOM?: { setURL(url: string): void }
+  }
+}
+
 type Htmx = typeof import('htmx.org').default
-let htmx: Htmx
 
-const templates = `${import.meta.dir}/../../templates`
-
-interface PendingXhr {
+interface InFlight {
   url: string
   respond(status: number, trigger?: string): void
 }
 
-const realXhr = globalThis.XMLHttpRequest
-const pending: PendingXhr[] = []
+const templates = `${import.meta.dir}/../../templates`
+
+// Requests the fake XMLHttpRequest is holding open, oldest first.
+let inFlight: InFlight[] = []
 
 // An XMLHttpRequest that holds every request open until the test
-// answers it, so the in-flight state can be inspected.
-function stubXhr(): void {
-  ;(globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest =
-    function XMLHttpRequestStub(this: Record<string, unknown>) {
-      const headers: Record<string, string> = {}
-      const xhr = this
-      let url = ''
-      xhr.upload = { addEventListener() {} }
-      xhr.readyState = 0
-      xhr.status = 0
-      xhr.response = ''
-      xhr.responseText = ''
-      xhr.open = (_method: string, target: string) => {
-        url = target
-        xhr.responseURL = target
-      }
-      xhr.setRequestHeader = () => {}
-      xhr.overrideMimeType = () => {}
-      xhr.addEventListener = () => {}
-      xhr.getResponseHeader = (name: string) =>
-        headers[name.toLowerCase()] ?? null
-      xhr.getAllResponseHeaders = () =>
-        Object.entries(headers)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\r\n')
-      xhr.abort = () => {}
-      xhr.send = () => {
-        pending.push({
-          url,
-          respond(status: number, trigger?: string) {
-            if (trigger) {
-              headers['hx-trigger'] = trigger
-            }
-            xhr.readyState = 4
-            xhr.status = status
-            ;(xhr.onload as () => void)()
-          },
-        })
-      }
-    }
+// answers it, so the in-flight state can be inspected. Only the members
+// htmx touches are implemented.
+class FakeXhr {
+  readyState = 0
+  status = 0
+  response = ''
+  responseText = ''
+  responseURL = ''
+  timeout = 0
+  withCredentials = false
+  upload = { addEventListener(): void {} }
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  onabort: (() => void) | null = null
+  ontimeout: (() => void) | null = null
+  private readonly headers = new Map<string, string>()
+  private url = ''
+
+  open(_method: string, url: string): void {
+    this.url = url
+    this.responseURL = url
+  }
+
+  setRequestHeader(): void {}
+  overrideMimeType(): void {}
+  addEventListener(): void {}
+  abort(): void {}
+
+  getResponseHeader(name: string): string | null {
+    return this.headers.get(name.toLowerCase()) ?? null
+  }
+
+  getAllResponseHeaders(): string {
+    return [...this.headers].map(([k, v]) => `${k}: ${v}`).join('\r\n')
+  }
+
+  send(): void {
+    inFlight.push({
+      url: this.url,
+      respond: (status: number, trigger?: string): void => {
+        if (trigger) {
+          this.headers.set('hx-trigger', trigger)
+        }
+        this.readyState = 4
+        this.status = status
+        this.onload?.()
+      },
+    })
+  }
 }
 
-async function markup(): Promise<string> {
+// happy-dom has no XPathEvaluator, which htmx uses only to find hx-on:*
+// attributes. This markup has none, so an evaluator that finds nothing
+// is exact.
+class NoHxOnEvaluator {
+  createExpression(): { evaluate(): { iterateNext(): null } } {
+    return { evaluate: () => ({ iterateNext: () => null }) }
+  }
+}
+
+function install(name: string, value: object): void {
+  Object.defineProperty(globalThis, name, {
+    value,
+    configurable: true,
+    writable: true,
+  })
+}
+
+let htmx: Htmx
+let markup = ''
+
+async function loadMarkup(): Promise<string> {
   const settings = await Bun.file(`${templates}/settings.html`).text()
   const wrapper = settings.match(
     /<div\s+class="settings-section__actions"\s+id="display-keys"[\s\S]*?>/,
@@ -98,85 +134,104 @@ const buttons = (): HTMLButtonElement[] => [
   ...document.querySelectorAll<HTMLButtonElement>('#display-keys button'),
 ]
 
-const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 20))
+const ariaDisabled = (): (string | null)[] =>
+  buttons().map((b) => b.getAttribute('aria-disabled'))
+
+// Resolves when htmx next dispatches `name` anywhere in the document.
+const next = (name: string): Promise<void> =>
+  new Promise((resolve) =>
+    document.addEventListener(name, () => resolve(), { once: true }),
+  )
+
+// A click as a person makes it; false when a listener cancelled it.
+const click = (button: HTMLButtonElement): boolean =>
+  button.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true }),
+  )
+
+// Press a button and wait until its request is in flight and Alpine
+// has rendered the busy state.
+async function press(button: HTMLButtonElement): Promise<void> {
+  const sent = next('htmx:beforeSend')
+  click(button)
+  await sent
+  await Alpine.nextTick()
+}
+
+// Answer the oldest request and wait for Alpine to render the result.
+async function answer(status: number, trigger?: string): Promise<void> {
+  const done = next('htmx:afterRequest')
+  inFlight[0].respond(status, trigger)
+  await done
+  await Alpine.nextTick()
+}
 
 describe('display key buttons', () => {
   beforeAll(async () => {
-    // happy-dom has no XPathEvaluator, which htmx uses only to find
-    // hx-on:* attributes. This markup has none, so an evaluator that
-    // finds nothing is exact. It must exist before htmx loads.
-    const scope = globalThis as unknown as Record<string, unknown>
-    scope.XPathEvaluator ??= class {
-      createExpression(): { evaluate(): { iterateNext(): null } } {
-        return { evaluate: () => ({ iterateNext: () => null }) }
-      }
-    }
-    // htmx only sends to the page's own origin, and happy-dom starts
-    // on about:blank, which has none.
-    ;(
-      window as unknown as { happyDOM: { setURL(url: string): void } }
-    ).happyDOM.setURL('http://localhost/settings/')
+    install('XPathEvaluator', NoHxOnEvaluator)
+    install('XMLHttpRequest', FakeXhr)
+    // htmx only sends to the page's own origin, and happy-dom starts on
+    // about:blank, which has none.
+    window.happyDOM?.setURL('http://localhost/settings/')
     htmx = (await import('htmx.org')).default
-    stubXhr()
-    document.body.innerHTML = await markup()
-    ;(window as unknown as { htmx: Htmx }).htmx = htmx
+    markup = await loadMarkup()
     Alpine.start()
-    htmx.process(document.body)
-    await settle()
   })
 
-  afterAll(() => {
-    ;(globalThis as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest =
-      realXhr
+  beforeEach(async () => {
+    inFlight = []
+    document.body.innerHTML = markup
+    Alpine.initTree(document.body)
+    htmx.process(document.body)
+    await Alpine.nextTick()
   })
 
   test('start idle', () => {
     expect(buttons()).toHaveLength(2)
-    for (const b of buttons()) {
-      expect(b.getAttribute('aria-disabled')).toBe('false')
-    }
+    expect(ariaDisabled()).toEqual(['false', 'false'])
   })
 
   test('mark the whole group busy while a request is in flight', async () => {
-    buttons()[0].click()
-    await settle()
-    expect(pending.map((p) => p.url)).toEqual(['/settings/display/volume/up/'])
+    await press(buttons()[0])
+    expect(inFlight.map((r) => r.url)).toEqual(['/settings/display/volume/up/'])
     // aria-disabled and the .disabled class come from the same busy
     // flag. happy-dom doesn't apply Alpine's :class bindings, so the
-    // class is left to the browser check in the PR; aria-disabled
-    // proves the flag flipped.
-    for (const b of buttons()) {
-      expect(b.getAttribute('aria-disabled')).toBe('true')
-    }
+    // class is checked in a browser; aria-disabled proves the flag.
+    expect(ariaDisabled()).toEqual(['true', 'true'])
   })
 
-  test('send nothing more while busy, so mute cannot toggle twice', async () => {
-    buttons()[1].click()
-    buttons()[1].click()
-    await settle()
-    expect(pending).toHaveLength(1)
+  test('cancel clicks while busy, so mute cannot toggle twice', async () => {
+    await press(buttons()[0])
+    const mute = buttons()[1]
+    // Cancelled synchronously by the click guard: no form submission,
+    // so no request, without waiting on any timer.
+    expect(click(mute)).toBe(false)
+    expect(click(mute)).toBe(false)
+    expect(inFlight).toHaveLength(1)
   })
 
   test('clear the busy state when the reply arrives', async () => {
-    pending[0].respond(
+    await press(buttons()[0])
+    await answer(
       204,
       JSON.stringify({ toast: { kind: 'success', message: 'Volume up' } }),
     )
-    await settle()
-    for (const b of buttons()) {
-      expect(b.getAttribute('aria-disabled')).toBe('false')
-    }
+    expect(ariaDisabled()).toEqual(['false', 'false'])
+  })
+
+  test('clear the busy state when the request fails', async () => {
+    await press(buttons()[1])
+    await answer(502)
+    expect(ariaDisabled()).toEqual(['false', 'false'])
   })
 
   test('accept the next press once idle', async () => {
-    buttons()[1].click()
-    await settle()
-    expect(pending.map((p) => p.url)).toEqual([
+    await press(buttons()[0])
+    await answer(204)
+    await press(buttons()[1])
+    expect(inFlight.map((r) => r.url)).toEqual([
       '/settings/display/volume/up/',
       '/settings/display/volume/mute/',
     ])
-    pending[1].respond(204)
-    await settle()
-    expect(buttons()[1].getAttribute('aria-disabled')).toBe('false')
   })
 })
