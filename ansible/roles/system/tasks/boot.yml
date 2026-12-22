@@ -19,11 +19,13 @@
 - name: Detect a Compute Module
   ansible.builtin.set_fact:
     # 0: not a Compute Module; 1 for the unnumbered first generation.
+    # The model ends in a NUL; neither match below cares, and the
+    # lookbehind needs no backreference, so no escapes are involved.
     system_compute_module: >-
-      {{ (system_board_model | regex_search('Compute Module (\d+)', '\1') or ['1'])[0] | int
+      {{ (system_board_model | regex_search('(?<=Compute Module )[0-9]+') or '1') | int
          if 'Compute Module' in system_board_model else 0 }}
   vars:
-    system_board_model: "{{ (system_board_model_raw.content | default('') | b64decode).replace('\u0000', '') }}"
+    system_board_model: "{{ system_board_model_raw.content | default('') | b64decode }}"
 
 # Render config.txt from a vanilla template that owns the whole file.
 # Pi firmware sections ([cm4], [cm5], etc.) handle per-model variants
