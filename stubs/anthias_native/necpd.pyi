@@ -66,3 +66,9 @@ def display_power_status(
 def display_set_power(
     target: str, on: bool, *, monitor_id: str = '1', timeout_ms: int = 2000
 ) -> tuple[int, int]: ...
+def step_volume(
+    target: str, up: bool, *, monitor_id: str = '1', timeout_ms: int = 2000
+) -> tuple[int, int]: ...
+def toggle_mute(
+    target: str, *, monitor_id: str = '1', timeout_ms: int = 2000
+) -> bool: ...
