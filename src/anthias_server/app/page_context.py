@@ -546,18 +546,16 @@ def _setting_value(key: str, setting: Any) -> str | None:
     if not isinstance(setting, dict) or 'error' in setting:
         return None
     text = setting.get('text')
-    if key == 'mute' and text in _MUTE_STATES:
-        return _MUTE_STATES[text]
     if isinstance(text, str) and text:
-        return text
+        return _MUTE_STATES.get(text, text) if key == 'mute' else text
     value, maximum = setting.get('value'), setting.get('max')
-    if not isinstance(value, int):
+    if not isinstance(value, int) or isinstance(value, bool):
         return None
+    if not isinstance(maximum, int) or isinstance(maximum, bool):
+        return str(value)
     if maximum == 100:
         return f'{value}%'
-    if isinstance(maximum, int) and maximum > 0:
-        return f'{value} of {maximum}'
-    return str(value)
+    return f'{value} of {maximum}' if maximum > 0 else str(value)
 
 
 def _setting_rows(data: dict[str, Any], add: Any) -> None:

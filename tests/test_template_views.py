@@ -5645,6 +5645,28 @@ def test_display_health_card_shows_nec_settings(client: Client) -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('text', [[], {}])
+def test_display_health_card_handles_malformed_settings(
+    client: Client, text: object
+) -> None:
+    card = _system_info_with_display(
+        {
+            'settings': {
+                'mute': {'text': text},
+                'brightness': {'value': True, 'max': 100},
+                'screen_mute': {'value': False, 'max': 2},
+                'volume': {'value': 40, 'max': True},
+            },
+        },
+        client,
+    )
+    assert '>Audio mute<' not in card
+    assert '>Brightness<' not in card
+    assert '>Screen mute<' not in card
+    assert _row(card, 'Volume') == '40'
+
+
+@pytest.mark.django_db
 def test_display_health_card_shows_compute_module_settings(
     client: Client,
 ) -> None:
