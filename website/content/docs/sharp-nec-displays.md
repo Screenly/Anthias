@@ -66,14 +66,13 @@ Also check **Power Setting → Auto Shutdown** in the Compute Module menu. If it
 
 ### 2. On the Compute Module
 
-After installing Anthias, edit the boot configuration (`/boot/firmware/config.txt`, or `/boot/config.txt` on older systems).
+The Anthias installer sets up the boot configuration for you on a Compute Module. It also redoes it on every rerun, including upgrades:
 
-- **Compute Module 4:** add `enable_uart=1`.
-- **Compute Module 3:** add `enable_uart=1`, `dtoverlay=uart1` and `core_freq=250`.
+- **Compute Module 4:** `enable_uart=1` in `config.txt`.
+- **Compute Module 3:** `enable_uart=1`, `dtoverlay=uart1` and `core_freq=250` in `config.txt`, plus `vc4.force_hotplug=1` in `cmdline.txt`. Without that last setting, the module doesn't notice that the display's HDMI input is connected, so nothing appears on screen.
+- **Both:** no `console=serial0,115200` in `cmdline.txt`, so boot messages stay off the display's control line.
 
-Then remove `console=serial0,115200` (or `console=ttyS0,…` / `console=ttyAMA0,…`) from `cmdline.txt`, keeping the file on one line. If boot messages go to the display, the menu can flicker or settings can change on their own.
-
-> Before rerunning the Anthias installer, including for an upgrade, disable **Monitor Control** on the display. The installer rewrites both files and restores `console=serial0,115200`. Reapply the UART settings in `config.txt`, remove the serial console argument from `cmdline.txt`, and reboot before enabling **Monitor Control** again.
+If Anthias was installed by an older installer, rerun it, or make these edits yourself in `/boot/firmware/config.txt` and `/boot/firmware/cmdline.txt` (`/boot/…` on older systems). Keep `cmdline.txt` on one line. If boot messages go to the display, the menu can flicker or settings can change on their own.
 
 Reboot, then open **Settings → Display control** and select **Save & test connection**. With **Automatic** chosen and the Sharp/NEC connection left on **Detect (Compute Module)**, the test should say that the Sharp/NEC display answered.
 
