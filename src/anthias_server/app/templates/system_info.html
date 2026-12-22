@@ -439,27 +439,25 @@
       <h2><i class="ti ti-heartbeat mr-2" aria-hidden="true"></i>Display health</h2>
       <p class="info-section__lede">Reported by the Sharp/NEC display itself{% if display_health.updated_at %}, refreshed every five minutes{% endif %}.</p>
     </header>
-    <div class="stat-grid">
-      <div class="stat-card stat-card--span-2">
-        {% if display_health.rows %}
-        <dl class="readout readout--graded">
-          {% for item in display_health.items %}
-          <dt class="readout__key{% if item.level %} readout__key--{{ item.level }}{% endif %}">{{ item.label }}</dt>
-          <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="app-badge {{ item.level|badge_tone:'health' }}" data-health-state="{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
-          {% endfor %}
-        </dl>
-        <p class="readout__note health-legend">
-          Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
-          <span class="app-badge app-badge--danger" data-health-state="fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
-          A fault the display reports itself (temperature, fan or other) overrides the readings.
-        </p>
-        {% elif display_health.error %}
-        <p class="readout__note">No report from the display. {{ display_health.error }}</p>
-        {% else %}
-        <p class="readout__note">Waiting for the first report from the display.</p>
-        {% endif %}
-      </div>
+    <div class="stat-card">
+      {% if display_health.rows %}
+      <dl class="readout readout--graded">
+        {% for item in display_health.items %}
+        <dt class="readout__key{% if item.level %} readout__key--{{ item.level }}{% endif %}">{{ item.label }}</dt>
+        <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="app-badge {{ item.level|badge_tone:'health' }}" data-health-state="{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
+        {% endfor %}
+      </dl>
+      <p class="readout__note health-legend">
+        Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
+        <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
+        <span class="app-badge app-badge--danger" data-health-state="fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
+        A fault the display reports itself (temperature, fan or other) overrides the readings.
+      </p>
+      {% elif display_health.error %}
+      <p class="readout__note">No report from the display. {{ display_health.error }}</p>
+      {% else %}
+      <p class="readout__note">Waiting for the first report from the display.</p>
+      {% endif %}
     </div>
   </section>
   {% endif %}

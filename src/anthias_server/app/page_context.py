@@ -578,7 +578,10 @@ def _setting_rows(data: dict[str, Any], add: Any) -> None:
             # "hidden" per field.
             locked = True
             continue
-        add(label, _setting_value(key, setting))
+        value = _setting_value(key, setting)
+        if value in ('Enable', 'Disable'):
+            value += 'd'
+        add(label, value)
     if locked:
         add(
             'Compute Module service menu',
