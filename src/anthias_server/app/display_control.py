@@ -17,6 +17,10 @@ from anthias_server.settings import settings
 #: Value of the connection dropdown when the address is typed.
 CUSTOM = 'custom'
 
+#: Setting and field for keeping a Sharp/NEC display's clock in step
+#: (``lib/display_clock``).
+CLOCK_SYNC = 'nec_clock_sync'
+
 _MODE_OPTIONS = (
     ('auto', 'Automatic'),
     ('nec', 'Sharp/NEC'),
@@ -89,7 +93,7 @@ def _missing_address(post: QueryDict) -> dict[str, str]:
     }
 
 
-def validate_form(post: QueryDict) -> dict[str, str]:
+def validate_form(post: QueryDict) -> dict[str, str | bool]:
     """The settings to store. Raises ``DisplayConfigError``."""
     missing = _missing_address(post)
     try:
@@ -100,7 +104,12 @@ def validate_form(post: QueryDict) -> dict[str, str]:
         ) from exc
     if missing:
         raise display_config.DisplayConfigError(missing)
-    return clean
+    return {**clean, CLOCK_SYNC: _clock_sync(post)}
+
+
+def _clock_sync(post: QueryDict) -> bool:
+    """The clock switch: an unticked checkbox sends nothing."""
+    return post.get(CLOCK_SYNC) == 'on'
 
 
 def context(
@@ -151,7 +160,17 @@ def context(
         'display_control_ports': ports,
         'display_control_errors': dict(errors),
         'display_control_custom': CUSTOM,
+        'display_control_clock_sync': (
+            bool(settings[CLOCK_SYNC]) if post is None else _clock_sync(post)
+        ),
+        'display_control_time_zone': _time_zone(),
     }
+
+
+def _time_zone() -> str:
+    from anthias_server.django_project.settings import resolve_time_zone
+
+    return resolve_time_zone()
 
 
 _POWER_LABELS: dict[str, str] = {

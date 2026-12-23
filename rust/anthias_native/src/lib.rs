@@ -511,6 +511,7 @@ mod anthias_native {
         use std::time::Duration;
 
         use anthias_display::{DisplayControl, PowerStatus};
+        use necpd::commands::clock::CalendarDateTime;
         use necpd::diagnostics::{Value, snapshot};
         use necpd::{CancelToken, Error, Monitor, OpcodeValue, PowerState, Transport};
         use pyo3::create_exception;
@@ -850,6 +851,80 @@ mod anthias_native {
             with_monitor(py, "toggle_mute", target, monitor_id, timeout_ms, |m| {
                 anthias_display::nec_toggle_mute(m)
             })
+        }
+
+        fn clock_dict(
+            py: Python<'_>,
+            clock: CalendarDateTime,
+            daylight_savings: u8,
+        ) -> PyResult<Bound<'_, PyDict>> {
+            let d = PyDict::new(py);
+            d.set_item("year", clock.year)?;
+            d.set_item("month", clock.month)?;
+            d.set_item("day", clock.day)?;
+            d.set_item("hour", clock.hour)?;
+            d.set_item("minute", clock.minute)?;
+            d.set_item("daylight_savings", daylight_savings)?;
+            Ok(d)
+        }
+
+        /// The display's clock, in its own wall-clock time: ``year``,
+        /// ``month``, ``day``, ``hour``, ``minute`` and
+        /// ``daylight_savings`` (0 or 1). The protocol has no seconds.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn read_clock<'py>(
+            py: Python<'py>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let (clock, dst) =
+                with_monitor(py, "read_clock", target, monitor_id, timeout_ms, |m| {
+                    m.date_and_time_read_calendar()
+                })?;
+            clock_dict(py, clock, dst)
+        }
+
+        /// Set the display's clock to a wall-clock time (2000-2099, to
+        /// the minute) with the given daylight saving flag. Returns the
+        /// clock the display echoed, in ``read_clock``'s form.
+        #[pyfunction]
+        #[pyo3(signature = (
+            target, year, month, day, hour, minute, daylight_savings,
+            *, monitor_id="1", timeout_ms=2000,
+        ))]
+        #[allow(clippy::too_many_arguments)]
+        fn write_clock<'py>(
+            py: Python<'py>,
+            target: &str,
+            year: u16,
+            month: u8,
+            day: u8,
+            hour: u8,
+            minute: u8,
+            daylight_savings: u8,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<Bound<'py, PyDict>> {
+            let clock = CalendarDateTime {
+                year,
+                month,
+                day,
+                hour,
+                minute,
+            };
+            let echoed = with_monitor(py, "write_clock", target, monitor_id, timeout_ms, |m| {
+                m.date_and_time_write_calendar(&clock, daylight_savings)
+            })?;
+            let echoed_clock = CalendarDateTime {
+                year: u16::from(echoed.year) + 2000,
+                month: echoed.month,
+                day: echoed.day,
+                hour: echoed.hour,
+                minute: echoed.minute,
+            };
+            clock_dict(py, echoed_clock, echoed.daylight_savings)
         }
 
         /// Everything the display reports (``necpd::diagnostics``).

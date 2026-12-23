@@ -104,6 +104,11 @@ DEFAULTS = {
         'samsung_display_id': '0',
         'lg_display_target': '',
         'lg_set_id': '1',
+        # Keep a Sharp/NEC display's own clock (which drives its
+        # schedules and timers) in step with this player's, in the
+        # configured timezone (lib/display_clock.py). Only used while
+        # the Sharp/NEC backend is active.
+        'nec_clock_sync': True,
         # Multi-screen (see lib/management.py). management_enabled is
         # set while this screen is joined to a controller and
         # controller_mode while this node is one. Either

@@ -64,6 +64,7 @@ def test_get_device_settings(
         'samsung_display_id': '0',
         'lg_display_target': '',
         'lg_set_id': '1',
+        'nec_clock_sync': True,
     }[key]
 
     response = api_client.get(device_settings_url)
@@ -95,6 +96,7 @@ def test_get_device_settings(
         'samsung_display_id': '0',
         'lg_display_target': '',
         'lg_set_id': '1',
+        'nec_clock_sync': True,
     }
 
     for key, expected_value in expected_values.items():
@@ -404,6 +406,7 @@ def test_disable_basic_auth(
         'samsung_display_id': '0',
         'lg_display_target': '',
         'lg_set_id': '1',
+        'nec_clock_sync': True,
     }[key]
     settings_mock.__setitem__ = mock.MagicMock()
 

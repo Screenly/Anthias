@@ -10,9 +10,10 @@ accumulate coverage. These tests do.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
-from datetime import time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -24,12 +25,13 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from anthias_common import storage_health
+from anthias_common import storage_health, utils
 from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_server.app import page_context
 from anthias_server.app.models import DURATION_S_MAX, Asset
 from anthias_server.app.templatetags.asset_filters import to_json
 from anthias_server.app.templatetags.badges import BADGE_TONES
+from anthias_server.lib import display_clock
 from anthias_server.settings import settings
 
 
@@ -5660,6 +5662,126 @@ def test_display_health_card_shows_nec_settings(client: Client) -> None:
     assert '74:3a:65:a0:65:27' in _row(card, 'Display MAC address')
     assert '2026-12-22 01:48' in _row(card, 'Display clock')
     assert _row(card, 'Power') == 'On'
+
+
+def _clock_check(minutes_ago: int, **state: object) -> None:
+    at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    utils.connect_to_redis().set(
+        display_clock.STATE_KEY,
+        json.dumps({'checked_at': at.isoformat(), **state}),
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('state', 'expected'),
+    [
+        (
+            {'status': 'corrected', 'drift_s': -41760},
+            'Set 5\xa0minutes ago; it was 11 h 36 min behind',
+        ),
+        (
+            {'status': 'in_step', 'drift_s': 0},
+            'In step, checked 5\xa0minutes ago',
+        ),
+        (
+            {'status': 'waiting'},
+            'Waiting for this player to get network time',
+        ),
+        ({'status': 'unsupported'}, 'Not supported by this display'),
+        (
+            {'status': 'failed', 'error': 'timed out'},
+            'Last check failed 5\xa0minutes ago: timed out',
+        ),
+    ],
+)
+def test_display_health_card_shows_the_clock_sync(
+    client: Client, state: dict[str, object], expected: str
+) -> None:
+    _clock_check(5, **state)
+    card = _system_info_with_display({'clock': '2026-12-23 06:29'}, client)
+    assert _row(card, 'Clock sync') == expected
+
+
+@pytest.mark.django_db
+def test_display_health_card_keeps_the_last_correction(client: Client) -> None:
+    an_hour_ago = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    _clock_check(2, status='in_step', drift_s=0, corrected_at=an_hour_ago)
+    card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == (
+        'In step, checked 2\xa0minutes ago. Last set an hour ago'
+    )
+
+
+@pytest.mark.django_db
+def test_display_clock_row_follows_a_newer_correction(client: Client) -> None:
+    # The health report is from 2026-12-18; the check is minutes old.
+    _clock_check(
+        3,
+        status='corrected',
+        display='2026-12-22T18:26:00',
+        set_to='2026-12-23T06:47:00',
+        drift_s=-44460,
+    )
+    card = _system_info_with_display({'clock': '2026-12-22 18:26'}, client)
+    assert _row(card, 'Display clock') == '2026-12-23 06:47'
+
+
+@pytest.mark.django_db
+def test_display_clock_row_keeps_a_newer_report(client: Client) -> None:
+    _clock_check(3, status='in_step', display='2026-12-23T06:47:00')
+    report = {
+        'backend': 'nec',
+        'updated_at': datetime.now(UTC).isoformat(),
+        'data': {'power': 'on', 'clock': '2026-12-23 06:50'},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Display clock') == '2026-12-23 06:50'
+
+
+@pytest.mark.django_db
+def test_display_health_card_clock_sync_before_the_first_check(
+    client: Client,
+) -> None:
+    card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == 'Waiting for the first check'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('report', 'note'),
+    [
+        ({'backend': 'nec', 'data': None}, 'Waiting for the first report'),
+        (
+            {'backend': 'nec', 'data': None, 'error': 'No answer.'},
+            'No report from the display. No answer.',
+        ),
+    ],
+)
+def test_clock_sync_shows_without_a_health_report(
+    client: Client, report: dict[str, Any], note: str
+) -> None:
+    _clock_check(5, status='unsupported')
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Clock sync') == 'Not supported by this display'
+    assert note in body
+    assert 'health-legend' not in body
+
+
+@pytest.mark.django_db
+def test_display_health_card_clock_sync_off(client: Client) -> None:
+    _clock_check(5, status='in_step', drift_s=0)
+    with mock.patch.dict(settings, {'nec_clock_sync': False}):
+        card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == 'Off'
 
 
 @pytest.mark.django_db

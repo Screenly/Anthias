@@ -614,6 +614,12 @@ class DeviceSettingsSerializerV2(Serializer[Any]):
     samsung_display_id = CharField()
     lg_display_target = CharField(allow_blank=True)
     lg_set_id = CharField()
+    nec_clock_sync = BooleanField(
+        help_text=(
+            "Keep a Sharp/NEC display's clock set to the player's time, in "
+            'the configured timezone.'
+        ),
+    )
 
 
 class UpdateDeviceSettingsSerializerV2(Serializer[Any]):
@@ -682,6 +688,13 @@ class UpdateDeviceSettingsSerializerV2(Serializer[Any]):
         required=False, allow_blank=True, help_text='A serial port.'
     )
     lg_set_id = CharField(required=False, help_text='1-99.')
+    nec_clock_sync = BooleanField(
+        required=False,
+        help_text=(
+            "Keep a Sharp/NEC display's clock set to the player's time, in "
+            'the configured timezone.'
+        ),
+    )
     # Scheduled display power — mirrors the HTML form path in
     # anthias_app.views._apply_display_power_schedule_settings.
     display_power_schedule_enabled = BooleanField(required=False)

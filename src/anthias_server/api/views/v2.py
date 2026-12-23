@@ -813,6 +813,7 @@ class DeviceSettingsViewV2(APIView):
                 'display_power_on_time': settings['display_power_on_time'],
                 'display_power_off_time': settings['display_power_off_time'],
                 'display_power_days': settings['display_power_days'],
+                'nec_clock_sync': settings['nec_clock_sync'],
                 'display_control': display_config.mode_of(settings),
                 **{
                     key: display_config.without_pin(settings[key])
@@ -911,6 +912,8 @@ class DeviceSettingsViewV2(APIView):
                 settings['verify_ssl'] = data['verify_ssl']
             if 'screen_rotation' in data:
                 settings['screen_rotation'] = int(data['screen_rotation'])
+            if 'nec_clock_sync' in data:
+                settings['nec_clock_sync'] = data['nec_clock_sync']
             # Scheduled display power. Already normalised by the
             # serializer's validators ('HH:MM', sorted weekday list), so
             # the beat can never read a value it cannot parse.

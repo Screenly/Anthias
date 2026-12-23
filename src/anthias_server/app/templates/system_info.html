@@ -447,6 +447,8 @@
         <dd class="readout__value"{% if item.level %} data-health="{{ item.level }}"{% endif %}>{{ item.value }}{% if item.state %} <span class="app-badge {{ item.level|badge_tone:'health' }}" data-health-state="{{ item.level }}"{% if item.title %} title="{{ item.title }}"{% endif %}><i class="ti {{ item.state.icon }}" aria-hidden="true"></i>{{ item.state.label }}</span>{% endif %}</dd>
         {% endfor %}
       </dl>
+      {% endif %}
+      {% if display_health.has_report %}
       <p class="readout__note health-legend">
         Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
         <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
