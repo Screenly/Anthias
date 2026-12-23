@@ -7,6 +7,8 @@ tested end to end against the fake display in ``test_necpd``.
 
 import ctypes
 import logging
+import threading
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -108,10 +110,10 @@ class Display:
         self.shown = shown
         self.written: list[datetime] = []
 
-    def read(self) -> datetime:
+    def read(self, at: Any = None) -> datetime:
         return self.shown
 
-    def write(self, when: datetime) -> datetime:
+    def write(self, when: datetime, at: Any = None) -> datetime:
         self.written.append(when)
         self.shown = when.replace(tzinfo=None, second=0, microsecond=0)
         return self.shown
@@ -134,9 +136,13 @@ class Clock:
 
 @pytest.fixture
 def synced() -> Iterator[mock.MagicMock]:
-    with mock.patch.object(
-        display_clock, 'network_time_synced', return_value=True
-    ) as patched:
+    """Network time, and the display at the default line."""
+    with (
+        mock.patch.object(
+            display_clock, 'network_time_synced', return_value=True
+        ) as patched,
+        mock.patch.object(necpd, 'line', return_value=('/dev/ttyS0', '1')),
+    ):
         yield patched
 
 
@@ -301,6 +307,36 @@ def test_the_repeated_hour_is_in_step_both_times(
     display = Display(datetime(2026, 11, 1, 1, 30))
     assert run(display, now)['status'] == 'in_step'
     assert display.written == []
+
+
+def test_the_correction_reaches_the_display_it_read(
+    clock_display: FakeDisplay,
+) -> None:
+    """A new target chosen while the correction waits for the minute
+    to turn does not receive the old display's correction."""
+    clock = Clock(datetime(2026, 12, 23, 11, 28, 30, tzinfo=UTC))
+    configured = {'target': clock_display.target}
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        configured['target'] = 'tcp://192.0.2.99'
+
+    with (
+        _zone(NEW_YORK),
+        mock.patch.object(
+            display_clock, 'network_time_synced', return_value=True
+        ),
+        mock.patch.object(
+            necpd, 'target', side_effect=lambda: configured['target']
+        ),
+        mock.patch.object(
+            necpd, 'write_clock', wraps=necpd.write_clock
+        ) as write,
+    ):
+        outcome = display_clock.sync(clock=clock, sleep=sleep)
+    assert outcome['status'] == 'corrected'
+    assert write.call_args.args[1] == (clock_display.target, '1')
+    assert CLOCK_WRITE[0] in clock_display.requests
 
 
 @pytest.mark.parametrize('reason', ['settings', 'network time'])
@@ -536,6 +572,25 @@ def test_a_wake_cuts_the_wait_short_and_cancels(viewer: Any) -> None:
         assert seen['still_due']() is True
         wake.is_set.return_value = True
         assert seen['still_due']() is False
+
+
+def test_a_wake_during_a_check_is_not_lost(viewer: Any) -> None:
+    wake = threading.Event()
+
+    def tick() -> float:
+        # The switch is turned off while this check runs.
+        wake.set()
+        return display_clock.INTERVAL_S
+
+    with (
+        mock.patch.object(viewer, '_display_clock_wake', wake),
+        mock.patch.object(viewer, '_display_clock_tick', side_effect=tick),
+    ):
+        started = time.monotonic()
+        viewer._display_clock_step()
+    # The wait returned at once instead of sleeping an hour.
+    assert time.monotonic() - started < 5
+    assert wake.is_set()
 
 
 def test_the_viewer_waits_for_a_backend_selection(viewer: Any) -> None:

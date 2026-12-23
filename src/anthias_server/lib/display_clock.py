@@ -222,7 +222,10 @@ def sync(
         return _record(Status.WAITING, clock())
     zone = _zone()
     try:
-        shown = necpd.read_clock()
+        # Read and write the same display, even if a new one is chosen
+        # while the correction waits for the minute to turn.
+        at = necpd.line()
+        shown = necpd.read_clock(at)
     except necpd.errors() as exc:
         return _failed('read', clock(), exc)
     now = clock().astimezone(zone)
@@ -238,7 +241,7 @@ def sync(
         return {'status': str(Status.CANCELLED), **reading}
     target = clock().astimezone(zone)
     try:
-        echoed = necpd.write_clock(target)
+        echoed = necpd.write_clock(target, at)
     except necpd.errors() as exc:
         return _failed('set', target, exc, **reading)
     logger.info(

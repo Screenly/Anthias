@@ -181,13 +181,28 @@ def monitor_id() -> str:
     return _monitor_id()
 
 
-def _run[T](fn: Callable[[str, str], T]) -> T:
+#: Which display: ``(target, monitor_id)``.
+Line = tuple[str, str]
+
+
+def line() -> Line:
+    """The display the settings name now, as ``(target, monitor_id)``.
+
+    For a read and a write that must reach the same display even if
+    the settings change in between (:func:`read_clock`,
+    :func:`write_clock`).
+    """
     where = target()
     if not where:
         raise NecUnavailableError('no Sharp/NEC display target')
+    return where, _monitor_id()
+
+
+def _run[T](fn: Callable[[str, str], T], at: Line | None = None) -> T:
+    where, mid = at or line()
     with _exclusive():
         try:
-            return fn(where, _monitor_id())
+            return fn(where, mid)
         except ValueError as exc:
             raise NecConfigurationError(
                 f'invalid Sharp/NEC configuration: {exc}'
@@ -311,8 +326,10 @@ def toggle_mute() -> tuple[int, int]:
     return 1, 1
 
 
-def read_clock() -> datetime:
+def read_clock(at: Line | None = None) -> datetime:
     """The display's clock: a naive wall-clock time, to the minute.
+
+    ``at`` is the display (:func:`line`); the configured one by default.
 
     Waits its turn behind a diagnostics snapshot rather than cancel it:
     nobody is waiting on a clock check.
@@ -321,7 +338,8 @@ def read_clock() -> datetime:
     shown = _run(
         lambda where, mid: native.read_clock(
             where, monitor_id=mid, timeout_ms=TIMEOUT_MS
-        )
+        ),
+        at,
     )
     return datetime(
         shown['year'],
@@ -332,9 +350,10 @@ def read_clock() -> datetime:
     )
 
 
-def write_clock(when: datetime) -> datetime:
+def write_clock(when: datetime, at: Line | None = None) -> datetime:
     """Set the display's clock to ``when``'s wall-clock time, to the
-    minute, and return what the display echoed.
+    minute, and return what the display echoed. ``at`` as in
+    :func:`read_clock`.
 
     The daylight saving flag is written as off: the displays tested
     (V404) ignore it and keep the wall-clock time they are given, so
@@ -353,7 +372,8 @@ def write_clock(when: datetime) -> datetime:
             0,
             monitor_id=mid,
             timeout_ms=TIMEOUT_MS,
-        )
+        ),
+        at,
     )
     return datetime(
         echoed['year'],

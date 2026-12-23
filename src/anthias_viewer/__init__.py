@@ -4398,18 +4398,26 @@ def _display_clock_tick() -> float:
         return display_clock.INTERVAL_S
 
 
+def _display_clock_step() -> None:
+    """One check, then the wait for the next.
+
+    The wake is cleared before the check, not after the wait: one that
+    lands while a check runs stays set, so the wait returns at once and
+    the next check sees what changed.
+    """
+    _display_clock_wake.clear()
+    delay = _display_clock_tick()
+    _display_clock_wake.wait(delay)
+
+
 def _display_clock_loop() -> None:
     """Background thread keeping a Sharp/NEC display's clock in step
     (``lib/display_clock``): at startup, then about hourly, and right
     away when a selection or a settings change asks for it."""
 
     def run() -> None:
-        # The startup selection already asked; this first tick answers.
-        _display_clock_wake.clear()
         while True:
-            delay = _display_clock_tick()
-            _display_clock_wake.wait(delay)
-            _display_clock_wake.clear()
+            _display_clock_step()
 
     Thread(target=run, name='display-clock', daemon=True).start()
 
