@@ -2,6 +2,7 @@ import os
 import tempfile
 import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from os import path
 from typing import Any
 from unittest import mock
@@ -277,14 +278,21 @@ def test_deferred_power_poll_preserves_cache_and_retries_once() -> None:
         mock.patch.object(diagnostics, '_record_power_problem') as problem,
         mock.patch.object(get_display_power, 'apply_async') as retry,
     ):
+        delay = timedelta(
+            seconds=celery_tasks_module.DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S
+        )
+        earliest = datetime.now(UTC) + delay
         get_display_power.run()
         get_display_power.run(retry_deferred=False)
     cache.set.assert_not_called()
     problem.assert_not_called()
     retry.assert_called_once_with(
         kwargs={'retry_deferred': False},
-        countdown=celery_tasks_module.DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+        eta=mock.ANY,
     )
+    eta = retry.call_args.kwargs['eta']
+    assert eta.tzinfo is UTC
+    assert earliest <= eta <= datetime.now(UTC) + delay
 
 
 def test_get_display_power_reports_not_available_without_cec() -> None:
@@ -1930,8 +1938,6 @@ def test_download_remote_video_asset_on_failure_writes_error_metadata(
 # rows that never finished — GH #2870 second-line defence)
 # ---------------------------------------------------------------------------
 
-
-from datetime import timedelta
 
 from django.utils import timezone
 

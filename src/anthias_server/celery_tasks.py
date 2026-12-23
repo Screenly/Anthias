@@ -2,7 +2,7 @@ import logging
 import os
 import secrets
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from os import getenv, path
 from typing import Any
 
@@ -622,7 +622,10 @@ def get_display_power(*, retry_deferred: bool = True) -> None:
             if retry_deferred:
                 get_display_power.apply_async(
                     kwargs={'retry_deferred': False},
-                    countdown=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+                    # Celery can interpret a countdown in local time on
+                    # players whose system zone differs from the worker's.
+                    eta=datetime.now(UTC)
+                    + timedelta(seconds=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S),
                 )
             return
         r.set('display_power', str(reading), ex=3600)
