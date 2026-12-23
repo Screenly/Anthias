@@ -12,7 +12,7 @@ not hosting the Pi can be driven too.
 The protocol lives in Rust (``Screenly-Labs/necpd``, exposed as
 ``anthias_native.necpd``); this module is the Anthias side of it: which
 display to talk to, the lock that keeps two commands off the wire at
-once, power commands taking priority over a diagnostics snapshot (they
+once, power requests taking priority over a diagnostics snapshot (they
 cancel it before its next command), and the translation into the ``PowerStatus`` vocabulary the CEC
 backend already uses. Like CEC, it runs in the viewer, the one
 container that can open the UART on every deployment (see
@@ -230,8 +230,7 @@ def power_status() -> PowerStatus:
     """The display's power state."""
     from anthias_native import necpd as native
 
-    # The five-minute status poll can coincide with diagnostics. Let it
-    # wait for the wire like any other read. Only commands cancel a poll.
+    _preempt_diagnostics()
     raw = _run(
         lambda where, mid: native.display_power_status(
             where, monitor_id=mid, timeout_ms=TIMEOUT_MS

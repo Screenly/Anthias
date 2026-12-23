@@ -1030,6 +1030,16 @@ def _reply_cec_status(correlation_id: str | None) -> None:
         )
         return
     backend = display_backend.active()
+    # The subscriber starts diagnostics and handles status polls in order.
+    # Defer here, before a poll can cancel the snapshot or block the
+    # subscriber waiting for the wire. Power commands still go straight
+    # through and can interrupt the snapshot.
+    if backend.name == 'nec' and _display_diagnostics_lock.locked():
+        reply_sender.send(
+            correlation_id,
+            {'status': str(cec.PowerStatus.UNKNOWN), 'deferred': True},
+        )
+        return
     try:
         status = backend.power_status()
     except backend.errors() as exc:

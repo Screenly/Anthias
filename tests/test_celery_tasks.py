@@ -262,6 +262,31 @@ def test_get_display_power_writes_redis_as_str(
     assert isinstance(written, str)
 
 
+def test_deferred_power_poll_preserves_cache_and_retries_once() -> None:
+    from anthias_server.lib import cec, cec_client, diagnostics
+
+    with (
+        mock.patch.object(celery_tasks_module, 'r') as cache,
+        mock.patch.object(diagnostics, 'cec_available', return_value=True),
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(
+            cec_client,
+            'power_reading',
+            return_value=(cec.PowerStatus.UNKNOWN, {'deferred': True}),
+        ),
+        mock.patch.object(diagnostics, '_record_power_problem') as problem,
+        mock.patch.object(get_display_power, 'apply_async') as retry,
+    ):
+        get_display_power.run()
+        get_display_power.run(retry_deferred=False)
+    cache.set.assert_not_called()
+    problem.assert_not_called()
+    retry.assert_called_once_with(
+        kwargs={'retry_deferred': False},
+        countdown=celery_tasks_module.DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+    )
+
+
 def test_get_display_power_reports_not_available_without_cec() -> None:
     """On a board with no CEC adapter the task records 'Not available'
     and never spawns the libcec probe.

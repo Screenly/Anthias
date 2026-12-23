@@ -13,7 +13,6 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 
@@ -407,28 +406,6 @@ def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
         pytest.raises(necpd.NecBusyError),
     ):
         necpd.power_status()
-
-
-def test_concurrent_power_poll_preserves_snapshot(
-    conf: dict[str, Any],
-) -> None:
-    """Both five-minute tasks fire together, diagnostics first."""
-    fake = FakeDisplay(HEALTHY, delay=0.01)
-    conf['nec_display_target'] = fake.target
-    try:
-        with (
-            mock.patch.object(necpd, 'detect', return_value={}),
-            ThreadPoolExecutor(max_workers=1) as worker,
-        ):
-            snapshot = worker.submit(necpd.diagnostics)
-            assert fake.first_request.wait(5)
-            assert necpd.power_status() is PowerStatus.ON
-            report = snapshot.result(timeout=5)
-    finally:
-        fake.close()
-    assert report['model'] == 'MA551'
-    assert report['lan_ip'] == '192.0.2.10'
-    assert necpd._snapshot_cancels == set()
 
 
 def test_power_requests_preempt_a_running_snapshot(
@@ -827,6 +804,42 @@ def nec_active() -> Iterator[display_backend.NecBackend]:
         mock.patch.dict(settings.data, {'nec_display_target': '/dev/ttyAMA0'}),
     ):
         yield backend
+
+
+def test_power_poll_during_slow_snapshot(
+    nec_active: display_backend.NecBackend,
+) -> None:
+    """The five-minute poll arrives during a snapshot longer than the lock wait."""
+    import anthias_viewer as viewer
+    from anthias_server.settings import settings
+
+    fake = FakeDisplay(HEALTHY, delay=0.02)
+    try:
+        with (
+            mock.patch.dict(
+                settings.data, {'nec_display_target': fake.target}
+            ),
+            mock.patch.object(necpd, '_LOCK_WAIT_S', 0.001),
+            mock.patch.object(necpd, 'detect', return_value={}),
+            mock.patch.object(viewer, 'reply_sender') as sender,
+        ):
+            viewer.commands['display_diagnostics']('snapshot')
+            try:
+                assert fake.first_request.wait(5)
+                viewer.commands['display_power_status']('poll')
+                sender.send.assert_called_once_with(
+                    'poll', {'status': 'unknown', 'deferred': True}
+                )
+            finally:
+                assert viewer._display_diagnostics_lock.acquire(timeout=5)
+                viewer._display_diagnostics_lock.release()
+            report = sender.send.call_args.args[1]['data']
+            assert report['model'] == 'MA551'
+            assert report['lan_ip'] == '192.0.2.10'
+            viewer.commands['display_power_status']('retry')
+            sender.send.assert_called_with('retry', {'status': 'on'})
+    finally:
+        fake.close()
 
 
 def test_viewer_power_status_uses_the_backend(

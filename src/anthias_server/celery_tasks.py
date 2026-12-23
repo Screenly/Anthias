@@ -571,8 +571,8 @@ def refresh_display_diagnostics() -> None:
     soft_time_limit=PERIODIC_POKE_SOFT_TIME_LIMIT_S,
     time_limit=PERIODIC_POKE_TIME_LIMIT_S,
 )
-def get_display_power() -> None:
-    # diagnostics.get_display_power() returns ``str | bool`` — bool for a
+def get_display_power(*, retry_deferred: bool = True) -> None:
+    # Except for deferred reads (None), the result is str or bool for a
     # clean on/off reading, str for every diagnostic case. redis-py
     # refuses a bool outright (``DataError: Invalid input of type:
     # 'bool'``), so every *successful* power query used to crash this task
@@ -615,7 +615,17 @@ def get_display_power() -> None:
         # atomically — a soft-limit signal landing between a separate
         # SET and EXPIRE would otherwise leave the key without a TTL
         # (a stale display_power that never expires).
-        r.set('display_power', str(diagnostics.get_display_power()), ex=3600)
+        reading = diagnostics.get_display_power()
+        if reading is None:
+            # Both polls can coincide every five minutes. Retry once after
+            # the snapshot budget so repeated collisions cannot starve power.
+            if retry_deferred:
+                get_display_power.apply_async(
+                    kwargs={'retry_deferred': False},
+                    countdown=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+                )
+            return
+        r.set('display_power', str(reading), ex=3600)
     except SoftTimeLimitExceeded:
         # The CEC query bounds itself (each operation runs under
         # lib.cec's own wall-clock guard, and the kernel bounds every
