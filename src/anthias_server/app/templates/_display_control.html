@@ -108,6 +108,19 @@
           {% if vendor.id_error %}<p class="app-text-danger mt-1 mb-0" id="{{ vendor.key }}_id_error">{{ vendor.id_error }}</p>{% endif %}
         </div>
       </div>
+      {% if vendor.key == 'nec' %}
+      <div class="app-setting-row mt-3">
+        <div class="app-setting-row__text">
+          <label class="app-setting-row__label" for="nec_clock_sync">Keep the display's clock in step</label>
+          <p class="app-setting-row__hint" id="nec_clock_sync_hint">
+            The display's own schedules and timers run on its clock. Anthias sets it to this player's time ({{ display_control_time_zone }}) once the player has network time, then checks it every hour.
+          </p>
+        </div>
+        <div class="app-check app-switch app-setting-row__control">
+          <input type="checkbox" class="app-check-input" id="nec_clock_sync" name="nec_clock_sync" value="on" aria-describedby="nec_clock_sync_hint"{% if display_control_clock_sync %} checked{% endif %}>
+        </div>
+      </div>
+      {% endif %}
     </fieldset>
     {% endfor %}
 

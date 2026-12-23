@@ -34,6 +34,7 @@ import sys
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from types import ModuleType
 from typing import Any
 
@@ -124,6 +125,13 @@ def errors() -> tuple[type[BaseException], ...]:
     ):
         return (*base, native_error)
     return base
+
+
+def is_not_supported(exc: BaseException) -> bool:
+    """Whether ``exc`` is the display refusing a command it lacks."""
+    native = sys.modules.get('anthias_native.necpd')
+    refused = getattr(native, 'NecNotSupportedError', None)
+    return isinstance(refused, type) and isinstance(exc, refused)
 
 
 @contextmanager
@@ -301,6 +309,59 @@ def toggle_mute() -> tuple[int, int]:
     )
     logger.info('Sharp/NEC audio %s', 'muted' if muted else 'unmuted')
     return 1, 1
+
+
+def read_clock() -> datetime:
+    """The display's clock: a naive wall-clock time, to the minute.
+
+    Waits its turn behind a diagnostics snapshot rather than cancel it:
+    nobody is waiting on a clock check.
+    """
+    native = _native()
+    shown = _run(
+        lambda where, mid: native.read_clock(
+            where, monitor_id=mid, timeout_ms=TIMEOUT_MS
+        )
+    )
+    return datetime(
+        shown['year'],
+        shown['month'],
+        shown['day'],
+        shown['hour'],
+        shown['minute'],
+    )
+
+
+def write_clock(when: datetime) -> datetime:
+    """Set the display's clock to ``when``'s wall-clock time, to the
+    minute, and return what the display echoed.
+
+    The daylight saving flag is written as off: the displays tested
+    (V404) ignore it and keep the wall-clock time they are given, so
+    ``when`` must already be in the right time zone, with any summer
+    time applied.
+    """
+    native = _native()
+    echoed = _run(
+        lambda where, mid: native.write_clock(
+            where,
+            when.year,
+            when.month,
+            when.day,
+            when.hour,
+            when.minute,
+            0,
+            monitor_id=mid,
+            timeout_ms=TIMEOUT_MS,
+        )
+    )
+    return datetime(
+        echoed['year'],
+        echoed['month'],
+        echoed['day'],
+        echoed['hour'],
+        echoed['minute'],
+    )
 
 
 def diagnostics() -> dict[str, Any]:

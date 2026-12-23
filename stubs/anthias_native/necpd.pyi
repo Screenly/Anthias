@@ -26,6 +26,14 @@ class Detection(TypedDict):
     method: str | None
     warnings: list[str]
 
+class Clock(TypedDict):
+    year: int
+    month: int
+    day: int
+    hour: int
+    minute: int
+    daylight_savings: int
+
 class OpcodeValue(TypedDict):
     result: int
     opcode: int
@@ -72,3 +80,18 @@ def step_volume(
 def toggle_mute(
     target: str, *, monitor_id: str = '1', timeout_ms: int = 2000
 ) -> bool: ...
+def read_clock(
+    target: str, *, monitor_id: str = '1', timeout_ms: int = 2000
+) -> Clock: ...
+def write_clock(
+    target: str,
+    year: int,
+    month: int,
+    day: int,
+    hour: int,
+    minute: int,
+    daylight_savings: int,
+    *,
+    monitor_id: str = '1',
+    timeout_ms: int = 2000,
+) -> Clock: ...

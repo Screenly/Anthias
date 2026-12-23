@@ -46,7 +46,7 @@ LIB = Path(__file__).parents[1] / 'bin' / 'lib' / 'viewer' / 'common.sh'
 def save() -> Iterator[mock.MagicMock]:
     """``settings.save``, with the default display settings."""
     with (
-        mock.patch.dict(settings.data, DEFAULTS),
+        mock.patch.dict(settings.data, {**DEFAULTS, 'nec_clock_sync': True}),
         mock.patch.object(settings, 'load'),
         mock.patch.object(settings, 'save') as save,
     ):
@@ -294,6 +294,7 @@ FORM = {
     'samsung_id': '3',
     'lg_connection': '',
     'lg_id': '1',
+    'nec_clock_sync': 'on',
 }
 HTMX = {'HX-Request': 'true'}
 
@@ -359,6 +360,68 @@ def test_save_stores_the_settings_and_tells_the_viewer(
     assert settings['samsung_display_id'] == '3'
     save.assert_called_once()
     publisher.send_to_viewer.assert_called_once_with('reload')
+
+
+def _clock_switch(page: str) -> str:
+    match = re.search(r'<input[^>]*id="nec_clock_sync"[^>]*>', page)
+    assert match is not None
+    return match.group(0)
+
+
+@pytest.mark.django_db
+def test_the_clock_switch_is_on_by_default(client: Client) -> None:
+    with mock.patch(
+        'anthias_server.django_project.settings.resolve_time_zone',
+        return_value='America/New_York',
+    ):
+        page = client.get(reverse('anthias_app:settings')).content.decode()
+    switch = _clock_switch(page)
+    assert ' checked' in switch
+    assert 'name="nec_clock_sync"' in switch
+    assert 'aria-describedby="nec_clock_sync_hint"' in switch
+    assert (
+        '<label class="app-setting-row__label" for="nec_clock_sync">' in page
+    )
+    assert "this player's time (America/New_York)" in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('posted', 'stored'), [('on', True), (None, False)])
+def test_save_stores_the_clock_switch(
+    client: Client,
+    publisher: mock.MagicMock,
+    posted: str | None,
+    stored: bool,
+) -> None:
+    form = {**FORM, 'display_control': 'nec'}
+    del form['nec_clock_sync']
+    if posted is not None:
+        form['nec_clock_sync'] = posted
+    response = client.post(
+        reverse('anthias_app:settings_display_control'),
+        data=form,
+        headers=HTMX,
+    )
+    assert response.status_code == 200
+    assert settings['nec_clock_sync'] is stored
+    assert (' checked' in _clock_switch(response.content.decode())) is stored
+    publisher.send_to_viewer.assert_called_once_with('reload')
+
+
+@pytest.mark.django_db
+def test_a_rejected_save_keeps_the_clock_switch_as_submitted(
+    client: Client, publisher: mock.MagicMock
+) -> None:
+    form = {**FORM, 'samsung_id': '999'}
+    del form['nec_clock_sync']
+    page = client.post(
+        reverse('anthias_app:settings_display_control'),
+        data=form,
+        headers=HTMX,
+    ).content.decode()
+    assert 'Nothing was saved.' in page
+    assert ' checked' not in _clock_switch(page)
+    assert settings['nec_clock_sync'] is True
 
 
 @pytest.mark.django_db

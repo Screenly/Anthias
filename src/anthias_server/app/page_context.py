@@ -32,7 +32,7 @@ from anthias_common.utils import (
     is_balena_app,
     memory_cache_mib,
 )
-from anthias_server.lib import diagnostics, display_power
+from anthias_server.lib import diagnostics, display_clock, display_power
 from anthias_server.lib.github import is_up_to_date
 from anthias_server.lib.timezone import format_utc_offset
 from anthias_server.settings import settings
@@ -494,6 +494,7 @@ def _display_health() -> dict[str, Any]:
             # player's own MAC address.
             add('Display MAC address', mac.replace('-', ':').lower())
         add('Display clock', data.get('clock'))
+        add('Clock sync', _clock_sync_text())
     return {
         'backend': backend,
         'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
@@ -504,6 +505,36 @@ def _display_health() -> dict[str, Any]:
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }
+
+
+def _clock_sync_text() -> str:
+    """The last display clock check (``lib/display_clock``) in words."""
+    from django.contrib.humanize.templatetags.humanize import naturaltime
+
+    if not settings['nec_clock_sync']:
+        return 'Off'
+    state = display_clock.last()
+    checked = _parse_iso(state.get('checked_at'))
+    if checked is None:
+        return 'Waiting for the first check'
+    status = state.get('status')
+    corrected = _parse_iso(state.get('corrected_at'))
+    drift = state.get('drift_s')
+    if status == display_clock.Status.CORRECTED and isinstance(drift, int):
+        return (
+            f'Set {naturaltime(checked)}; it was '
+            f'{display_clock.describe_drift(drift)}'
+        )
+    if status == display_clock.Status.IN_STEP:
+        text = f'In step, checked {naturaltime(checked)}'
+        if corrected is not None:
+            text += f'. Last set {naturaltime(corrected)}'
+        return text
+    if status == display_clock.Status.WAITING:
+        return 'Waiting for this player to get network time'
+    if status == display_clock.Status.UNSUPPORTED:
+        return 'Not supported by this display'
+    return f'Last check failed {naturaltime(checked)}: {state.get("error")}'
 
 
 def _display_power_label(value: str | None) -> str | None:

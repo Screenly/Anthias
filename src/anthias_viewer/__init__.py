@@ -38,6 +38,7 @@ from anthias_server.lib import (
     cec,
     cec_client,
     display_backend,
+    display_clock,
     display_config,
     display_errors,
     display_telemetry,
@@ -3172,6 +3173,7 @@ def _handle_reload() -> None:
     _maybe_reapply_rotation()
     _maybe_reapply_dark_mode()
     _maybe_reselect_display_backend()
+    _maybe_wake_display_clock()
     _skip_if_current_asset_inactive()
 
 
@@ -4358,6 +4360,62 @@ def _publish_smart_loop() -> None:
     t.start()
 
 
+#: Set to check the display clock now rather than at the next tick:
+#: after a backend selection, or when ``nec_clock_sync`` changes.
+_display_clock_wake = Event()
+#: ``nec_clock_sync`` as the clock loop last saw it.
+_display_clock_enabled: bool | None = None
+
+
+def _display_clock_due() -> bool:
+    """Whether the clock loop has a Sharp/NEC display to keep in step."""
+    return (
+        bool(settings['nec_clock_sync'])
+        and not _display_backend_selecting.is_set()
+        and display_backend.active().name == 'nec'
+    )
+
+
+def _display_clock_tick() -> float:
+    """One clock check, if due. Returns seconds until the next one."""
+    global _display_clock_enabled
+    _display_clock_enabled = bool(settings['nec_clock_sync'])
+    if not _display_clock_due():
+        return display_clock.INTERVAL_S
+    try:
+        return display_clock.next_delay(display_clock.sync())
+    except Exception:
+        # The display pipeline matters more than the display's clock.
+        logger.exception('Could not check the display clock')
+        return display_clock.INTERVAL_S
+
+
+def _display_clock_loop() -> None:
+    """Background thread keeping a Sharp/NEC display's clock in step
+    (``lib/display_clock``): at startup, then about hourly, and right
+    away when a selection or a settings change asks for it."""
+
+    def run() -> None:
+        # The startup selection already asked; this first tick answers.
+        _display_clock_wake.clear()
+        while True:
+            delay = _display_clock_tick()
+            _display_clock_wake.wait(delay)
+            _display_clock_wake.clear()
+
+    Thread(target=run, name='display-clock', daemon=True).start()
+
+
+def _maybe_wake_display_clock() -> None:
+    """Check the clock now when ``nec_clock_sync`` was just turned on or
+    off; other reloads (asset edits...) leave the line alone."""
+    if (
+        _display_clock_enabled is not None
+        and bool(settings['nec_clock_sync']) != _display_clock_enabled
+    ):
+        _display_clock_wake.set()
+
+
 def _show_wifi_setup_screen() -> None:
     """Put the WiFi setup page on the display.
 
@@ -4740,6 +4798,8 @@ def _select_display_backend_once() -> None:
                 'Could not clear display backend availability', exc_info=True
             )
         return
+    # A newly chosen Sharp/NEC display gets its clock checked now.
+    _display_clock_wake.set()
     # Logging only: a failure here must not change the published
     # backend or the one that answers commands.
     try:
@@ -4773,6 +4833,8 @@ def main() -> None:
     _publish_display_resolution_loop()
 
     _publish_smart_loop()
+
+    _display_clock_loop()
 
     _wifi_setup_watch_loop()
 
