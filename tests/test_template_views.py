@@ -5707,7 +5707,7 @@ def test_display_health_card_shows_compute_module_settings(
         client,
     )
     assert 'On' in _row(card, 'Compute Module power')
-    assert 'Enable' in _row(card, 'Compute Module auto power on')
+    assert _row(card, 'Compute Module auto power on') == 'Enabled'
     # One row for the locked Service Menu, not one per hidden field.
     assert 'Setting Lock is on' in _row(card, 'Compute Module service menu')
     assert '>Monitor control<' not in card
@@ -5727,8 +5727,8 @@ def test_display_health_card_shows_unlocked_compute_module_settings(
         },
         client,
     )
-    assert 'Enable' in _row(card, 'Monitor control')
-    assert 'Disable' in _row(card, 'Watchdog timer')
+    assert _row(card, 'Monitor control') == 'Enabled'
+    assert _row(card, 'Watchdog timer') == 'Disabled'
     assert 'service menu' not in card
 
 

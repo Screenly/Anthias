@@ -12,7 +12,7 @@
   <header>
     <div>
       <h2>Display control</h2>
-      <p class="settings-section__lede">How Anthias switches the display on and off: over HDMI-CEC, or through the control port of a Sharp/NEC, Samsung or LG display. Changes apply right away.</p>
+      <p class="settings-section__lede">Choose how Anthias controls your display. Changes take effect when you save.</p>
     </div>
   </header>
 
@@ -32,16 +32,18 @@
     {% endif %}
 
     <div class="app-floating">
-      <select class="app-select" id="display_control" name="display_control" x-model="mode">
+      <select class="app-select" id="display_control" name="display_control" x-model="mode" aria-describedby="display-mode-hint">
         {% for option in display_control_modes %}
         <option value="{{ option.value }}" {% if option.value == display_control_mode %}selected{% endif %}>{{ option.label }}</option>
         {% endfor %}
       </select>
       <label for="display_control">Control the display with</label>
     </div>
-    {% for option in display_control_modes %}
-    <p class="settings-section__lede" x-show="mode === '{{ option.value }}'" {% if option.value != display_control_mode %}x-cloak{% endif %}>{{ option.hint }}</p>
-    {% endfor %}
+    <div id="display-mode-hint">
+      {% for option in display_control_modes %}
+      <p class="settings-section__lede" x-show="mode === '{{ option.value }}'" {% if option.value != display_control_mode %}x-cloak{% endif %}>{{ option.hint }}</p>
+      {% endfor %}
+    </div>
 
     {% for vendor in display_control_vendors %}
     <fieldset
@@ -51,7 +53,7 @@
       {% if display_control_mode != 'auto' and display_control_mode != vendor.key %}x-cloak{% endif %}
     >
       <legend><strong>{{ vendor.label }} display</strong></legend>
-      <p class="settings-section__lede mb-3">{{ vendor.hint }}</p>
+      <p class="settings-section__lede mb-3" id="{{ vendor.key }}_hint">{{ vendor.hint }}</p>
       <div class="app-form-grid">
         <div>
           <div class="app-floating">
@@ -60,7 +62,8 @@
               id="{{ vendor.key }}_connection"
               name="{{ vendor.key }}_connection"
               x-model="connection"
-              {% if vendor.target_error %}aria-invalid="true" aria-describedby="{{ vendor.key }}_target_error"{% endif %}
+              aria-describedby="{{ vendor.key }}_hint{% if vendor.target_error %} {{ vendor.key }}_target_error{% endif %}"
+              {% if vendor.target_error %}aria-invalid="true"{% endif %}
             >
               <option value="" {% if not vendor.connection %}selected{% endif %}>{{ vendor.empty_label }}</option>
               {% for port in display_control_ports %}
@@ -113,9 +116,9 @@
       Plugged an adapter in just now? Reload this page to see it. For a display on the network, enter its address, such as 192.0.2.10.
     </p></div>
 
-    <div class="flex flex-wrap justify-end gap-2 mt-4">
+    <div class="settings-section__actions justify-end mt-4">
       <button type="submit" name="action" value="test" id="btn-display-control-test" class="app-btn app-btn-outline-dark">
-        <i class="ti ti-plug-connected" aria-hidden="true"></i><span>Save &amp; test connection</span>
+        <i class="ti ti-plug-connected" aria-hidden="true"></i><span>Save and test connection</span>
       </button>
       <button type="submit" name="action" value="save" id="btn-display-control-save" class="app-btn app-btn-primary">
         <i class="ti ti-check" aria-hidden="true"></i><span>Save display control</span>
@@ -123,5 +126,5 @@
     </div>
   </form>
 
-  <div aria-live="polite">{% include "_display_control_test.html" %}</div>
+  <div aria-live="polite" aria-atomic="true">{% include "_display_control_test.html" %}</div>
 </section>

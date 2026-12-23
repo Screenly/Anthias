@@ -324,6 +324,10 @@ def test_settings_page_offers_ports_and_displays(client: Client) -> None:
     settings['lg_display_target'] = '/dev/ttyUSB0'
     page = client.get(reverse('anthias_app:settings')).content.decode()
     assert '<h2>Display control</h2>' in page
+    assert 'aria-describedby="display-mode-hint"' in page
+    assert 'id="display-mode-hint"' in page
+    assert 'aria-describedby="nec_hint"' in page
+    assert 'id="nec_hint"' in page
     assert '<option value="/dev/ttyUSB0" selected>' in page
     assert 'value="tcp://192.0.2.10"' in page
     assert 'FTDI FT232R USB UART' in page
@@ -450,6 +454,19 @@ def test_describe_test(result: dict[str, Any], kind: str, title: str) -> None:
     view = display_control.describe_test(result)
     assert view['kind'] == kind
     assert title in view['title']
+
+
+@pytest.mark.parametrize('backend', ['cec', 'nec'])
+@pytest.mark.parametrize(
+    ('status', 'label'), [('on', 'On'), ('standby', 'Standby')]
+)
+def test_connection_power_labels(
+    backend: str, status: str, label: str
+) -> None:
+    result = display_control.describe_test(
+        {'backend': backend, 'status': status}
+    )
+    assert result['power'] == label
 
 
 def test_describe_test_explains_every_status() -> None:

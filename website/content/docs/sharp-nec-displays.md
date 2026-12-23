@@ -74,7 +74,7 @@ The Anthias installer sets up the boot configuration for you on a Compute Module
 
 If Anthias was installed by an older installer, rerun it, or make these edits yourself in `/boot/firmware/config.txt` and `/boot/firmware/cmdline.txt` (`/boot/…` on older systems). Keep `cmdline.txt` on one line. If boot messages go to the display, the menu can flicker or settings can change on their own.
 
-Reboot, then open **Settings → Display control** and select **Save & test connection**. With **Automatic** chosen and the Sharp/NEC connection left on **Detect (Compute Module)**, the test should say that the Sharp/NEC display answered.
+Reboot, then open **Settings → Display control** and select **Save and test connection**. With **Automatic** chosen and the Sharp/NEC connection left on **Detect (Compute Module)**, the test should say that the Sharp/NEC display answered.
 
 This boot configuration is part of the operating system, so it is the one step that can't be done in the Anthias web interface. On balena, set it through the device configuration in the balenaCloud dashboard.
 
@@ -82,7 +82,7 @@ This boot configuration is part of the operating system, so it is the one step t
 
 - **The computer cannot see the eMMC.** Check for a direct USB data connection and confirm the module is powered. On CM4, check the switch before applying power. On CM3/CM3+, recheck **USB Boot Mode**.
 - **The display stays blank after flashing.** Select the **Compute Module** input, confirm normal boot mode, and check module power in the display menu.
-- **Anthias shows HDMI-CEC or no display health.** Verify that **Monitor Control** is enabled, the UART options match your module, and the boot console is off that UART. Reboot, then select **Save & test connection** in **Settings → Display control**.
+- **Anthias shows HDMI-CEC or no display health.** Verify that **Monitor Control** is enabled, the UART options match your module, and the boot console is off that UART. Reboot, then select **Save and test connection** in **Settings → Display control**.
 - **The schedule turns the display off but it never comes back on.** Check the display's **Auto Shutdown** setting and keep the Compute Module powered in standby.
 
 ## Choose the display and its connection
@@ -93,9 +93,15 @@ A display with the Compute Module inside needs no settings. For a Sharp/NEC disp
 2. Under **Control the display with**, choose **Sharp/NEC**.
 3. Under **Connection**, pick a detected serial port, or choose **Network, or another port…** and enter the display's address, such as `192.0.2.10`. Port 7142 is used unless you add another.
 4. Enter the display's **Monitor ID**: 1-100, `all`, or a group letter A-J.
-5. Select **Save & test connection**. The result shows the control in use, the power status and, if something went wrong, what to do about it.
+5. Select **Save and test connection**. The result shows the control in use, the power status and, if something went wrong, what to do about it.
+
+{{< screenshot directory="images/sharp-nec" name="display-control"
+    alt="Display control in Settings with Sharp/NEC selected, network address 192.0.2.10 and Monitor ID 1."
+    caption="For a network connection, enter the display’s address and monitor ID, then save and test the connection." >}}
 
 Changes apply right away, without a restart.
+
+<!-- TODO #3633: Add the Sharp/NEC volume and mute screenshot here once the controls are final. -->
 
 With **Automatic**, the default, Anthias checks for a Sharp/NEC display first and uses it if it answers. Otherwise it tries any [Samsung or LG display](/docs/samsung-lg-displays/) you've set up, then HDMI-CEC. With the connection on **Detect**, Anthias looks for the internal link only on a Raspberry Pi Compute Module. On other hardware, choose a serial port or enter an address.
 
@@ -108,6 +114,10 @@ The **System Info** page shows a **Display health** card. The report refreshes e
 - **Self-diagnosis:** any other fault the display reports, such as a power supply problem, is a failure.
 
 If the display doesn't report temperature at all, the card says so.
+
+{{< screenshot directory="images/sharp-nec" name="display-health"
+    alt="Display health showing a fan fault, three temperature readings, brightness controlled by Room Light Sensing and volume at 40%."
+    caption="System Info shows the display’s settings alongside simulated health readings." >}}
 
 The same report is available from the API:
 

@@ -27,9 +27,8 @@ _MODE_OPTIONS = (
 
 _MODE_HINTS = {
     'auto': (
-        'Uses the first display below that answers, in the order shown, '
-        'then HDMI-CEC. Only displays you set up are tried, and the '
-        'Sharp/NEC display around a Compute Module.'
+        'Tries configured displays and built-in Sharp/NEC displays in '
+        'the order shown. If none respond, Anthias tries HDMI-CEC.'
     ),
     'nec': 'Always uses Sharp/NEC control.',
     'samsung': 'Always uses Samsung control (MDC).',
@@ -38,10 +37,7 @@ _MODE_HINTS = {
 }
 
 _VENDOR_HINTS = {
-    'nec': (
-        'Leave the connection on "Detect" if the display has this Compute '
-        'Module inside.'
-    ),
+    'nec': 'Choose Detect for a Compute Module installed in the display.',
     'samsung': (
         "In the display's menu, set the MDC connection to RS232C for a "
         'cable or RJ45 for the network, and turn Secured Protocol off.'
@@ -159,9 +155,9 @@ def context(
 
 
 _POWER_LABELS: dict[str, str] = {
-    PowerStatus.ON: 'on',
-    PowerStatus.STANDBY: 'in standby',
-    PowerStatus.TRANSITIONING: 'turning on or off',
+    PowerStatus.ON: 'On',
+    PowerStatus.STANDBY: 'Standby',
+    PowerStatus.TRANSITIONING: 'Turning on or off',
 }
 
 
@@ -205,7 +201,7 @@ def describe_test(result: Mapping[str, Any]) -> dict[str, Any]:
         view.update(
             kind='warning',
             title=f'The {label} display answered',
-            power='unclear (several displays disagree, or an unknown state)',
+            power='Unclear (several displays disagree, or an unknown state)',
         )
     elif status == PowerStatus.NO_ADAPTER:
         view.update(

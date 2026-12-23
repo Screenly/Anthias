@@ -196,7 +196,7 @@
  * see .readout--graded below. */
 /* Below the narrow breakpoint the two columns would leave the value
  * column too tight to read, so stack them. */
-@media (max-width: 420px) {
+@media (max-width: 540px) {
   .readout {
     grid-template-columns: 1fr;
     gap: 0 0;

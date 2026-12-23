@@ -36,6 +36,7 @@
 }
 .settings-section .settings-section__actions {
   display: flex;
+  flex-wrap: wrap;
   gap: calc(var(--spacing) * 2);
 }
 /* Same shape as `> header`: description on the left, actions on the
