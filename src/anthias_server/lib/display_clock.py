@@ -58,6 +58,7 @@ STATE_KEY = 'display_clock_sync'
 class Status(StrEnum):
     IN_STEP = 'in_step'
     CORRECTED = 'corrected'
+    CANCELLED = 'cancelled'
     WAITING = 'waiting'
     UNSUPPORTED = 'unsupported'
     FAILED = 'failed'
@@ -202,13 +203,19 @@ def _failed(
 def sync(
     *,
     clock: Callable[[], datetime] = _utc_now,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], Any] = time.sleep,
+    still_due: Callable[[], bool] = lambda: True,
 ) -> dict[str, Any]:
     """Check the display's clock once, and set it when it is off.
 
     Returns the outcome it published: ``status`` (a :class:`Status`),
     ``checked_at``, and with a reading ``display`` (what the display
     showed) and ``drift_s``. ``clock`` and ``sleep`` are for tests.
+
+    ``still_due`` is asked after the wait for the minute boundary: when
+    it says no (the switch was turned off, or another display or
+    connection was chosen meanwhile), nothing is written and the
+    outcome is ``cancelled``, which is not published.
     """
     if not network_time_synced():
         logger.debug('Display clock: waiting for network time')
@@ -226,6 +233,9 @@ def sync(
     # Land the write on a minute boundary: the display keeps no
     # seconds, so setting 10:05 at 10:05:50 would leave it 50 s slow.
     sleep(_until_next_minute(now))
+    if not still_due() or not network_time_synced():
+        logger.info('Display clock correction cancelled: settings changed')
+        return {'status': str(Status.CANCELLED), **reading}
     target = clock().astimezone(zone)
     try:
         echoed = necpd.write_clock(target)
@@ -245,6 +255,9 @@ def sync(
 
 def next_delay(outcome: dict[str, Any]) -> float:
     """Seconds until the next check after ``outcome``."""
+    if outcome.get('status') == Status.CANCELLED:
+        # Whatever cancelled it asked for a fresh look.
+        return 0
     if outcome.get('status') == Status.WAITING:
         return RETRY_S
     if outcome.get('retry'):

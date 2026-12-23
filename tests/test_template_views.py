@@ -5752,6 +5752,31 @@ def test_display_health_card_clock_sync_before_the_first_check(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('report', 'note'),
+    [
+        ({'backend': 'nec', 'data': None}, 'Waiting for the first report'),
+        (
+            {'backend': 'nec', 'data': None, 'error': 'No answer.'},
+            'No report from the display. No answer.',
+        ),
+    ],
+)
+def test_clock_sync_shows_without_a_health_report(
+    client: Client, report: dict[str, Any], note: str
+) -> None:
+    _clock_check(5, status='unsupported')
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Clock sync') == 'Not supported by this display'
+    assert note in body
+    assert 'health-legend' not in body
+
+
+@pytest.mark.django_db
 def test_display_health_card_clock_sync_off(client: Client) -> None:
     _clock_check(5, status='in_step', drift_s=0)
     with mock.patch.dict(settings, {'nec_clock_sync': False}):

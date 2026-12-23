@@ -494,11 +494,15 @@ def _display_health() -> dict[str, Any]:
             # player's own MAC address.
             add('Display MAC address', mac.replace('-', ':').lower())
         add('Display clock', _display_clock(data, report.get('updated_at')))
+    if backend == 'nec':
+        # Not part of the report: shown before the first one, and when
+        # the display didn't answer it.
         add('Clock sync', _clock_sync_text())
     return {
         'backend': backend,
         'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
         'rows': rows,
+        'has_report': isinstance(data, dict) and bool(data),
         'items': [_health_item(row) for row in rows],
         'temp_warn_c': display_stats.TEMP_WARN_C,
         'temp_fail_c': display_stats.TEMP_FAIL_C,

@@ -303,6 +303,36 @@ def test_the_repeated_hour_is_in_step_both_times(
     assert display.written == []
 
 
+@pytest.mark.parametrize('reason', ['settings', 'network time'])
+def test_a_correction_cancelled_while_waiting_writes_nothing(
+    synced: mock.MagicMock, reason: str
+) -> None:
+    display = Display(datetime(2026, 12, 22, 18, 52))
+    clock = Clock(datetime(2026, 12, 23, 11, 28, 30, tzinfo=UTC))
+
+    def sleep(seconds: float) -> None:
+        clock.sleep(seconds)
+        if reason == 'network time':
+            synced.return_value = False
+
+    with (
+        _zone(NEW_YORK),
+        mock.patch.object(necpd, 'read_clock', side_effect=display.read),
+        mock.patch.object(necpd, 'write_clock', side_effect=display.write),
+    ):
+        outcome = display_clock.sync(
+            clock=clock,
+            sleep=sleep,
+            still_due=lambda: reason != 'settings',
+        )
+    assert outcome['status'] == 'cancelled'
+    assert display.written == []
+    # Not published: System Info keeps the last real outcome.
+    assert display_clock.last() == {}
+    # Look again straight away, under whatever changed.
+    assert display_clock.next_delay(outcome) == 0
+
+
 def test_an_unsupported_display_is_logged_once_and_not_an_error(
     synced: mock.MagicMock, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -481,6 +511,31 @@ def test_the_viewer_checks_only_a_sharp_nec_display_with_sync_on(
     assert sync.called is checked
     expected = display_clock.RETRY_S if checked else display_clock.INTERVAL_S
     assert delay == expected
+
+
+def test_a_wake_cuts_the_wait_short_and_cancels(viewer: Any) -> None:
+    """The viewer sleeps on its wake event, so turning the switch off
+    (or a new selection) during the wait cancels the correction."""
+    active = mock.MagicMock()
+    active.name = 'nec'
+    seen: dict[str, Any] = {}
+
+    def sync(**kwargs: Any) -> dict[str, Any]:
+        seen.update(kwargs)
+        return {'status': 'in_step'}
+
+    with (
+        mock.patch.dict(settings, {'nec_clock_sync': True}),
+        mock.patch.object(display_backend, 'active', return_value=active),
+        mock.patch.object(viewer, '_display_clock_wake') as wake,
+        mock.patch.object(display_clock, 'sync', side_effect=sync),
+    ):
+        viewer._display_clock_tick()
+        assert seen['sleep'] == wake.wait
+        wake.is_set.return_value = False
+        assert seen['still_due']() is True
+        wake.is_set.return_value = True
+        assert seen['still_due']() is False
 
 
 def test_the_viewer_waits_for_a_backend_selection(viewer: Any) -> None:

@@ -4383,7 +4383,15 @@ def _display_clock_tick() -> float:
     if not _display_clock_due():
         return display_clock.INTERVAL_S
     try:
-        return display_clock.next_delay(display_clock.sync())
+        outcome = display_clock.sync(
+            # A wake (switch turned off, a new selection) cuts the wait
+            # for the minute boundary short and cancels the correction.
+            sleep=_display_clock_wake.wait,
+            still_due=lambda: (
+                not _display_clock_wake.is_set() and _display_clock_due()
+            ),
+        )
+        return display_clock.next_delay(outcome)
     except Exception:
         # The display pipeline matters more than the display's clock.
         logger.exception('Could not check the display clock')
