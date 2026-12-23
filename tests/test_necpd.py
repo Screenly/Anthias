@@ -13,6 +13,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from unittest import mock
 
@@ -406,6 +407,28 @@ def test_necpd_refuses_to_share_the_wire(conf: dict[str, Any]) -> None:
         pytest.raises(necpd.NecBusyError),
     ):
         necpd.power_status()
+
+
+def test_concurrent_power_poll_preserves_snapshot(
+    conf: dict[str, Any],
+) -> None:
+    """Both five-minute tasks fire together, diagnostics first."""
+    fake = FakeDisplay(HEALTHY, delay=0.01)
+    conf['nec_display_target'] = fake.target
+    try:
+        with (
+            mock.patch.object(necpd, 'detect', return_value={}),
+            ThreadPoolExecutor(max_workers=1) as worker,
+        ):
+            snapshot = worker.submit(necpd.diagnostics)
+            assert fake.first_request.wait(5)
+            assert necpd.power_status() is PowerStatus.ON
+            report = snapshot.result(timeout=5)
+    finally:
+        fake.close()
+    assert report['model'] == 'MA551'
+    assert report['lan_ip'] == '192.0.2.10'
+    assert necpd._snapshot_cancels == set()
 
 
 def test_power_requests_preempt_a_running_snapshot(
