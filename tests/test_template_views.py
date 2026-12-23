@@ -5714,6 +5714,36 @@ def test_display_health_card_keeps_the_last_correction(client: Client) -> None:
 
 
 @pytest.mark.django_db
+def test_display_clock_row_follows_a_newer_correction(client: Client) -> None:
+    # The health report is from 2026-12-18; the check is minutes old.
+    _clock_check(
+        3,
+        status='corrected',
+        display='2026-12-22T18:26:00',
+        set_to='2026-12-23T06:47:00',
+        drift_s=-44460,
+    )
+    card = _system_info_with_display({'clock': '2026-12-22 18:26'}, client)
+    assert _row(card, 'Display clock') == '2026-12-23 06:47'
+
+
+@pytest.mark.django_db
+def test_display_clock_row_keeps_a_newer_report(client: Client) -> None:
+    _clock_check(3, status='in_step', display='2026-12-23T06:47:00')
+    report = {
+        'backend': 'nec',
+        'updated_at': datetime.now(UTC).isoformat(),
+        'data': {'power': 'on', 'clock': '2026-12-23 06:50'},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Display clock') == '2026-12-23 06:50'
+
+
+@pytest.mark.django_db
 def test_display_health_card_clock_sync_before_the_first_check(
     client: Client,
 ) -> None:

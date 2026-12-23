@@ -9,6 +9,7 @@ Set up Anthias digital signage on a compatible Sharp/NEC display with a Raspberr
 - **Native power control.** Use the power buttons and schedule in **Settings** to switch the display between on and standby.
 - **Volume and mute.** Turn the display's volume up or down, or mute it, from **Settings** or the API, just as you would over HDMI-CEC.
 - **Display health.** The display reports its temperatures, fans, self-diagnosis results, operating hours, model, serial number and firmware. You'll find them on the **System Info** page and through the API.
+- **Display clock.** Anthias [keeps the display's own clock](#keep-the-displays-clock-in-step) set to the right time, for the display's schedules and timers.
 
 The same commands work over a display's RS-232C port or its LAN control port, so you can also point Anthias at a Sharp/NEC display it isn't plugged into.
 
@@ -98,7 +99,7 @@ A display with the Compute Module inside needs no settings. For a Sharp/NEC disp
 
 {{< screenshot directory="images/sharp-nec" name="display-control"
     alt="Display control in Settings with Sharp/NEC selected, network address 192.0.2.10 and Monitor ID 1."
-    caption="For a network connection, enter the display’s address and monitor ID, then save and test the connection." >}}
+    caption="For a network connection, enter the display’s address and monitor ID, then save and test the connection. The switch below keeps the display’s clock in step." >}}
 
 Changes apply right away, without a restart.
 
@@ -155,6 +156,23 @@ $ curl -sk -H "Authorization: Bearer ${TOKEN}" \
 
 A reading the display doesn't support shows up as `{"error": "..."}` instead of a value. Older firmware lacks some of them. On a device using CEC, `data` is `null`.
 
+## Keep the display's clock in step
+
+The display has its own clock, which its schedules, timers and holiday settings use. Anthias doesn't use it, but nothing else sets it either, so it can be hours off after a long power cut or if it was never set. Anthias keeps it in step for you:
+
+- It sets the display to the player's time in the time zone chosen in **Settings**, summer time included.
+- It checks when the player starts and then every hour, so it also follows the change to and from summer time within the hour.
+- It changes the display's clock only when it is more than a minute off, so a display in step isn't written to.
+- It waits until the player has the time from the network. A Raspberry Pi has no clock of its own that keeps running while it is off, so until then its time can be wrong.
+
+This is on by default. To turn it off, open **Settings → Display control** and turn off **Keep the display's clock in step** under **Sharp/NEC display**, then save. If you use the display's own daylight saving setting, turn that off in the display's menu, since Anthias already applies summer time.
+
+{{< screenshot directory="images/sharp-nec" name="display-clock"
+    alt="The Display clock and Clock sync rows of Display health: the clock reads 2026-12-23 07:20, and clock sync says in step, checked 25 minutes ago, last set 34 minutes ago."
+    caption="System Info shows the display’s clock and when Anthias last checked or set it." >}}
+
+The **Display health** card on **System Info** shows the last check under **Clock sync**: when the clock was last checked and set, and by how much it was off. A display that doesn't support setting its clock is shown as **Not supported by this display**. Each change is also written to the viewer's log.
+
 ## Optional: API, configuration file and command line
 
 You don't need any of this to set up a display.
@@ -168,6 +186,7 @@ You don't need any of this to set up a display.
 | `display_control` | `auto` | `auto`, `cec` or `nec` (`samsung` and `lg` select [Samsung and LG control](/docs/samsung-lg-displays/)) |
 | `nec_display_target` | empty | Leave empty to detect the internal UART on a Compute Module, or specify a serial device such as `/dev/ttyUSB0`, or a LAN address such as `tcp://192.0.2.10` (port 7142 is the default) |
 | `nec_monitor_id` | `1` | The display's Monitor ID: 1-100, `all`, or a group letter A-J |
+| `nec_clock_sync` | `on` | Keep the display's clock set to the player's time (`on` or `off`) |
 
 **Command line.** With shell access, you can also query the display inside the viewer container, with the same settings the viewer uses:
 

@@ -10,7 +10,7 @@ import functools
 import logging
 import os
 import zoneinfo
-from datetime import timedelta
+from datetime import datetime, timedelta
 from os import getenv, statvfs
 from typing import Any
 
@@ -493,7 +493,7 @@ def _display_health() -> dict[str, Any]:
             # The display reports 74-3A-65-...; show it like the
             # player's own MAC address.
             add('Display MAC address', mac.replace('-', ':').lower())
-        add('Display clock', data.get('clock'))
+        add('Display clock', _display_clock(data, report.get('updated_at')))
         add('Clock sync', _clock_sync_text())
     return {
         'backend': backend,
@@ -505,6 +505,27 @@ def _display_health() -> dict[str, Any]:
         'updated_at': report.get('updated_at'),
         'error': report.get('error'),
     }
+
+
+def _display_clock(data: dict[str, Any], updated_at: Any) -> Any:
+    """The display's clock from the health report, or from the clock
+    check when that read it later: a correction would otherwise show
+    the old time until the next report, minutes away."""
+    shown = data.get('clock')
+    state = display_clock.last()
+    checked = _parse_iso(state.get('checked_at'))
+    reported = _parse_iso(updated_at)
+    reading = state.get('set_to') or state.get('display')
+    if (
+        checked is None
+        or not isinstance(reading, str)
+        or (reported is not None and checked <= reported)
+    ):
+        return shown
+    try:
+        return datetime.fromisoformat(reading).strftime('%Y-%m-%d %H:%M')
+    except ValueError:
+        return shown
 
 
 def _clock_sync_text() -> str:

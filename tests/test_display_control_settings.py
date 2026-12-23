@@ -560,6 +560,21 @@ def test_describe_test_explains_every_status() -> None:
 
 
 @pytest.mark.django_db
+def test_api_reads_and_writes_the_clock_switch(
+    client: Client, publisher: mock.MagicMock
+) -> None:
+    url = reverse('api:device_settings_v2')
+    assert client.get(url).json()['nec_clock_sync'] is True
+    response = client.patch(
+        url, {'nec_clock_sync': False}, content_type='application/json'
+    )
+    assert response.status_code == 200
+    assert settings['nec_clock_sync'] is False
+    assert client.get(url).json()['nec_clock_sync'] is False
+    publisher.send_to_viewer.assert_called_with('reload')
+
+
+@pytest.mark.django_db
 def test_api_reads_and_writes_the_settings(
     publisher: mock.MagicMock,
 ) -> None:
