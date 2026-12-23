@@ -2756,39 +2756,46 @@ def settings_display_power(request: HttpRequest, state: str) -> HttpResponse:
     return redirect(reverse('anthias_app:settings'))
 
 
+def _display_key_outcome(
+    request: HttpRequest, ok: bool, message: str
+) -> HttpResponse:
+    """Report a remote key or input switch: as a toast and no content
+    for the Settings buttons' htmx request, so the page stays put and
+    keyboard focus stays on the button; as a flash message and a
+    redirect for a plain form post."""
+    if request.headers.get('HX-Request'):
+        response = HttpResponse(status=204)
+        _set_toast_header(response, 'success' if ok else 'error', message)
+        return response
+    (messages.success if ok else messages.error)(request, message)
+    return redirect(reverse('anthias_app:settings'))
+
+
 def _settings_display_key(
     request: HttpRequest, actions: dict[str, cec.RemoteKey], action: str
 ) -> HttpResponse:
     key = actions.get(action)
     if key is None:
-        messages.error(request, 'Invalid action.')
-    elif not diagnostics.cec_available():
-        messages.error(request, diagnostics.no_display_control_message())
-    elif (
-        diagnostics.display_control_backend()
-        in diagnostics.NO_REMOTE_KEYS_BACKENDS
-    ):
-        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
-    else:
-        ok, msg = diagnostics.press_display_key(key)
-        (messages.success if ok else messages.error)(request, msg)
-    return redirect(reverse('anthias_app:settings'))
+        return _display_key_outcome(request, False, 'Invalid action.')
+    if not diagnostics.cec_available():
+        return _display_key_outcome(
+            request, False, diagnostics.no_display_control_message()
+        )
+    if refusal := diagnostics.remote_key_refusal(key):
+        return _display_key_outcome(request, False, refusal)
+    return _display_key_outcome(request, *diagnostics.press_display_key(key))
 
 
 @authorized
 @require_http_methods(['POST'])
 def settings_display_input(request: HttpRequest) -> HttpResponse:
     if not diagnostics.cec_available():
-        messages.error(request, diagnostics.no_display_control_message())
-    elif (
-        diagnostics.display_control_backend()
-        in diagnostics.NO_REMOTE_KEYS_BACKENDS
-    ):
-        messages.error(request, diagnostics.NO_REMOTE_KEYS_MESSAGE)
-    else:
-        ok, msg = diagnostics.switch_display_input()
-        (messages.success if ok else messages.error)(request, msg)
-    return redirect(reverse('anthias_app:settings'))
+        return _display_key_outcome(
+            request, False, diagnostics.no_display_control_message()
+        )
+    if refusal := diagnostics.remote_key_refusal():
+        return _display_key_outcome(request, False, refusal)
+    return _display_key_outcome(request, *diagnostics.switch_display_input())
 
 
 @authorized

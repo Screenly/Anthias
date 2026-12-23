@@ -72,6 +72,7 @@ class FakeDisplay:
         self.replies = replies
         self.delay = delay
         self.requests: list[tuple[bytes, bytes]] = []
+        self.connections = 0
         self.first_request = threading.Event()
         self.sock = socket.socket()
         self.sock.bind(('127.0.0.1', 0))
@@ -90,6 +91,7 @@ class FakeDisplay:
                 conn, _ = self.sock.accept()
             except OSError:
                 return
+            self.connections += 1
             with conn:
                 self._handle(conn)
 
@@ -498,6 +500,163 @@ def test_errors_never_import_the_extension() -> None:
             handled: BaseException = exc
         assert handled is broken
     assert native.NecError in necpd.errors()
+
+
+# ---------------------------------------------------------------------------
+# Volume and mute, end to end
+# ---------------------------------------------------------------------------
+
+
+def _volume_display(
+    level: int, muted: bool, maximum: int = 100
+) -> FakeDisplay:
+    mute = 1 if muted else 2
+    return FakeDisplay(
+        dict(
+            [
+                _get(necpd.VOLUME_OPCODE, level, maximum=maximum),
+                *(
+                    _set(necpd.VOLUME_OPCODE, v, maximum=maximum)
+                    for v in (level - 1, level + 1)
+                    if v >= 0
+                ),
+                _get(necpd.MUTE_OPCODE, mute, maximum=2),
+                _set(necpd.MUTE_OPCODE, 1, maximum=2),
+                _set(necpd.MUTE_OPCODE, 2, maximum=2),
+            ]
+        )
+    )
+
+
+def _writes(display: FakeDisplay) -> list[bytes]:
+    return [payload for kind, payload in display.requests if kind == b'E']
+
+
+@pytest.mark.parametrize(
+    ('level', 'maximum', 'up', 'written'),
+    [
+        (40, 100, True, 41),
+        (40, 100, False, 39),
+        # At either end of the range: nothing to write.
+        (100, 100, True, None),
+        (0, 100, False, None),
+        # Above the reported maximum: "up" must not pull it down to
+        # the maximum, and "down" still steps by one.
+        (120, 100, True, None),
+        (120, 100, False, 119),
+    ],
+)
+def test_step_volume_writes_one_step_within_range(
+    conf: dict[str, Any],
+    level: int,
+    maximum: int,
+    up: bool,
+    written: int | None,
+) -> None:
+    display = _volume_display(level, muted=False, maximum=maximum)
+    conf['nec_display_target'] = display.target
+    try:
+        assert necpd.step_volume(up=up) == (1, 1)
+    finally:
+        display.close()
+    expected = [] if written is None else [f'0062{written:04X}'.encode()]
+    assert _writes(display) == expected
+
+
+@pytest.mark.parametrize(('muted', 'written'), [(False, 1), (True, 2)])
+def test_toggle_mute_flips_the_display_mute(
+    conf: dict[str, Any], muted: bool, written: int
+) -> None:
+    display = _volume_display(40, muted=muted)
+    conf['nec_display_target'] = display.target
+    try:
+        assert necpd.toggle_mute() == (1, 1)
+    finally:
+        display.close()
+    assert _writes(display) == [f'008D{written:04X}'.encode()]
+
+
+@pytest.mark.parametrize(
+    'press',
+    [lambda: necpd.step_volume(up=True), necpd.toggle_mute],
+    ids=['volume', 'mute'],
+)
+def test_read_and_write_share_one_connection(
+    conf: dict[str, Any], press: Any
+) -> None:
+    """The step is read and written over one open connection, not a
+    reopen per command, so nothing of ours can land in between."""
+    display = _volume_display(40, muted=False)
+    conf['nec_display_target'] = display.target
+    try:
+        press()
+    finally:
+        display.close()
+    assert [kind for kind, _ in display.requests] == [b'C', b'E']
+    assert display.connections == 1
+
+
+@pytest.mark.parametrize(
+    ('opcode', 'press'),
+    [
+        (necpd.VOLUME_OPCODE, lambda: necpd.step_volume(up=True)),
+        (necpd.MUTE_OPCODE, necpd.toggle_mute),
+    ],
+    ids=['volume', 'mute'],
+)
+def test_volume_on_a_display_without_audio_is_unsupported(
+    conf: dict[str, Any], opcode: int, press: Any
+) -> None:
+    # The display answers the read, explicitly, with result 01
+    # ("unsupported"), so a silent display (a timeout) can't pass this.
+    display = FakeDisplay(dict([_get(opcode, 0, maximum=0, result=1)]))
+    conf['nec_display_target'] = display.target
+    try:
+        with pytest.raises(native.NecNotSupportedError) as raised:
+            press()
+    finally:
+        display.close()
+    assert not isinstance(raised.value, native.NecTimeoutError)
+    assert raised.value.operation in ('step_volume', 'toggle_mute')
+    assert display.requests == [(b'C', f'{opcode:04X}'.encode())]
+
+
+def test_volume_preempts_a_running_snapshot(conf: dict[str, Any]) -> None:
+    conf['nec_display_target'] = '/dev/ttyS0'
+    with (
+        mock.patch.object(necpd, '_preempt_diagnostics') as preempt,
+        mock.patch.object(necpd, '_run', return_value=(1, 1)),
+    ):
+        necpd.step_volume(up=True)
+        necpd.toggle_mute()
+    assert preempt.call_count == 2
+
+
+def test_viewer_presses_volume_keys_on_a_nec_display(
+    conf: dict[str, Any],
+) -> None:
+    """The viewer's ``display_key_*`` handler with the NEC backend
+    active answers like CEC's, so the server needs no NEC branch."""
+    import anthias_viewer as viewer
+
+    display = _volume_display(40, muted=False)
+    conf['nec_display_target'] = display.target
+    try:
+        with (
+            mock.patch.object(
+                display_backend,
+                'active',
+                return_value=display_backend.NecBackend(),
+            ),
+            mock.patch.object(viewer, 'reply_sender') as sender,
+        ):
+            viewer._reply_display_key('corr', cec.RemoteKey.VOLUME_UP)
+    finally:
+        display.close()
+    assert sender.send.call_args.args == (
+        'corr',
+        {'acknowledged': 1, 'attempted': 1},
+    )
 
 
 def test_necpd_passes_the_monitor_id(conf: dict[str, Any]) -> None:

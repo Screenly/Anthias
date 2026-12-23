@@ -146,6 +146,9 @@ let refreshes: string[]
 // window.location.href is not assignable in happy-dom, and the auth
 // path's whole job is to navigate — so record the assignment instead.
 let navigations: string[]
+// happy-dom's own location, put back after each test so htmx in a later
+// file still resolves request URLs against a real page address.
+const realLocation = Object.getOwnPropertyDescriptor(window, 'location')
 
 beforeEach(() => {
   toasts = []
@@ -180,6 +183,9 @@ afterEach(() => {
     .querySelectorAll('meta[name="anthias-upload-chunk-mb"]')
     .forEach((m) => m.remove())
   globalThis.XMLHttpRequest = realXhr
+  if (realLocation) {
+    Object.defineProperty(window, 'location', realLocation)
+  }
   delete (window as unknown as { Alpine?: unknown }).Alpine
   delete (window as unknown as { htmx?: unknown }).htmx
 })

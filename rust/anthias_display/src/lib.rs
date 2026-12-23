@@ -74,6 +74,65 @@ impl<T: Transport> DisplayControl for Monitor<T> {
     }
 }
 
+/// Sharp/NEC Audio Volume. Its get reply carries the maximum; the
+/// protocol reports no minimum, and every NEC volume starts at 0.
+pub const NEC_VOLUME: u16 = necpd::opcodes::AUDIO__AUDIO_VOLUME;
+/// Sharp/NEC Audio Mute: 1 mutes, 2 unmutes.
+pub const NEC_MUTE: u16 = necpd::opcodes::AUDIO__MUTE;
+const NEC_MUTED: u16 = 1;
+const NEC_UNMUTED: u16 = 2;
+
+/// The level one step from `level` towards `up`, kept within `0..=max`
+/// and never moving the other way: a level already above `max` stays
+/// where it is on "up" rather than being pulled down to `max`.
+#[must_use]
+pub fn volume_step_target(level: u16, max: u16, up: bool) -> u16 {
+    if up {
+        level.max(level.saturating_add(1).min(max))
+    } else {
+        level.saturating_sub(1)
+    }
+}
+
+fn nec_read<T: Transport>(m: &mut Monitor<T>, opcode: u16) -> necpd::Result<necpd::OpcodeValue> {
+    let value = m.get_parameter(opcode)?;
+    if value.result == 0 {
+        Ok(value)
+    } else {
+        Err(necpd::Error::NotSupported)
+    }
+}
+
+/// Turn a Sharp/NEC display's volume one step up or down, reading and
+/// writing over the one open connection with nothing of ours between
+/// them. Returns `(before, after)`; nothing is written when the level
+/// is already at the end of its range.
+///
+/// # Errors
+/// `NotSupported` when the display has no Audio Volume, or the error
+/// of the read or write.
+pub fn nec_step_volume<T: Transport>(m: &mut Monitor<T>, up: bool) -> necpd::Result<(u16, u16)> {
+    let current = nec_read(m, NEC_VOLUME)?;
+    let before = current.current_value;
+    let wanted = volume_step_target(before, current.max_value, up);
+    if wanted != before {
+        m.set_parameter(NEC_VOLUME, wanted)?;
+    }
+    Ok((before, wanted))
+}
+
+/// Mute a Sharp/NEC display's audio, or unmute it when muted, over the
+/// one open connection. Returns whether it is muted now.
+///
+/// # Errors
+/// `NotSupported` when the display has no Audio Mute, or the error of
+/// the read or write.
+pub fn nec_toggle_mute<T: Transport>(m: &mut Monitor<T>) -> necpd::Result<bool> {
+    let muted = nec_read(m, NEC_MUTE)?.current_value == NEC_MUTED;
+    m.set_parameter(NEC_MUTE, if muted { NEC_UNMUTED } else { NEC_MUTED })?;
+    Ok(!muted)
+}
+
 impl From<samsung_rs::PowerState> for PowerStatus {
     fn from(state: samsung_rs::PowerState) -> Self {
         match state {
@@ -280,6 +339,27 @@ mod tests {
             (samsung_rs::PowerState::Other(7), PowerStatus::Unknown),
         ] {
             assert_eq!(PowerStatus::from(raw), expected);
+        }
+    }
+
+    #[test]
+    fn volume_steps_stay_in_range_and_never_reverse() {
+        for (level, max, up, expected) in [
+            (40, 100, true, 41),
+            (40, 100, false, 39),
+            (100, 100, true, 100),
+            (0, 100, false, 0),
+            // Above the reported maximum: "up" must not lower it, and
+            // "down" still steps down by one.
+            (120, 100, true, 120),
+            (120, 100, false, 119),
+            (u16::MAX, u16::MAX, true, u16::MAX),
+        ] {
+            assert_eq!(
+                volume_step_target(level, max, up),
+                expected,
+                "level {level}, max {max}, up {up}"
+            );
         }
     }
 

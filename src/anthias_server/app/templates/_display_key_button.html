@@ -1,0 +1,23 @@
+{% comment %}
+  One remote-key button in Settings (see the section in settings.html):
+  url, icon, label. Works as a plain form post without JavaScript.
+{% endcomment %}
+<form
+  method="post"
+  action="{{ url }}"
+  hx-post="{{ url }}"
+  hx-swap="none"
+  hx-sync="closest #display-keys:drop"
+  class="inline m-0"
+>
+  {% csrf_token %}
+  <button
+    type="submit"
+    class="app-btn app-btn-outline-dark"
+    :class="{ disabled: busy }"
+    :aria-disabled="busy.toString()"
+    @click="busy && $event.preventDefault()"
+  >
+    <i class="ti {{ icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+  </button>
+</form>

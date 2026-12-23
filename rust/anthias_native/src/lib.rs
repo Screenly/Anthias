@@ -820,6 +820,38 @@ mod anthias_native {
             )
         }
 
+        /// Turn the volume one step up or down within the display's
+        /// range, reading and writing over one open connection.
+        /// Returns ``(before, after)``.
+        #[pyfunction]
+        #[pyo3(signature = (target, up, *, monitor_id="1", timeout_ms=2000))]
+        fn step_volume(
+            py: Python<'_>,
+            target: &str,
+            up: bool,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<(u16, u16)> {
+            with_monitor(py, "step_volume", target, monitor_id, timeout_ms, |m| {
+                anthias_display::nec_step_volume(m, up)
+            })
+        }
+
+        /// Mute the audio, or unmute it when muted, over one open
+        /// connection. Returns whether it is muted now.
+        #[pyfunction]
+        #[pyo3(signature = (target, *, monitor_id="1", timeout_ms=2000))]
+        fn toggle_mute(
+            py: Python<'_>,
+            target: &str,
+            monitor_id: &str,
+            timeout_ms: u64,
+        ) -> PyResult<bool> {
+            with_monitor(py, "toggle_mute", target, monitor_id, timeout_ms, |m| {
+                anthias_display::nec_toggle_mute(m)
+            })
+        }
+
         /// Everything the display reports (``necpd::diagnostics``).
         /// Raising ``cancel`` stops it before its next command with
         /// ``NecCancelledError``.

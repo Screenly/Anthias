@@ -443,24 +443,25 @@ class _RemoteKeyViewMixin(APIView):
                 {'message': 'Invalid action.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        return _run_cec_only(lambda: diagnostics.press_display_key(key))
+        return _run_display_command(
+            lambda: diagnostics.press_display_key(key), key
+        )
 
 
-def _run_cec_only(command: Callable[[], tuple[bool, str]]) -> Response:
-    """Gate and run a CEC-only display command (keys, input)."""
+def _run_display_command(
+    command: Callable[[], tuple[bool, str]],
+    key: cec.RemoteKey | None = None,
+) -> Response:
+    """Gate and run a remote key (``key``) or input switch (no key)
+    on the active backend."""
     if not diagnostics.cec_available():
         return Response(
             {'message': diagnostics.no_display_control_message()},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-    if (
-        diagnostics.display_control_backend()
-        in diagnostics.NO_REMOTE_KEYS_BACKENDS
-    ):
-        return Response(
-            {'message': diagnostics.NO_REMOTE_KEYS_MESSAGE},
-            status=status.HTTP_409_CONFLICT,
-        )
+    refusal = diagnostics.remote_key_refusal(key)
+    if refusal:
+        return Response({'message': refusal}, status=status.HTTP_409_CONFLICT)
     ok, msg = command()
     if ok:
         return Response({'message': msg}, status=status.HTTP_200_OK)
@@ -490,7 +491,7 @@ class DisplayInputViewMixin(APIView):
     )
     @authorized
     def post(self, request: Request) -> Response:
-        return _run_cec_only(diagnostics.switch_display_input)
+        return _run_display_command(diagnostics.switch_display_input)
 
 
 class DisplayVolumeViewMixin(_RemoteKeyViewMixin):
@@ -499,12 +500,15 @@ class DisplayVolumeViewMixin(_RemoteKeyViewMixin):
     @extend_schema(
         summary='Change display volume (experimental)',
         description=(
-            'Presses a volume key over HDMI-CEC: sent to a soundbar or '
-            'AV receiver when one answers, otherwise to the TV. CEC '
-            'reports no volume level, so a 200 means the key was '
-            'acknowledged, not that the volume changed. `mute` toggles '
-            'mute. Not available for Sharp/NEC, Samsung or LG control '
-            '(409).'
+            'Turns the volume up or down one step, or toggles mute, '
+            'through the active display control. Over HDMI-CEC it '
+            'presses the volume key: sent to a soundbar or AV receiver '
+            'when one answers, otherwise to the TV. CEC reports no '
+            'volume level, so a 200 means the key was acknowledged, not '
+            'that the volume changed. Under Sharp/NEC control it sets '
+            "the display's volume one step higher or lower, or toggles "
+            'its audio mute, and a 200 means the display took the '
+            'change. Not available for Samsung or LG control (409).'
         ),
         parameters=[
             OpenApiParameter(

@@ -678,9 +678,13 @@ def test_remote_keys_and_input_are_refused_before_the_viewer(
     assert response.status_code == 409
     assert 'Samsung or LG' in response.json()['message']
     assert page.status_code == 302
-    assert [str(m) for m in get_messages(page.wsgi_request)] == [
-        diagnostics.NO_REMOTE_KEYS_MESSAGE
-    ]
+    expected = (
+        diagnostics.NO_VOLUME_KEYS_MESSAGE
+        if route == 'display_volume'
+        else diagnostics.NO_REMOTE_KEYS_MESSAGE
+    )
+    assert response.json()['message'] == expected
+    assert [str(m) for m in get_messages(page.wsgi_request)] == [expected]
     ask.assert_not_called()
 
 
