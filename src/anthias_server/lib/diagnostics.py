@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 # libcec. The functions below are a thin translation layer: they exist
 # only to keep the *wire* shape the v2 System Info API has always had.
 #
-# ``get_display_power`` returns ``str | bool`` and the v2 ``/info``
+# ``get_display_power`` returns ``str | bool`` for completed polls. The v2 ``/info``
 # endpoint exposes ``display_power`` as ``string | null``, so external
 # clients already parse ``'True'``/``'False'`` alongside diagnostic
 # strings. Anthias never breaks a published API version, so the values
@@ -101,9 +101,10 @@ _VENDOR_LEGACY: dict[str, tuple[dict[cec.PowerStatus, str | bool], str]] = {
 }
 
 
-def get_display_power() -> str | bool:
+def get_display_power() -> str | bool | None:
     """Power state of the attached display(s), aggregated over every port.
 
+    ``None`` defers the poll without changing the cached state or problem.
     ``True``/``False`` mean every display that answered is on / in
     standby. Anything else is a diagnostic string — see
     ``_STATUS_TO_LEGACY``.
@@ -129,6 +130,8 @@ def get_display_power() -> str | bool:
         logger.warning('Display power query failed: %s', exc)
         _record_power_problem(exc.message())
         return error
+    if reply.get('deferred'):
+        return None
     problem = display_errors.from_reply(reply)
     _record_power_problem(str(problem) if problem else '')
     return table.get(status, error)
