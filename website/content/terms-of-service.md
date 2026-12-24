@@ -18,6 +18,8 @@ Your rights to use, modify and redistribute the software come from its license, 
 
 Each repository's license file is the authoritative text. For a commercial license, contact us (see [Contact](#contact)).
 
+These terms do not govern the Screenly commercial service. Any separate written agreement you have with Screenly governs the products and services it covers and prevails over these terms if they conflict.
+
 ## No warranty
 
 Except as required by applicable law or expressly agreed in writing, the software, this website and project-hosted services are provided **"as is"**, without warranties of any kind, express or implied. That includes warranties of merchantability, fitness for a particular purpose and non-infringement. The GPLv2's own "NO WARRANTY" section applies to the software as well.
@@ -61,7 +63,7 @@ We may update these terms. When we do, we'll change the "Last updated" date at t
 
 ## Governing law
 
-**[OWNER TO CONFIRM: governing law and venue for these terms.]**
+These website and project-hosted-service terms are governed by the laws of the State of Delaware, United States, without regard to conflict-of-law rules. Subject to any mandatory rights you have under applicable law, disputes arising out of or relating to these terms must be brought in the state or federal courts located in Delaware that have jurisdiction over the dispute, and the parties consent to those courts' jurisdiction. This clause does not change the governing terms of any software license or limit rights, remedies or access to courts that applicable law does not allow you to waive.
 
 ## Contact
 
