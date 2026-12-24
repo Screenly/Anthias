@@ -31,7 +31,7 @@
   "dependencies": {
     "@alpinejs/focus": "^3.17.6",
     "@fontsource/plus-jakarta-sans": "^5.3.1",
-    "@tabler/icons-webfont": "^3.58.0",
+    "@tabler/icons-webfont": "^3.60.0",
     "alpinejs": "^3.17.6",
     "flatpickr": "^4.6.13",
     "htmx.org": "^2.0.11",
@@ -48,6 +48,6 @@
     "happy-dom": "^21.0.4",
     "lightningcss": "1.33.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }
