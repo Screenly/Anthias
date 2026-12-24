@@ -856,6 +856,9 @@ def system_info() -> dict[str, Any]:
         'resolution': _resolved_resolution(),
         'device_model': device_model,
         'device_model_detail': device_model_detail,
+        'device_illustration': device_helper.get_device_illustration(
+            device_model
+        ),
         'anthias_version': anthias_version,
         'anthias_version_head': anthias_version_head,
         'anthias_version_meta': anthias_version_meta,
