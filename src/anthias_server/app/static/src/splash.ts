@@ -6,6 +6,8 @@
 
 import QRCode from 'qrcode'
 
+import { gettext } from './i18n'
+
 interface WifiSetupUnavailable {
   code?: string
   hint?: string
@@ -65,7 +67,7 @@ function svgFor(url: string): Promise<string> {
 }
 
 function showStillLooking(): void {
-  if (detectingText) detectingText.textContent = 'Still looking for a network…'
+  if (detectingText) detectingText.textContent = gettext('Still looking for a network…')
   if (noNetworkHint) noNetworkHint.hidden = false
 }
 
@@ -73,7 +75,7 @@ function showStillLooking(): void {
 // not coming, and the person in front of it should hear that now
 // rather than after a pulse that suggests otherwise.
 function showSetupUnavailable(): void {
-  if (detectingText) detectingText.textContent = 'No network'
+  if (detectingText) detectingText.textContent = gettext('No network')
   if (noNetworkHint) {
     noNetworkHint.textContent = unavailableHint
     noNetworkHint.hidden = false

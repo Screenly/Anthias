@@ -1,9 +1,9 @@
 {# vim: ft=htmldjango #}
-
+{% load i18n static %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
-    {% load static %}
     <meta charset="utf-8"/>
     {% comment %}
       The splash is opened from phones (QR scan) as well as the device
@@ -13,7 +13,7 @@
     {% endcomment %}
     <meta name="viewport" content="width=device-width, initial-scale=1"/>
     {% include '_theme_head.html' %}
-    <title>Welcome to Anthias</title>
+    <title>{% translate "Welcome to Anthias" %}</title>
     {% comment %}
       This page used to skip the Tailwind bundle to save a stylesheet
       fetch on a constrained Pi 1 webview. That saved very little and
@@ -39,6 +39,10 @@
     {% endcomment %}
     <link href="{% static 'dist/css/tailwind.legacy.css' %}" rel="stylesheet"/>
     <link rel="icon" href="/static/favicons/favicon.ico"/>
+    {% comment %} The `djangojs` catalog splash.ts reads its strings from.
+       Deferred and listed before the bundle, so it has run by the time
+       the bundle does (as in base.html). {% endcomment %}
+    <script src="{% url 'javascript-catalog' %}" defer></script>
     <script src="{% static 'dist/js/splash.js' %}" defer></script>
 </head>
 <body class="splash-page">
@@ -51,7 +55,7 @@
     <div class="splash-card__body">
       <p id="splash-status-detecting" class="app-badge app-badge--on-dark splash-status">
         <span class="app-badge__dot app-badge__dot--pulse" aria-hidden="true"></span>
-        <span id="splash-status-detecting-text">Detecting network&hellip;</span>
+        <span id="splash-status-detecting-text">{% translate "Detecting network…" %}</span>
       </p>
       {% comment %}
         Shown by splash.ts once the device has gone a while without an
@@ -65,13 +69,15 @@
         reason, at once.
       {% endcomment %}
       <p id="splash-no-network-hint" class="splash-subhead" hidden>
-        No network yet. If this screen can&rsquo;t connect on its own, WiFi
+        {% blocktranslate trimmed %}
+        No network yet. If this screen can’t connect on its own, WiFi
         setup instructions will appear here shortly. You can also plug in
         an Ethernet cable.
+        {% endblocktranslate %}
       </p>
       <p id="splash-status-ready" class="app-badge app-badge--on-dark splash-status" hidden>
         <span class="app-badge__dot app-badge__dot--ok" aria-hidden="true"></span>
-        <span>Ready to manage</span>
+        <span>{% translate "Ready to manage" %}</span>
       </p>
 
       {% comment %}
@@ -82,8 +88,8 @@
         least one IP arrives.
       {% endcomment %}
       <div id="splash-prompt" hidden>
-        <h1 class="splash-headline">Open this on your phone or laptop</h1>
-        <p class="splash-subhead">Point a browser at one of the addresses below, or scan the QR code.</p>
+        <h1 class="splash-headline">{% translate "Open this on your phone or laptop" %}</h1>
+        <p class="splash-subhead">{% translate "Point a browser at one of the addresses below, or scan the QR code." %}</p>
       </div>
 
       <div id="splash-ip-list" class="splash-ip-list" aria-live="polite"></div>
@@ -91,7 +97,7 @@
 
     <aside id="splash-qr-card" class="splash-card__qr" hidden>
       <div id="splash-qr" class="splash-qr"></div>
-      <p class="splash-qr__caption">Scan to manage</p>
+      <p class="splash-qr__caption">{% translate "Scan to manage" %}</p>
     </aside>
   </div>
 </main>

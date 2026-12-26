@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
-{% load static %}
+{% load i18n static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Migrate to Screenly{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "Migrate to Screenly" %}{% endblock %}
 
 {% block main %}
 <div class="app-container" x-data="migrateToScreenly()" x-init="init()">
@@ -10,9 +10,9 @@
 
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Migrate to Screenly</h1>
+      <h1 class="page-header">{% translate "Migrate to Screenly" %}</h1>
       <p class="page-header-bar__lede">
-        Copy this player's assets into a Screenly account. Existing assets on Screenly are left alone.
+        {% translate "Copy this player's assets into a Screenly account. Existing assets on Screenly are left alone." %}
       </p>
     </div>
     {% comment %}
@@ -27,32 +27,38 @@
   {# ===== Step 1: Intro / sign up ===== #}
   <section class="surface" x-show="step === 'intro'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>Get started</h2>
+      <h2><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>{% translate "Get started" %}</h2>
     </header>
     <div class="settings-stack">
       <p>
+        {% blocktranslate trimmed %}
         Screenly is the commercial cloud-managed sibling of Anthias. This wizard uploads each of your
         local assets to a Screenly account using their API.
+        {% endblocktranslate %}
       </p>
       <ol class="ml-4" style="list-style: decimal;">
         <li class="mb-2">
-          <strong>Sign up or sign in to Screenly</strong> &mdash;
+          <strong>{% translate "Sign up or sign in to Screenly" %}</strong> &mdash;
           <a href="https://login.screenlyapp.com/login" target="_blank" rel="noopener noreferrer">
             login.screenlyapp.com
           </a>
         </li>
         <li class="mb-2">
-          <strong>Generate an API token</strong> &mdash; in the Screenly dashboard, go to
-          <em>Settings &rarr; Security &rarr; API Tokens</em> and create a new token.
+          {% blocktranslate trimmed %}
+          <strong>Generate an API token</strong> — in the Screenly dashboard, go to
+          <em>Settings → Security → API Tokens</em> and create a new token.
+          {% endblocktranslate %}
         </li>
         <li class="mb-2">
-          <strong>Paste the token below</strong> &mdash; it stays on this device and is only used to talk
+          {% blocktranslate trimmed %}
+          <strong>Paste the token below</strong> — it stays on this device and is only used to talk
           to Screenly's API while the migration runs.
+          {% endblocktranslate %}
         </li>
       </ol>
       <div class="flex justify-end">
         <button type="button" class="app-btn app-btn-primary" @click="step = 'token'">
-          <i class="ti ti-key" aria-hidden="true"></i><span>I have a token</span>
+          <i class="ti ti-key" aria-hidden="true"></i><span>{% translate "I have a token" %}</span>
         </button>
       </div>
     </div>
@@ -61,12 +67,13 @@
   {# ===== Step 2: Token paste + validate ===== #}
   <section class="surface" x-show="step === 'token'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>Screenly API token</h2>
+      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>{% translate "Screenly API token" %}</h2>
     </header>
     <div class="settings-stack">
       <p class="muted-label m-0">
-        Token format looks like <code>abcdef.123456…</code>. It is not stored on the device.
+        {% blocktranslate trimmed %}Token format looks like <code>abcdef.123456…</code>. It is not stored on the device.{% endblocktranslate %}
       </p>
+      {% translate "Hide token" as hide_token_label %}{% translate "Show token" as show_token_label %}
       <div class="app-floating" style="position: relative;">
         <input
           :type="showToken ? 'text' : 'password'"
@@ -78,12 +85,12 @@
           placeholder=" "
           style="padding-right: 3rem;"
         >
-        <label for="screenly_token">API token</label>
+        <label for="screenly_token">{% translate "API token" %}</label>
         <button
           type="button"
           class="app-btn app-btn-icon"
           @click="showToken = !showToken"
-          :aria-label="showToken ? 'Hide token' : 'Show token'"
+          :aria-label="showToken ? '{{ hide_token_label|escapejs }}' : '{{ show_token_label|escapejs }}'"
           :aria-pressed="showToken"
           style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);"
         >
@@ -102,7 +109,7 @@
       </div>
       <div class="flex justify-between">
         <button type="button" class="app-btn app-btn-link" @click="step = 'intro'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
         <button
           type="button"
@@ -111,7 +118,8 @@
           @click="validate()"
         >
           <i class="ti" aria-hidden="true" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
-          <span x-text="validating ? 'Checking…' : 'Continue'"></span>
+          {% translate "Checking…" as checking_label %}{% translate "Continue" as continue_label %}
+          <span x-text="validating ? '{{ checking_label|escapejs }}' : '{{ continue_label|escapejs }}'"></span>
         </button>
       </div>
     </div>
@@ -120,16 +128,17 @@
   {# ===== Step 3: Asset selection ===== #}
   <section class="surface" x-show="step === 'select'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>Choose assets to migrate</h2>
+      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>{% translate "Choose assets to migrate" %}</h2>
       <p class="muted-label m-0" x-show="assets.length">
-        <span x-text="selectedCount()"></span> of <span x-text="assets.length"></span> selected
-        &middot; destination group:
+        {# Translators: %(selected)s and %(total)s are numbers filled in on the page. #}
+        {% blocktranslate trimmed with selected='<span x-text="selectedCount()"></span>' total='<span x-text="assets.length"></span>' %}{{ selected }} of {{ total }} selected{% endblocktranslate %}
+        &middot; {% translate "destination group:" %}
         <strong x-text="assetGroupTitle || '—'"></strong>
       </p>
     </header>
 
     <div class="settings-stack" x-show="loadingAssets" x-cloak>
-      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> Loading assets…</p>
+      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> {% translate "Loading assets…" %}</p>
     </div>
 
     <div
@@ -141,12 +150,12 @@
     >
       <div class="empty-state">
         <div class="empty-state__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></div>
-        <p class="empty-state__title">Couldn't load assets</p>
+        <p class="empty-state__title">{% translate "Couldn't load assets" %}</p>
         <p class="empty-state__description" x-text="assetsError"></p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
       </div>
     </div>
@@ -158,29 +167,29 @@
     >
       <div class="empty-state">
         <div class="empty-state__icon"><i class="ti ti-photo-off" aria-hidden="true"></i></div>
-        <p class="empty-state__title">No assets to migrate</p>
-        <p class="empty-state__description">This player has no assets yet.</p>
+        <p class="empty-state__title">{% translate "No assets to migrate" %}</p>
+        <p class="empty-state__description">{% translate "This player has no assets yet." %}</p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
       </div>
     </div>
 
     <div x-show="!loadingAssets && assets.length" x-cloak>
       <div class="settings-section__actions mb-3">
-        <button type="button" class="app-btn app-btn-link" @click="selectAll(true)">Select all</button>
-        <button type="button" class="app-btn app-btn-link" @click="selectAll(false)">Select none</button>
+        <button type="button" class="app-btn app-btn-link" @click="selectAll(true)">{% translate "Select all" %}</button>
+        <button type="button" class="app-btn app-btn-link" @click="selectAll(false)">{% translate "Select none" %}</button>
       </div>
 
       <table class="asset-table">
         <thead>
           <tr>
             <th scope="col" style="width: 3rem"></th>
-            <th scope="col">Name</th>
-            <th scope="col" style="width: 8rem">Type</th>
-            <th scope="col">Source</th>
+            <th scope="col">{% translate "Name" %}</th>
+            <th scope="col" style="width: 8rem">{% translate "Type" context "noun, column heading" %}</th>
+            <th scope="col">{% translate "Source" context "column heading: where the asset comes from" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -204,7 +213,7 @@
 
       <div class="flex justify-between mt-3">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
         <button
           type="button"
@@ -213,7 +222,7 @@
           @click="startMigration()"
         >
           <i class="ti ti-cloud-upload" aria-hidden="true"></i>
-          <span>Migrate <span x-text="selectedCount()"></span> asset<span x-show="selectedCount() !== 1">s</span></span>
+          <span x-text="migrateLabel()"></span>
         </button>
       </div>
     </div>
@@ -222,21 +231,23 @@
   {# ===== Step 4 + 5: Progress and summary share the same surface ===== #}
   <section class="surface" x-show="step === 'running' || step === 'done'" x-cloak>
     <header class="surface__header">
-      <h2 x-show="step === 'running'"><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>Migrating…</h2>
+      <h2 x-show="step === 'running'"><i class="ti ti-cloud-upload mr-2" aria-hidden="true"></i>{% translate "Migrating…" %}</h2>
       <h2 x-show="step === 'done' && failureCount() === 0">
-        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>All assets migrated
+        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>{% translate "All assets migrated" %}
       </h2>
       <h2 x-show="step === 'done' && failureCount() > 0">
-        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>Migration finished with errors
+        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>{% translate "Migration finished with errors" %}
       </h2>
       <p class="muted-label m-0">
-        <span x-text="completedCount()"></span> of <span x-text="results.length"></span> done
-        &middot; <span x-text="successCount()"></span> succeeded
+        {# Translators: %(done)s and %(total)s are numbers filled in on the page. #}
+        {% blocktranslate trimmed with done='<span x-text="completedCount()"></span>' total='<span x-text="results.length"></span>' %}{{ done }} of {{ total }} done{% endblocktranslate %}
+        {# Translators: %(count)s is a number filled in on the page. #}
+        &middot; {% blocktranslate trimmed with count='<span x-text="successCount()"></span>' %}{{ count }} succeeded{% endblocktranslate %}
         <template x-if="failureCount()">
-          <span>&middot; <span class="app-text-danger" x-text="failureCount() + ' failed'"></span></span>
+          <span>&middot; <span class="app-text-danger" x-text="failedLabel()"></span></span>
         </template>
         <template x-if="assetGroupTitle">
-          <span>&middot; group: <strong x-text="assetGroupTitle"></strong></span>
+          <span>&middot; {% translate "group:" %} <strong x-text="assetGroupTitle"></strong></span>
         </template>
       </p>
     </header>
@@ -251,9 +262,9 @@
       <table class="asset-table">
         <thead>
           <tr>
-            <th scope="col" style="width: 8rem">Status</th>
-            <th scope="col">Asset</th>
-            <th scope="col">Detail</th>
+            <th scope="col" style="width: 8rem">{% translate "Status" %}</th>
+            <th scope="col">{% translate "Asset" %}</th>
+            <th scope="col">{% translate "Detail" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -261,22 +272,22 @@
             <tr>
               <td>
                 <template x-if="row.status === 'pending'">
-                  <span class="app-badge">Queued</span>
+                  <span class="app-badge">{% translate "Queued" %}</span>
                 </template>
                 <template x-if="row.status === 'running'">
-                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>Uploading…</span>
+                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>{% translate "Uploading…" %}</span>
                 </template>
                 <template x-if="row.status === 'success'">
-                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>Done</span>
+                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>{% translate "Done" context "status badge" %}</span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>Failed</span>
+                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>{% translate "Failed" context "status badge" %}</span>
                 </template>
               </td>
               <td x-text="row.name || row.asset_id"></td>
               <td>
                 <template x-if="row.status === 'success'">
-                  <span class="muted-label">Uploaded to Screenly</span>
+                  <span class="muted-label">{% translate "Uploaded to Screenly" %}</span>
                 </template>
                 <template x-if="row.status === 'failed'">
                   <span class="app-text-danger" x-text="row.error"></span>
@@ -289,7 +300,7 @@
 
       <div class="flex justify-end" x-show="step === 'done'" x-cloak>
         <a href="{% url 'anthias_app:settings' %}" class="app-btn app-btn-outline-dark mr-2">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Settings</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back to Settings" %}</span>
         </a>
         <button
           type="button"
@@ -298,14 +309,66 @@
           @click="retryFailed()"
         >
           <i class="ti ti-refresh" aria-hidden="true"></i>
-          <span>Retry <span x-text="failureCount()"></span> failed</span>
+          <span x-text="retryLabel()"></span>
         </button>
       </div>
     </div>
   </section>
 </div>
 
+{% comment %}
+  The wizard's messages, translated on the server and handed to the
+  script below. Counts and HTTP codes are filled into the %(name)s
+  placeholders client-side by screenlyMigrationFormat(). Plurals are
+  rendered for 1 and for 2 and picked with n === 1, which covers the
+  languages Anthias ships (English, Esperanto).
+{% endcomment %}
+{% translate "Paste your Screenly API token first." as msg_paste_token %}
+{% translate "Anthias couldn't reach Screenly. Check the device's internet connection and try again." as msg_unreachable %}
+{% translate "That token looks malformed. Double-check the value you pasted." as msg_malformed %}
+{% blocktranslate with status='%(status)s' asvar msg_http_status %}Anthias returned HTTP {{ status }} from the validate endpoint.{% endblocktranslate %}
+{% translate "Screenly rejected this token. Double-check it in your dashboard." as msg_rejected %}
+{% translate "Token is valid but Screenly did not return an asset-group id. Try again." as msg_no_group %}
+{% blocktranslate with status='%(status)s' asvar msg_assets_http %}Couldn't load assets (HTTP {{ status }}). Try reloading the page.{% endblocktranslate %}
+{% translate "Couldn't parse the asset list response. Try reloading the page." as msg_assets_parse %}
+{% translate "HTTP error (app-level)" as msg_http_app %}
+{% translate "HTTP error (transport)" as msg_http_transport %}
+{% blocktranslate count counter=1 with n='%(n)s' asvar msg_migrate_one %}Migrate {{ n }} asset{% plural %}Migrate {{ n }} assets{% endblocktranslate %}
+{% blocktranslate count counter=2 with n='%(n)s' asvar msg_migrate_other %}Migrate {{ n }} asset{% plural %}Migrate {{ n }} assets{% endblocktranslate %}
+{% blocktranslate count counter=1 with n='%(n)s' asvar msg_retry_one %}Retry {{ n }} failed{% plural %}Retry {{ n }} failed{% endblocktranslate %}
+{% blocktranslate count counter=2 with n='%(n)s' asvar msg_retry_other %}Retry {{ n }} failed{% plural %}Retry {{ n }} failed{% endblocktranslate %}
+{% blocktranslate count counter=1 with n='%(n)s' asvar msg_failed_one %}{{ n }} failed{% plural %}{{ n }} failed{% endblocktranslate %}
+{% blocktranslate count counter=2 with n='%(n)s' asvar msg_failed_other %}{{ n }} failed{% plural %}{{ n }} failed{% endblocktranslate %}
 <script>
+const SCREENLY_MIGRATION_TEXT = {
+  pasteToken: '{{ msg_paste_token|escapejs }}',
+  unreachable: '{{ msg_unreachable|escapejs }}',
+  malformed: '{{ msg_malformed|escapejs }}',
+  httpStatus: '{{ msg_http_status|escapejs }}',
+  rejected: '{{ msg_rejected|escapejs }}',
+  noGroup: '{{ msg_no_group|escapejs }}',
+  assetsHttp: '{{ msg_assets_http|escapejs }}',
+  assetsParse: '{{ msg_assets_parse|escapejs }}',
+  httpApp: '{{ msg_http_app|escapejs }}',
+  httpTransport: '{{ msg_http_transport|escapejs }}',
+  migrateOne: '{{ msg_migrate_one|escapejs }}',
+  migrateOther: '{{ msg_migrate_other|escapejs }}',
+  retryOne: '{{ msg_retry_one|escapejs }}',
+  retryOther: '{{ msg_retry_other|escapejs }}',
+  failedOne: '{{ msg_failed_one|escapejs }}',
+  failedOther: '{{ msg_failed_other|escapejs }}',
+}
+
+// Fill %(name)s placeholders in a translated message.
+function screenlyMigrationFormat(format, values) {
+  return format.replace(/%\((\w+)\)s/g, (match, name) =>
+    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match)
+}
+
+function screenlyMigrationCount(n, one, other) {
+  return screenlyMigrationFormat(n === 1 ? one : other, { n })
+}
+
 const SCREENLY_MIGRATION_ENDPOINTS = {
   assets: '/api/v2/assets',
   validate: '/api/v2/integrations/screenly/validate',
@@ -339,6 +402,8 @@ async function screenlyMigrationPostJson(url, body) {
 
 function migrateToScreenly() {
   const ENDPOINTS = SCREENLY_MIGRATION_ENDPOINTS
+  const TEXT = SCREENLY_MIGRATION_TEXT
+  const format = screenlyMigrationFormat
   const postJson = screenlyMigrationPostJson
 
   return {
@@ -378,7 +443,7 @@ function migrateToScreenly() {
       // rejected this token".
       const token = (this.token || '').trim()
       if (!token) {
-        this.tokenError = 'Paste your Screenly API token first.'
+        this.tokenError = TEXT.pasteToken
         return
       }
       // Persist the trimmed value back to state so subsequent
@@ -402,14 +467,14 @@ function migrateToScreenly() {
           // Django view on upstream errors; surface ``payload.error``
           // when present, otherwise a generic upstream-failure copy.
           this.tokenError = payload.error
-            || 'Anthias couldn\'t reach Screenly. Check the device\'s internet connection and try again.'
+            || TEXT.unreachable
           return
         }
 
         if (status === 400) {
           // Serializer rejected the body — request never reached
           // Screenly, so don't blame Screenly.
-          this.tokenError = 'That token looks malformed. Double-check the value you pasted.'
+          this.tokenError = TEXT.malformed
           return
         }
 
@@ -419,7 +484,7 @@ function migrateToScreenly() {
           // otherwise spell out the HTTP code so the operator can
           // search for it.
           this.tokenError = payload.error
-            || `Anthias returned HTTP ${status} from the validate endpoint.`
+            || format(TEXT.httpStatus, { status })
           return
         }
 
@@ -427,12 +492,12 @@ function migrateToScreenly() {
         // documented contract — ``{valid, asset_group_id?, ...}``.
         if (!payload.valid) {
           this.tokenError = payload.error
-            || 'Screenly rejected this token. Double-check it in your dashboard.'
+            || TEXT.rejected
           return
         }
         if (!payload.asset_group_id) {
           this.tokenError = payload.error
-            || 'Token is valid but Screenly did not return an asset-group id. Try again.'
+            || TEXT.noGroup
           return
         }
         this.assetGroupId = payload.asset_group_id
@@ -458,12 +523,12 @@ function migrateToScreenly() {
           // assets" — operators acted on the misleading empty-state
           // copy when /api/v2/assets returned a 500 (auth-misconfig
           // or DB lock), thinking they had nothing to migrate.
-          this.assetsError = `Couldn't load assets (HTTP ${response.status}). Try reloading the page.`
+          this.assetsError = format(TEXT.assetsHttp, { status: response.status })
           return
         }
         const data = await response.json()
         if (!Array.isArray(data)) {
-          this.assetsError = 'Couldn\'t parse the asset list response. Try reloading the page.'
+          this.assetsError = TEXT.assetsParse
           return
         }
         this.assets = data
@@ -479,6 +544,10 @@ function migrateToScreenly() {
 
     selectedCount() {
       return Object.values(this.selected).filter(Boolean).length
+    },
+
+    migrateLabel() {
+      return screenlyMigrationCount(this.selectedCount(), TEXT.migrateOne, TEXT.migrateOther)
     },
 
     selectAll(value) {
@@ -527,7 +596,7 @@ function migrateToScreenly() {
             row.screenly_asset_id = payload.screenly_asset_id || ''
           } else {
             row.status = 'failed'
-            row.error = payload.error || `HTTP error (${ok ? 'app-level' : 'transport'})`
+            row.error = payload.error || (ok ? TEXT.httpApp : TEXT.httpTransport)
           }
         } catch (e) {
           row.status = 'failed'
@@ -557,6 +626,12 @@ function migrateToScreenly() {
     },
     failureCount() {
       return this.results.filter(r => r.status === 'failed').length
+    },
+    failedLabel() {
+      return screenlyMigrationCount(this.failureCount(), TEXT.failedOne, TEXT.failedOther)
+    },
+    retryLabel() {
+      return screenlyMigrationCount(this.failureCount(), TEXT.retryOne, TEXT.retryOther)
     },
     progressPercent() {
       if (!this.results.length) return 0

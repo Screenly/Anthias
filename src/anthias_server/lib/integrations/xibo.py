@@ -29,6 +29,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import requests
+from django.utils.translation import gettext_lazy
 
 from . import ingest
 from .base import (
@@ -121,11 +122,11 @@ def _map_type(media_type: Any) -> str | None:
 class XiboProvider(ImportProvider):
     key = PROVIDER_KEY
     label = 'Xibo'
-    description = (
+    description = gettext_lazy(
         'Copy images and videos from a Xibo CMS library into this player '
         '(Xibo Cloud or self-hosted).'
     )
-    token_help = (
+    token_help = gettext_lazy(
         'In your Xibo CMS create an API application (Applications → Add), '
         'then enter "<cms-url> <client_id> <client_secret>" (space '
         'separated). The CMS URL is your Xibo address, e.g. '

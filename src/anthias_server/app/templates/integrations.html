@@ -1,13 +1,14 @@
 {% extends "_layout.html" %}
+{% load i18n %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Integrations{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "Integrations" %}{% endblock %}
 
 {% block main %}
 <div class="app-container">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Integrations</h1>
-      <p class="page-header-bar__lede">External platforms managing this player.</p>
+      <h1 class="page-header">{% translate "Integrations" %}</h1>
+      <p class="page-header-bar__lede">{% translate "External platforms managing this player." %}</p>
     </div>
   </div>
 
@@ -20,45 +21,45 @@
     <table class="asset-table">
       <thead>
         <tr>
-          <th scope="col" style="width: 24%">Field</th>
-          <th scope="col" style="width: 36%">Value</th>
-          <th scope="col">Description</th>
+          <th scope="col" style="width: 24%">{% translate "Field" %}</th>
+          <th scope="col" style="width: 36%">{% translate "Value" %}</th>
+          <th scope="col">{% translate "Description" %}</th>
         </tr>
       </thead>
       <tbody>
         {% if balena_device_name_at_init %}
         <tr>
-          <th scope="row">Device name</th>
+          <th scope="row">{% translate "Device name" %}</th>
           <td>{{ balena_device_name_at_init }}</td>
-          <td class="muted-label">The name of the device on first initialisation.</td>
+          <td class="muted-label">{% translate "The name of the device on first initialisation." %}</td>
         </tr>
         {% endif %}
         <tr>
-          <th scope="row">Device UUID</th>
+          <th scope="row">{% translate "Device UUID" %}</th>
           <td style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace">{{ balena_device_id }}</td>
-          <td class="muted-label">Unique identifier used by Balena to identify this device.</td>
+          <td class="muted-label">{% translate "Unique identifier used by Balena to identify this device." %}</td>
         </tr>
         <tr>
-          <th scope="row">App ID</th>
+          <th scope="row">{% translate "App ID" %}</th>
           <td>{{ balena_app_id }}</td>
-          <td class="muted-label">ID number of the Balena application this device belongs to.</td>
+          <td class="muted-label">{% translate "ID number of the Balena application this device belongs to." %}</td>
         </tr>
         <tr>
-          <th scope="row">App name</th>
+          <th scope="row">{% translate "App name" %}</th>
           <td>{{ balena_app_name }}</td>
-          <td class="muted-label">Name of the Balena application this device belongs to.</td>
+          <td class="muted-label">{% translate "Name of the Balena application this device belongs to." %}</td>
         </tr>
         {% if balena_supervisor_version %}
         <tr>
-          <th scope="row">Supervisor version</th>
+          <th scope="row">{% translate "Supervisor version" %}</th>
           <td>{{ balena_supervisor_version }}</td>
-          <td class="muted-label">Current version of the supervisor agent on the device.</td>
+          <td class="muted-label">{% translate "Current version of the supervisor agent on the device." %}</td>
         </tr>
         {% endif %}
         <tr>
-          <th scope="row">Host OS version</th>
+          <th scope="row">{% translate "Host OS version" %}</th>
           <td>{{ balena_host_os_version }}</td>
-          <td class="muted-label">Version of the host OS.</td>
+          <td class="muted-label">{% translate "Version of the host OS." %}</td>
         </tr>
       </tbody>
     </table>
@@ -67,10 +68,12 @@
   <section class="surface">
     <div class="empty-state">
       <div class="empty-state__icon"><i class="ti ti-puzzle" aria-hidden="true"></i></div>
-      <p class="empty-state__title">No integrations connected</p>
+      <p class="empty-state__title">{% translate "No integrations connected" %}</p>
       <p class="empty-state__description">
+        {% blocktranslate trimmed %}
         This player isn't currently managed by an external platform. Integrations
         like Balena will appear here when configured.
+        {% endblocktranslate %}
       </p>
     </div>
   </section>

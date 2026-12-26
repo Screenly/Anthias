@@ -1,25 +1,25 @@
 {% extends "_layout.html" %}
-{% load humanize %}{% load badges %}{% load static %}
+{% load humanize i18n %}{% load badges %}{% load static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}System info{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "System info" %}{% endblock %}
 
 {% block main %}
 <div class="app-container">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">System info</h1>
-      <p class="page-header-bar__lede">Live diagnostics for this player. Refresh the page to update.</p>
+      <h1 class="page-header">{% translate "System info" %}</h1>
+      <p class="page-header-bar__lede">{% translate "Live diagnostics for this player. Refresh the page to update." %}</p>
     </div>
   </div>
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-activity mr-2" aria-hidden="true"></i>Live diagnostics</h2>
-      <p class="info-section__lede">CPU load, memory and storage updated each refresh.</p>
+      <h2><i class="ti ti-activity mr-2" aria-hidden="true"></i>{% translate "Live diagnostics" %}</h2>
+      <p class="info-section__lede">{% translate "CPU load, memory and storage updated each refresh." %}</p>
     </header>
     <div class="stat-grid">
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Load Average</p>
+        <p class="stat-card__label">{% translate "Load Average" %}</p>
         <div class="loadavg-card">
           <div class="loadavg-rows">
             {% for window, label in load.windows %}
@@ -34,47 +34,47 @@
             <i class="ti {% if load.trend == 'up' %}ti-trending-up{% elif load.trend == 'down' %}ti-trending-down{% else %}ti-circle-minus{% endif %}" aria-hidden="true"></i>
             <div>
               <p class="loadavg-trend__primary">
-                {% if load.trend == 'up' %}Trending up{% elif load.trend == 'down' %}Cooling off{% else %}Steady{% endif %}
+                {% if load.trend == 'up' %}{% translate "Trending up" %}{% elif load.trend == 'down' %}{% translate "Cooling off" %}{% else %}{% translate "Steady" %}{% endif %}
               </p>
-              <p class="loadavg-trend__secondary">{{ load.cpu_count }} CPU{{ load.cpu_count|pluralize }} · saturation at {{ load.cpu_count }}.0</p>
+              <p class="loadavg-trend__secondary">{% blocktranslate count counter=load.cpu_count %}{{ counter }} CPU · saturation at {{ counter }}.0{% plural %}{{ counter }} CPUs · saturation at {{ counter }}.0{% endblocktranslate %}</p>
             </div>
           </div>
         </div>
       </div>
 
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Memory</p>
+        <p class="stat-card__label">{% translate "Memory" %}</p>
         <div class="resource-card">
           <div
             class="resource-pie resource-pie--memory"
             style="--slice-1: {{ memory.used_pct }}; --slice-2: {{ memory.cache_pct }}"
            
-            title="Memory: {{ memory.used|intcomma }} MiB used, {{ memory.cache|intcomma }} MiB cache, {{ memory.free|intcomma }} MiB free of {{ memory.total|intcomma }} MiB total"
+            title="{% blocktranslate with used=memory.used|intcomma cache=memory.cache|intcomma free=memory.free|intcomma total=memory.total|intcomma %}Memory: {{ used }} MiB used, {{ cache }} MiB cache, {{ free }} MiB free of {{ total }} MiB total{% endblocktranslate %}"
           >
             <div class="resource-pie__inner">
               <div class="resource-pie__total">{{ memory.total|intcomma }}</div>
-              <div class="resource-pie__unit">MiB total</div>
+              <div class="resource-pie__unit">{% translate "MiB total" %}</div>
             </div>
           </div>
           <ul class="resource-legend">
             <li class="resource-legend__row resource-legend__row--slice-1">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Used</span>
+              <span class="resource-legend__name">{% translate "Used" context "memory or disk space" %}</span>
               <span class="resource-legend__value">{{ memory.used|intcomma }} MiB · {{ memory.used_pct }}%</span>
             </li>
             <li class="resource-legend__row resource-legend__row--slice-2">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Buffers / cache</span>
+              <span class="resource-legend__name">{% translate "Buffers / cache" %}</span>
               <span class="resource-legend__value">{{ memory.cache|intcomma }} MiB · {{ memory.cache_pct }}%</span>
             </li>
             <li class="resource-legend__row resource-legend__row--slice-3">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Free</span>
+              <span class="resource-legend__name">{% translate "Free" context "memory or disk space" %}</span>
               <span class="resource-legend__value">{{ memory.free|intcomma }} MiB · {{ memory.free_pct }}%</span>
             </li>
             <li class="resource-legend__row resource-legend__row--ghost">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Available</span>
+              <span class="resource-legend__name">{% translate "Available" %}</span>
               <span class="resource-legend__value">{{ memory.available|intcomma }} MiB</span>
             </li>
           </ul>
@@ -82,9 +82,11 @@
         {% if low_ram.active %}
         <p class="stat-card__meta stat-card__meta--warn">
           <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>
+          {% blocktranslate with threshold=low_ram.threshold_mib|intcomma trimmed %}
           <strong>Low-RAM mode:</strong> Chromium low-memory profile
           for web pages, 1080p upload cap on video. Engages
-          below {{ low_ram.threshold_mib|intcomma }} MiB MemTotal.
+          below {{ threshold }} MiB MemTotal.
+          {% endblocktranslate %}
         </p>
         {% endif %}
       </div>
@@ -96,12 +98,12 @@
       height and leaving a dead vertical band.
       {% endcomment %}
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Uptime</p>
+        <p class="stat-card__label">{% translate "Uptime" %}</p>
         <div class="stat-card__value">{{ uptime.human }}</div>
       </div>
 
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Device time</p>
+        <p class="stat-card__label">{% translate "Device time" %}</p>
         {% comment %}
         Ticks client-side but is seeded from the server instant in
         data-iso — never the browser clock — so a wrong device clock is
@@ -116,28 +118,28 @@
       </div>
 
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Disk</p>
+        <p class="stat-card__label">{% translate "Disk" %}</p>
         <div class="resource-card">
           <div
             class="resource-pie resource-pie--disk"
             style="--slice-1: {{ disk.used_pct }}; --slice-2: 0"
            
-            title="Disk: {{ disk.used_human }} used of {{ disk.total_human }} total ({{ disk.used_pct }}%)"
+            title="{% blocktranslate with used=disk.used_human total=disk.total_human pct=disk.used_pct %}Disk: {{ used }} used of {{ total }} total ({{ pct }}%){% endblocktranslate %}"
           >
             <div class="resource-pie__inner">
               <div class="resource-pie__total">{{ disk.total_human }}</div>
-              <div class="resource-pie__unit">total</div>
+              <div class="resource-pie__unit">{% translate "total" context "disk size" %}</div>
             </div>
           </div>
           <ul class="resource-legend">
             <li class="resource-legend__row resource-legend__row--slice-1">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Used</span>
+              <span class="resource-legend__name">{% translate "Used" context "memory or disk space" %}</span>
               <span class="resource-legend__value">{{ disk.used_human }} · {{ disk.used_pct }}%</span>
             </li>
             <li class="resource-legend__row resource-legend__row--slice-3">
               <span class="resource-legend__swatch" aria-hidden="true"></span>
-              <span class="resource-legend__name">Free</span>
+              <span class="resource-legend__name">{% translate "Free" context "memory or disk space" %}</span>
               <span class="resource-legend__value">{{ disk.free_human }} · {{ disk.free_pct }}%</span>
             </li>
           </ul>
@@ -156,78 +158,100 @@
       {% endcomment %}
       <div class="stat-card stat-card--span-2">
         <p class="stat-card__label">
-          {% if storage.media.kind == 'sd' %}Memory card
-          {% elif storage.media.kind == 'emmc' %}Built-in storage
-          {% else %}Storage health{% endif %}
+          {% if storage.media.kind == 'sd' %}{% translate "Memory card" %}
+          {% elif storage.media.kind == 'emmc' %}{% translate "Built-in storage" %}
+          {% else %}{% translate "Storage health" %}{% endif %}
         </p>
 
         {% if not storage.supported %}
-        <div class="stat-card__value">Not checked</div>
+        <div class="stat-card__value">{% translate "Not checked" %}</div>
         <div class="stat-card__meta">
+          {% blocktranslate trimmed %}
           Anthias couldn't work out which storage it's running from, so
           storage problems can't be detected here.
+          {% endblocktranslate %}
         </div>
 
         {% elif storage.kind == 'read_only' or storage.kind == 'write_failing' or storage.kind == 'errors_now' %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-alert-octagon mr-1" aria-hidden="true"></i>Failing
+          <i class="ti ti-alert-octagon mr-1" aria-hidden="true"></i>{% translate "Failing" %}
         </div>
         <p class="stat-card__meta">
           {% if storage.kind == 'read_only' %}
-          Switched to read-only, so nothing you change is being saved.
+          {% translate "Switched to read-only, so nothing you change is being saved." %}
           {% elif storage.kind == 'write_failing' %}
-          A test write failed{% if storage.last_check %} {{ storage.last_check|naturaltime }}{% endif %}.
+          {# Translators: when is a relative time, e.g. "5 minutes ago" #}
+          {% if storage.last_check %}{% blocktranslate with when=storage.last_check|naturaltime %}A test write failed {{ when }}.{% endblocktranslate %}{% else %}{% translate "A test write failed." %}{% endif %}
           {% else %}
-          {% if storage.errors_new %}{{ storage.errors_new|intcomma }} storage
-          error{{ storage.errors_new|pluralize }}{% else %}A storage error{% endif %}
-          since this player last restarted.
+          {% if storage.errors_new %}{% blocktranslate count counter=storage.errors_new with errors=storage.errors_new|intcomma trimmed %}{{ errors }} storage error since this player last restarted.{% plural %}{{ errors }} storage errors since this player last restarted.{% endblocktranslate %}{% else %}{% translate "A storage error since this player last restarted." %}{% endif %}
           {% endif %}
-          Replace it and see the warning at the top of the page.
+          {% translate "Replace it and see the warning at the top of the page." %}
         </p>
 
         {% elif storage.kind == 'full' %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-database-off mr-1" aria-hidden="true"></i>Out of space
+          <i class="ti ti-database-off mr-1" aria-hidden="true"></i>{% translate "Out of space" %}
         </div>
         <p class="stat-card__meta">
+          {% blocktranslate trimmed %}
           Writes are failing because the drive is full. Remove content
           you no longer need from the Schedule page.
+          {% endblocktranslate %}
         </p>
 
         {% elif storage.kind == 'bad_sectors' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>Bad blocks
+          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>{% translate "Bad blocks" %}
         </div>
         <p class="stat-card__meta">
-          {{ storage.bad_sectors|intcomma }}
-          block{{ storage.bad_sectors|pluralize }} gone bad. Saving
-          still works, but they don't heal and they usually keep
+          {% blocktranslate count counter=storage.bad_sectors with blocks=storage.bad_sectors|intcomma trimmed %}
+          {{ blocks }} block gone bad.
+          {% plural %}
+          {{ blocks }} blocks gone bad.
+          {% endblocktranslate %}
+          {% blocktranslate trimmed %}
+          Saving still works, but they don't heal and they usually keep
           appearing. Plan a replacement.
+          {% endblocktranslate %}
         </p>
 
         {% elif storage.kind == 'wear' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-hourglass-low mr-1" aria-hidden="true"></i>Wearing out
+          <i class="ti ti-hourglass-low mr-1" aria-hidden="true"></i>{% translate "Wearing out" %}
         </div>
         <p class="stat-card__meta">
-          {% if storage.media.wear_pct is None %}The drive reports it is near the end of its rated write life.{% elif storage.media.wear_is_exact %}{{ storage.media.wear_pct }}% of the rated write life used.{% else %}Up to {{ storage.media.wear_pct }}% of the rated write life used.{% endif %}
-          Working normally today; plan a replacement.
+          {% if storage.media.wear_pct is None %}{% translate "The drive reports it is near the end of its rated write life." %}{% elif storage.media.wear_is_exact %}{% blocktranslate with pct=storage.media.wear_pct %}{{ pct }}% of the rated write life used.{% endblocktranslate %}{% else %}{% blocktranslate with pct=storage.media.wear_pct %}Up to {{ pct }}% of the rated write life used.{% endblocktranslate %}{% endif %}
+          {% translate "Working normally today; plan a replacement." %}
         </p>
 
         {% elif storage.kind == 'errors_past' %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>Errors recorded
+          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>{% translate "Errors recorded" %}
         </div>
         <p class="stat-card__meta">
-          {{ storage.errors_count|intcomma }} storage
-          error{{ storage.errors_count|pluralize }} recorded{% if storage.last_error %}, most recently {{ storage.last_error|naturaltime }}{% endif %}.
+          {% if storage.last_error %}
+          {# Translators: last_error is a relative time, e.g. "2 days ago" #}
+          {% blocktranslate count counter=storage.errors_count with errors=storage.errors_count|intcomma last_error=storage.last_error|naturaltime trimmed %}
+          {{ errors }} storage error recorded, most recently {{ last_error }}.
+          {% plural %}
+          {{ errors }} storage errors recorded, most recently {{ last_error }}.
+          {% endblocktranslate %}
+          {% else %}
+          {% blocktranslate count counter=storage.errors_count with errors=storage.errors_count|intcomma trimmed %}
+          {{ errors }} storage error recorded.
+          {% plural %}
+          {{ errors }} storage errors recorded.
+          {% endblocktranslate %}
+          {% endif %}
+          {% blocktranslate trimmed %}
           Saving works right now, but these don't happen on healthy
           storage.
+          {% endblocktranslate %}
         </p>
 
         {% else %}
         <div class="stat-card__value status-verdict status-verdict--ok">
-          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>OK
+          <i class="ti ti-device-sd-card mr-1" aria-hidden="true"></i>{% translate "OK" context "health status" %}
         </div>
         <div class="stat-card__meta">
           {% comment %}
@@ -237,7 +261,7 @@
           time -- and errors_count is 0 on a non-ext4 root because
           there is no counter, not because there are no errors.
           {% endcomment %}
-          {% if storage.error_stats_supported %}No storage errors recorded{% else %}This filesystem keeps no error counter{% endif %}{% if storage.write_ok %}, and the last write test passed{% endif %}.
+          {% if storage.error_stats_supported %}{% if storage.write_ok %}{% translate "No storage errors recorded, and the last write test passed." %}{% else %}{% translate "No storage errors recorded." %}{% endif %}{% elif storage.write_ok %}{% translate "This filesystem keeps no error counter, and the last write test passed." %}{% else %}{% translate "This filesystem keeps no error counter." %}{% endif %}
         </div>
         {% endif %}
 
@@ -255,7 +279,7 @@
         <div class="stat-card__details">
           <dl class="readout">
             {% if storage.media.name %}
-            <dt class="readout__key">Device</dt>
+            <dt class="readout__key">{% translate "Device" %}</dt>
             <dd class="readout__value">
               {% if storage.media.manufacturer %}{{ storage.media.manufacturer }} {% endif %}{{ storage.media.name }}{% if storage.media.manufactured %} &middot; {{ storage.media.manufactured }}{% endif %}
             </dd>
@@ -268,29 +292,30 @@
             would actually search for.
             {% endcomment %}
             {% if storage.media.manufacturer_id is not None and not storage.media.manufacturer %}
-            <dt class="readout__key">Vendor id</dt>
+            <dt class="readout__key">{% translate "Vendor id" %}</dt>
             <dd class="readout__value">
-              {{ storage.media.manufacturer_id|stringformat:"#04x" }} (unlisted)
+              {% blocktranslate with vendor_id=storage.media.manufacturer_id|stringformat:"#04x" %}{{ vendor_id }} (unlisted){% endblocktranslate %}
             </dd>
             {% endif %}
-            <dt class="readout__key">Filesystem</dt>
+            <dt class="readout__key">{% translate "Filesystem" %}</dt>
             <dd class="readout__value">
-              {{ storage.fstype }} on {{ storage.device }} &middot; {{ storage.mount_point }}
+              {# Translators: e.g. "ext4 on /dev/mmcblk0p2" #}
+              {% blocktranslate with fstype=storage.fstype device=storage.device %}{{ fstype }} on {{ device }}{% endblocktranslate %} &middot; {{ storage.mount_point }}
             </dd>
             {% if storage.error_stats_supported %}
-            <dt class="readout__key">ext4 errors</dt>
+            <dt class="readout__key">{% translate "ext4 errors" %}</dt>
             <dd class="readout__value">
-              {{ storage.errors_count|intcomma }}{% if storage.last_error_function %} &middot; last in {{ storage.last_error_function }}{% endif %}
+              {{ storage.errors_count|intcomma }}{% if storage.last_error_function %} &middot; {% blocktranslate with function=storage.last_error_function %}last in {{ function }}{% endblocktranslate %}{% endif %}
             </dd>
             {% endif %}
             {% if storage.lifetime_written %}
-            <dt class="readout__key">Written</dt>
-            <dd class="readout__value">{{ storage.lifetime_written }} lifetime</dd>
+            <dt class="readout__key">{% translate "Written" %}</dt>
+            <dd class="readout__value">{% blocktranslate with written=storage.lifetime_written %}{{ written }} lifetime{% endblocktranslate %}</dd>
             {% endif %}
             {% if storage.fsync_ms is not None %}
-            <dt class="readout__key">Write test</dt>
+            <dt class="readout__key">{% translate "Write test" %}</dt>
             <dd class="readout__value">
-              {% if storage.write_ok %}passed{% elif storage.write_ok is False %}failed{% else %}not run{% endif %} &middot; {{ storage.fsync_ms }} ms
+              {% if storage.write_ok %}{% translate "passed" context "test result" %}{% elif storage.write_ok is False %}{% translate "failed" context "test result" %}{% else %}{% translate "not run" context "test result" %}{% endif %} &middot; {{ storage.fsync_ms }} ms
             </dd>
             {% endif %}
             {% if storage.media.smart %}
@@ -301,7 +326,7 @@
             {% endcomment %}
             <dt class="readout__key">SMART</dt>
             <dd class="readout__value">
-              {% if storage.media.smart.passed %}passed{% elif storage.media.smart.passed is False %}FAILED{% else %}unavailable{% endif %}{% if storage.media.smart.power_on_hours is not None %} &middot; {{ storage.media.smart.power_on_hours|intcomma }} h{% endif %}{% if storage.media.smart.temperature_c is not None %} &middot; {{ storage.media.smart.temperature_c }} &deg;C{% endif %}
+              {% if storage.media.smart.passed %}{% translate "passed" context "test result" %}{% elif storage.media.smart.passed is False %}{% translate "FAILED" context "SMART test result" %}{% else %}{% translate "unavailable" context "SMART test result" %}{% endif %}{% if storage.media.smart.power_on_hours is not None %} &middot; {{ storage.media.smart.power_on_hours|intcomma }} h{% endif %}{% if storage.media.smart.temperature_c is not None %} &middot; {{ storage.media.smart.temperature_c }} &deg;C{% endif %}
             </dd>
             {% comment %}
             Counters are falsy-tested on purpose: zero means "none",
@@ -310,24 +335,26 @@
             is a real reading there.
             {% endcomment %}
             {% if storage.bad_sectors %}
-            <dt class="readout__key">Bad blocks</dt>
+            <dt class="readout__key">{% translate "Bad blocks" %}</dt>
             <dd class="readout__value">
-              {% if storage.media.smart.reallocated_sectors %}{{ storage.media.smart.reallocated_sectors|intcomma }} reallocated{% endif %}{% if storage.media.smart.pending_sectors %}{% if storage.media.smart.reallocated_sectors %} &middot; {% endif %}{{ storage.media.smart.pending_sectors|intcomma }} pending{% endif %}{% if storage.media.smart.media_errors %}{% if storage.media.smart.reallocated_sectors or storage.media.smart.pending_sectors %} &middot; {% endif %}{{ storage.media.smart.media_errors|intcomma }} media errors{% endif %}
+              {% if storage.media.smart.reallocated_sectors %}{% blocktranslate with n=storage.media.smart.reallocated_sectors|intcomma %}{{ n }} reallocated{% endblocktranslate %}{% endif %}{% if storage.media.smart.pending_sectors %}{% if storage.media.smart.reallocated_sectors %} &middot; {% endif %}{% blocktranslate with n=storage.media.smart.pending_sectors|intcomma %}{{ n }} pending{% endblocktranslate %}{% endif %}{% if storage.media.smart.media_errors %}{% if storage.media.smart.reallocated_sectors or storage.media.smart.pending_sectors %} &middot; {% endif %}{% blocktranslate with n=storage.media.smart.media_errors|intcomma %}{{ n }} media errors{% endblocktranslate %}{% endif %}
             </dd>
             {% endif %}
             {% endif %}
             {% if storage.media.wear_pct is not None %}
-            <dt class="readout__key">Wear</dt>
+            <dt class="readout__key">{% translate "Wear" %}</dt>
             <dd class="readout__value">
-              {% if storage.media.wear_is_exact %}{{ storage.media.wear_pct }}% of rated life{% else %}up to {{ storage.media.wear_pct }}% of rated life (approximate){% endif %}
+              {% if storage.media.wear_is_exact %}{% blocktranslate with pct=storage.media.wear_pct %}{{ pct }}% of rated life{% endblocktranslate %}{% else %}{% blocktranslate with pct=storage.media.wear_pct %}up to {{ pct }}% of rated life (approximate){% endblocktranslate %}{% endif %}
             </dd>
             {% endif %}
           </dl>
           {% if storage.error_stats_supported %}
           <p class="readout__note">
+            {% blocktranslate trimmed %}
             The error count lives in the filesystem superblock and
             survives reboots, so it is cleared only by a repair or a
             reformat.
+            {% endblocktranslate %}
           </p>
           {% endif %}
         </div>
@@ -338,13 +365,13 @@
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-device-desktop mr-2" aria-hidden="true"></i>Display &amp; hardware</h2>
-      <p class="info-section__lede">What this player is rendering to and what it's running on.</p>
+      <h2><i class="ti ti-device-desktop mr-2" aria-hidden="true"></i>{% translate "Display &amp; hardware" %}</h2>
+      <p class="info-section__lede">{% translate "What this player is rendering to and what it's running on." %}</p>
     </header>
     <div class="stat-grid">
       <div class="stat-card stat-card--span-2 device-card">
         <div class="device-card__text">
-          <p class="stat-card__label">Device model</p>
+          <p class="stat-card__label">{% translate "Device model" %}</p>
           <div class="stat-card__value">{{ device_model }}</div>
           {% if device_model_detail %}<div class="stat-card__meta">{{ device_model_detail }}</div>{% endif %}
         </div>
@@ -353,14 +380,15 @@
       </div>
 
       <div class="stat-card">
-        <p class="stat-card__label">Resolution</p>
+        <p class="stat-card__label">{% translate "Resolution" %}</p>
         <div class="stat-card__value">{{ resolution.value }}</div>
         <div class="stat-card__meta">
-          {% if resolution.source == 'live' %}<i class="ti ti-broadcast mr-1" aria-hidden="true"></i>Reported by viewer
-          {% else %}<i class="ti ti-settings mr-1" aria-hidden="true"></i>Configured (no viewer report yet){% endif %}
+          {% if resolution.source == 'live' %}<i class="ti ti-broadcast mr-1" aria-hidden="true"></i>{% translate "Reported by viewer" %}
+          {% else %}<i class="ti ti-settings mr-1" aria-hidden="true"></i>{% translate "Configured (no viewer report yet)" %}{% endif %}
         </div>
       </div>
-      {% include "_stat_card.html" with label="Display Power" value=display_power|default:"None" meta=display_health.backend_label note=display_power_problem %}
+      {% translate "Display Power" as display_power_label %}{% translate "None" context "display power state unknown" as no_display_power %}
+      {% include "_stat_card.html" with label=display_power_label value=display_power|default:no_display_power meta=display_health.backend_label note=display_power_problem %}
 
       {% comment %}
       Power health. Unlike the banner, this card also renders the
@@ -370,39 +398,62 @@
       needs to know.
       {% endcomment %}
       <div class="stat-card stat-card--span-full">
-        <p class="stat-card__label">Power supply</p>
+        <p class="stat-card__label">{% translate "Power supply" %}</p>
         {% if not power.supported %}
-        <div class="stat-card__value">Not monitored</div>
+        <div class="stat-card__value">{% translate "Not monitored" %}</div>
         <div class="stat-card__meta">
+          {% blocktranslate trimmed %}
           This device has no power sensor Anthias can read, so power
           problems can't be detected here.
+          {% endblocktranslate %}
         </div>
         {% elif power.active %}
         <div class="stat-card__value status-verdict status-verdict--critical">
-          <i class="ti ti-plug-off mr-1" aria-hidden="true"></i>Not enough power
+          <i class="ti ti-plug-off mr-1" aria-hidden="true"></i>{% translate "Not enough power" %}
         </div>
         <p class="stat-card__meta">
-          Happening right now.
-          {% if power.first_seen %}First seen {{ power.first_seen|naturaltime }}.{% endif %}
+          {% translate "Happening right now." %}
+          {% if power.first_seen %}{% blocktranslate with first_seen=power.first_seen|naturaltime %}First seen {{ first_seen }}.{% endblocktranslate %}{% endif %}
+          {% blocktranslate trimmed %}
           Fit the official Raspberry Pi power supply for this model. See
           the warning at the top of the page.
+          {% endblocktranslate %}
         </p>
         {% elif power.seen_since_boot %}
         <div class="stat-card__value status-verdict status-verdict--warn">
-          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>Dropped earlier
+          <i class="ti ti-alert-triangle mr-1" aria-hidden="true"></i>{% translate "Dropped earlier" %}
         </div>
         <p class="stat-card__meta">
-          Power dropped too low
-          {% if power.count > 1 %}{{ power.count|intcomma }} times{% else %}once{% endif %}
-          since the last restart{% if power.last_seen %}, most recently
-          {{ power.last_seen|naturaltime }}{% endif %}. It's steady now.
+          {% if power.count > 1 %}
+          {% if power.last_seen %}
+          {# Translators: last_seen is a relative time, e.g. "3 minutes ago" #}
+          {% blocktranslate count counter=power.count with times=power.count|intcomma last_seen=power.last_seen|naturaltime trimmed %}
+          Power dropped too low {{ times }} time since the last restart, most recently {{ last_seen }}.
+          {% plural %}
+          Power dropped too low {{ times }} times since the last restart, most recently {{ last_seen }}.
+          {% endblocktranslate %}
+          {% else %}
+          {% blocktranslate count counter=power.count with times=power.count|intcomma trimmed %}
+          Power dropped too low {{ times }} time since the last restart.
+          {% plural %}
+          Power dropped too low {{ times }} times since the last restart.
+          {% endblocktranslate %}
+          {% endif %}
+          {% elif power.last_seen %}
+          {% blocktranslate with last_seen=power.last_seen|naturaltime trimmed %}
+          Power dropped too low once since the last restart, most recently {{ last_seen }}.
+          {% endblocktranslate %}
+          {% else %}
+          {% translate "Power dropped too low once since the last restart." %}
+          {% endif %}
+          {% translate "It's steady now." %}
         </p>
         {% else %}
         <div class="stat-card__value status-verdict status-verdict--ok">
-          <i class="ti ti-plug mr-1" aria-hidden="true"></i>OK
+          <i class="ti ti-plug mr-1" aria-hidden="true"></i>{% translate "OK" context "health status" %}
         </div>
         <div class="stat-card__meta">
-          No power problems since this player last restarted.
+          {% translate "No power problems since this player last restarted." %}
         </div>
         {% endif %}
 
@@ -415,22 +466,24 @@
         {% endcomment %}
         <div class="stat-card__details">
           <dl class="readout">
-            <dt class="readout__key">Sensor</dt>
+            <dt class="readout__key">{% translate "Sensor" %}</dt>
             <dd class="readout__value">rpi_volt / in0_lcrit_alarm</dd>
-            <dt class="readout__key">Polled</dt>
-            <dd class="readout__value">every 2 s by the firmware</dd>
-            <dt class="readout__key">Dips</dt>
+            <dt class="readout__key">{% translate "Polled" %}</dt>
+            <dd class="readout__value">{% translate "every 2 s by the firmware" %}</dd>
+            <dt class="readout__key">{% translate "Dips" %}</dt>
             <dd class="readout__value">
-              {{ power.count|intcomma }} since restart{% if power.first_seen %} &middot; first {{ power.first_seen|naturaltime }}{% endif %}
+              {% blocktranslate with count=power.count|intcomma %}{{ count }} since restart{% endblocktranslate %}{% if power.first_seen %} &middot; {% blocktranslate with first_seen=power.first_seen|naturaltime %}first {{ first_seen }}{% endblocktranslate %}{% endif %}
             </dd>
             {% if power.last_seen %}
-            <dt class="readout__key">Most recent</dt>
+            <dt class="readout__key">{% translate "Most recent" %}</dt>
             <dd class="readout__value">{{ power.last_seen|naturaltime }}</dd>
             {% endif %}
           </dl>
           <p class="readout__note">
+            {% blocktranslate trimmed %}
             The count resets when the device restarts, because the
             kernel keeps no record of it across a reboot.
+            {% endblocktranslate %}
           </p>
         </div>
         {% endif %}
@@ -441,8 +494,8 @@
   {% if display_health.backend == 'nec' %}
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-heartbeat mr-2" aria-hidden="true"></i>Display health</h2>
-      <p class="info-section__lede">Reported by the Sharp/NEC display itself{% if display_health.updated_at %}, refreshed every five minutes{% endif %}.</p>
+      <h2><i class="ti ti-heartbeat mr-2" aria-hidden="true"></i>{% translate "Display health" %}</h2>
+      <p class="info-section__lede">{% if display_health.updated_at %}{% translate "Reported by the Sharp/NEC display itself, refreshed every five minutes." %}{% else %}{% translate "Reported by the Sharp/NEC display itself." %}{% endif %}</p>
     </header>
     <div class="stat-card">
       {% if display_health.rows %}
@@ -455,15 +508,18 @@
       {% endif %}
       {% if display_health.has_report %}
       <p class="readout__note health-legend">
-        Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ display_health.temp_warn_c|floatformat }} °C,
-        <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ display_health.temp_warn_c|floatformat }} °C,
-        <span class="app-badge app-badge--danger" data-health-state="fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ display_health.temp_fail_c|floatformat }} °C.
-        A fault the display reports itself (temperature, fan or other) overrides the readings.
+        {# Translators: keep the <span> and <i> markup exactly as is; only translate the words #}
+        {% blocktranslate with warn=display_health.temp_warn_c|floatformat fail=display_health.temp_fail_c|floatformat trimmed %}
+        Temperature: <span class="app-badge app-badge--success" data-health-state="ok"><i class="ti ti-circle-check" aria-hidden="true"></i>OK</span> below {{ warn }} °C,
+        <span class="app-badge app-badge--warning" data-health-state="warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i>Warning</span> from {{ warn }} °C,
+        <span class="app-badge app-badge--danger" data-health-state="fail"><i class="ti ti-alert-octagon" aria-hidden="true"></i>Failure</span> from {{ fail }} °C.
+        {% endblocktranslate %}
+        {% translate "A fault the display reports itself (temperature, fan or other) overrides the readings." %}
       </p>
       {% elif display_health.error %}
-      <p class="readout__note">No report from the display. {{ display_health.error }}</p>
+      <p class="readout__note">{% translate "No report from the display." %} {{ display_health.error }}</p>
       {% else %}
-      <p class="readout__note">Waiting for the first report from the display.</p>
+      <p class="readout__note">{% translate "Waiting for the first report from the display." %}</p>
       {% endif %}
     </div>
   </section>
@@ -471,12 +527,12 @@
 
   <section class="info-section">
     <header class="info-section__header">
-      <h2><i class="ti ti-fingerprint mr-2" aria-hidden="true"></i>Identity</h2>
-      <p class="info-section__lede">Anthias build and host network identifiers.</p>
+      <h2><i class="ti ti-fingerprint mr-2" aria-hidden="true"></i>{% translate "Identity" %}</h2>
+      <p class="info-section__lede">{% translate "Anthias build and host network identifiers." %}</p>
     </header>
     <div class="stat-grid">
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">Anthias version</p>
+        <p class="stat-card__label">{% translate "Anthias version" %}</p>
         <div class="stat-card__value stat-card__value--mono version-line">
           <span class="version-line__head">
             {% if anthias_version_master_link %}
@@ -487,14 +543,14 @@
           <span class="version-line__meta">{{ anthias_version_meta }}</span>
           {% endif %}
           {% if not up_to_date and not is_balena %}
-          <a class="app-badge app-badge--accent update-pill" href="https://github.com/Screenly/Anthias/releases/latest" rel="noopener noreferrer" target="_blank" title="A newer release is available">
-            <i class="ti ti-cloud-download" aria-hidden="true"></i><span>Update available</span>
+          <a class="app-badge app-badge--accent update-pill" href="https://github.com/Screenly/Anthias/releases/latest" rel="noopener noreferrer" target="_blank" title="{% translate 'A newer release is available' %}">
+            <i class="ti ti-cloud-download" aria-hidden="true"></i><span>{% translate "Update available" %}</span>
           </a>
           {% endif %}
         </div>
       </div>
       <div class="stat-card stat-card--span-2">
-        <p class="stat-card__label">MAC address</p>
+        <p class="stat-card__label">{% translate "MAC address" %}</p>
         <div class="stat-card__value stat-card__value--mono">{{ mac_address }}</div>
       </div>
     </div>

@@ -18,6 +18,8 @@ from typing import Any
 from django.template import Library
 from django.utils import timezone
 from django.utils.safestring import SafeString, mark_safe
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, ngettext
 
 from anthias_server.settings import settings
 
@@ -41,7 +43,15 @@ _DATE_FORMAT_MAP = {
 }
 
 
-_DAY_LABELS = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+_DAY_LABELS = (
+    gettext_lazy('Mon'),
+    gettext_lazy('Tue'),
+    gettext_lazy('Wed'),
+    gettext_lazy('Thu'),
+    gettext_lazy('Fri'),
+    gettext_lazy('Sat'),
+    gettext_lazy('Sun'),
+)
 
 
 @register.filter
@@ -72,12 +82,12 @@ def schedule_pills(asset: Any) -> list[dict[str, str]]:
     if not full_week and days_set:
         for d in days_set:
             if 1 <= d <= 7:
-                pills.append({'kind': 'day', 'label': _DAY_LABELS[d - 1]})
+                pills.append({'kind': 'day', 'label': str(_DAY_LABELS[d - 1])})
     elif not (pf and pt):
         # Full-week plays that also play all hours get the catch-all
         # "Everyday" pill so the row reads "Everyday" instead of
         # nothing — matches the tooltip we used to show.
-        pills.append({'kind': 'all', 'label': 'Everyday'})
+        pills.append({'kind': 'all', 'label': _('Everyday')})
 
     if pf and pt:
         fmt = '%H:%M' if settings['use_24_hour_clock'] else '%I:%M %p'
@@ -264,7 +274,11 @@ def schedule_window(asset: Any) -> dict[str, str]:
     start = getattr(asset, 'start_date', None)
     end = getattr(asset, 'end_date', None)
     if not start or not end:
-        return {'kind': 'unknown', 'primary': 'No window', 'secondary': ''}
+        return {
+            'kind': 'unknown',
+            'primary': _('No window'),
+            'secondary': '',
+        }
 
     from django.contrib.humanize.templatetags.humanize import naturalday
 
@@ -313,16 +327,28 @@ def _schedule_window_phrase(
     if not getattr(asset, 'is_enabled', True):
         return {
             'kind': 'disabled',
-            'primary': 'Disabled',
+            'primary': _('Disabled'),
             'secondary': secondary,
         }
     if now < start:
         return _phrase_with_kind(
-            'upcoming', start - now, 'Starts soon', 'Starts', True, secondary
+            'upcoming',
+            start - now,
+            _('Starts soon'),
+            # Translators: %(when)s is e.g. "in 3 days".
+            _('Starts %(when)s'),
+            True,
+            secondary,
         )
     if now > end:
         return _phrase_with_kind(
-            'expired', now - end, 'Just ended', 'Ended', False, secondary
+            'expired',
+            now - end,
+            _('Just ended'),
+            # Translators: %(when)s is e.g. "2 days ago".
+            _('Ended %(when)s'),
+            False,
+            secondary,
         )
     # Inside the date window — but is the asset *actually playing*
     # right this minute? Asset.is_active() folds the date window with
@@ -331,14 +357,16 @@ def _schedule_window_phrase(
     if not is_active:
         return {
             'kind': 'scheduled',
-            'primary': 'Scheduled · off-window now',
+            'primary': _('Scheduled · off-window now'),
             'secondary': secondary,
         }
     delta = end - now
     primary = (
-        'Live · open-ended'
+        _('Live · open-ended')
         if delta.days >= 365
-        else f'Live · ends {_relative_phrase(delta, future=True)}'
+        # Translators: %(when)s is e.g. "in 3 days".
+        else _('Live · ends %(when)s')
+        % {'when': _relative_phrase(delta, future=True)}
     )
     return {'kind': 'live', 'primary': primary, 'secondary': secondary}
 
@@ -347,14 +375,14 @@ def _phrase_with_kind(
     kind: str,
     delta: timedelta,
     soon_label: str,
-    verb: str,
+    phrase: str,
     future: bool,
     secondary: str,
 ) -> dict[str, str]:
     primary = (
         soon_label
         if delta.total_seconds() < 3600
-        else f'{verb} {_relative_phrase(delta, future=future)}'
+        else phrase % {'when': _relative_phrase(delta, future=future)}
     )
     return {'kind': kind, 'primary': primary, 'secondary': secondary}
 
@@ -363,21 +391,31 @@ def _relative_phrase(delta: 'timedelta', *, future: bool) -> str:
     """Compact relative duration: 'in 3 days' / '2 days ago' / 'in 5h'."""
     seconds = int(delta.total_seconds())
     if seconds < 60:
-        unit = 'now'
+        unit = _('now')
     elif seconds < 3600:
         unit = f'{seconds // 60}m'
     elif seconds < 86400:
         unit = f'{seconds // 3600}h'
     elif seconds < 86400 * 30:
         days = seconds // 86400
-        unit = f'{days} day{"s" if days != 1 else ""}'
+        unit = ngettext('%(count)d day', '%(count)d days', days) % {
+            'count': days
+        }
     elif seconds < 86400 * 365:
         months = seconds // (86400 * 30)
-        unit = f'{months} month{"s" if months != 1 else ""}'
+        unit = ngettext('%(count)d month', '%(count)d months', months) % {
+            'count': months
+        }
     else:
         years = seconds // (86400 * 365)
-        unit = f'{years} year{"s" if years != 1 else ""}'
-    return f'in {unit}' if future else f'{unit} ago'
+        unit = ngettext('%(count)d year', '%(count)d years', years) % {
+            'count': years
+        }
+    if future:
+        # Translators: %(time)s is e.g. "3 days" or "5h".
+        return _('in %(time)s') % {'time': unit}
+    # Translators: %(time)s is e.g. "3 days" or "5h".
+    return _('%(time)s ago') % {'time': unit}
 
 
 @register.filter

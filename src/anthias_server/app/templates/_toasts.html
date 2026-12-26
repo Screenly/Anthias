@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}Global toast stack. Driven by the Alpine.store('toasts') registered in vendor.ts. Server emits via HX-Trigger header (HTMX requests) or Django flash messages drained from the embedded JSON below (full-page redirects).{% endcomment %}
 <div class="app-toast-stack" aria-live="polite" aria-atomic="true" x-data>
   <template x-for="t in $store.toasts.items" :key="t.id">
@@ -10,7 +11,7 @@
       {% endcomment %}
       <i class="ti" aria-hidden="true" :class="t.kind === 'error' ? 'ti-alert-triangle' : t.kind === 'success' ? 'ti-circle-check' : 'ti-info-circle'"></i>
       <span class="app-toast__msg" x-text="t.message"></span>
-      <button type="button" class="app-btn-close" @click="$store.toasts.dismiss(t.id)" aria-label="Dismiss">
+      <button type="button" class="app-btn-close" @click="$store.toasts.dismiss(t.id)" aria-label="{% translate 'Dismiss' %}">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>

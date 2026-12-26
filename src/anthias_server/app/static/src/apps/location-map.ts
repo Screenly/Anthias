@@ -15,6 +15,8 @@
 
 import L from 'leaflet'
 
+import { gettext } from '../i18n'
+
 const DEFAULT_CENTER: L.LatLngTuple = [51.5287718, -0.2417001]
 const DEFAULT_ZOOM = 11
 const DEFAULT_PRECISION = 4
@@ -33,8 +35,9 @@ export interface LocationMapOptions {
 // location — the app auto-detects by IP.
 function showUnavailable(mount: HTMLElement): void {
   mount.classList.add('app-cfg-map--unavailable')
-  mount.textContent =
-    'Map unavailable — the app will auto-detect a location.'
+  mount.textContent = gettext(
+    'Map unavailable — the app will auto-detect a location.',
+  )
 }
 
 const noop = (): void => {}
@@ -72,7 +75,7 @@ export function initLocationMap(
     // centre's numbers would read as "a location is set" when it isn't.
     const hint = document.createElement('div')
     hint.className = 'app-cfg-map__hint'
-    hint.textContent = 'Drag to set location'
+    hint.textContent = gettext('Drag to set location')
     mount.append(canvas, pin, readout, hint)
 
     const map = L.map(canvas, {

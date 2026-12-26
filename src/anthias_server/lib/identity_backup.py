@@ -41,6 +41,7 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+from django.utils.translation import gettext as _
 
 logger = logging.getLogger(__name__)
 
@@ -88,10 +89,11 @@ def _locations() -> dict[str, Path]:
 def check_password(password: str, confirm: str | None = None) -> None:
     if len(password) < MIN_PASSWORD_LEN:
         raise IdentityBackupError(
-            f'The password must be at least {MIN_PASSWORD_LEN} characters.'
+            _('The password must be at least %(min)d characters.')
+            % {'min': MIN_PASSWORD_LEN}
         )
     if confirm is not None and password != confirm:
-        raise IdentityBackupError('The two passwords do not match.')
+        raise IdentityBackupError(_('The two passwords do not match.'))
 
 
 def _key(password: str, salt: bytes) -> bytes:
@@ -113,7 +115,10 @@ def pack(password: str) -> bytes:
         except FileNotFoundError:
             continue
         except OSError as exc:
-            raise IdentityBackupError(f'Cannot read {name}: {exc}') from exc
+            raise IdentityBackupError(
+                _('Cannot read %(name)s: %(error)s')
+                % {'name': name, 'error': exc}
+            ) from exc
     document = json.dumps({'format': _FORMAT, 'files': files}).encode()
     salt = secrets.token_bytes(_SALT_BYTES)
     nonce = secrets.token_bytes(_NONCE_BYTES)
@@ -132,11 +137,11 @@ def unpack(blob: bytes, password: str) -> dict[str, bytes]:
     head = len(MAGIC) + _SALT_BYTES + _NONCE_BYTES
     if len(blob) > MAX_BUNDLE_BYTES or not blob.startswith(MAGIC):
         raise IdentityBackupError(
-            'The device keys in this backup are unreadable.'
+            _('The device keys in this backup are unreadable.')
         )
     if len(blob) <= head:
         raise IdentityBackupError(
-            'The device keys in this backup are unreadable.'
+            _('The device keys in this backup are unreadable.')
         )
     salt = blob[len(MAGIC) : len(MAGIC) + _SALT_BYTES]
     nonce = blob[len(MAGIC) + _SALT_BYTES : head]
@@ -146,7 +151,7 @@ def unpack(blob: bytes, password: str) -> dict[str, bytes]:
         )
     except InvalidTag as exc:
         raise IdentityBackupError(
-            'Wrong password for the device keys in this backup.'
+            _('Wrong password for the device keys in this backup.')
         ) from exc
     try:
         data: Any = json.loads(document)
@@ -156,13 +161,14 @@ def unpack(blob: bytes, password: str) -> dict[str, bytes]:
         }
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise IdentityBackupError(
-            'The device keys in this backup are unreadable.'
+            _('The device keys in this backup are unreadable.')
         ) from exc
     known = _locations()
     unknown = set(files) - set(known)
     if unknown:
         raise IdentityBackupError(
-            f'Unexpected files in the device keys: {sorted(unknown)}'
+            _('Unexpected files in the device keys: %(files)s')
+            % {'files': sorted(unknown)}
         )
     return files
 

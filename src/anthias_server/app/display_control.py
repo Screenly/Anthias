@@ -9,6 +9,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from django.http import QueryDict
+from django.utils.functional import Promise
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, pgettext_lazy
 
 from anthias_server.lib import display_config, display_errors, serial_ports
 from anthias_server.lib.cec import PowerStatus
@@ -21,8 +24,8 @@ CUSTOM = 'custom'
 #: (``lib/display_clock``).
 CLOCK_SYNC = 'nec_clock_sync'
 
-_MODE_OPTIONS = (
-    ('auto', 'Automatic'),
+_MODE_OPTIONS: tuple[tuple[str, str | Promise], ...] = (
+    ('auto', gettext_lazy('Automatic')),
     ('nec', 'Sharp/NEC'),
     ('samsung', 'Samsung'),
     ('lg', 'LG'),
@@ -30,41 +33,52 @@ _MODE_OPTIONS = (
 )
 
 _MODE_HINTS = {
-    'auto': (
+    'auto': gettext_lazy(
         'Tries configured displays and built-in Sharp/NEC displays in '
         'the order shown. If none respond, Anthias tries HDMI-CEC.'
     ),
-    'nec': 'Always uses Sharp/NEC control.',
-    'samsung': 'Always uses Samsung control (MDC).',
-    'lg': 'Always uses LG control (RS-232C).',
-    'cec': 'Always uses HDMI-CEC, over the HDMI cable.',
+    'nec': gettext_lazy('Always uses Sharp/NEC control.'),
+    'samsung': gettext_lazy('Always uses Samsung control (MDC).'),
+    'lg': gettext_lazy('Always uses LG control (RS-232C).'),
+    'cec': gettext_lazy('Always uses HDMI-CEC, over the HDMI cable.'),
 }
 
 _VENDOR_HINTS = {
-    'nec': 'Choose Detect for a Compute Module installed in the display.',
-    'samsung': (
+    'nec': gettext_lazy(
+        'Choose Detect for a Compute Module installed in the display.'
+    ),
+    'samsung': gettext_lazy(
         "In the display's menu, set the MDC connection to RS232C for a "
         'cable or RJ45 for the network, and turn Secured Protocol off.'
     ),
-    'lg': "Connect to the display's RS-232C port.",
+    'lg': gettext_lazy("Connect to the display's RS-232C port."),
 }
 
 _EMPTY_LABELS = {
-    'nec': 'Detect (Compute Module)',
-    'samsung': 'Not connected',
-    'lg': 'Not connected',
+    'nec': gettext_lazy('Detect (Compute Module)'),
+    'samsung': gettext_lazy('Not connected'),
+    'lg': gettext_lazy('Not connected'),
 }
 
 _ADDRESS_LABELS = {
-    'nec': 'Network address or serial port',
-    'samsung': 'Network address or serial port',
-    'lg': 'Serial port',
+    'nec': gettext_lazy('Network address or serial port'),
+    'samsung': gettext_lazy('Network address or serial port'),
+    'lg': gettext_lazy('Serial port'),
 }
 
 _CUSTOM_LABELS = {
-    'nec': 'Network, or another port…',
-    'samsung': 'Network, or another port…',
-    'lg': 'Another port…',
+    'nec': gettext_lazy('Network, or another port…'),
+    'samsung': gettext_lazy('Network, or another port…'),
+    'lg': gettext_lazy('Another port…'),
+}
+
+# The field label for each display's ID. lib/display_config's
+# ID_NAMES is shared with the REST API's error text, so it stays
+# English and the page has its own translated copy.
+_ID_LABELS = {
+    'nec': gettext_lazy('Monitor ID'),
+    'samsung': gettext_lazy('Display ID'),
+    'lg': gettext_lazy('Set ID'),
 }
 
 
@@ -85,7 +99,7 @@ def _missing_address(post: QueryDict) -> dict[str, str]:
     the display unset, which is what an empty target means."""
     mode = post.get('display_control', '')
     return {
-        display_config.TARGET_KEYS[vendor]: 'Enter an address.'
+        display_config.TARGET_KEYS[vendor]: _('Enter an address.')
         for vendor in display_config.VENDORS
         if mode in ('auto', vendor)
         and post.get(f'{vendor}_connection') == CUSTOM
@@ -144,8 +158,7 @@ def context(
                 'id': str(
                     values[id_key] or display_config.ID_DEFAULTS[vendor]
                 ),
-                'id_label': display_config.ID_NAMES[vendor][0].upper()
-                + display_config.ID_NAMES[vendor][1:],
+                'id_label': _ID_LABELS[vendor],
                 'target_error': errors.get(target_key, ''),
                 'id_error': errors.get(id_key, ''),
             }
@@ -173,10 +186,10 @@ def _time_zone() -> str:
     return resolve_time_zone()
 
 
-_POWER_LABELS: dict[str, str] = {
-    PowerStatus.ON: 'On',
-    PowerStatus.STANDBY: 'Standby',
-    PowerStatus.TRANSITIONING: 'Turning on or off',
+_POWER_LABELS: dict[str, str | Promise] = {
+    PowerStatus.ON: pgettext_lazy('power state', 'On'),
+    PowerStatus.STANDBY: pgettext_lazy('power state', 'Standby'),
+    PowerStatus.TRANSITIONING: gettext_lazy('Turning on or off'),
 }
 
 
@@ -213,21 +226,24 @@ def describe_test(result: Mapping[str, Any]) -> dict[str, Any]:
     elif status in _POWER_LABELS:
         view.update(
             kind='success',
-            title=f'The {label} display answered',
+            # Translators: %(display)s is a brand, e.g. Sharp/NEC.
+            title=_('The %(display)s display answered') % {'display': label},
             power=_POWER_LABELS[status],
         )
     elif status == PowerStatus.UNKNOWN:
         view.update(
             kind='warning',
-            title=f'The {label} display answered',
-            power='Unclear (several displays disagree, or an unknown state)',
+            title=_('The %(display)s display answered') % {'display': label},
+            power=_(
+                'Unclear (several displays disagree, or an unknown state)'
+            ),
         )
     elif status == PowerStatus.NO_ADAPTER:
         view.update(
             kind='warning',
-            title='No display to control was found',
+            title=_('No display to control was found'),
             backend='',
-            hint=(
+            hint=_(
                 'This device has no HDMI-CEC adapter. Choose a Sharp/NEC, '
                 'Samsung or LG display above if you have one.'
             ),
@@ -238,8 +254,8 @@ def describe_test(result: Mapping[str, Any]) -> dict[str, Any]:
     ):
         view.update(
             kind='warning',
-            title='No HDMI-CEC display answered',
-            hint=(
+            title=_('No HDMI-CEC display answered'),
+            hint=_(
                 'Check the HDMI cable and that HDMI-CEC is on in the '
                 "display's menu. Many monitors do not support it."
             ),

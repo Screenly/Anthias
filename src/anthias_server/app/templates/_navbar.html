@@ -1,4 +1,4 @@
-{% load static %}
+{% load i18n static %}
 <nav class="app-nav fixed top-0 inset-x-0 z-(--z-nav)" x-data="{ open: false }">
   <div class="app-container flex flex-wrap items-center gap-3 py-3">
     <a href="{% url 'anthias_app:home' %}" class="app-nav-brand">
@@ -10,7 +10,7 @@
       type="button"
       :aria-expanded="open"
       aria-controls="navbarNav"
-      aria-label="Toggle navigation"
+      aria-label="{% translate 'Toggle navigation' %}"
       @click="open = !open"
     >
       <i class="ti ti-menu-2" aria-hidden="true"></i>
@@ -31,7 +31,7 @@
             @click="open = false"
           >
             <i class="ti ti-playlist" aria-hidden="true"></i>
-            <span>Schedule</span>
+            <span>{% translate "Schedule" %}</span>
           </a>
         </li>
 
@@ -44,7 +44,7 @@
             @click="open = false"
           >
             <i class="ti ti-puzzle" aria-hidden="true"></i>
-            <span>Integrations</span>
+            <span>{% translate "Integrations" %}</span>
           </a>
         </li>
         {% endif %}
@@ -57,8 +57,8 @@
             @click="open = false"
           >
             <i class="ti ti-devices" aria-hidden="true"></i>
-            <span>Screens</span>
-            {% if pending_joins %}<span class="app-badge app-badge--accent" title="{{ pending_joins }} waiting for approval">{{ pending_joins }}<span class="sr-only"> waiting for approval</span></span>{% endif %}
+            <span>{% translate "Screens" %}</span>
+            {% if pending_joins %}{% blocktranslate count counter=pending_joins asvar pending_title %}{{ counter }} waiting for approval{% plural %}{{ counter }} waiting for approval{% endblocktranslate %}<span class="app-badge app-badge--accent" title="{{ pending_title }}">{{ pending_joins }}<span class="sr-only"> {% translate "waiting for approval" %}</span></span>{% endif %}
           </a>
         </li>
         {% endif %}
@@ -71,7 +71,7 @@
             @click="open = false"
           >
             <i class="ti ti-settings" aria-hidden="true"></i>
-            <span>Settings</span>
+            <span>{% translate "Settings" %}</span>
           </a>
         </li>
 
@@ -87,7 +87,7 @@
             @click="open = false"
           >
             <i class="ti ti-activity" aria-hidden="true"></i>
-            <span>System info</span>
+            <span>{% translate "System info" %}</span>
           </a>
         </li>
 

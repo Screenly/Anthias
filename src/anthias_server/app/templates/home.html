@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
-{% load static %}
+{% load i18n static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Schedule overview{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "Schedule overview" %}{% endblock %}
 
 {% block extra_head %}
 <script src="{% static 'dist/js/home.js' %}" defer></script>
@@ -22,26 +22,26 @@
   @drop.window="onPageDrop($event)">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Schedule overview</h1>
+      <h1 class="page-header">{% translate "Schedule overview" %}</h1>
       <p class="page-header-bar__lede">
-        {% if player_name %}<strong>{{ player_name }}</strong> · {% endif %}Manage what plays on this screen.
+        {% if player_name %}<strong>{{ player_name }}</strong> · {% endif %}{% translate "Manage what plays on this screen." %}
       </p>
     </div>
     <div class="page-header-bar__actions">
       <form method="post" action="{% url 'anthias_app:assets_control' command='previous' %}" class="inline m-0">
         {% csrf_token %}
-        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to previous asset" aria-label="Previous asset">
-          <i class="ti ti-player-skip-back" aria-hidden="true"></i><span class="hidden md:inline">Previous</span>
+        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="{% translate 'Skip to previous asset' %}" aria-label="{% translate 'Previous asset' %}">
+          <i class="ti ti-player-skip-back" aria-hidden="true"></i><span class="hidden md:inline">{% translate "Previous" context "button: previous asset" %}</span>
         </button>
       </form>
       <form method="post" action="{% url 'anthias_app:assets_control' command='next' %}" class="inline m-0">
         {% csrf_token %}
-        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="Skip to next asset" aria-label="Next asset">
-          <i class="ti ti-player-skip-forward" aria-hidden="true"></i><span class="hidden md:inline">Next</span>
+        <button type="submit" class="app-btn app-btn-light app-btn-pill" title="{% translate 'Skip to next asset' %}" aria-label="{% translate 'Next asset' %}">
+          <i class="ti ti-player-skip-forward" aria-hidden="true"></i><span class="hidden md:inline">{% translate "Next" context "button: next asset" %}</span>
         </button>
       </form>
       <button type="button" id="add-asset-button" class="app-btn app-btn-primary app-btn-pill" @click="openAdd()">
-        <i class="ti ti-plus" aria-hidden="true"></i><span>Add asset</span>
+        <i class="ti ti-plus" aria-hidden="true"></i><span>{% translate "Add asset" %}</span>
       </button>
     </div>
   </div>
@@ -53,7 +53,7 @@
   {% comment %} Outside #asset-table on purpose: every reorder swaps the
      table, and a live region that is replaced along with it never
      announces. Read by the keyboard reorder in home.ts. {% endcomment %}
-  <p id="reorder-help" class="sr-only">Press the up or down arrow key to move this asset in the playlist, or activate for a menu of moves.</p>
+  <p id="reorder-help" class="sr-only">{% translate "Press the up or down arrow key to move this asset in the playlist, or activate for a menu of moves." %}</p>
   <output id="reorder-status" class="sr-only"></output>
 
   {% comment %} _asset_modal stays the first .modal-card in the DOM —
@@ -80,24 +80,29 @@
   >
     <div class="modal-card modal-card--sm" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="delete-modal-title">
       <div class="modal-card__header">
-        <h2 id="delete-modal-title">Delete asset?</h2>
-        <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeDelete()" aria-label="Close">
+        <h2 id="delete-modal-title">{% translate "Delete asset?" %}</h2>
+        <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeDelete()" aria-label="{% translate 'Close' %}">
           <i class="ti ti-x" aria-hidden="true"></i>
         </button>
       </div>
       <div class="modal-card__body">
-        <p class="m-0">
-          You're about to delete
-          <strong x-text="pendingDeleteName || 'this asset'"></strong>.
-          This action cannot be undone.
+        {% comment %} The <strong> is passed in whole as %(target)s so the
+           sentence is one msgid with no Alpine code in it; the fallback
+           name it reads comes from this <p>'s x-data. {% endcomment %}
+        {% translate "this asset" as this_asset_label %}
+        <p class="m-0" x-data="{ fallbackName: '{{ this_asset_label|escapejs }}' }">
+          {# Translators: %(target)s is the asset name or "3 assets", shown in bold. #}
+          {% blocktranslate trimmed with target='<strong x-text="pendingDeleteName || fallbackName"></strong>' %}
+          You're about to delete {{ target }}. This action cannot be undone.
+          {% endblocktranslate %}
         </p>
       </div>
       <div class="modal-card__footer">
-        <button type="button" class="app-btn app-btn-link" @click="closeDelete()">Cancel</button>
+        <button type="button" class="app-btn app-btn-link" @click="closeDelete()">{% translate "Cancel" %}</button>
         <form method="post" :action="`/assets/${pendingDeleteId}/delete/`" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-danger confirm-delete">
-            <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
+            <i class="ti ti-trash" aria-hidden="true"></i><span>{% translate "Delete" %}</span>
           </button>
         </form>
       </div>
@@ -131,17 +136,21 @@
        far enough to reopen the modal, which is where the running
        upload can be seen.
     {% endcomment %}
+    {% translate "Upload already in progress" as busy_title %}
+    {% translate "Drop to upload" as drop_title %}
+    {% translate "Wait for the current batch to finish, then drop these again." as busy_hint %}
+    {% translate "Images and videos are added to the schedule." as drop_hint %}
     <div class="upload-drop-overlay__card">
       <i class="ti" aria-hidden="true" :class="uploadState ? 'ti-hourglass-high' : 'ti-cloud-upload'"></i>
       <p
         class="upload-drop-overlay__title"
-        x-text="uploadState ? 'Upload already in progress' : 'Drop to upload'"
+        x-text="uploadState ? '{{ busy_title|escapejs }}' : '{{ drop_title|escapejs }}'"
       ></p>
       <p
         class="muted-label m-0"
         x-text="uploadState
-          ? 'Wait for the current batch to finish, then drop these again.'
-          : 'Images and videos are added to the schedule.'"
+          ? '{{ busy_hint|escapejs }}'
+          : '{{ drop_hint|escapejs }}'"
       ></p>
     </div>
   </div>

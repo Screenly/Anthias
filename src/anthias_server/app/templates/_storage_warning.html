@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize i18n %}
 {% comment %}
 Storage banner. Same contract as _power_warning.html: rendered on
 every page from the shared navbar context, never dismissible, plain
@@ -48,98 +48,165 @@ _power_warning.html.
   <div class="device-alert__body">
     {% if storage_warning.kind == 'read_only' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      This player has stopped saving changes
+      {% translate "This player has stopped saving changes" %}
     </h2>
     <p class="device-alert__lede">
-      The {{ storage_warning.media_noun }} has switched to read-only,
+      {% blocktranslate with media=storage_warning.media_noun trimmed %}
+      The {{ media }} has switched to read-only,
       which happens automatically once it can no longer be written to
       safely. The screen keeps playing what it already has, so nothing
       looks wrong from the front, but anything you change now is lost
       the moment this player restarts.
+      {% endblocktranslate %}
     </p>
 
     {% elif storage_warning.kind == 'write_failing' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      This player can't save anything
+      {% translate "This player can't save anything" %}
     </h2>
     <p class="device-alert__lede">
       {% if storage_warning.write_reason == 'corrupt' %}
+      {% blocktranslate with media=storage_warning.media_noun trimmed %}
       Anthias saved a small test file to the
-      {{ storage_warning.media_noun }} and read back something
+      {{ media }} and read back something
       different. It is handing back data that isn't what was written
       to it, which is how storage behaves shortly before it stops
       working altogether.
+      {% endblocktranslate %}
       {% else %}
+      {% blocktranslate with media=storage_warning.media_noun trimmed %}
       Anthias tried to save a small test file to the
-      {{ storage_warning.media_noun }} and couldn't. Uploads, schedule
+      {{ media }} and couldn't. Uploads, schedule
       changes and settings are failing the same way, whether or not
       the screen still looks right.
+      {% endblocktranslate %}
       {% endif %}
     </p>
 
     {% elif storage_warning.kind == 'errors_now' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      The {{ storage_warning.media_noun }} is returning errors
+      {# Translators: media is the storage device, e.g. "memory card", "SD card", "SSD" #}
+      {% blocktranslate with media=storage_warning.media_noun %}The {{ media }} is returning errors{% endblocktranslate %}
     </h2>
     <p class="device-alert__lede">
-      This player has hit
-      {% if storage_warning.errors_new > 1 %}{{ storage_warning.errors_new|intcomma }} storage errors{% else %}a storage error{% endif %}
-      since it last restarted. Saving still works for now, but storage
+      {% if storage_warning.errors_new > 1 %}
+      {% blocktranslate count counter=storage_warning.errors_new with errors=storage_warning.errors_new|intcomma trimmed %}
+      This player has hit {{ errors }} storage error since it last
+      restarted.
+      {% plural %}
+      This player has hit {{ errors }} storage errors since it last
+      restarted.
+      {% endblocktranslate %}
+      {% else %}
+      {% translate "This player has hit a storage error since it last restarted." %}
+      {% endif %}
+      {% blocktranslate trimmed %}
+      Saving still works for now, but storage
       that has started corrupting data doesn't recover, and what
       usually comes next is that it stops accepting changes at all.
+      {% endblocktranslate %}
     </p>
 
     {% elif storage_warning.kind == 'full' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      This player has run out of space
+      {% translate "This player has run out of space" %}
     </h2>
     <p class="device-alert__lede">
-      The {{ storage_warning.media_noun }} is full, so uploads,
+      {% blocktranslate with media=storage_warning.media_noun trimmed %}
+      The {{ media }} is full, so uploads,
       schedule changes and settings are failing to save. There's
       nothing wrong with the hardware. Freeing up space fixes this.
+      {% endblocktranslate %}
     </p>
 
     {% elif storage_warning.kind == 'bad_sectors' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      The {{ storage_warning.media_noun }} is developing bad spots
+      {# Translators: media is the storage device, e.g. "memory card", "SD card", "SSD" #}
+      {% blocktranslate with media=storage_warning.media_noun %}The {{ media }} is developing bad spots{% endblocktranslate %}
     </h2>
     <p class="device-alert__lede">
-      {{ storage_warning.bad_sectors|intcomma }} block{{ storage_warning.bad_sectors|pluralize }}
-      on this {{ storage_warning.media_noun }}
-      {{ storage_warning.bad_sectors|pluralize:"has,have" }} gone bad.
+      {% blocktranslate count counter=storage_warning.bad_sectors with blocks=storage_warning.bad_sectors|intcomma media=storage_warning.media_noun trimmed %}
+      {{ blocks }} block on this {{ media }} has gone bad.
+      {% plural %}
+      {{ blocks }} blocks on this {{ media }} have gone bad.
+      {% endblocktranslate %}
+      {% blocktranslate trimmed %}
       The drive is working around them for now and everything still
       saves, so this is early warning rather than a fault you would
       notice. Bad spots don't heal, though, and they usually keep
       appearing once they start.
+      {% endblocktranslate %}
     </p>
 
     {% elif storage_warning.kind == 'wear' %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      This player's storage is wearing out
+      {% translate "This player's storage is wearing out" %}
     </h2>
     <p class="device-alert__lede">
-      The {{ storage_warning.media_noun }} reports that it has used
-      {% if storage_warning.wear_pct is None %}most of{% elif storage_warning.wear_is_exact %}{{ storage_warning.wear_pct }}% of{% else %}up to {{ storage_warning.wear_pct }}% of{% endif %}
-      the writes it was built for. Everything is working normally
+      {% if storage_warning.wear_pct is None %}
+      {% blocktranslate with media=storage_warning.media_noun trimmed %}
+      The {{ media }} reports that it has used most of the writes it
+      was built for.
+      {% endblocktranslate %}
+      {% elif storage_warning.wear_is_exact %}
+      {% blocktranslate with media=storage_warning.media_noun pct=storage_warning.wear_pct trimmed %}
+      The {{ media }} reports that it has used {{ pct }}% of the writes
+      it was built for.
+      {% endblocktranslate %}
+      {% else %}
+      {% blocktranslate with media=storage_warning.media_noun pct=storage_warning.wear_pct trimmed %}
+      The {{ media }} reports that it has used up to {{ pct }}% of the
+      writes it was built for.
+      {% endblocktranslate %}
+      {% endif %}
+      {% blocktranslate trimmed %}
+      Everything is working normally
       today. This is the warning that arrives early enough to plan a
       replacement instead of discovering it on a Monday morning.
+      {% endblocktranslate %}
     </p>
 
     {% else %}
     <h2 class="device-alert__title" id="storage-alert-title">
-      The {{ storage_warning.media_noun }} has recorded errors
+      {# Translators: media is the storage device, e.g. "memory card", "SD card", "SSD" #}
+      {% blocktranslate with media=storage_warning.media_noun %}The {{ media }} has recorded errors{% endblocktranslate %}
     </h2>
     <p class="device-alert__lede">
-      {% if storage_warning.errors_count > 1 %}{{ storage_warning.errors_count|intcomma }} storage errors are{% else %}A storage error is{% endif %}
-      recorded on this player{% if storage_warning.last_error %}, most
-      recently {{ storage_warning.last_error|naturaltime }}{% endif %}.
+      {% if storage_warning.errors_count > 1 %}
+      {% if storage_warning.last_error %}
+      {# Translators: last_error is a relative time, e.g. "2 days ago" #}
+      {% blocktranslate count counter=storage_warning.errors_count with errors=storage_warning.errors_count|intcomma last_error=storage_warning.last_error|naturaltime trimmed %}
+      {{ errors }} storage error is recorded on this player, most
+      recently {{ last_error }}.
+      {% plural %}
+      {{ errors }} storage errors are recorded on this player, most
+      recently {{ last_error }}.
+      {% endblocktranslate %}
+      {% else %}
+      {% blocktranslate count counter=storage_warning.errors_count with errors=storage_warning.errors_count|intcomma trimmed %}
+      {{ errors }} storage error is recorded on this player.
+      {% plural %}
+      {{ errors }} storage errors are recorded on this player.
+      {% endblocktranslate %}
+      {% endif %}
+      {% elif storage_warning.last_error %}
+      {# Translators: last_error is a relative time, e.g. "2 days ago" #}
+      {% blocktranslate with last_error=storage_warning.last_error|naturaltime trimmed %}
+      A storage error is recorded on this player, most recently
+      {{ last_error }}.
+      {% endblocktranslate %}
+      {% else %}
+      {% translate "A storage error is recorded on this player." %}
+      {% endif %}
+      {% blocktranslate trimmed %}
       Saving is working right now, and these can date from well before
       today. They don't happen on healthy storage, though, so treat it
       as a warning that this one won't last.
+      {% endblocktranslate %}
     </p>
     {% endif %}
 
-    <p class="device-alert__advice-label">What to do</p>
+    <p class="device-alert__advice-label">{% translate "What to do" %}</p>
     <ul class="device-alert__advice">
       {% if storage_warning.kind == 'full' %}
       {% comment %}
@@ -149,46 +216,60 @@ _power_warning.html.
       don't need.
       {% endcomment %}
       <li>
+        {% blocktranslate trimmed %}
         <strong>Remove content you no longer need</strong> from the
         Schedule page. Deleting an asset frees its file straight away.
+        {% endblocktranslate %}
       </li>
       <li>
+        {% blocktranslate trimmed %}
         Videos are almost always what filled it. One long,
         high-quality video can take more space than a whole playlist
         of images.
+        {% endblocktranslate %}
       </li>
       <li>
+        {% blocktranslate trimmed %}
         System Info shows how much space is left, so you can check
         before adding anything back.
+        {% endblocktranslate %}
       </li>
 
       {% else %}
       {% if storage_warning.replaceable %}
       <li>
-        <strong>Replace the {{ storage_warning.media_noun }}.</strong>
+        {% blocktranslate with media=storage_warning.media_noun trimmed %}
+        <strong>Replace the {{ media }}.</strong>
         Storage wears out from ordinary use, and once it has started
         failing it doesn't come back. This is the fix, and doing it
         now is much less work than doing it after the player stops
         starting up.
+        {% endblocktranslate %}
       </li>
       {% else %}
       <li>
+        {% blocktranslate trimmed %}
         <strong>Plan to replace this player.</strong> Its storage is
         soldered to the board, so there's nothing to swap out. Getting
         a replacement ready now avoids an unplanned outage later.
+        {% endblocktranslate %}
       </li>
       {% endif %}
       <li>
+        {% blocktranslate trimmed %}
         Take a backup first, from Settings, while it can still be
         read. If the backup itself fails, this is further gone than it
         looks and the replacement is urgent.
+        {% endblocktranslate %}
       </li>
       {% if storage_warning.media_kind == 'sd' %}
       <li>
+        {% blocktranslate trimmed %}
         Buy a card rated A1 or A2 from a brand you recognise. Cheap
         cards and counterfeits are the usual cause of this, and a
         signage player writes far more than a card sold for a camera
         expects.
+        {% endblocktranslate %}
       </li>
       {% endif %}
       {% if not power_warning %}
@@ -199,9 +280,11 @@ _power_warning.html.
       first item needs.
       {% endcomment %}
       <li>
+        {% blocktranslate trimmed %}
         Check the power supply as well. A supply that can't hold its
         voltage is one of the main things that damages storage, and a
         replacement will go the same way if that's the cause.
+        {% endblocktranslate %}
       </li>
       {% endif %}
       {% endif %}
@@ -209,7 +292,7 @@ _power_warning.html.
   </div>
 
   <a class="device-alert__link" href="{% url 'anthias_app:system_info' %}">
-    See details<i class="ti ti-arrow-right ml-1" aria-hidden="true"></i>
+    {% translate "See details" %}<i class="ti ti-arrow-right ml-1" aria-hidden="true"></i>
   </a>
 </section>
 {% endif %}

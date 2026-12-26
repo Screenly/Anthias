@@ -11,6 +11,8 @@ from django.http.request import split_domain_port
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 from django.views.decorators.http import require_http_methods
 
 from anthias_server.app.helpers import template
@@ -89,10 +91,11 @@ def _page_context(request: HttpRequest) -> dict[str, Any]:
         context['join_expires_at'] = join.current_expiry()
     except management.ManagementError as exc:
         logger.warning('Join information unavailable: %s', exc)
-        context['join_error'] = (
-            f'Join information is not available yet. {exc} Check the '
-            'server log.'
-        )
+        # Translators: %(reason)s is an English technical reason.
+        context['join_error'] = _(
+            'Join information is not available yet. %(reason)s Check '
+            'the server log.'
+        ) % {'reason': exc}
     # Counts only: no file hashing in the web request.
     manifest = build_manifest(hash_files=False)
     context['manifest_count'] = len(manifest.items)
@@ -136,7 +139,7 @@ def _back(request: HttpRequest) -> HttpResponse:
 def _require_enabled(request: HttpRequest) -> HttpResponse | None:
     if controller_enabled():
         return None
-    messages.error(request, 'Controller mode is off.')
+    messages.error(request, _('Controller mode is off.'))
     return _back(request)
 
 
@@ -156,7 +159,7 @@ def screens_publish(request: HttpRequest) -> HttpResponse:
         return refusal
     nodes = _targets(request.POST.get('target', ALL_TARGET))
     if not nodes:
-        messages.error(request, 'There are no screens to publish to.')
+        messages.error(request, _('There are no screens to publish to.'))
         return _back(request)
     actor = _actor(request)
     Node.objects.filter(pk__in=[n.pk for n in nodes]).update(
@@ -166,8 +169,12 @@ def screens_publish(request: HttpRequest) -> HttpResponse:
         tasks.publish_to_node.delay(node.pk, actor)
     messages.success(
         request,
-        f'Publishing to {len(nodes)} screen{"s" if len(nodes) != 1 else ""}. '
-        'Progress shows in the table.',
+        ngettext(
+            'Publishing to %(count)d screen. Progress shows in the table.',
+            'Publishing to %(count)d screens. Progress shows in the table.',
+            len(nodes),
+        )
+        % {'count': len(nodes)},
     )
     return _back(request)
 
@@ -180,7 +187,7 @@ def screens_command(request: HttpRequest) -> HttpResponse:
     command = request.POST.get('command', '')
     target = request.POST.get('target', ALL_TARGET)
     if command not in service.COMMANDS:
-        messages.error(request, 'Unknown command.')
+        messages.error(request, _('Unknown command.'))
         return _back(request)
     label = service.COMMANDS[command]
     actor = _actor(request)
@@ -188,13 +195,13 @@ def screens_command(request: HttpRequest) -> HttpResponse:
     if target == SELF_TARGET:
         ok, message = service.run_local_command(command, actor)
         (messages.success if ok else messages.error)(
-            request, f'This screen: {message}'
+            request, _('This screen: %(result)s') % {'result': message}
         )
         return _back(request)
 
     nodes = _targets(target)
     if not nodes:
-        messages.error(request, 'There are no screens to send that to.')
+        messages.error(request, _('There are no screens to send that to.'))
         return _back(request)
     for node in nodes:
         tasks.node_command.delay(node.pk, command, actor)
@@ -205,9 +212,14 @@ def screens_command(request: HttpRequest) -> HttpResponse:
         service.run_local_command(command, actor)
     messages.success(
         request,
-        f'{label}: sent to {len(nodes)} screen'
-        f'{"s" if len(nodes) != 1 else ""}. Results are in the activity '
-        'log.',
+        ngettext(
+            '%(command)s: sent to %(count)d screen. Results are in the '
+            'activity log.',
+            '%(command)s: sent to %(count)d screens. Results are in the '
+            'activity log.',
+            len(nodes),
+        )
+        % {'command': label, 'count': len(nodes)},
     )
     return _back(request)
 
@@ -219,7 +231,7 @@ def screens_refresh(request: HttpRequest) -> HttpResponse:
         return refusal
     for node in Node.objects.all():
         tasks.refresh_node.delay(node.pk)
-    messages.success(request, 'Checking every screen now.')
+    messages.success(request, _('Checking every screen now.'))
     return _back(request)
 
 
@@ -233,9 +245,16 @@ def screens_remove(request: HttpRequest, node_id: int) -> HttpResponse:
     try:
         detail = service.remove_node(node, _actor(request))
     except NodeError as exc:
-        messages.error(request, f'Could not remove {name}: {exc}')
+        messages.error(
+            request,
+            _('Could not remove %(name)s: %(reason)s')
+            % {'name': name, 'reason': exc},
+        )
         return _back(request)
-    messages.success(request, f'Removed {name}: {detail}.')
+    messages.success(
+        request,
+        _('Removed %(name)s: %(detail)s.') % {'name': name, 'detail': detail},
+    )
     return _back(request)
 
 
@@ -254,8 +273,10 @@ def screens_regenerate(request: HttpRequest) -> HttpResponse:
     )
     messages.success(
         request,
-        'New join information created. Screens that already joined are '
-        'not affected.',
+        _(
+            'New join information created. Screens that already joined '
+            'are not affected.'
+        ),
     )
     return _back(request)
 
@@ -277,7 +298,11 @@ def screens_approve(request: HttpRequest, request_pk: int) -> HttpResponse:
             detail=exc.detail,
             actor=_actor(request),
         )
-        messages.error(request, f'Could not approve {name}: {exc.detail}')
+        messages.error(
+            request,
+            _('Could not approve %(name)s: %(reason)s')
+            % {'name': name, 'reason': exc.detail},
+        )
         return _back(request)
     service.audit(
         'approve',
@@ -286,7 +311,10 @@ def screens_approve(request: HttpRequest, request_pk: int) -> HttpResponse:
         detail=f'approved (check code {code}); certificate issued',
         actor=_actor(request),
     )
-    messages.success(request, f'{name} joined. You can publish to it now.')
+    messages.success(
+        request,
+        _('%(name)s joined. You can publish to it now.') % {'name': name},
+    )
     return _back(request)
 
 
@@ -305,5 +333,7 @@ def screens_reject(request: HttpRequest, request_pk: int) -> HttpResponse:
         detail=f'join request rejected (check code {code})',
         actor=_actor(request),
     )
-    messages.success(request, f'Rejected the request from {name}.')
+    messages.success(
+        request, _('Rejected the request from %(name)s.') % {'name': name}
+    )
     return _back(request)
