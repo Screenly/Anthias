@@ -1,0 +1,5158 @@
+# Esperanto translation of the Anthias web interface.
+# This file is distributed under the same license as Anthias.
+msgid ""
+msgstr ""
+"Project-Id-Version: Anthias\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-26 20:27+0000\n"
+"PO-Revision-Date: 2026-12-26 20:30+0000\n"
+"Last-Translator: Anthias contributors\n"
+"Language-Team: Esperanto\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: app/display_control.py
+msgid "Automatic"
+msgstr "Aŭtomata"
+
+#: app/display_control.py
+msgid ""
+"Tries configured displays and built-in Sharp/NEC displays in the order "
+"shown. If none respond, Anthias tries HDMI-CEC."
+msgstr ""
+"Provas agorditajn ekranojn kaj enkonstruitajn Sharp/NEC-ekranojn laŭ la "
+"montrita ordo. Se neniu respondas, Anthias provas HDMI-CEC."
+
+#: app/display_control.py
+msgid "Always uses Sharp/NEC control."
+msgstr "Ĉiam uzas Sharp/NEC-regadon."
+
+#: app/display_control.py
+msgid "Always uses Samsung control (MDC)."
+msgstr "Ĉiam uzas Samsung-regadon (MDC)."
+
+#: app/display_control.py
+msgid "Always uses LG control (RS-232C)."
+msgstr "Ĉiam uzas LG-regadon (RS-232C)."
+
+#: app/display_control.py
+msgid "Always uses HDMI-CEC, over the HDMI cable."
+msgstr "Ĉiam uzas HDMI-CEC, per la HDMI-kablo."
+
+#: app/display_control.py
+msgid "Choose Detect for a Compute Module installed in the display."
+msgstr "Elektu „Detekti“ por Compute Module instalita en la ekrano."
+
+#: app/display_control.py
+msgid ""
+"In the display's menu, set the MDC connection to RS232C for a cable or RJ45 "
+"for the network, and turn Secured Protocol off."
+msgstr ""
+"En la menuo de la ekrano, agordu la MDC-konekton al RS232C por kablo aŭ RJ45 "
+"por la reto, kaj malŝaltu Secured Protocol."
+
+#: app/display_control.py
+msgid "Connect to the display's RS-232C port."
+msgstr "Konektu al la RS-232C-pordo de la ekrano."
+
+#: app/display_control.py
+msgid "Detect (Compute Module)"
+msgstr "Detekti (Compute Module)"
+
+#: app/display_control.py
+msgid "Not connected"
+msgstr "Ne konektita"
+
+#: app/display_control.py
+msgid "Network address or serial port"
+msgstr "Retadreso aŭ seria pordo"
+
+#: app/display_control.py
+msgid "Serial port"
+msgstr "Seria pordo"
+
+#: app/display_control.py
+msgid "Network, or another port…"
+msgstr "Reto, aŭ alia pordo…"
+
+#: app/display_control.py
+msgid "Another port…"
+msgstr "Alia pordo…"
+
+#: app/display_control.py
+msgid "Monitor ID"
+msgstr "Monitora ID"
+
+#: app/display_control.py
+msgid "Display ID"
+msgstr "Ekrana ID"
+
+#: app/display_control.py
+msgid "Set ID"
+msgstr "Set ID"
+
+#: app/display_control.py
+msgid "Enter an address."
+msgstr "Enigu adreson."
+
+#: app/display_control.py app/page_context.py
+msgctxt "power state"
+msgid "On"
+msgstr "Ŝaltita"
+
+#: app/display_control.py app/page_context.py
+msgctxt "power state"
+msgid "Standby"
+msgstr "Atendoreĝimo"
+
+#: app/display_control.py
+msgid "Turning on or off"
+msgstr "Ŝaltiĝanta aŭ malŝaltiĝanta"
+
+#. Translators: %(display)s is a brand, e.g. Sharp/NEC.
+#: app/display_control.py
+#, python-format
+msgid "The %(display)s display answered"
+msgstr "La %(display)s-ekrano respondis"
+
+#: app/display_control.py
+msgid "Unclear (several displays disagree, or an unknown state)"
+msgstr "Neklara (pluraj ekranoj malkonsentas, aŭ nekonata stato)"
+
+#: app/display_control.py
+msgid "No display to control was found"
+msgstr "Neniu regebla ekrano troviĝis"
+
+#: app/display_control.py
+msgid ""
+"This device has no HDMI-CEC adapter. Choose a Sharp/NEC, Samsung or LG "
+"display above if you have one."
+msgstr ""
+"Ĉi tiu aparato ne havas HDMI-CEC-adaptilon. Elektu Sharp/NEC-, Samsung- aŭ "
+"LG-ekranon supre, se vi havas tian."
+
+#: app/display_control.py
+msgid "No HDMI-CEC display answered"
+msgstr "Neniu HDMI-CEC-ekrano respondis"
+
+#: app/display_control.py
+msgid ""
+"Check the HDMI cable and that HDMI-CEC is on in the display's menu. Many "
+"monitors do not support it."
+msgstr ""
+"Kontrolu la HDMI-kablon kaj ke HDMI-CEC estas ŝaltita en la menuo de la "
+"ekrano. Multaj monitoroj ne subtenas ĝin."
+
+#: app/page_context.py
+msgid "memory card"
+msgstr "memorkarto"
+
+#: app/page_context.py
+msgid "built-in storage"
+msgstr "enkonstruita konservejo"
+
+#: app/page_context.py
+msgid "drive"
+msgstr "disko"
+
+#: app/page_context.py
+msgid "storage"
+msgstr "konservejo"
+
+#: app/page_context.py
+msgid "Sharp/NEC control"
+msgstr "Sharp/NEC-regado"
+
+#. Translators: no display-control backend is in use.
+#: app/page_context.py
+msgid "None"
+msgstr "Neniu"
+
+#: app/page_context.py
+msgid "OK"
+msgstr "Bone"
+
+#: app/page_context.py
+msgid "Warning"
+msgstr "Averto"
+
+#: app/page_context.py
+msgid "Failure"
+msgstr "Paneo"
+
+#: app/page_context.py app/templates/import_content.html
+msgid "Not supported"
+msgstr "Ne subtenata"
+
+#: app/page_context.py
+msgctxt "power state"
+msgid "Off"
+msgstr "Malŝaltita"
+
+#: app/page_context.py
+msgid "Power"
+msgstr "Ŝaltostato"
+
+#: app/page_context.py
+msgid "Model"
+msgstr "Modelo"
+
+#: app/page_context.py
+msgid "Serial number"
+msgstr "Seria numero"
+
+#: app/page_context.py
+msgid "Firmware"
+msgstr "Firmvaro"
+
+#: app/page_context.py
+msgid "Self-diagnosis"
+msgstr "Memdiagnozo"
+
+#: app/page_context.py
+#, python-format
+msgid "Fan %(fan)s"
+msgstr "Ventolilo %(fan)s"
+
+#: app/page_context.py
+msgid "Power-on hours"
+msgstr "Horoj ŝaltita"
+
+#: app/page_context.py
+msgid "Operating hours"
+msgstr "Funkciaj horoj"
+
+#: app/page_context.py
+msgid "Input signal"
+msgstr "Eniga signalo"
+
+#: app/page_context.py
+msgid "Display IP"
+msgstr "IP de ekrano"
+
+#: app/page_context.py
+msgid "Display MAC address"
+msgstr "MAC-adreso de ekrano"
+
+#: app/page_context.py
+msgid "Display clock"
+msgstr "Horloĝo de ekrano"
+
+#: app/page_context.py
+msgid "Clock sync"
+msgstr "Horloĝa sinkronigo"
+
+#: app/page_context.py
+msgctxt "feature state"
+msgid "Off"
+msgstr "Malŝaltita"
+
+#: app/page_context.py
+msgid "Waiting for the first check"
+msgstr "Atendante la unuan kontrolon"
+
+#. Translators: %(when)s is a relative time ("5 minutes ago");
+#. %(drift)s is how far off the clock was ("3 min ahead").
+#: app/page_context.py
+#, python-format
+msgid "Set %(when)s; it was %(drift)s"
+msgstr "Agordita %(when)s; ĝi estis %(drift)s"
+
+#: app/page_context.py
+#, python-format
+msgid "In step, checked %(checked)s. Last set %(set)s"
+msgstr "Sinkrona, kontrolita %(checked)s. Laste agordita %(set)s"
+
+#: app/page_context.py
+#, python-format
+msgid "In step, checked %(checked)s"
+msgstr "Sinkrona, kontrolita %(checked)s"
+
+#: app/page_context.py
+msgid "Waiting for this player to get network time"
+msgstr "Atendante, ke ĉi tiu ludilo ricevu retan tempon"
+
+#: app/page_context.py
+msgid "Not supported by this display"
+msgstr "Ne subtenata de ĉi tiu ekrano"
+
+#: app/page_context.py
+#, python-format
+msgid "Last check failed %(when)s: %(error)s"
+msgstr "Lasta kontrolo malsukcesis %(when)s: %(error)s"
+
+#: app/page_context.py
+msgid "Input"
+msgstr "Enigo"
+
+#: app/page_context.py
+msgid "Brightness"
+msgstr "Heleco"
+
+#: app/page_context.py app/templates/settings.html
+msgid "Volume"
+msgstr "Laŭteco"
+
+#: app/page_context.py
+msgid "Audio mute"
+msgstr "Silentigo de sono"
+
+#: app/page_context.py
+msgid "Screen mute"
+msgstr "Silentigo de ekrano"
+
+#: app/page_context.py
+msgid "Power save"
+msgstr "Energiŝparo"
+
+#: app/page_context.py
+msgid "Compute Module power"
+msgstr "Ŝaltostato de Compute Module"
+
+#: app/page_context.py
+msgid "Compute Module auto power on"
+msgstr "Aŭtomata ŝaltiĝo de Compute Module"
+
+#: app/page_context.py
+msgid "Monitor control"
+msgstr "Monitora regado"
+
+#: app/page_context.py
+msgid "Shutdown signal"
+msgstr "Malŝalta signalo"
+
+#: app/page_context.py
+msgid "IR signal"
+msgstr "IR-signalo"
+
+#: app/page_context.py
+msgid "Watchdog timer"
+msgstr "Gardohunda tempumilo"
+
+#: app/page_context.py
+msgctxt "feature state"
+msgid "On"
+msgstr "Ŝaltita"
+
+#: app/page_context.py app/templates/_asset_row.html
+#: app/templates/_asset_table.html
+msgid "Enabled"
+msgstr "Ŝaltita"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Disabled"
+msgstr "Malŝaltita"
+
+#. Translators: a setting's level, e.g. "3 of 10".
+#: app/page_context.py
+#, python-format
+msgid "%(value)d of %(max)d"
+msgstr "%(value)d el %(max)d"
+
+#: app/page_context.py
+msgid "Compute Module service menu"
+msgstr "Serva menuo de Compute Module"
+
+#: app/page_context.py
+msgid "Locked (Setting Lock is on), so its settings are hidden"
+msgstr "Ŝlosita (Setting Lock estas ŝaltita), do ĝiaj agordoj estas kaŝitaj"
+
+#: app/page_context.py
+#, python-format
+msgid ""
+"OK below %(warn)s °C, warning from %(warn)s °C, failure from %(fail)s °C"
+msgstr "Bone sub %(warn)s °C, averto ekde %(warn)s °C, paneo ekde %(fail)s °C"
+
+#: app/page_context.py
+#, python-format
+msgid "Temperature sensor %(sensor)s"
+msgstr "Temperatursensilo %(sensor)s"
+
+#: app/page_context.py
+msgid "Temperature"
+msgstr "Temperaturo"
+
+#: app/page_context.py
+msgid "Reported by the display"
+msgstr "Raportita de la ekrano"
+
+#: app/page_context.py
+msgid "Not reported by this display"
+msgstr "Ne raportita de ĉi tiu ekrano"
+
+#: app/page_context.py
+msgid "1 min"
+msgstr "1 min"
+
+#: app/page_context.py
+msgid "5 min"
+msgstr "5 min"
+
+#: app/page_context.py
+msgid "15 min"
+msgstr "15 min"
+
+#: app/page_context.py
+msgid "month/day/year"
+msgstr "monato/tago/jaro"
+
+#: app/page_context.py
+msgid "day/month/year"
+msgstr "tago/monato/jaro"
+
+#: app/page_context.py
+msgid "year/month/day"
+msgstr "jaro/monato/tago"
+
+#: app/page_context.py
+msgid "month-day-year"
+msgstr "monato-tago-jaro"
+
+#: app/page_context.py
+msgid "day-month-year"
+msgstr "tago-monato-jaro"
+
+#: app/page_context.py
+msgid "year-month-day"
+msgstr "jaro-monato-tago"
+
+#: app/page_context.py
+msgid "month.day.year"
+msgstr "monato.tago.jaro"
+
+#: app/page_context.py
+msgid "day.month.year"
+msgstr "tago.monato.jaro"
+
+#: app/page_context.py
+msgid "year.month.day"
+msgstr "jaro.monato.tago"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Mon"
+msgstr "lu"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Tue"
+msgstr "ma"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Wed"
+msgstr "me"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Thu"
+msgstr "ĵa"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Fri"
+msgstr "ve"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Sat"
+msgstr "sa"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Sun"
+msgstr "di"
+
+#: app/page_context.py
+msgid "System default"
+msgstr "Sistema defaŭlto"
+
+#: app/page_context.py
+msgid "Volume down"
+msgstr "Malplilaŭtigi"
+
+#: app/page_context.py
+msgid "Volume up"
+msgstr "Plilaŭtigi"
+
+#: app/page_context.py
+msgid "Mute / unmute"
+msgstr "Silentigi / malsilentigi"
+
+#: app/page_context.py
+msgid "Channel down"
+msgstr "Kanalo malsupren"
+
+#: app/page_context.py
+msgid "Channel up"
+msgstr "Kanalo supren"
+
+#: app/templates/400.html
+msgid "Bad request — Anthias"
+msgstr "Malbona peto — Anthias"
+
+#: app/templates/400.html
+msgid "Bad request"
+msgstr "Malbona peto"
+
+#: app/templates/400.html
+msgid ""
+"The server couldn't understand that request. Try going back and re-"
+"submitting."
+msgstr "La servilo ne povis kompreni tiun peton. Reiru kaj provu resendi."
+
+#: app/templates/403.html
+msgid "Forbidden — Anthias"
+msgstr "Malpermesita — Anthias"
+
+#: app/templates/403.html
+msgid "You can't access this page"
+msgstr "Vi ne povas aliri ĉi tiun paĝon"
+
+#: app/templates/403.html
+msgid ""
+"This URL is restricted — by an IP allow-list, an internal-auth check, or a "
+"permission boundary. Contact your operator if you believe this is wrong."
+msgstr ""
+"Ĉi tiu URL estas limigita — per IP-permeslisto, interna aŭtentiga kontrolo "
+"aŭ permesa limo. Kontaktu vian administranton, se vi opinias, ke tio estas "
+"erara."
+
+#: app/templates/403_csrf.html
+msgid "Session expired — Anthias"
+msgstr "Seanco eksvalidiĝis — Anthias"
+
+#: app/templates/403_csrf.html
+msgid "Your session expired"
+msgstr "Via seanco eksvalidiĝis"
+
+#: app/templates/403_csrf.html
+msgid "The form's security token didn't match. Reload the page and try again."
+msgstr ""
+"La sekureca ĵetono de la formularo ne kongruis. Reŝargu la paĝon kaj reprovu."
+
+#: app/templates/404.html
+msgid "Page not found — Anthias"
+msgstr "Paĝo ne trovita — Anthias"
+
+#: app/templates/404.html
+msgid "Page not found"
+msgstr "Paĝo ne trovita"
+
+#: app/templates/404.html
+msgid ""
+"The page you were looking for has moved, been removed, or never existed."
+msgstr "La serĉita paĝo estis movita, forigita aŭ neniam ekzistis."
+
+#: app/templates/500.html
+msgid "Server error — Anthias"
+msgstr "Servila eraro — Anthias"
+
+#: app/templates/500.html
+msgid "Something broke on our end"
+msgstr "Io rompiĝis ĉe ni"
+
+#: app/templates/500.html
+msgid ""
+"The server hit an unexpected error. Try reloading; if it persists, check the "
+"device logs."
+msgstr ""
+"La servilo renkontis neatenditan eraron. Provu reŝargi; se ĝi daŭras, "
+"kontrolu la protokolojn de la aparato."
+
+#: app/templates/_api_tokens.html
+msgid "API tokens"
+msgstr "API-ĵetonoj"
+
+#. Translators: keep the <code> part exactly as is; it is an HTTP header
+#: app/templates/_api_tokens.html
+msgid ""
+"Let scripts and other devices use the REST API without sharing your "
+"password. Send the token over HTTPS as <code>Authorization: Bearer "
+"&lt;token&gt;</code>. A token can manage content and the screen, but cannot "
+"take or restore backups, so treat it like a password and revoke it if it "
+"leaks."
+msgstr ""
+"Permesu al skriptoj kaj aliaj aparatoj uzi la REST API sen dividi vian "
+"pasvorton. Sendu la ĵetonon per HTTPS kiel <code>Authorization: Bearer "
+"&lt;token&gt;</code>. Ĵetono povas administri enhavon kaj la ekranon, sed ne "
+"povas fari aŭ restaŭri savkopiojn, do traktu ĝin kiel pasvorton kaj revoku "
+"ĝin, se ĝi likiĝas."
+
+#: app/templates/_api_tokens.html
+msgid ""
+"Authentication is disabled, so the API is open to anyone on the network and "
+"tokens have no effect. Turn on authentication above to create and use tokens."
+msgstr ""
+"Aŭtentigo estas malŝaltita, do la API estas malfermita al ĉiuj en la reto "
+"kaj ĵetonoj ne efikas. Ŝaltu aŭtentigon supre por krei kaj uzi ĵetonojn."
+
+#: app/templates/_api_tokens.html
+msgid "Existing tokens are inactive until you do."
+msgstr "Ekzistantaj ĵetonoj estas neaktivaj ĝis vi faros tion."
+
+#: app/templates/_api_tokens.html
+msgid "<strong>Copy your new token now.</strong> It won't be shown again."
+msgstr ""
+"<strong>Kopiu vian novan ĵetonon nun.</strong> Ĝi ne estos montrata denove."
+
+#: app/templates/_api_tokens.html
+msgid "New API token"
+msgstr "Nova API-ĵetono"
+
+#: app/templates/_api_tokens.html app/templates/_asset_modal.html
+#: app/templates/settings.html controller/templates/controller/screens.html
+msgid "Copied"
+msgstr "Kopiita"
+
+#: app/templates/_api_tokens.html app/templates/settings.html
+#: controller/templates/controller/screens.html
+msgctxt "verb, button"
+msgid "Copy"
+msgstr "Kopii"
+
+#: app/templates/_api_tokens.html
+msgid "Token name, e.g. \"Lobby controller\""
+msgstr "Nomo de ĵetono, ekz. \"Vestibla regilo\""
+
+#: app/templates/_api_tokens.html
+msgid "Create token"
+msgstr "Krei ĵetonon"
+
+#. Translators: created is a relative time, e.g. "3 days ago"
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "created %(created)s"
+msgstr "kreita %(created)s"
+
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "last used %(last_used)s"
+msgstr "laste uzita %(last_used)s"
+
+#: app/templates/_api_tokens.html
+msgid "never used"
+msgstr "neniam uzita"
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_api_tokens.html
+#, python-format
+msgid ""
+"Revoke the token &quot;%(name)s&quot;? Anything using it loses API access "
+"immediately."
+msgstr ""
+"Ĉu revoki la ĵetonon &quot;%(name)s&quot;? Ĉio, kio uzas ĝin, tuj perdos API-"
+"aliron."
+
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "Revoke token %(name)s"
+msgstr "Revoki ĵetonon %(name)s"
+
+#: app/templates/_api_tokens.html
+msgid "Revoke"
+msgstr "Revoki"
+
+#: app/templates/_api_tokens.html
+msgid "No tokens yet."
+msgstr "Ankoraŭ neniuj ĵetonoj."
+
+#: app/templates/_asset_modal.html
+msgid "Edit asset"
+msgstr "Redakti enhaveron"
+
+#: app/templates/_asset_modal.html app/templates/home.html
+msgid "Add asset"
+msgstr "Aldoni enhaveron"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_action_bar.html
+#: app/templates/_bulk_edit_modal.html app/templates/_preview_modal.html
+#: app/templates/home.html app/templates/settings.html
+msgid "Close"
+msgstr "Fermi"
+
+#: app/templates/_asset_modal.html
+msgid "Asset source"
+msgstr "Fonto de enhavero"
+
+#: app/templates/_asset_modal.html
+msgid "From URL"
+msgstr "El URL"
+
+#: app/templates/_asset_modal.html
+msgid "Upload file"
+msgstr "Alŝuti dosieron"
+
+#: app/templates/_asset_modal.html
+msgctxt "tab: signage app catalog"
+msgid "Apps"
+msgstr "Aplikaĵoj"
+
+#: app/templates/_asset_modal.html
+msgid "Asset URL"
+msgstr "URL de enhavero"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Web pages, hosted images, hosted videos, and streaming URLs are all "
+"supported."
+msgstr ""
+"Retpaĝoj, gastigitaj bildoj, gastigitaj videoj kaj elsendfluaj URL-oj estas "
+"ĉiuj subtenataj."
+
+#: app/templates/_asset_modal.html app/templates/_bulk_action_bar.html
+#: app/templates/_bulk_edit_modal.html app/templates/home.html
+#: app/templates/settings.html
+msgid "Cancel"
+msgstr "Nuligi"
+
+#: app/templates/_asset_modal.html
+msgid "Click to choose files, or drop them anywhere"
+msgstr "Klaku por elekti dosierojn, aŭ demetu ilin ie ajn"
+
+#: app/templates/_asset_modal.html
+msgid "Images or videos. Select one or many — upload starts immediately."
+msgstr "Bildoj aŭ videoj. Elektu unu aŭ multajn — alŝuto tuj komenciĝas."
+
+#: app/templates/_asset_modal.html app/templates/migrate_to_screenly.html
+msgid "Uploading…"
+msgstr "Alŝutado…"
+
+#: app/templates/_asset_modal.html
+msgid "Processing on server…"
+msgstr "Prilaborado ĉe la servilo…"
+
+#. Translators: position in a batch upload, e.g. "File 2 of 5".
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "File %(index)s of %(total)s"
+msgstr "Dosiero %(index)s el %(total)s"
+
+#. Translators: upload progress; %(progress)s is a number from 0 to 100.
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "Uploading… %(progress)s%%"
+msgstr "Alŝutado… %(progress)s%%"
+
+#: app/templates/_asset_modal.html
+msgctxt "verb, button: hide the upload dialog"
+msgid "Hide"
+msgstr "Kaŝi"
+
+#: app/templates/_asset_modal.html
+msgid "Loading apps…"
+msgstr "Ŝargado de aplikaĵoj…"
+
+#: app/templates/_asset_modal.html
+msgid "Try again"
+msgstr "Reprovi"
+
+#: app/templates/_asset_modal.html
+msgid "All apps"
+msgstr "Ĉiuj aplikaĵoj"
+
+#: app/templates/_asset_modal.html app/templates/_asset_row.html
+#: app/templates/_asset_table.html app/templates/import_content.html
+#: app/templates/migrate_to_screenly.html
+msgid "Name"
+msgstr "Nomo"
+
+#: app/templates/_asset_modal.html
+msgid "This app has no settings — it's ready to add."
+msgstr "Ĉi tiu aplikaĵo ne havas agordojn — ĝi estas preta por aldono."
+
+#: app/templates/_asset_modal.html app/templates/import_content.html
+#: app/templates/migrate_to_screenly.html
+msgid "Back"
+msgstr "Reen"
+
+#: app/templates/_asset_modal.html
+msgid "Add app"
+msgstr "Aldoni aplikaĵon"
+
+#: app/templates/_asset_modal.html
+msgid "Processing failed"
+msgstr "Prilaborado malsukcesis"
+
+#: app/templates/_asset_modal.html
+msgid "Copy ffmpeg command"
+msgstr "Kopii ffmpeg-komandon"
+
+#: app/templates/_asset_modal.html
+msgid "Copy command"
+msgstr "Kopii komandon"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Prefer a graphical app? Convert it with <a href=\"https://handbrake.fr/\" "
+"target=\"_blank\" rel=\"noopener noreferrer\">HandBrake</a>:"
+msgstr ""
+"Ĉu vi preferas grafikan aplikaĵon? Konvertu ĝin per <a href=\"https://"
+"handbrake.fr/\" target=\"_blank\" rel=\"noopener noreferrer\">HandBrake</a>:"
+
+#: app/templates/_asset_modal.html
+msgid "Asset location"
+msgstr "Loko de enhavero"
+
+#: app/templates/_asset_modal.html
+msgctxt "kind of asset"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/_asset_modal.html
+msgctxt "asset type"
+msgid "App"
+msgstr "Aplikaĵo"
+
+#: app/templates/_asset_modal.html
+msgid "App settings"
+msgstr "Agordoj de aplikaĵo"
+
+#: app/templates/_asset_modal.html
+msgid "Loading settings…"
+msgstr "Ŝargado de agordoj…"
+
+#: app/templates/_asset_modal.html
+msgid "Availability"
+msgstr "Disponebleco"
+
+#: app/templates/_asset_modal.html
+msgid "The asset is only shown between these dates and times."
+msgstr "La enhavero estas montrata nur inter ĉi tiuj datoj kaj horoj."
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "start date and time"
+msgid "Start"
+msgstr "Komenco"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "end date and time"
+msgid "End"
+msgstr "Fino"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Duration (seconds)"
+msgstr "Daŭro (sekundoj)"
+
+#: app/templates/_asset_modal.html
+msgctxt "section of advanced settings"
+msgid "Advanced"
+msgstr "Altnivelaj"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Restrict playback to specific weekdays and hours within the availability "
+"window. Leave times empty to play all day."
+msgstr ""
+"Limigu ludadon al specifaj semajntagoj kaj horoj ene de la disponebla "
+"periodo. Lasu la horojn malplenaj por ludi la tutan tagon."
+
+#. Translators: short weekday names on the day picker.
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Mon"
+msgstr "lu"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Tue"
+msgstr "ma"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Wed"
+msgstr "me"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Thu"
+msgstr "ĵa"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Fri"
+msgstr "ve"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Sat"
+msgstr "sa"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Sun"
+msgstr "di"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+#: app/templates/settings.html
+msgid "Days"
+msgstr "Tagoj"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Play from"
+msgstr "Ludi ekde"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Play until"
+msgstr "Ludi ĝis"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "No cache"
+msgstr "Sen kaŝmemoro"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Skip asset check"
+msgstr "Preterlasi kontrolon de enhavero"
+
+#: app/templates/_asset_modal.html
+msgid "Skip SSL verification"
+msgstr "Preterlasi SSL-kontrolon"
+
+#: app/templates/_asset_modal.html
+msgid "Auto-refresh interval (seconds)"
+msgstr "Intervalo de aŭtomata reŝargo (sekundoj)"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Reload the page on this cadence so dashboards stay current. Empty or 0 "
+"disables."
+msgstr ""
+"Reŝargas la paĝon laŭ ĉi tiu ritmo, por ke paneloj restu aktualaj. Malplena "
+"aŭ 0 malŝaltas."
+
+#: app/templates/_asset_modal.html
+msgid "Custom HTTP headers"
+msgstr "Propraj HTTP-kapoj"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"One <code>Name: Value</code> per line, sent only with requests to the "
+"asset's own origin (same scheme, host, and port). Leave empty for none."
+msgstr ""
+"Unu <code>Name: Value</code> po linio, sendataj nur kun petoj al la propra "
+"origino de la enhavero (sama skemo, gastiganto kaj pordo). Lasu malplena por "
+"neniuj."
+
+#: app/templates/_asset_modal.html
+msgid "Interactive (touch)"
+msgstr "Interaga (tuŝa)"
+
+#: app/templates/_asset_modal.html
+msgid "Reset after idle (seconds)"
+msgstr "Restarigi post neaktiveco (sekundoj)"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Lets people use the page on a touchscreen. While someone is using it the "
+"playlist waits; after this many seconds without a touch the page starts over "
+"and the playlist moves on."
+msgstr ""
+"Permesas al homoj uzi la paĝon per tuŝekrano. Dum iu uzas ĝin, la ludlisto "
+"atendas; post tiom da sekundoj sen tuŝo la paĝo rekomenciĝas kaj la ludlisto "
+"pluiras."
+
+#: app/templates/_asset_modal.html
+msgid "Start here on touch"
+msgstr "Komenci ĉi tie per tuŝo"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"A touch on any other asset jumps straight to this page. Only one asset can "
+"have this; switching it on here switches it off for the other."
+msgstr ""
+"Tuŝo sur iu ajn alia enhavero saltas rekte al ĉi tiu paĝo. Nur unu enhavero "
+"povas havi tion; ŝalti ĝin ĉi tie malŝaltas ĝin por la alia."
+
+#: app/templates/_asset_modal.html
+msgid "Allowed sites"
+msgstr "Permesitaj retejoj"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"The page can always open other pages on its own site. To let it open other "
+"sites too, list them here, one per line: a host such as "
+"<code>booking.example.com</code>, <code>*.example.com</code> for a site and "
+"all its subdomains, or <code>https://pay.example.com</code> to pin the "
+"scheme. Everything else is blocked."
+msgstr ""
+"La paĝo ĉiam povas malfermi aliajn paĝojn en sia propra retejo. Por permesi "
+"ankaŭ aliajn retejojn, listigu ilin ĉi tie, po unu en linio: gastiganton "
+"kiel <code>booking.example.com</code>, <code>*.example.com</code> por retejo "
+"kaj ĉiuj ĝiaj subdomajnoj, aŭ <code>https://pay.example.com</code> por fiksi "
+"la skemon. Ĉio alia estas blokita."
+
+#: app/templates/_asset_modal.html
+msgid "Save changes"
+msgstr "Konservi ŝanĝojn"
+
+#. Translators: stands in for the name of an asset that has none, e.g. "Select asset".
+#: app/templates/_asset_row.html
+msgctxt "fallback for an unnamed asset"
+msgid "asset"
+msgstr "enhavero"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+msgid "Select"
+msgstr "Elekti"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Select %(name)s"
+msgstr "Elekti %(name)s"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Reorder %(name)s"
+msgstr "Reordigi %(name)s"
+
+#: app/templates/_asset_row.html
+msgid "Drag, click or use the arrow keys to reorder"
+msgstr "Trenu, alklaku aŭ uzu la sagoklavojn por reordigi"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Move %(name)s"
+msgstr "Movi %(name)s"
+
+#: app/templates/_asset_row.html
+msgid "Move to top"
+msgstr "Movi al la supro"
+
+#: app/templates/_asset_row.html
+msgid "Move up"
+msgstr "Movi supren"
+
+#: app/templates/_asset_row.html
+msgid "Move down"
+msgstr "Movi malsupren"
+
+#: app/templates/_asset_row.html
+msgid "Move to bottom"
+msgstr "Movi al la malsupro"
+
+#: app/templates/_asset_row.html
+msgid "Interactive: people can use this page on a touchscreen"
+msgstr "Interaga: oni povas uzi ĉi tiun paĝon per tuŝekrano"
+
+#: app/templates/_asset_row.html
+msgctxt "chip: touch-interactive asset"
+msgid "Touch"
+msgstr "Tuŝo"
+
+#: app/templates/_asset_row.html
+msgid "Start here on touch: a touch on any other asset jumps here"
+msgstr "Komencpunkto por tuŝo: tuŝo sur iu ajn alia enhavero saltigas ĉi tien"
+
+#: app/templates/_asset_row.html
+msgctxt "chip: asset a touch jumps to"
+msgid "Touch home"
+msgstr "Tuŝa hejmo"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+msgid "Schedule window"
+msgstr "Horara fenestro"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+#: app/templates/_bulk_edit_modal.html
+msgid "Duration"
+msgstr "Daŭro"
+
+#: app/templates/_asset_row.html
+msgctxt "asset status"
+msgid "Processing"
+msgstr "Prilaborado"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Processing failed: %(message)s — click to view details"
+msgstr "Prilaborado malsukcesis: %(message)s — alklaku por vidi detalojn"
+
+#: app/templates/_asset_row.html
+msgctxt "asset status"
+msgid "Failed"
+msgstr "Malsukcesis"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Enable %(name)s"
+msgstr "Ŝalti %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+#: controller/templates/controller/_screens_table.html
+msgid "Actions"
+msgstr "Agoj"
+
+#: app/templates/_asset_row.html
+msgctxt "verb, button"
+msgid "Preview"
+msgstr "Antaŭrigardi"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Preview %(name)s"
+msgstr "Antaŭrigardi %(name)s"
+
+#: app/templates/_asset_row.html
+msgctxt "verb, button"
+msgid "Download"
+msgstr "Elŝuti"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Download %(name)s"
+msgstr "Elŝuti %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_bulk_action_bar.html
+msgctxt "verb, button"
+msgid "Edit"
+msgstr "Redakti"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Edit %(name)s"
+msgstr "Redakti %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_bulk_action_bar.html
+#: app/templates/home.html
+msgid "Delete"
+msgstr "Forigi"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Delete %(name)s"
+msgstr "Forigi %(name)s"
+
+#: app/templates/_asset_table.html
+msgid "Select all enabled"
+msgstr "Elekti ĉiujn ŝaltitajn"
+
+#: app/templates/_asset_table.html
+msgid "Select all enabled assets"
+msgstr "Elekti ĉiujn ŝaltitajn enhaverojn"
+
+#: app/templates/_asset_table.html
+msgctxt "heading: section of enabled assets"
+msgid "Enabled"
+msgstr "Ŝaltitaj"
+
+#: app/templates/_asset_table.html
+#, python-format
+msgid "%(counter)s item"
+msgid_plural "%(counter)s items"
+msgstr[0] "%(counter)s ero"
+msgstr[1] "%(counter)s eroj"
+
+#: app/templates/_asset_table.html
+msgid "Select all inactive"
+msgstr "Elekti ĉiujn neaktivajn"
+
+#: app/templates/_asset_table.html
+msgid "Select all inactive assets"
+msgstr "Elekti ĉiujn neaktivajn enhaverojn"
+
+#: app/templates/_asset_table.html
+msgctxt "heading: section of disabled assets"
+msgid "Inactive"
+msgstr "Neaktivaj"
+
+#: app/templates/_auth_warning.html
+msgid "Anyone on your network can change this screen"
+msgstr "Ĉiu en via reto povas ŝanĝi ĉi tiun ekranon"
+
+#: app/templates/_auth_warning.html
+#, python-format
+msgid ""
+"Authentication is off, so this web interface and its API are open to every "
+"device that can reach this screen. Turn it on under <a "
+"href=\"%(settings_url)s#authentication\">Settings&nbsp;→&nbsp;Authentication</"
+"a> to require a username and password."
+msgstr ""
+"Aŭtentigo estas malŝaltita, do ĉi tiu retinterfaco kaj ĝia API estas "
+"malfermitaj al ĉiu aparato, kiu povas atingi ĉi tiun ekranon. Ŝaltu ĝin en "
+"<a href=\"%(settings_url)s#authentication\">Agordoj&nbsp;→&nbsp;Aŭtentigo</"
+"a> por postuli uzantnomon kaj pasvorton."
+
+#: app/templates/_bulk_action_bar.html
+msgid "Bulk actions"
+msgstr "Amasaj agoj"
+
+#. Translators: follows the number of selected assets, shown in bold.
+#: app/templates/_bulk_action_bar.html
+msgid "asset selected"
+msgid_plural "assets selected"
+msgstr[0] "enhavero elektita"
+msgstr[1] "enhaveroj elektitaj"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Enable"
+msgstr "Ŝalti"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Disable"
+msgstr "Malŝalti"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Clear selection"
+msgstr "Malelekti ĉion"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Delete selected assets?"
+msgstr "Ĉu forigi la elektitajn enhaverojn?"
+
+#. Translators: %(n)s is the number of selected assets.
+#: app/templates/_bulk_action_bar.html
+#, python-format
+msgid "%(n)s asset"
+msgid_plural "%(n)s assets"
+msgstr[0] "%(n)s enhavero"
+msgstr[1] "%(n)s enhaveroj"
+
+#. Translators: %(target)s is the asset name or "3 assets", shown in bold.
+#: app/templates/_bulk_action_bar.html app/templates/home.html
+#, python-format
+msgid "You're about to delete %(target)s. This action cannot be undone."
+msgstr "Vi estas forigonta %(target)s. Ĉi tiu ago ne estas malfarebla."
+
+#. Translators: dialog title; %(n)s is the number of selected assets.
+#: app/templates/_bulk_edit_modal.html
+#, python-format
+msgid "Edit %(n)s asset"
+msgid_plural "Edit %(n)s assets"
+msgstr[0] "Redakti %(n)s enhaveron"
+msgstr[1] "Redakti %(n)s enhaverojn"
+
+#: app/templates/_bulk_edit_modal.html
+msgid ""
+"Tick a field to change it on every selected asset. Unticked fields are left "
+"as they are."
+msgstr ""
+"Marku kampon por ŝanĝi ĝin en ĉiu elektita enhavero. Nemarkitaj kampoj "
+"restas senŝanĝaj."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Start &amp; end dates"
+msgstr "Komenca &amp; fina datoj"
+
+#: app/templates/_bulk_edit_modal.html
+msgid ""
+"Video assets keep their measured length — duration only applies to images "
+"and web pages."
+msgstr ""
+"Videaj enhaveroj konservas sian mezuritan longon — daŭro validas nur por "
+"bildoj kaj retpaĝoj."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Play from / until times"
+msgstr "Ludhoroj ekde / ĝis"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Leave both empty to clear the time window (play all day)."
+msgstr ""
+"Lasu ambaŭ malplenaj por forigi la tempofenestron (ludi la tutan tagon)."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Days of week"
+msgstr "Semajntagoj"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "No cache value"
+msgstr "Valoro de „Sen kaŝmemoro“"
+
+#: app/templates/_bulk_edit_modal.html
+msgctxt "switch state"
+msgid "On"
+msgstr "Ŝaltita"
+
+#: app/templates/_bulk_edit_modal.html
+msgctxt "switch state"
+msgid "Off"
+msgstr "Malŝaltita"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Skip asset check value"
+msgstr "Valoro de „Ne kontroli enhaveron“"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Apply to selected"
+msgstr "Apliki al elektitaj"
+
+#: app/templates/_display_control.html
+msgid "Display control"
+msgstr "Ekrana regado"
+
+#: app/templates/_display_control.html
+msgid ""
+"Choose how Anthias controls your display. Changes take effect when you save."
+msgstr ""
+"Elektu, kiel Anthias regas vian ekranon. Ŝanĝoj efektiviĝas, kiam vi "
+"konservas."
+
+#: app/templates/_display_control.html
+msgid "Nothing was saved."
+msgstr "Nenio estis konservita."
+
+#: app/templates/_display_control.html
+msgid "Control the display with"
+msgstr "Regi la ekranon per"
+
+#. Translators: vendor is a display brand, e.g. "NEC", "Samsung"
+#: app/templates/_display_control.html
+#, python-format
+msgid "%(vendor)s display"
+msgstr "Ekrano de %(vendor)s"
+
+#: app/templates/_display_control.html
+msgid "Connection"
+msgstr "Konekto"
+
+#: app/templates/_display_control.html
+msgid "Keep the display's clock in step"
+msgstr "Sinkronigi la horloĝon de la ekrano"
+
+#: app/templates/_display_control.html
+#, python-format
+msgid ""
+"The display's own schedules and timers run on its clock. Anthias sets it to "
+"this player's time (%(time_zone)s) once the player has network time, then "
+"checks it every hour."
+msgstr ""
+"La propraj horaroj kaj tempumiloj de la ekrano funkcias laŭ ĝia horloĝo. "
+"Anthias agordas ĝin al la horo de ĉi tiu ludilo (%(time_zone)s), kiam la "
+"ludilo havas rettempon, kaj poste kontrolas ĝin ĉiuhore."
+
+#. Translators: followed by a comma-separated list of device paths, e.g. /dev/ttyUSB0
+#: app/templates/_display_control.html
+msgid "Detected serial ports:"
+msgstr "Trovitaj seriaj pordoj:"
+
+#: app/templates/_display_control.html
+msgid "No serial ports detected."
+msgstr "Neniu seria pordo trovita."
+
+#: app/templates/_display_control.html
+msgid ""
+"Plugged an adapter in just now? Reload this page to see it. For a display on "
+"the network, enter its address, such as 192.0.2.10."
+msgstr ""
+"Ĉu vi ĵus konektis adaptilon? Reŝargu ĉi tiun paĝon por vidi ĝin. Por ekrano "
+"en la reto, enigu ĝian adreson, ekzemple 192.0.2.10."
+
+#: app/templates/_display_control.html
+msgid "Save and test connection"
+msgstr "Konservi kaj testi konekton"
+
+#: app/templates/_display_control.html
+msgid "Save display control"
+msgstr "Konservi ekranan regadon"
+
+#: app/templates/_display_control_test.html
+msgid "Testing the connection…"
+msgstr "Testado de la konekto…"
+
+#: app/templates/_display_control_test.html
+msgid ""
+"The settings are saved. A display that doesn't answer can take up to a "
+"minute."
+msgstr ""
+"La agordoj estas konservitaj. Ekrano, kiu ne respondas, povas bezoni ĝis unu "
+"minuton."
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Power: <strong>%(power)s</strong>"
+msgstr "Ŝaltostato: <strong>%(power)s</strong>"
+
+#. Translators: shown when no display control method answered
+#: app/templates/_display_control_test.html
+msgctxt "display control in use"
+msgid "None"
+msgstr "Neniu"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Control in use: <strong>%(backend)s</strong> (chosen automatically)"
+msgstr "Uzata regado: <strong>%(backend)s</strong> (elektita aŭtomate)"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Control in use: <strong>%(backend)s</strong>"
+msgstr "Uzata regado: <strong>%(backend)s</strong>"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "%(label)s didn't work."
+msgstr "%(label)s ne funkciis."
+
+#: app/templates/_empty_assets.html
+msgid "No active assets"
+msgstr "Neniuj aktivaj enhaveroj"
+
+#: app/templates/_empty_assets.html
+msgid "No inactive assets"
+msgstr "Neniuj neaktivaj enhaveroj"
+
+#: app/templates/_empty_assets.html
+msgid "Assets you toggle on appear here and play on the screen."
+msgstr "Enhaveroj, kiujn vi ŝaltas, aperas ĉi tie kaj ludiĝas sur la ekrano."
+
+#: app/templates/_empty_assets.html
+msgid "Assets you toggle off — or that haven't been enabled yet — appear here."
+msgstr ""
+"Enhaveroj, kiujn vi malŝaltas — aŭ kiuj ankoraŭ ne estis ŝaltitaj — aperas "
+"ĉi tie."
+
+#: app/templates/_empty_assets.html
+msgid "Add an asset"
+msgstr "Aldoni enhaveron"
+
+#: app/templates/_error.html
+msgid "Error — Anthias"
+msgstr "Eraro — Anthias"
+
+#: app/templates/_error.html
+msgid "Something went wrong"
+msgstr "Io misfunkciis"
+
+#: app/templates/_error.html
+msgid "Back to dashboard"
+msgstr "Reen al la panelo"
+
+#: app/templates/_footer.html
+msgid "Want to get more out of your digital signage?"
+msgstr "Ĉu vi volas eltiri pli el via cifereca afiŝado?"
+
+#: app/templates/_footer.html
+msgid "Try Screenly →"
+msgstr "Provu Screenly →"
+
+#: app/templates/_footer.html app/templates/_review_cta.html
+msgid "Star on GitHub"
+msgstr "Steligi ĉe GitHub"
+
+#: app/templates/_footer.html app/templates/_review_cta.html
+msgid "Review on G2"
+msgstr "Recenzi ĉe G2"
+
+#: app/templates/_footer.html
+msgid "FAQ"
+msgstr "Oftaj demandoj"
+
+#: app/templates/_footer.html
+msgctxt "footer link to the support forums"
+msgid "Support"
+msgstr "Subteno"
+
+#: app/templates/_layout.html
+msgid "Skip to main content"
+msgstr "Salti al la ĉefa enhavo"
+
+#: app/templates/_managed_banner.html app/templates/login.html
+#, python-format
+msgid "Managed by %(managed_by)s"
+msgstr "Administrata de %(managed_by)s"
+
+#: app/templates/_managed_banner.html
+#, python-format
+msgid ""
+"This screen's content is published from %(managed_by)s. Changes you make "
+"here are replaced the next time it publishes. To manage this screen on its "
+"own again, use <a href=\"%(settings_url)s#management\">Leave management</a> "
+"in Settings."
+msgstr ""
+"La enhavo de ĉi tiu ekrano estas publikigata de %(managed_by)s. Ŝanĝoj, "
+"kiujn vi faras ĉi tie, estas anstataŭigitaj je la sekva publikigo. Por "
+"denove administri ĉi tiun ekranon memstare, uzu <a "
+"href=\"%(settings_url)s#management\">Forlasi administradon</a> en Agordoj."
+
+#: app/templates/_management.html
+msgid "Multi-screen management"
+msgstr "Plurekrana administrado"
+
+#: app/templates/_management.html
+msgid ""
+"Run several screens from one: a <strong>controller</strong> publishes its "
+"schedule to the screens that join it and controls them from its "
+"<strong>Screens</strong> page."
+msgstr ""
+"Regu plurajn ekranojn el unu: <strong>regilo</strong> publikigas sian "
+"horaron al la ekranoj, kiuj aliĝas al ĝi, kaj regas ilin el sia paĝo "
+"<strong>Ekranoj</strong>."
+
+#: app/templates/_management.html
+msgid "This screen is a controller"
+msgstr "Ĉi tiu ekrano estas regilo"
+
+#: app/templates/_management.html
+#, python-format
+msgid "It manages %(counter)s screen."
+msgid_plural "It manages %(counter)s screens."
+msgstr[0] "Ĝi administras %(counter)s ekranon."
+msgstr[1] "Ĝi administras %(counter)s ekranojn."
+
+#: app/templates/_management.html
+msgid "No screens have joined yet."
+msgstr "Neniu ekrano aliĝis ankoraŭ."
+
+#: app/templates/_management.html
+#, python-format
+msgid "%(counter)s waiting for approval."
+msgid_plural "%(counter)s waiting for approval."
+msgstr[0] "%(counter)s atendas aprobon."
+msgstr[1] "%(counter)s atendas aprobon."
+
+#: app/templates/_management.html
+msgid "Open Screens"
+msgstr "Malfermi Ekranojn"
+
+#: app/templates/_management.html
+msgid ""
+"Turn off controller mode? You can't publish to or control your screens until "
+"it is back on. They keep playing what they have."
+msgstr ""
+"Ĉu malŝalti la regilan reĝimon? Vi ne povos publikigi al viaj ekranoj nek "
+"regi ilin, ĝis ĝi estos denove ŝaltita. Ili plu ludas tion, kion ili havas."
+
+#: app/templates/_management.html
+msgid "Turn off controller mode"
+msgstr "Malŝalti regilan reĝimon"
+
+#: app/templates/_management.html
+#, python-format
+msgid "Waiting for approval on %(name)s"
+msgstr "Atendante aprobon ĉe %(name)s"
+
+#: app/templates/_management.html
+msgid ""
+"On the controller, open <strong>Screens</strong> and approve this screen. "
+"Check that it shows the same code:"
+msgstr ""
+"Sur la regilo, malfermu <strong>Ekranoj</strong> kaj aprobu ĉi tiun ekranon. "
+"Kontrolu, ke ĝi montras la saman kodon:"
+
+#. Translators: asked is a relative time, e.g. "5 minutes ago"
+#: app/templates/_management.html
+#, python-format
+msgid "Asked %(asked)s. The request expires after 24 hours."
+msgstr "Petita %(asked)s. La peto eksvalidiĝas post 24 horoj."
+
+#: app/templates/_management.html
+msgid ""
+"Once approved, this screen's own web interface turns off; you manage it from "
+"the controller."
+msgstr ""
+"Post aprobo, la propra retinterfaco de ĉi tiu ekrano malŝaltiĝas; vi "
+"administras ĝin el la regilo."
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_management.html
+#, python-format
+msgid "Withdraw the request to join &quot;%(name)s&quot;?"
+msgstr "Ĉu retiri la peton aliĝi al &quot;%(name)s&quot;?"
+
+#: app/templates/_management.html
+msgid "Cancel request"
+msgstr "Nuligi peton"
+
+#: app/templates/_management.html app/templates/managed.html
+#, python-format
+msgid "Managed by %(name)s"
+msgstr "Administrata de %(name)s"
+
+#. Translators: joined is a relative time, e.g. "2 days ago"
+#. Translators: %(joined)s is a relative time such as "3 days ago".
+#: app/templates/_management.html app/templates/managed.html
+#, python-format
+msgid "Joined %(joined)s"
+msgstr "Aliĝis %(joined)s"
+
+#: app/templates/_management.html
+#, python-format
+msgid "last contact %(last_contact)s"
+msgstr "lasta kontakto %(last_contact)s"
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_management.html
+#, python-format
+msgid ""
+"Leave management by &quot;%(name)s&quot;? The controller loses access to "
+"this screen immediately. Content already on the screen stays."
+msgstr ""
+"Ĉu forlasi la administradon de &quot;%(name)s&quot;? La regilo tuj perdas "
+"aliron al ĉi tiu ekrano. Enhavo jam sur la ekrano restas."
+
+#: app/templates/_management.html app/templates/managed.html
+msgid "Leave management"
+msgstr "Forlasi administradon"
+
+#: app/templates/_management.html
+msgid ""
+"Multi-screen management needs authentication. Turn it on under <a "
+"href=\"#authentication\">Authentication</a> first, then come back here."
+msgstr ""
+"Plurekrana administrado bezonas aŭtentigon. Unue ŝaltu ĝin en <a "
+"href=\"#authentication\">Aŭtentigo</a>, poste revenu ĉi tien."
+
+#: app/templates/_management.html
+msgid "Join a controller"
+msgstr "Aliĝi al regilo"
+
+#: app/templates/_management.html
+msgid ""
+"On the controller, open <strong>Screens</strong> and click <strong>Copy</"
+"strong> under <strong>Join information</strong>."
+msgstr ""
+"Sur la regilo, malfermu <strong>Ekranoj</strong> kaj alklaku <strong>Kopii</"
+"strong> sub <strong>Aliĝaj informoj</strong>."
+
+#: app/templates/_management.html
+msgid "Paste it below and click <strong>Join controller</strong>."
+msgstr "Algluu ĝin sube kaj alklaku <strong>Aliĝi al regilo</strong>."
+
+#: app/templates/_management.html
+msgid ""
+"Approve this screen on the controller, after checking that both show the "
+"same code."
+msgstr ""
+"Aprobu ĉi tiun ekranon sur la regilo, kontrolinte, ke ambaŭ montras la saman "
+"kodon."
+
+#: app/templates/_management.html
+msgid ""
+"Once approved, this screen's own web interface turns off: you manage it from "
+"the controller."
+msgstr ""
+"Post aprobo, la propra retinterfaco de ĉi tiu ekrano malŝaltiĝas: vi "
+"administras ĝin el la regilo."
+
+#. Translators: "anthias-join:" is a literal prefix; keep it untranslated
+#: app/templates/_management.html
+msgid "Join information (starts with anthias-join:)"
+msgstr "Aliĝaj informoj (komenciĝas per anthias-join:)"
+
+#: app/templates/_management.html
+msgctxt "disclosure of advanced options"
+msgid "Advanced"
+msgstr "Altnivelaj"
+
+#: app/templates/_management.html
+msgid "This screen's address, as the controller should reach it"
+msgstr "La adreso de ĉi tiu ekrano, per kiu la regilo atingu ĝin"
+
+#: app/templates/_management.html
+msgid ""
+"Only needed if the controller can't reach this screen at the address it "
+"connects from, for example behind NAT. An IP address or DNS name."
+msgstr ""
+"Necesa nur se la regilo ne povas atingi ĉi tiun ekranon ĉe la adreso, de kiu "
+"ĝi konektiĝas, ekzemple malantaŭ NAT. IP-adreso aŭ DNS-nomo."
+
+#: app/templates/_management.html
+msgid "Join controller"
+msgstr "Aliĝi al regilo"
+
+#: app/templates/_management.html
+msgid "Make this screen a controller"
+msgstr "Igi ĉi tiun ekranon regilo"
+
+#: app/templates/_management.html
+msgid ""
+"It keeps playing its own schedule, and gets a <strong>Screens</strong> page "
+"from which it publishes that schedule to other screens and controls them. "
+"Best on a Raspberry Pi 4 or later, or an x86 PC."
+msgstr ""
+"Ĝi plu ludas sian propran horaron kaj ricevas paĝon <strong>Ekranoj</"
+"strong>, el kiu ĝi publikigas tiun horaron al aliaj ekranoj kaj regas ilin. "
+"Plej taŭga sur Raspberry Pi 4 aŭ pli nova, aŭ sur x86-komputilo."
+
+#: app/templates/_management.html
+msgid "Make this a controller"
+msgstr "Igi ĝin regilo"
+
+#: app/templates/_navbar.html
+msgid "Toggle navigation"
+msgstr "Montri/kaŝi navigadon"
+
+#: app/templates/_navbar.html
+msgid "Schedule"
+msgstr "Horaro"
+
+#: app/templates/_navbar.html app/templates/integrations.html
+msgid "Integrations"
+msgstr "Integraĵoj"
+
+#: app/templates/_navbar.html
+#: controller/templates/controller/_screens_table.html
+#: controller/templates/controller/screens.html
+msgid "Screens"
+msgstr "Ekranoj"
+
+#: app/templates/_navbar.html
+#, python-format
+msgid "%(counter)s waiting for approval"
+msgid_plural "%(counter)s waiting for approval"
+msgstr[0] "%(counter)s atendas aprobon"
+msgstr[1] "%(counter)s atendas aprobon"
+
+#: app/templates/_navbar.html
+msgid "waiting for approval"
+msgstr "atendas aprobon"
+
+#: app/templates/_navbar.html app/templates/settings.html
+msgid "Settings"
+msgstr "Agordoj"
+
+#: app/templates/_navbar.html app/templates/system_info.html
+msgid "System info"
+msgstr "Sistemaj informoj"
+
+#: app/templates/_power_warning.html
+msgid "This player isn't getting enough power"
+msgstr "Ĉi tiu ludilo ne ricevas sufiĉe da elektro"
+
+#: app/templates/_power_warning.html
+msgid ""
+"The power supply can't keep up with what this player needs. That's what "
+"makes the picture freeze or glitch and stray text appear at the edge of the "
+"screen. Left alone, it can also corrupt the memory card until the player "
+"stops starting up."
+msgstr ""
+"La elektrofonto ne sufiĉas por la bezonoj de ĉi tiu ludilo. Pro tio la bildo "
+"frostiĝas aŭ misbildiĝas kaj fremda teksto aperas ĉe la rando de la ekrano. "
+"Se oni ignoras tion, ĝi ankaŭ povas difekti la memorkarton, ĝis la ludilo ne "
+"plu startas."
+
+#: app/templates/_power_warning.html
+msgid "This player briefly lost power"
+msgstr "Ĉi tiu ludilo mallonge perdis elektron"
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low %(times)s time since this player last restarted, "
+"most recently %(last_seen)s."
+msgid_plural ""
+"The power dropped too low %(times)s times since this player last restarted, "
+"most recently %(last_seen)s."
+msgstr[0] ""
+"La tensio falis tro malalte %(times)s fojon ekde la lasta restartigo de ĉi "
+"tiu ludilo, plej laste %(last_seen)s."
+msgstr[1] ""
+"La tensio falis tro malalte %(times)s fojojn ekde la lasta restartigo de ĉi "
+"tiu ludilo, plej laste %(last_seen)s."
+
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low %(times)s time since this player last restarted."
+msgid_plural ""
+"The power dropped too low %(times)s times since this player last restarted."
+msgstr[0] ""
+"La tensio falis tro malalte %(times)s fojon ekde la lasta restartigo de ĉi "
+"tiu ludilo."
+msgstr[1] ""
+"La tensio falis tro malalte %(times)s fojojn ekde la lasta restartigo de ĉi "
+"tiu ludilo."
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low once since this player last restarted, most "
+"recently %(last_seen)s."
+msgstr ""
+"La tensio falis tro malalte unufoje ekde la lasta restartigo de ĉi tiu "
+"ludilo, plej laste %(last_seen)s."
+
+#: app/templates/_power_warning.html
+msgid "The power dropped too low once since this player last restarted."
+msgstr ""
+"La tensio falis tro malalte unufoje ekde la lasta restartigo de ĉi tiu "
+"ludilo."
+
+#: app/templates/_power_warning.html
+msgid ""
+"It's steady now, but a supply that struggles under load usually gets worse."
+msgstr ""
+"Nun ĝi estas stabila, sed elektrofonto, kiu luktas sub ŝarĝo, kutime "
+"plimalboniĝas."
+
+#: app/templates/_power_warning.html app/templates/_storage_warning.html
+msgid "What to do"
+msgstr "Kion fari"
+
+#: app/templates/_power_warning.html
+msgid ""
+"<strong>Use the official Raspberry Pi power supply for this model.</strong> "
+"This is the fix in almost every case. Third-party adapters, even well-"
+"reviewed and correctly-rated ones, often can't hold the voltage steady once "
+"the player is under load."
+msgstr ""
+"<strong>Uzu la oficialan elektrofonton de Raspberry Pi por ĉi tiu modelo.</"
+"strong> Tio solvas la problemon en preskaŭ ĉiu kazo. Fremdaj adaptiloj, eĉ "
+"bone recenzitaj kaj ĝuste taksitaj, ofte ne povas teni la tension stabila, "
+"kiam la ludilo estas sub ŝarĝo."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Use the cable that came with it. A thin or long cable drops enough voltage "
+"to cause this on its own, even with the right adapter."
+msgstr ""
+"Uzu la kablon, kiu venis kun ĝi. Maldika aŭ longa kablo perdas sufiĉe da "
+"tensio por mem kaŭzi tion, eĉ kun la ĝusta adaptilo."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Unplug anything powered by the player itself: USB drives, hubs, keyboards."
+msgstr ""
+"Malkonektu ĉion, kion la ludilo mem nutras: USB-diskojn, nabojn, klavarojn."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Don't run the player from a TV's USB socket or a phone charger. Neither "
+"supplies enough power."
+msgstr ""
+"Ne nutru la ludilon el USB-ingo de televidilo aŭ el telefonŝargilo. Neniu el "
+"ili liveras sufiĉe da elektro."
+
+#: app/templates/_power_warning.html app/templates/_storage_warning.html
+msgid "See details"
+msgstr "Vidi detalojn"
+
+#: app/templates/_preview_modal.html
+msgctxt "noun: dialog title"
+msgid "Preview"
+msgstr "Antaŭrigardo"
+
+#. Translators: title of the frame previewing a web page; %(name)s is its name or URL.
+#: app/templates/_preview_modal.html
+#, python-format
+msgid "Preview of %(name)s"
+msgstr "Antaŭrigardo de %(name)s"
+
+#: app/templates/_preview_modal.html
+msgid ""
+"Some sites refuse to load inside an iframe. Use Open in new tab if the "
+"preview is blank."
+msgstr ""
+"Iuj retejoj rifuzas ŝargiĝi en iframe. Uzu Malfermi en nova langeto, se la "
+"antaŭrigardo estas malplena."
+
+#: app/templates/_preview_modal.html
+msgid "Open in new tab"
+msgstr "Malfermi en nova langeto"
+
+#: app/templates/_preview_modal.html
+msgid "Done"
+msgstr "Farite"
+
+#: app/templates/_review_cta.html
+msgid "Maybe later"
+msgstr "Eble poste"
+
+#: app/templates/_review_cta.html
+msgid "Enjoying Anthias?"
+msgstr "Ĉu Anthias plaĉas al vi?"
+
+#: app/templates/_review_cta.html
+msgid ""
+"Anthias is free and open source. A quick star or review helps others find it "
+"and keeps the project going."
+msgstr ""
+"Anthias estas senpaga kaj malfermitkoda. Rapida stelo aŭ recenzo helpas "
+"aliajn trovi ĝin kaj subtenas la projekton."
+
+#: app/templates/_schedule_chip.html
+msgctxt "noun: when an asset plays"
+msgid "Schedule"
+msgstr "Horaro"
+
+#: app/templates/_storage_warning.html
+msgid "This player has stopped saving changes"
+msgstr "Ĉi tiu ludilo ĉesis konservi ŝanĝojn"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s has switched to read-only, which happens automatically once it "
+"can no longer be written to safely. The screen keeps playing what it already "
+"has, so nothing looks wrong from the front, but anything you change now is "
+"lost the moment this player restarts."
+msgstr ""
+"La %(media)s ŝanĝiĝis al nurlega reĝimo, kio okazas aŭtomate, kiam oni ne "
+"plu povas sekure skribi al ĝi. La ekrano plu ludas tion, kion ĝi jam havas, "
+"do de antaŭe nenio ŝajnas malĝusta, sed ĉio, kion vi nun ŝanĝas, perdiĝos "
+"tuj kiam ĉi tiu ludilo restartos."
+
+#: app/templates/_storage_warning.html
+msgid "This player can't save anything"
+msgstr "Ĉi tiu ludilo ne povas konservi ion ajn"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"Anthias saved a small test file to the %(media)s and read back something "
+"different. It is handing back data that isn't what was written to it, which "
+"is how storage behaves shortly before it stops working altogether."
+msgstr ""
+"Anthias konservis malgrandan testdosieron sur la %(media)s kaj relegis ion "
+"alian. Ĝi redonas datumojn, kiuj ne estas tio, kio estis skribita, kaj tiel "
+"kondutas konservejo baldaŭ antaŭ ol ĝi tute ĉesas funkcii."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"Anthias tried to save a small test file to the %(media)s and couldn't. "
+"Uploads, schedule changes and settings are failing the same way, whether or "
+"not the screen still looks right."
+msgstr ""
+"Anthias provis konservi malgrandan testdosieron sur la %(media)s kaj ne "
+"sukcesis. Alŝutoj, horaraj ŝanĝoj kaj agordoj malsukcesas same, ĉu la ekrano "
+"ankoraŭ aspektas ĝuste aŭ ne."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s is returning errors"
+msgstr "La %(media)s redonas erarojn"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "This player has hit %(errors)s storage error since it last restarted."
+msgid_plural ""
+"This player has hit %(errors)s storage errors since it last restarted."
+msgstr[0] ""
+"Ĉi tiu ludilo renkontis %(errors)s konservejan eraron ekde sia lasta "
+"restartigo."
+msgstr[1] ""
+"Ĉi tiu ludilo renkontis %(errors)s konservejajn erarojn ekde sia lasta "
+"restartigo."
+
+#: app/templates/_storage_warning.html
+msgid "This player has hit a storage error since it last restarted."
+msgstr "Ĉi tiu ludilo renkontis konservejan eraron ekde sia lasta restartigo."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Saving still works for now, but storage that has started corrupting data "
+"doesn't recover, and what usually comes next is that it stops accepting "
+"changes at all."
+msgstr ""
+"Konservado ankoraŭ funkcias nun, sed konservejo, kiu komencis difekti "
+"datumojn, ne resaniĝas, kaj kutime poste ĝi tute ĉesas akcepti ŝanĝojn."
+
+#: app/templates/_storage_warning.html
+msgid "This player has run out of space"
+msgstr "Ĉi tiu ludilo ne plu havas spacon"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s is full, so uploads, schedule changes and settings are failing "
+"to save. There's nothing wrong with the hardware. Freeing up space fixes "
+"this."
+msgstr ""
+"La %(media)s estas plena, do alŝutoj, horaraj ŝanĝoj kaj agordoj ne "
+"konserviĝas. La aparataro estas en ordo. Liberigi spacon solvas tion."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s is developing bad spots"
+msgstr "La %(media)s ekhavas difektitajn lokojn"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "%(blocks)s block on this %(media)s has gone bad."
+msgid_plural "%(blocks)s blocks on this %(media)s have gone bad."
+msgstr[0] "%(blocks)s bloko sur ĉi tiu %(media)s difektiĝis."
+msgstr[1] "%(blocks)s blokoj sur ĉi tiu %(media)s difektiĝis."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"The drive is working around them for now and everything still saves, so this "
+"is early warning rather than a fault you would notice. Bad spots don't heal, "
+"though, and they usually keep appearing once they start."
+msgstr ""
+"La disko nun ĉirkaŭiras ilin kaj ĉio ankoraŭ konserviĝas, do tio estas frua "
+"averto, ne difekto, kiun vi rimarkus. Tamen difektitaj lokoj ne resaniĝas, "
+"kaj ili kutime plu aperas, post kiam ili komenciĝis."
+
+#: app/templates/_storage_warning.html
+msgid "This player's storage is wearing out"
+msgstr "La konservejo de ĉi tiu ludilo eluziĝas"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used most of the writes it was built for."
+msgstr ""
+"La %(media)s raportas, ke ĝi uzis la plejparton de la skriboj, por kiuj ĝi "
+"estis farita."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used %(pct)s%% of the writes it was built "
+"for."
+msgstr ""
+"La %(media)s raportas, ke ĝi uzis %(pct)s%% de la skriboj, por kiuj ĝi estis "
+"farita."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used up to %(pct)s%% of the writes it was "
+"built for."
+msgstr ""
+"La %(media)s raportas, ke ĝi uzis ĝis %(pct)s%% de la skriboj, por kiuj ĝi "
+"estis farita."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Everything is working normally today. This is the warning that arrives early "
+"enough to plan a replacement instead of discovering it on a Monday morning."
+msgstr ""
+"Ĉio funkcias normale hodiaŭ. Jen la averto, kiu venas sufiĉe frue por plani "
+"anstataŭigon, anstataŭ malkovri la problemon iun lundan matenon."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s has recorded errors"
+msgstr "La %(media)s registris erarojn"
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"%(errors)s storage error is recorded on this player, most recently "
+"%(last_error)s."
+msgid_plural ""
+"%(errors)s storage errors are recorded on this player, most recently "
+"%(last_error)s."
+msgstr[0] ""
+"%(errors)s konserveja eraro estas registrita sur ĉi tiu ludilo, plej laste "
+"%(last_error)s."
+msgstr[1] ""
+"%(errors)s konservejaj eraroj estas registritaj sur ĉi tiu ludilo, plej "
+"laste %(last_error)s."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "%(errors)s storage error is recorded on this player."
+msgid_plural "%(errors)s storage errors are recorded on this player."
+msgstr[0] "%(errors)s konserveja eraro estas registrita sur ĉi tiu ludilo."
+msgstr[1] "%(errors)s konservejaj eraroj estas registritaj sur ĉi tiu ludilo."
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"A storage error is recorded on this player, most recently %(last_error)s."
+msgstr ""
+"Konserveja eraro estas registrita sur ĉi tiu ludilo, plej laste "
+"%(last_error)s."
+
+#: app/templates/_storage_warning.html
+msgid "A storage error is recorded on this player."
+msgstr "Konserveja eraro estas registrita sur ĉi tiu ludilo."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Saving is working right now, and these can date from well before today. They "
+"don't happen on healthy storage, though, so treat it as a warning that this "
+"one won't last."
+msgstr ""
+"Konservado funkcias nun, kaj ĉi tiuj eraroj povas dati de longe antaŭ "
+"hodiaŭ. Tamen ili ne okazas ĉe sana konservejo, do konsideru tion averto, ke "
+"ĉi tiu ne longe daŭros."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"<strong>Remove content you no longer need</strong> from the Schedule page. "
+"Deleting an asset frees its file straight away."
+msgstr ""
+"<strong>Forigu enhavon, kiun vi ne plu bezonas</strong> el la paĝo Horaro. "
+"Forigo de enhavero tuj liberigas ĝian dosieron."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Videos are almost always what filled it. One long, high-quality video can "
+"take more space than a whole playlist of images."
+msgstr ""
+"Preskaŭ ĉiam videoj plenigis ĝin. Unu longa altkvalita video povas okupi pli "
+"da spaco ol tuta ludlisto de bildoj."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"System Info shows how much space is left, so you can check before adding "
+"anything back."
+msgstr ""
+"Sistemaj informoj montras, kiom da spaco restas, do vi povas kontroli antaŭ "
+"ol aldoni ion denove."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"<strong>Replace the %(media)s.</strong> Storage wears out from ordinary use, "
+"and once it has started failing it doesn't come back. This is the fix, and "
+"doing it now is much less work than doing it after the player stops starting "
+"up."
+msgstr ""
+"<strong>Anstataŭigu la %(media)s.</strong> Konservejo eluziĝas pro ordinara "
+"uzo, kaj post kiam ĝi komencis malsukcesi, ĝi ne resaniĝas. Tio estas la "
+"solvo, kaj fari ĝin nun estas multe malpli da laboro ol post kiam la ludilo "
+"ne plu startas."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"<strong>Plan to replace this player.</strong> Its storage is soldered to the "
+"board, so there's nothing to swap out. Getting a replacement ready now "
+"avoids an unplanned outage later."
+msgstr ""
+"<strong>Planu anstataŭigi ĉi tiun ludilon.</strong> Ĝia konservejo estas "
+"lutita al la plato, do estas nenio interŝanĝebla. Prepari anstataŭaĵon nun "
+"evitas neplanitan paneon poste."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Take a backup first, from Settings, while it can still be read. If the "
+"backup itself fails, this is further gone than it looks and the replacement "
+"is urgent."
+msgstr ""
+"Unue faru savkopion el Agordoj, dum ĝi ankoraŭ legeblas. Se la savkopio mem "
+"malsukcesas, la stato estas pli malbona ol ĝi ŝajnas, kaj la anstataŭigo "
+"estas urĝa."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Buy a card rated A1 or A2 from a brand you recognise. Cheap cards and "
+"counterfeits are the usual cause of this, and a signage player writes far "
+"more than a card sold for a camera expects."
+msgstr ""
+"Aĉetu karton taksitan A1 aŭ A2 de konata marko. Malmultekostaj kartoj kaj "
+"falsaĵoj estas la kutima kaŭzo de tio, kaj afiŝa ludilo skribas multe pli ol "
+"atendas karto vendita por fotilo."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Check the power supply as well. A supply that can't hold its voltage is one "
+"of the main things that damages storage, and a replacement will go the same "
+"way if that's the cause."
+msgstr ""
+"Kontrolu ankaŭ la elektrofonton. Fonto, kiu ne povas teni sian tension, "
+"estas unu el la ĉefaj kaŭzoj de difektoj de konservejo, kaj anstataŭaĵo "
+"suferos same, se tio estas la kaŭzo."
+
+#: app/templates/_theme_toggle.html
+msgid "Colour theme"
+msgstr "Kolora etoso"
+
+#: app/templates/_theme_toggle.html
+msgid "Light theme"
+msgstr "Hela etoso"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme"
+msgid "Light"
+msgstr "Hela"
+
+#: app/templates/_theme_toggle.html
+msgid "Dark theme"
+msgstr "Malhela etoso"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme"
+msgid "Dark"
+msgstr "Malhela"
+
+#: app/templates/_theme_toggle.html
+msgid "Match the system theme"
+msgstr "Sekvi la sisteman etoson"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme: follow the operating system"
+msgid "System"
+msgstr "Sistema"
+
+#: app/templates/_toasts.html
+msgid "Dismiss"
+msgstr "Fermi"
+
+#: app/templates/home.html
+msgid "Schedule overview"
+msgstr "Superrigardo de la horaro"
+
+#: app/templates/home.html
+msgid "Manage what plays on this screen."
+msgstr "Administru, kio ludiĝas sur ĉi tiu ekrano."
+
+#: app/templates/home.html
+msgid "Skip to previous asset"
+msgstr "Salti al la antaŭa enhavero"
+
+#: app/templates/home.html controller/service.py
+msgid "Previous asset"
+msgstr "Antaŭa enhavero"
+
+#: app/templates/home.html
+msgctxt "button: previous asset"
+msgid "Previous"
+msgstr "Antaŭa"
+
+#: app/templates/home.html
+msgid "Skip to next asset"
+msgstr "Salti al la sekva enhavero"
+
+#: app/templates/home.html controller/service.py
+msgid "Next asset"
+msgstr "Sekva enhavero"
+
+#: app/templates/home.html
+msgctxt "button: next asset"
+msgid "Next"
+msgstr "Sekva"
+
+#: app/templates/home.html
+msgid ""
+"Press the up or down arrow key to move this asset in the playlist, or "
+"activate for a menu of moves."
+msgstr ""
+"Premu la sagoklavon supren aŭ malsupren por movi ĉi tiun enhaveron en la "
+"ludlisto, aŭ aktivigu ĝin por menuo de movoj."
+
+#: app/templates/home.html
+msgid "Delete asset?"
+msgstr "Ĉu forigi la enhaveron?"
+
+#: app/templates/home.html
+msgid "this asset"
+msgstr "ĉi tiun enhaveron"
+
+#: app/templates/home.html
+msgid "Upload already in progress"
+msgstr "Alŝuto jam okazas"
+
+#: app/templates/home.html
+msgid "Drop to upload"
+msgstr "Demetu por alŝuti"
+
+#: app/templates/home.html
+msgid "Wait for the current batch to finish, then drop these again."
+msgstr "Atendu ĝis la nuna aro finiĝos, poste demetu ĉi tiujn denove."
+
+#: app/templates/home.html
+msgid "Images and videos are added to the schedule."
+msgstr "Bildoj kaj videoj estas aldonataj al la horaro."
+
+#: app/templates/hotspot.html
+msgid "Set up WiFi — Anthias"
+msgstr "Agordi WiFi — Anthias"
+
+#: app/templates/hotspot.html
+msgid "No network — setup mode"
+msgstr "Neniu reto — agorda reĝimo"
+
+#: app/templates/hotspot.html
+msgid "Connect this screen to WiFi"
+msgstr "Konekti ĉi tiun ekranon al WiFi"
+
+#: app/templates/hotspot.html
+#, python-format
+msgid ""
+"Join the WiFi network below from a phone or laptop — scan the QR code to "
+"join without typing the passphrase — then open <strong>%(portal_url)s</"
+"strong> and pick the network this screen should use."
+msgstr ""
+"Aliĝu al la suba WiFi-reto per telefono aŭ tekkomputilo — skanu la QR-kodon "
+"por aliĝi sen tajpi la pasfrazon — poste malfermu <strong>%(portal_url)s</"
+"strong> kaj elektu la reton, kiun ĉi tiu ekrano uzu."
+
+#: app/templates/hotspot.html
+#, python-format
+msgid ""
+"Join the WiFi network below from a phone or laptop, then open "
+"<strong>%(portal_url)s</strong> and pick the network this screen should use."
+msgstr ""
+"Aliĝu al la suba WiFi-reto per telefono aŭ tekkomputilo, poste malfermu "
+"<strong>%(portal_url)s</strong> kaj elektu la reton, kiun ĉi tiu ekrano uzu."
+
+#: app/templates/hotspot.html
+msgid "Passphrase"
+msgstr "Pasfrazo"
+
+#: app/templates/hotspot.html
+msgid "WiFi setup is not running"
+msgstr "WiFi-agordado ne funkcias"
+
+#: app/templates/hotspot.html
+msgid "Nothing to set up"
+msgstr "Nenio por agordi"
+
+#: app/templates/hotspot.html
+msgid ""
+"This screen is not in WiFi setup mode. The setup network only appears when "
+"the device cannot reach a network of its own."
+msgstr ""
+"Ĉi tiu ekrano ne estas en WiFi-agorda reĝimo. La agorda reto aperas nur kiam "
+"la aparato ne povas atingi propran reton."
+
+#: app/templates/hotspot.html
+#, python-format
+msgid "QR code to join the %(ssid)s setup network"
+msgstr "QR-kodo por aliĝi al la agorda reto %(ssid)s"
+
+#: app/templates/hotspot.html
+msgid "Scan to join"
+msgstr "Skanu por aliĝi"
+
+#: app/templates/import_content.html app/templates/settings.html
+#, python-format
+msgid "Import from %(provider)s"
+msgstr "Importi el %(provider)s"
+
+#: app/templates/import_content.html
+#, python-format
+msgid ""
+"Copy media from a %(provider)s account into this player. Existing assets are "
+"left alone."
+msgstr ""
+"Kopiu aŭdvidaĵojn el %(provider)s-konto al ĉi tiu ludilo. Ekzistantaj "
+"enhaveroj restas netuŝitaj."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(provider)s API token"
+msgstr "%(provider)s API-ĵetono"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "API token"
+msgstr "API-ĵetono"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Back to Settings"
+msgstr "Reen al agordoj"
+
+#: app/templates/import_content.html
+msgid "Choose media to import"
+msgstr "Elektu aŭdvidaĵojn por importi"
+
+#: app/templates/import_content.html
+msgid "Loading media…"
+msgstr "Ŝargado de aŭdvidaĵoj…"
+
+#: app/templates/import_content.html
+msgid "No media to import"
+msgstr "Neniuj aŭdvidaĵoj por importi"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "This %(provider)s account has no media yet."
+msgstr "Ĉi tiu %(provider)s-konto ankoraŭ ne havas aŭdvidaĵojn."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Select all"
+msgstr "Elekti ĉiujn"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Select none"
+msgstr "Elekti neniun"
+
+#: app/templates/import_content.html
+msgid "Enable imported assets so they play immediately"
+msgstr "Ŝalti importitajn enhaverojn por ke ili tuj ludiĝu"
+
+#: app/templates/import_content.html
+msgctxt "kind of media"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#: controller/templates/controller/_screens_table.html
+msgid "Status"
+msgstr "Stato"
+
+#: app/templates/import_content.html
+msgid "Ready to import"
+msgstr "Preta por importi"
+
+#: app/templates/import_content.html
+msgid "Importing…"
+msgstr "Importado…"
+
+#: app/templates/import_content.html
+msgid "Import complete"
+msgstr "Importado finiĝis"
+
+#: app/templates/import_content.html
+msgid "Import finished with errors"
+msgstr "Importado finiĝis kun eraroj"
+
+#: app/templates/import_content.html
+msgid "Media"
+msgstr "Aŭdvidaĵo"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Detail"
+msgstr "Detalo"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Queued"
+msgstr "Atendovice"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Imported"
+msgstr "Importita"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Skipped"
+msgstr "Preterlasita"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Failed"
+msgstr "Malsukcesis"
+
+#: app/templates/import_content.html
+msgid "View schedule"
+msgstr "Vidi horaron"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Hide token"
+msgstr "Kaŝi ĵetonon"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Show token"
+msgstr "Montri ĵetonon"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Checking…"
+msgstr "Kontrolado…"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Continue"
+msgstr "Daŭrigi"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "That token looks malformed. Double-check the value you pasted."
+msgstr "Tiu ĵetono ŝajnas misformita. Rekontrolu la valoron, kiun vi algluis."
+
+#: app/templates/import_content.html
+msgid "This import provider is not available."
+msgstr "Ĉi tiu importa provizanto ne estas disponebla."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "HTTP error (app-level)"
+msgstr "HTTP-eraro (aplikaĵa nivelo)"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "HTTP error (transport)"
+msgstr "HTTP-eraro (transporto)"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "Paste your %(provider)s API token first."
+msgstr "Unue algluu vian %(provider)s API-ĵetonon."
+
+#: app/templates/import_content.html
+#, python-format
+msgid ""
+"Anthias couldn't reach %(provider)s. Check the device's internet connection "
+"and try again."
+msgstr ""
+"Anthias ne povis atingi %(provider)s. Kontrolu la retkonekton de la aparato "
+"kaj reprovu."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(provider)s rejected this token. Double-check it in your dashboard."
+msgstr "%(provider)s rifuzis ĉi tiun ĵetonon. Rekontrolu ĝin en via panelo."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Anthias returned HTTP %(status)s from the validate endpoint."
+msgstr "Anthias ricevis HTTP %(status)s de la valida finpunkto."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(selected)s of %(total)s importable selected"
+msgstr "%(selected)s el %(total)s importeblaj elektitaj"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s unsupported"
+msgstr "%(count)s nesubtenataj"
+
+#. Translators: button; %(n)s is the number of media items to import.
+#: app/templates/import_content.html
+#, python-format
+msgid "Import %(n)s item"
+msgid_plural "Import %(n)s items"
+msgstr[0] "Importi %(n)s eron"
+msgstr[1] "Importi %(n)s erojn"
+
+#. Translators: %(done)s and %(total)s are numbers filled in on the page.
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(done)s of %(total)s done"
+msgstr "%(done)s el %(total)s faritaj"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s imported"
+msgstr "%(count)s importitaj"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s skipped"
+msgstr "%(count)s preterlasitaj"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s failed"
+msgstr "%(count)s malsukcesis"
+
+#. Translators: button that retries the imports that failed; %(n)s is how many.
+#: app/templates/import_content.html
+#, python-format
+msgctxt "content import"
+msgid "Retry %(n)s failed"
+msgstr "Reprovi %(n)s malsukcesintajn"
+
+#: app/templates/integrations.html
+msgid "External platforms managing this player."
+msgstr "Eksteraj platformoj, kiuj administras ĉi tiun ludilon."
+
+#: app/templates/integrations.html
+msgid "Field"
+msgstr "Kampo"
+
+#: app/templates/integrations.html
+msgid "Value"
+msgstr "Valoro"
+
+#: app/templates/integrations.html
+msgid "Description"
+msgstr "Priskribo"
+
+#: app/templates/integrations.html
+msgid "Device name"
+msgstr "Aparatnomo"
+
+#: app/templates/integrations.html
+msgid "The name of the device on first initialisation."
+msgstr "La nomo de la aparato ĉe la unua pravalorizo."
+
+#: app/templates/integrations.html
+msgid "Device UUID"
+msgstr "UUID de la aparato"
+
+#: app/templates/integrations.html
+msgid "Unique identifier used by Balena to identify this device."
+msgstr "Unika identigilo, per kiu Balena identigas ĉi tiun aparaton."
+
+#: app/templates/integrations.html
+msgid "App ID"
+msgstr "Aplikaĵa ID"
+
+#: app/templates/integrations.html
+msgid "ID number of the Balena application this device belongs to."
+msgstr "ID-numero de la Balena-aplikaĵo, al kiu ĉi tiu aparato apartenas."
+
+#: app/templates/integrations.html
+msgid "App name"
+msgstr "Aplikaĵa nomo"
+
+#: app/templates/integrations.html
+msgid "Name of the Balena application this device belongs to."
+msgstr "Nomo de la Balena-aplikaĵo, al kiu ĉi tiu aparato apartenas."
+
+#: app/templates/integrations.html
+msgid "Supervisor version"
+msgstr "Versio de supervisor"
+
+#: app/templates/integrations.html
+msgid "Current version of the supervisor agent on the device."
+msgstr "Nuna versio de la supervisor-agento en la aparato."
+
+#: app/templates/integrations.html
+msgid "Host OS version"
+msgstr "Versio de gastiga OS"
+
+#: app/templates/integrations.html
+msgid "Version of the host OS."
+msgstr "Versio de la gastiga operaciumo."
+
+#: app/templates/integrations.html
+msgid "No integrations connected"
+msgstr "Neniuj integraĵoj konektitaj"
+
+#: app/templates/integrations.html
+msgid ""
+"This player isn't currently managed by an external platform. Integrations "
+"like Balena will appear here when configured."
+msgstr ""
+"Ĉi tiu ludilo nun ne estas administrata de ekstera platformo. Integraĵoj "
+"kiel Balena aperos ĉi tie, kiam ili estos agorditaj."
+
+#: app/templates/login.html
+msgid "Login to Anthias"
+msgstr "Ensaluti al Anthias"
+
+#: app/templates/login.html
+msgid "This screen's content and settings come from its controller."
+msgstr "La enhavo kaj agordoj de ĉi tiu ekrano venas de ĝia regilo."
+
+#: app/templates/login.html
+#, python-format
+msgid "Open %(managed_by)s"
+msgstr "Malfermi %(managed_by)s"
+
+#: app/templates/login.html
+msgid "Sign in here only to take this screen back from its controller."
+msgstr "Ensalutu ĉi tie nur por repreni ĉi tiun ekranon de ĝia regilo."
+
+#: app/templates/login.html
+msgid "Welcome back"
+msgstr "Bonvenon denove"
+
+#: app/templates/login.html
+msgid "Sign in to manage what plays on your screen."
+msgstr "Ensalutu por administri, kio ludiĝas sur via ekrano."
+
+#: app/templates/login.html app/templates/settings.html
+msgid "Username"
+msgstr "Uzantnomo"
+
+#: app/templates/login.html
+msgid "Password"
+msgstr "Pasvorto"
+
+#: app/templates/login.html
+msgctxt "button"
+msgid "Sign in"
+msgstr "Ensaluti"
+
+#: app/templates/managed.html
+#, python-format
+msgid "Managed by %(name)s · Anthias"
+msgstr "Administrata de %(name)s · Anthias"
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"%(player_name)s gets its content and settings from <strong>%(name)s</"
+"strong>, so its own web interface is turned off. Change what plays here from "
+"the controller."
+msgstr ""
+"%(player_name)s ricevas sian enhavon kaj agordojn de <strong>%(name)s</"
+"strong>, do ĝia propra retinterfaco estas malŝaltita. Ŝanĝu tion, kio "
+"ludiĝas ĉi tie, per la regilo."
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"This screen gets its content and settings from <strong>%(name)s</strong>, so "
+"its own web interface is turned off. Change what plays here from the "
+"controller."
+msgstr ""
+"Ĉi tiu ekrano ricevas sian enhavon kaj agordojn de <strong>%(name)s</"
+"strong>, do ĝia propra retinterfaco estas malŝaltita. Ŝanĝu tion, kio "
+"ludiĝas ĉi tie, per la regilo."
+
+#: app/templates/managed.html
+#, python-format
+msgid "Open %(name)s"
+msgstr "Malfermi %(name)s"
+
+#: app/templates/managed.html
+msgid "The controller is gone?"
+msgstr "Ĉu la regilo malaperis?"
+
+#: app/templates/managed.html
+msgid ""
+"If the controller was replaced or no longer exists, take this screen back. "
+"It stops following the controller, forgets its certificate, and its web "
+"interface comes back. The controller can't manage it again until it joins "
+"again."
+msgstr ""
+"Se la regilo estis anstataŭigita aŭ ne plu ekzistas, reprenu ĉi tiun "
+"ekranon. Ĝi ĉesos sekvi la regilon, forgesos sian atestilon, kaj ĝia "
+"retinterfaco revenos. La regilo ne povos administri ĝin denove, ĝis ĝi "
+"denove aliĝos."
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"Take this screen back from %(name)s? The controller can no longer manage it, "
+"and its web interface comes back."
+msgstr ""
+"Ĉu repreni ĉi tiun ekranon de %(name)s? La regilo ne plu povos administri "
+"ĝin, kaj ĝia retinterfaco revenos."
+
+#: app/templates/migrate_to_screenly.html app/templates/settings.html
+msgid "Migrate to Screenly"
+msgstr "Migri al Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Copy this player's assets into a Screenly account. Existing assets on "
+"Screenly are left alone."
+msgstr ""
+"Kopiu la enhaverojn de ĉi tiu ludilo al Screenly-konto. Ekzistantaj "
+"enhaveroj en Screenly restas netuŝitaj."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Get started"
+msgstr "Komenci"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Screenly is the commercial cloud-managed sibling of Anthias. This wizard "
+"uploads each of your local assets to a Screenly account using their API."
+msgstr ""
+"Screenly estas la komerca, nube administrata parenco de Anthias. Ĉi tiu "
+"asistanto alŝutas ĉiun el viaj lokaj enhaveroj al Screenly-konto per ĝia API."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Sign up or sign in to Screenly"
+msgstr "Registriĝu aŭ ensalutu al Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"<strong>Generate an API token</strong> — in the Screenly dashboard, go to "
+"<em>Settings → Security → API Tokens</em> and create a new token."
+msgstr ""
+"<strong>Generu API-ĵetonon</strong> — en la Screenly-panelo, iru al "
+"<em>Settings → Security → API Tokens</em> kaj kreu novan ĵetonon."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"<strong>Paste the token below</strong> — it stays on this device and is only "
+"used to talk to Screenly's API while the migration runs."
+msgstr ""
+"<strong>Algluu la ĵetonon sube</strong> — ĝi restas en ĉi tiu aparato kaj "
+"estas uzata nur por komuniki kun la API de Screenly dum la migrado."
+
+#: app/templates/migrate_to_screenly.html
+msgid "I have a token"
+msgstr "Mi havas ĵetonon"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Screenly API token"
+msgstr "Screenly API-ĵetono"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Token format looks like <code>abcdef.123456…</code>. It is not stored on the "
+"device."
+msgstr ""
+"La ĵetono aspektas kiel <code>abcdef.123456…</code>. Ĝi ne estas konservata "
+"en la aparato."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Choose assets to migrate"
+msgstr "Elektu enhaverojn por migri"
+
+#. Translators: %(selected)s and %(total)s are numbers filled in on the page.
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(selected)s of %(total)s selected"
+msgstr "%(selected)s el %(total)s elektitaj"
+
+#: app/templates/migrate_to_screenly.html
+msgid "destination group:"
+msgstr "cela grupo:"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Loading assets…"
+msgstr "Ŝargado de enhaveroj…"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Couldn't load assets"
+msgstr "Ne eblis ŝargi enhaverojn"
+
+#: app/templates/migrate_to_screenly.html
+msgid "No assets to migrate"
+msgstr "Neniuj enhaveroj por migri"
+
+#: app/templates/migrate_to_screenly.html
+msgid "This player has no assets yet."
+msgstr "Ĉi tiu ludilo ankoraŭ ne havas enhaverojn."
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "noun, column heading"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "column heading: where the asset comes from"
+msgid "Source"
+msgstr "Fonto"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Migrating…"
+msgstr "Migrado…"
+
+#: app/templates/migrate_to_screenly.html
+msgid "All assets migrated"
+msgstr "Ĉiuj enhaveroj migritaj"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Migration finished with errors"
+msgstr "Migrado finiĝis kun eraroj"
+
+#. Translators: %(count)s is a number filled in on the page.
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(count)s succeeded"
+msgstr "%(count)s sukcesis"
+
+#: app/templates/migrate_to_screenly.html
+msgid "group:"
+msgstr "grupo:"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Asset"
+msgstr "Enhavero"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Queued"
+msgstr "Atendovice"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "status badge"
+msgid "Done"
+msgstr "Farita"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "status badge"
+msgid "Failed"
+msgstr "Malsukcesis"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Uploaded to Screenly"
+msgstr "Alŝutita al Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Paste your Screenly API token first."
+msgstr "Unue algluu vian Screenly API-ĵetonon."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Anthias couldn't reach Screenly. Check the device's internet connection and "
+"try again."
+msgstr ""
+"Anthias ne povis atingi Screenly. Kontrolu la retkonekton de la aparato kaj "
+"reprovu."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Screenly rejected this token. Double-check it in your dashboard."
+msgstr "Screenly rifuzis ĉi tiun ĵetonon. Rekontrolu ĝin en via panelo."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Token is valid but Screenly did not return an asset-group id. Try again."
+msgstr ""
+"La ĵetono validas, sed Screenly ne redonis ID de enhavera grupo. Reprovu."
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Couldn't load assets (HTTP %(status)s). Try reloading the page."
+msgstr "Ne eblis ŝargi enhaverojn (HTTP %(status)s). Provu reŝargi la paĝon."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Couldn't parse the asset list response. Try reloading the page."
+msgstr ""
+"Ne eblis analizi la respondon kun la listo de enhaveroj. Provu reŝargi la "
+"paĝon."
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Migrate %(n)s asset"
+msgid_plural "Migrate %(n)s assets"
+msgstr[0] "Migri %(n)s enhaveron"
+msgstr[1] "Migri %(n)s enhaverojn"
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Retry %(n)s failed"
+msgid_plural "Retry %(n)s failed"
+msgstr[0] "Reprovi %(n)s malsukcesintan"
+msgstr[1] "Reprovi %(n)s malsukcesintajn"
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(n)s failed"
+msgid_plural "%(n)s failed"
+msgstr[0] "%(n)s malsukcesis"
+msgstr[1] "%(n)s malsukcesis"
+
+#: app/templates/settings.html
+msgid "Configure how this player behaves and what it should display."
+msgstr "Agordu, kiel ĉi tiu ludilo kondutas kaj kion ĝi montru."
+
+#: app/templates/settings.html
+msgid "Language"
+msgstr "Lingvo"
+
+#: app/templates/settings.html
+msgid "The language of this web interface, for this browser."
+msgstr "La lingvo de ĉi tiu retinterfaco, por ĉi tiu retumilo."
+
+#: app/templates/settings.html
+msgid "Interface language"
+msgstr "Interfaca lingvo"
+
+#: app/templates/settings.html
+msgid "Change language"
+msgstr "Ŝanĝi lingvon"
+
+#: app/templates/settings.html
+msgid "Player identity"
+msgstr "Identeco de la ludilo"
+
+#: app/templates/settings.html
+msgid "A friendly name shown in this UI and in the page title."
+msgstr "Afabla nomo montrata en ĉi tiu interfaco kaj en la paĝotitolo."
+
+#: app/templates/settings.html
+msgid "Player name"
+msgstr "Nomo de la ludilo"
+
+#: app/templates/settings.html
+msgid "Display & playback"
+msgstr "Ekrano kaj ludado"
+
+#: app/templates/settings.html
+msgid "Defaults, audio, timezone, and display."
+msgstr "Defaŭltoj, sono, horzono kaj ekrano."
+
+#: app/templates/settings.html
+msgid "Default duration (seconds)"
+msgstr "Defaŭlta daŭro (sekundoj)"
+
+#: app/templates/settings.html
+msgid "Default streaming duration (seconds)"
+msgstr "Defaŭlta daŭro de elsendfluo (sekundoj)"
+
+#: app/templates/settings.html
+msgid "3.5mm jack"
+msgstr "3,5-mm-konektilo"
+
+#: app/templates/settings.html
+msgid "Audio output"
+msgstr "Sona eligo"
+
+#: app/templates/settings.html
+msgid "Date format"
+msgstr "Datformato"
+
+#: app/templates/settings.html
+msgid "Timezone"
+msgstr "Horzono"
+
+#: app/templates/settings.html
+msgid "Landscape (0°)"
+msgstr "Horizontala (0°)"
+
+#: app/templates/settings.html
+msgid "Portrait (90°)"
+msgstr "Vertikala (90°)"
+
+#: app/templates/settings.html
+msgid "Landscape, inverted (180°)"
+msgstr "Horizontala, inversigita (180°)"
+
+#: app/templates/settings.html
+msgid "Portrait, inverted (270°)"
+msgstr "Vertikala, inversigita (270°)"
+
+#: app/templates/settings.html
+msgid "Screen rotation"
+msgstr "Turnado de la ekrano"
+
+#: app/templates/settings.html
+msgid "Show splash screen"
+msgstr "Montri salutekranon"
+
+#: app/templates/settings.html
+msgid "Display the device's IP address on screen at boot."
+msgstr "Montri la IP-adreson de la aparato sur la ekrano ĉe starto."
+
+#: app/templates/settings.html
+msgid "Include default sample assets"
+msgstr "Inkluzivi defaŭltajn ekzemplajn enhaverojn"
+
+#: app/templates/settings.html
+msgid "Auto-add the bundled sample assets to a fresh playlist."
+msgstr ""
+"Aŭtomate aldoni la inkluzivitajn ekzemplajn enhaverojn al nova ludlisto."
+
+#: app/templates/settings.html
+msgid "Shuffle playlist"
+msgstr "Miksi ludliston"
+
+#: app/templates/settings.html
+msgid "Randomise the play order on every loop."
+msgstr "Hazardigi la ludordon en ĉiu ciklo."
+
+#: app/templates/settings.html
+msgid "Skip asset when it leaves the playlist"
+msgstr "Preterlasi enhaveron, kiam ĝi forlasas la ludliston"
+
+#: app/templates/settings.html
+msgid ""
+"Take an asset off the screen the moment it is disabled or its schedule ends, "
+"instead of letting it finish the rotation it already started. Deleted assets "
+"always come off immediately."
+msgstr ""
+"Forigi enhaveron de la ekrano tuj kiam ĝi estas malŝaltita aŭ ĝia horaro "
+"finiĝas, anstataŭ lasi ĝin fini la jam komencitan rondon. Forigitaj "
+"enhaveroj ĉiam malaperas tuj."
+
+#: app/templates/settings.html
+msgid "Prefer dark mode"
+msgstr "Preferi malhelan reĝimon"
+
+#: app/templates/settings.html
+msgid "Ask web page assets to render in dark mode where they support it."
+msgstr ""
+"Peti retpaĝajn enhaverojn montriĝi en malhela reĝimo, kie ili subtenas tion."
+
+#: app/templates/settings.html
+msgid "Use 24-hour clock"
+msgstr "Uzi 24-horan horloĝon"
+
+#: app/templates/settings.html
+msgid "Display times in 24-hour format across the UI."
+msgstr "Montri horojn en 24-hora formato tra la tuta interfaco."
+
+#: app/templates/settings.html
+msgid "Debug logging"
+msgstr "Sencimiga protokolado"
+
+#: app/templates/settings.html
+msgid "Verbose viewer logs. Leave off unless you're chasing a problem."
+msgstr ""
+"Detalaj protokoloj de la montrilo. Lasu malŝaltita, krom se vi serĉas "
+"problemon."
+
+#: app/templates/settings.html
+msgid "Verify SSL certificates"
+msgstr "Kontroli SSL-atestilojn"
+
+#: app/templates/settings.html
+msgid ""
+"Keep on. Turn off only to allow media or web pages served over HTTPS with a "
+"self-signed or untrusted certificate (e.g. an intranet host). Disables "
+"certificate checks device-wide."
+msgstr ""
+"Lasu ŝaltita. Malŝaltu nur por permesi aŭdvidaĵojn aŭ retpaĝojn servatajn "
+"per HTTPS kun memsubskribita aŭ nefidinda atestilo (ekz. intraneta "
+"gastiganto). Malŝaltas atestilajn kontrolojn en la tuta aparato."
+
+#: app/templates/settings.html
+msgid "Not secure"
+msgstr "Ne sekura"
+
+#: app/templates/settings.html
+msgid "Authentication"
+msgstr "Aŭtentigo"
+
+#: app/templates/settings.html
+msgid ""
+"Require a username and password for this web interface and its API. "
+"Recommended: while it's off, anyone who can reach this screen on the network "
+"can change it."
+msgstr ""
+"Postuli uzantnomon kaj pasvorton por ĉi tiu retinterfaco kaj ĝia API. "
+"Rekomendata: dum ĝi estas malŝaltita, ĉiu, kiu povas atingi ĉi tiun ekranon "
+"en la reto, povas ŝanĝi ĝin."
+
+#: app/templates/settings.html
+msgctxt "authentication method"
+msgid "Disabled"
+msgstr "Malŝaltita"
+
+#: app/templates/settings.html
+msgid "Basic auth"
+msgstr "Baza aŭtentigo"
+
+#: app/templates/settings.html
+msgctxt "authentication method"
+msgid "Method"
+msgstr "Metodo"
+
+#: app/templates/settings.html
+msgid "Current password"
+msgstr "Nuna pasvorto"
+
+#: app/templates/settings.html
+msgid "New password"
+msgstr "Nova pasvorto"
+
+#: app/templates/settings.html
+msgid "Confirm new password"
+msgstr "Konfirmu novan pasvorton"
+
+#: app/templates/settings.html
+msgid "Display schedule"
+msgstr "Ekrana horaro"
+
+#: app/templates/settings.html
+msgid ""
+"Switch the screen off outside opening hours. Compatible displays power down "
+"over HDMI-CEC, or Sharp/NEC, Samsung or LG display control. Other displays "
+"go black."
+msgstr ""
+"Malŝalti la ekranon ekster la malfermaj horoj. Kongruaj ekranoj malŝaltiĝas "
+"per HDMI-CEC aŭ per ekranregado de Sharp/NEC, Samsung aŭ LG. Aliaj ekranoj "
+"nigriĝas."
+
+#: app/templates/settings.html
+msgid "Enable schedule"
+msgstr "Ŝalti horaron"
+
+#: app/templates/settings.html
+msgid "Outside the hours below, the screen switches off."
+msgstr "Ekster la subaj horoj, la ekrano malŝaltiĝas."
+
+#: app/templates/settings.html
+msgid "Turn on at"
+msgstr "Ŝalti je"
+
+#: app/templates/settings.html
+msgid "Turn off at"
+msgstr "Malŝalti je"
+
+#: app/templates/settings.html
+msgid ""
+"Active days. An overnight schedule belongs to the day it starts — 18:00 to "
+"06:00 on Friday runs into Saturday morning."
+msgstr ""
+"Aktivaj tagoj. Tranokta horaro apartenas al la tago, en kiu ĝi komenciĝas — "
+"18:00 ĝis 06:00 vendrede daŭras ĝis sabata mateno."
+
+#: app/templates/settings.html
+msgid "Save settings"
+msgstr "Konservi agordojn"
+
+#: app/templates/settings.html
+msgid "Copy this player's assets to a Screenly cloud account."
+msgstr "Kopii la enhaverojn de ĉi tiu ludilo al Screenly-nubkonto."
+
+#: app/templates/settings.html
+msgid "Start migration"
+msgstr "Komenci migradon"
+
+#: app/templates/settings.html
+msgid "Import content"
+msgstr "Importi enhavon"
+
+#: app/templates/settings.html
+msgid "Bring media in from another digital signage platform."
+msgstr "Alporti aŭdvidaĵojn el alia platformo de cifereca signaĝo."
+
+#: app/templates/settings.html
+msgid "HTTPS certificate"
+msgstr "HTTPS-atestilo"
+
+#: app/templates/settings.html
+msgid "The certificate this player's web interface uses."
+msgstr "La atestilo, kiun uzas la retinterfaco de ĉi tiu ludilo."
+
+#: app/templates/settings.html
+msgid ""
+"It is using its own self-signed certificate, so browsers show a warning. "
+"Upload a certificate for a name that points at this player to remove the "
+"warning."
+msgstr ""
+"Ĝi uzas sian propran memsubskribitan atestilon, do retumiloj montras "
+"averton. Alŝutu atestilon por nomo, kiu montras al ĉi tiu ludilo, por forigi "
+"la averton."
+
+#: app/templates/settings.html
+msgid "It is using a certificate you uploaded."
+msgstr "Ĝi uzas atestilon, kiun vi alŝutis."
+
+#. Translators: keep the <code> command exactly as is
+#: app/templates/settings.html
+#, python-format
+msgid ""
+"It gets a Let's Encrypt certificate for %(domain)s, set up with <code>bin/"
+"enable_ssl.sh --domain</code>."
+msgstr ""
+"Ĝi ricevas Let's Encrypt-atestilon por %(domain)s, agorditan per <code>bin/"
+"enable_ssl.sh --domain</code>."
+
+#: app/templates/settings.html
+msgid "Revert to default"
+msgstr "Restarigi defaŭlton"
+
+#: app/templates/settings.html
+msgid "Upload certificate"
+msgstr "Alŝuti atestilon"
+
+#: app/templates/settings.html
+msgid "Self-signed"
+msgstr "Memsubskribita"
+
+#: app/templates/settings.html
+msgctxt "no certificate names"
+msgid "none"
+msgstr "neniu"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Names: %(names)s"
+msgstr "Nomoj: %(names)s"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Subject: %(subject)s"
+msgstr "Subjekto: %(subject)s"
+
+#: app/templates/settings.html
+msgid "Issued by: itself (self-signed)"
+msgstr "Eldonita de: si mem (memsubskribita)"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Issued by: %(issuer)s"
+msgstr "Eldonita de: %(issuer)s"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Expires: %(expires)s"
+msgstr "Eksvalidiĝas: %(expires)s"
+
+#: app/templates/settings.html
+msgid "Screen identity"
+msgstr "Ekrana identeco"
+
+#: app/templates/settings.html
+msgid ""
+"SHA-256 fingerprint of this player's own certificate. Other Anthias players "
+"use it to recognize this one. Uploading a web certificate never changes it."
+msgstr ""
+"SHA-256-fingrospuro de la propra atestilo de ĉi tiu ludilo. Aliaj Anthias-"
+"ludiloj uzas ĝin por rekoni ĉi tiun. Alŝuto de reta atestilo neniam ŝanĝas "
+"ĝin."
+
+#: app/templates/settings.html
+msgid ""
+"PEM files. The certificate may already include its chain; otherwise add the "
+"chain separately, leaf issuer first. The key must not be passphrase-"
+"protected."
+msgstr ""
+"PEM-dosieroj. La atestilo eble jam enhavas sian ĉenon; alie aldonu la ĉenon "
+"aparte, komencante per la eldoninto de la fina atestilo. La ŝlosilo ne estu "
+"protektita per pasfrazo."
+
+#: app/templates/settings.html
+msgid "Certificate"
+msgstr "Atestilo"
+
+#: app/templates/settings.html
+msgid "Private key"
+msgstr "Privata ŝlosilo"
+
+#: app/templates/settings.html
+msgid "Chain (optional)"
+msgstr "Ĉeno (nedeviga)"
+
+#: app/templates/settings.html
+msgid "Check &amp; install"
+msgstr "Kontroli &amp; instali"
+
+#: app/templates/settings.html
+msgid "Backup & restore"
+msgstr "Savkopio kaj restaŭro"
+
+#: app/templates/settings.html
+msgid ""
+"Download a tarball of your settings and asset metadata, or recover from one."
+msgstr ""
+"Elŝutu tar-arkivon de viaj agordoj kaj enhaveraj metadatumoj, aŭ restaŭru el "
+"unu."
+
+#: app/templates/settings.html
+msgid "Get backup"
+msgstr "Elŝuti savkopion"
+
+#: app/templates/settings.html
+msgid "Upload &amp; recover"
+msgstr "Alŝuti &amp; restaŭri"
+
+#: app/templates/settings.html
+msgid "Include this device's keys"
+msgstr "Inkluzivi la ŝlosilojn de ĉi tiu aparato"
+
+#: app/templates/settings.html
+msgid ""
+"Its certificate, the multi-screen CA and the key that protects stored "
+"tokens, encrypted with a password you choose. Restoring them on new hardware "
+"keeps your screens connected without joining again."
+msgstr ""
+"Ĝia atestilo, la plurekrana CA kaj la ŝlosilo, kiu protektas konservitajn "
+"ĵetonojn, ĉifritaj per pasvorto, kiun vi elektas. Restaŭrante ilin sur nova "
+"aparataro, viaj ekranoj restas konektitaj sen denova aliĝo."
+
+#: app/templates/settings.html
+msgid ""
+"Its certificate and the key that protects stored tokens, encrypted with a "
+"password you choose. Restoring them on new hardware keeps this device's "
+"identity."
+msgstr ""
+"Ĝia atestilo kaj la ŝlosilo, kiu protektas konservitajn ĵetonojn, ĉifritaj "
+"per pasvorto, kiun vi elektas. Restaŭrante ilin sur nova aparataro, ĉi tiu "
+"aparato konservas sian identecon."
+
+#: app/templates/settings.html
+msgid "Keep that backup safe: it can stand in for this device."
+msgstr "Gardu tiun savkopion sekure: ĝi povas anstataŭi ĉi tiun aparaton."
+
+#: app/templates/settings.html
+msgid "Your current sign-in password"
+msgstr "Via nuna ensaluta pasvorto"
+
+#: app/templates/settings.html
+msgid "Turn on authentication to export the device keys."
+msgstr "Ŝaltu aŭtentigon por eksporti la aparatajn ŝlosilojn."
+
+#: app/templates/settings.html
+msgid "Keys password (8+ characters)"
+msgstr "Pasvorto de ŝlosiloj (8+ signoj)"
+
+#: app/templates/settings.html
+msgid "Confirm keys password"
+msgstr "Konfirmu pasvorton de ŝlosiloj"
+
+#. Translators: the <strong> element is filled with the backup file name; keep its markup exactly as is
+#: app/templates/settings.html
+msgid "Restore <strong x-text=\"restoreFile\"></strong>?"
+msgstr "Ĉu restaŭri <strong x-text=\"restoreFile\"></strong>?"
+
+#: app/templates/settings.html
+msgid ""
+"This replaces this device's settings, schedule and content with the ones in "
+"the backup."
+msgstr ""
+"Tio anstataŭigas la agordojn, horaron kaj enhavon de ĉi tiu aparato per tiuj "
+"en la savkopio."
+
+#: app/templates/settings.html
+msgid "Keys password (only if the backup includes device keys)"
+msgstr "Pasvorto de ŝlosiloj (nur se la savkopio enhavas aparatajn ŝlosilojn)"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Restore"
+msgstr "Restaŭri"
+
+#: app/templates/settings.html
+msgid "System controls"
+msgstr "Sistemaj regiloj"
+
+#: app/templates/settings.html
+msgid "Reboot or power down the device. Both prompt for confirmation."
+msgstr "Restartigu aŭ malŝaltu la aparaton. Ambaŭ petas konfirmon."
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Reboot"
+msgstr "Restartigi"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Shutdown"
+msgstr "Malŝalti"
+
+#: app/templates/settings.html
+msgid "Reboot device?"
+msgstr "Ĉu restartigi la aparaton?"
+
+#: app/templates/settings.html
+msgid "Shut down device?"
+msgstr "Ĉu malŝalti la aparaton?"
+
+#: app/templates/settings.html
+msgid "The device will reboot now. The screen will go dark for about a minute."
+msgstr ""
+"La aparato nun restartiĝos. La ekrano mallumiĝos dum ĉirkaŭ unu minuto."
+
+#: app/templates/settings.html
+msgid ""
+"The device will power off now. You may need to unplug and replug to bring it "
+"back up."
+msgstr ""
+"La aparato nun malŝaltiĝos. Eble vi devos malkonekti kaj rekonekti la "
+"kurentkablon por relanĉi ĝin."
+
+#: app/templates/settings.html
+msgid "Reboot now"
+msgstr "Restartigi nun"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Shut down"
+msgstr "Malŝalti"
+
+#: app/templates/settings.html
+msgid "Display power"
+msgstr "Ekrana ŝaltado"
+
+#: app/templates/settings.html
+msgid "Experimental feature"
+msgstr "Eksperimenta funkcio"
+
+#: app/templates/settings.html
+msgid "Experimental"
+msgstr "Eksperimenta"
+
+#: app/templates/settings.html
+msgid ""
+"Turn a compatible display on or off using HDMI-CEC, or Sharp/NEC, Samsung or "
+"LG display control. A message shows whether it worked."
+msgstr ""
+"Ŝaltu aŭ malŝaltu kongruan ekranon per HDMI-CEC, aŭ per ekranregado de Sharp/"
+"NEC, Samsung aŭ LG. Mesaĝo montras, ĉu tio sukcesis."
+
+#: app/templates/settings.html
+msgid "Turn display on"
+msgstr "Ŝalti ekranon"
+
+#: app/templates/settings.html
+msgid "Turn display off"
+msgstr "Malŝalti ekranon"
+
+#: app/templates/settings.html
+msgid "The last display check failed"
+msgstr "La lasta kontrolo de la ekrano malsukcesis"
+
+#: app/templates/settings.html
+msgid "Input, volume and channel"
+msgstr "Enigo, laŭteco kaj kanalo"
+
+#: app/templates/settings.html
+msgid ""
+"Switch the display to Anthias, or send volume and channel keys, over HDMI-"
+"CEC. Switching also turns the display on. Volume goes to a connected "
+"soundbar or AV receiver if there is one, otherwise to the display. Channel "
+"keys change the display's own TV channel, so they only work while it shows a "
+"TV broadcast. Some displays ignore these keys. A message shows whether each "
+"one worked."
+msgstr ""
+"Ŝanĝu la enigon de la ekrano al Anthias, aŭ sendu laŭtecajn kaj kanalajn "
+"klavojn, per HDMI-CEC. Ŝanĝo de enigo ankaŭ ŝaltas la ekranon. La laŭteco "
+"iras al konektita sonstango aŭ AV-ricevilo, se ekzistas, alie al la ekrano. "
+"Kanalaj klavoj ŝanĝas la propran televidkanalon de la ekrano, do ili "
+"funkcias nur dum ĝi montras televidelsendon. Iuj ekranoj ignoras tiujn "
+"klavojn. Mesaĝo montras, ĉu ĉiu sukcesis."
+
+#: app/templates/settings.html
+msgid ""
+"Turn the display's volume up or down one step, or mute and unmute it, over "
+"Sharp/NEC display control. A message shows whether each one worked."
+msgstr ""
+"Laŭtigu aŭ mallaŭtigu la ekranon je unu paŝo, aŭ silentigu kaj malsilentigu "
+"ĝin, per ekranregado de Sharp/NEC. Mesaĝo montras, ĉu ĉiu sukcesis."
+
+#: app/templates/settings.html
+msgid "Switch to Anthias"
+msgstr "Ŝanĝi al Anthias"
+
+#: app/templates/splash-page.html
+msgid "Welcome to Anthias"
+msgstr "Bonvenon al Anthias"
+
+#: app/templates/splash-page.html
+msgid "Detecting network…"
+msgstr "Detektado de reto…"
+
+#: app/templates/splash-page.html
+msgid ""
+"No network yet. If this screen can’t connect on its own, WiFi setup "
+"instructions will appear here shortly. You can also plug in an Ethernet "
+"cable."
+msgstr ""
+"Ankoraŭ neniu reto. Se ĉi tiu ekrano ne povas konektiĝi per si mem, "
+"instrukcioj pri WiFi-agordo baldaŭ aperos ĉi tie. Vi ankaŭ povas konekti "
+"Ethernet-kablon."
+
+#: app/templates/splash-page.html
+msgid "Ready to manage"
+msgstr "Preta por administrado"
+
+#: app/templates/splash-page.html
+msgid "Open this on your phone or laptop"
+msgstr "Malfermu ĉi tion per via telefono aŭ tekkomputilo"
+
+#: app/templates/splash-page.html
+msgid "Point a browser at one of the addresses below, or scan the QR code."
+msgstr "Malfermu unu el la subaj adresoj en retumilo, aŭ skanu la QR-kodon."
+
+#: app/templates/splash-page.html
+msgid "Scan to manage"
+msgstr "Skanu por administri"
+
+#: app/templates/system_info.html
+msgid "Live diagnostics for this player. Refresh the page to update."
+msgstr "Vivaj diagnozoj por ĉi tiu ludilo. Reŝargu la paĝon por ĝisdatigi."
+
+#: app/templates/system_info.html
+msgid "Live diagnostics"
+msgstr "Vivaj diagnozoj"
+
+#: app/templates/system_info.html
+msgid "CPU load, memory and storage updated each refresh."
+msgstr "CPU-ŝarĝo, memoro kaj konservejo ĝisdatigataj ĉe ĉiu reŝargo."
+
+#: app/templates/system_info.html
+msgid "Load Average"
+msgstr "Meza ŝarĝo"
+
+#: app/templates/system_info.html
+msgid "Trending up"
+msgstr "Kreskanta"
+
+#: app/templates/system_info.html
+msgid "Cooling off"
+msgstr "Malkreskanta"
+
+#: app/templates/system_info.html
+msgid "Steady"
+msgstr "Stabila"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(counter)s CPU · saturation at %(counter)s.0"
+msgid_plural "%(counter)s CPUs · saturation at %(counter)s.0"
+msgstr[0] "%(counter)s CPU · saturiĝo je %(counter)s.0"
+msgstr[1] "%(counter)s CPU-oj · saturiĝo je %(counter)s.0"
+
+#: app/templates/system_info.html
+msgid "Memory"
+msgstr "Memoro"
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Memory: %(used)s MiB used, %(cache)s MiB cache, %(free)s MiB free of "
+"%(total)s MiB total"
+msgstr ""
+"Memoro: %(used)s MiB uzataj, %(cache)s MiB kaŝmemoro, %(free)s MiB liberaj "
+"el %(total)s MiB entute"
+
+#: app/templates/system_info.html
+msgid "MiB total"
+msgstr "MiB entute"
+
+#: app/templates/system_info.html
+msgctxt "memory or disk space"
+msgid "Used"
+msgstr "Uzata"
+
+#: app/templates/system_info.html
+msgid "Buffers / cache"
+msgstr "Bufroj / kaŝmemoro"
+
+#: app/templates/system_info.html
+msgctxt "memory or disk space"
+msgid "Free"
+msgstr "Libera"
+
+#: app/templates/system_info.html
+msgid "Available"
+msgstr "Disponebla"
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"<strong>Low-RAM mode:</strong> Chromium low-memory profile for web pages, "
+"1080p upload cap on video. Engages below %(threshold)s MiB MemTotal."
+msgstr ""
+"<strong>Malmulta-RAM-reĝimo:</strong> malmulta-memora profilo de Chromium "
+"por retpaĝoj, 1080p-limo por alŝutitaj videoj. Aktiviĝas sub %(threshold)s "
+"MiB MemTotal."
+
+#: app/templates/system_info.html
+msgid "Uptime"
+msgstr "Funkcitempo"
+
+#: app/templates/system_info.html
+msgid "Device time"
+msgstr "Aparata horo"
+
+#: app/templates/system_info.html
+msgid "Disk"
+msgstr "Disko"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Disk: %(used)s used of %(total)s total (%(pct)s%%)"
+msgstr "Disko: %(used)s uzataj el %(total)s entute (%(pct)s%%)"
+
+#: app/templates/system_info.html
+msgctxt "disk size"
+msgid "total"
+msgstr "entute"
+
+#: app/templates/system_info.html
+msgid "Memory card"
+msgstr "Memorkarto"
+
+#: app/templates/system_info.html
+msgid "Built-in storage"
+msgstr "Enkonstruita konservejo"
+
+#: app/templates/system_info.html
+msgid "Storage health"
+msgstr "Stato de konservejo"
+
+#: app/templates/system_info.html
+msgid "Not checked"
+msgstr "Ne kontrolita"
+
+#: app/templates/system_info.html
+msgid ""
+"Anthias couldn't work out which storage it's running from, so storage "
+"problems can't be detected here."
+msgstr ""
+"Anthias ne povis determini, el kiu konservejo ĝi funkcias, do problemoj de "
+"konservejo ne estas detekteblaj ĉi tie."
+
+#: app/templates/system_info.html
+msgid "Failing"
+msgstr "Fiaskanta"
+
+#: app/templates/system_info.html
+msgid "Switched to read-only, so nothing you change is being saved."
+msgstr ""
+"Ŝanĝiĝis al nurlega reĝimo, do nenio, kion vi ŝanĝas, estas konservata."
+
+#. Translators: when is a relative time, e.g. "5 minutes ago"
+#: app/templates/system_info.html
+#, python-format
+msgid "A test write failed %(when)s."
+msgstr "Prova skribo malsukcesis %(when)s."
+
+#: app/templates/system_info.html
+msgid "A test write failed."
+msgstr "Prova skribo malsukcesis."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error since this player last restarted."
+msgid_plural "%(errors)s storage errors since this player last restarted."
+msgstr[0] ""
+"%(errors)s eraro de konservejo ekde la lasta restartigo de ĉi tiu ludilo."
+msgstr[1] ""
+"%(errors)s eraroj de konservejo ekde la lasta restartigo de ĉi tiu ludilo."
+
+#: app/templates/system_info.html
+msgid "A storage error since this player last restarted."
+msgstr "Eraro de konservejo ekde la lasta restartigo de ĉi tiu ludilo."
+
+#: app/templates/system_info.html
+msgid "Replace it and see the warning at the top of the page."
+msgstr "Anstataŭigu ĝin kaj vidu la averton supre de la paĝo."
+
+#: app/templates/system_info.html
+msgid "Out of space"
+msgstr "Mankas spaco"
+
+#: app/templates/system_info.html
+msgid ""
+"Writes are failing because the drive is full. Remove content you no longer "
+"need from the Schedule page."
+msgstr ""
+"Skriboj malsukcesas, ĉar la disko estas plena. Forigu enhavon, kiun vi ne "
+"plu bezonas, el la paĝo Horaro."
+
+#: app/templates/system_info.html
+msgid "Bad blocks"
+msgstr "Difektitaj blokoj"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(blocks)s block gone bad."
+msgid_plural "%(blocks)s blocks gone bad."
+msgstr[0] "%(blocks)s bloko difektiĝis."
+msgstr[1] "%(blocks)s blokoj difektiĝis."
+
+#: app/templates/system_info.html
+msgid ""
+"Saving still works, but they don't heal and they usually keep appearing. "
+"Plan a replacement."
+msgstr ""
+"Konservado ankoraŭ funkcias, sed ili ne resaniĝas kaj kutime daŭre aperas. "
+"Planu anstataŭigon."
+
+#: app/templates/system_info.html
+msgid "Wearing out"
+msgstr "Eluziĝanta"
+
+#: app/templates/system_info.html
+msgid "The drive reports it is near the end of its rated write life."
+msgstr ""
+"La disko raportas, ke ĝi proksimas al la fino de sia taksita skribvivo."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(pct)s%% of the rated write life used."
+msgstr "%(pct)s%% de la taksita skribvivo uzita."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Up to %(pct)s%% of the rated write life used."
+msgstr "Ĝis %(pct)s%% de la taksita skribvivo uzita."
+
+#: app/templates/system_info.html
+msgid "Working normally today; plan a replacement."
+msgstr "Hodiaŭ funkcias normale; planu anstataŭigon."
+
+#: app/templates/system_info.html
+msgid "Errors recorded"
+msgstr "Registritaj eraroj"
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error recorded, most recently %(last_error)s."
+msgid_plural ""
+"%(errors)s storage errors recorded, most recently %(last_error)s."
+msgstr[0] ""
+"%(errors)s eraro de konservejo registrita, plej lastatempe %(last_error)s."
+msgstr[1] ""
+"%(errors)s eraroj de konservejo registritaj, plej lastatempe %(last_error)s."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error recorded."
+msgid_plural "%(errors)s storage errors recorded."
+msgstr[0] "%(errors)s eraro de konservejo registrita."
+msgstr[1] "%(errors)s eraroj de konservejo registritaj."
+
+#: app/templates/system_info.html
+msgid "Saving works right now, but these don't happen on healthy storage."
+msgstr "Konservado nun funkcias, sed tiaj eraroj ne okazas ĉe sana konservejo."
+
+#: app/templates/system_info.html
+msgctxt "health status"
+msgid "OK"
+msgstr "Bone"
+
+#: app/templates/system_info.html
+msgid "No storage errors recorded, and the last write test passed."
+msgstr ""
+"Neniuj eraroj de konservejo registritaj, kaj la lasta skribprovo sukcesis."
+
+#: app/templates/system_info.html
+msgid "No storage errors recorded."
+msgstr "Neniuj eraroj de konservejo registritaj."
+
+#: app/templates/system_info.html
+msgid "This filesystem keeps no error counter, and the last write test passed."
+msgstr ""
+"Ĉi tiu dosiersistemo ne havas erarnombrilon, kaj la lasta skribprovo "
+"sukcesis."
+
+#: app/templates/system_info.html
+msgid "This filesystem keeps no error counter."
+msgstr "Ĉi tiu dosiersistemo ne havas erarnombrilon."
+
+#: app/templates/system_info.html
+msgid "Device"
+msgstr "Aparato"
+
+#: app/templates/system_info.html
+msgid "Vendor id"
+msgstr "Vendista identigilo"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(vendor_id)s (unlisted)"
+msgstr "%(vendor_id)s (nelistigita)"
+
+#: app/templates/system_info.html
+msgid "Filesystem"
+msgstr "Dosiersistemo"
+
+#. Translators: e.g. "ext4 on /dev/mmcblk0p2"
+#: app/templates/system_info.html
+#, python-format
+msgid "%(fstype)s on %(device)s"
+msgstr "%(fstype)s sur %(device)s"
+
+#: app/templates/system_info.html
+msgid "ext4 errors"
+msgstr "ext4-eraroj"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "last in %(function)s"
+msgstr "laste en %(function)s"
+
+#: app/templates/system_info.html
+msgid "Written"
+msgstr "Skribita"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(written)s lifetime"
+msgstr "%(written)s dumvive"
+
+#: app/templates/system_info.html
+msgid "Write test"
+msgstr "Skribprovo"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "passed"
+msgstr "sukcesis"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "failed"
+msgstr "malsukcesis"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "not run"
+msgstr "ne rulita"
+
+#: app/templates/system_info.html
+msgctxt "SMART test result"
+msgid "FAILED"
+msgstr "MALSUKCESIS"
+
+#: app/templates/system_info.html
+msgctxt "SMART test result"
+msgid "unavailable"
+msgstr "nedisponebla"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s reallocated"
+msgstr "%(n)s reasignitaj"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s pending"
+msgstr "%(n)s atendantaj"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s media errors"
+msgstr "%(n)s datumportilaj eraroj"
+
+#: app/templates/system_info.html
+msgid "Wear"
+msgstr "Eluziĝo"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(pct)s%% of rated life"
+msgstr "%(pct)s%% de la taksita vivo"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "up to %(pct)s%% of rated life (approximate)"
+msgstr "ĝis %(pct)s%% de la taksita vivo (proksimume)"
+
+#: app/templates/system_info.html
+msgid ""
+"The error count lives in the filesystem superblock and survives reboots, so "
+"it is cleared only by a repair or a reformat."
+msgstr ""
+"La erarnombro troviĝas en la superbloko de la dosiersistemo kaj travivas "
+"restartigojn, do nur riparo aŭ reformatado nuligas ĝin."
+
+#: app/templates/system_info.html
+msgid "Display &amp; hardware"
+msgstr "Ekrano &amp; aparataro"
+
+#: app/templates/system_info.html
+msgid "What this player is rendering to and what it's running on."
+msgstr "Al kio ĉi tiu ludilo bildigas kaj sur kio ĝi funkcias."
+
+#: app/templates/system_info.html
+msgid "Device model"
+msgstr "Aparata modelo"
+
+#: app/templates/system_info.html
+msgid "Power supply"
+msgstr "Elektroprovizo"
+
+#: app/templates/system_info.html
+msgid "Not monitored"
+msgstr "Ne monitorata"
+
+#: app/templates/system_info.html
+msgid ""
+"This device has no power sensor Anthias can read, so power problems can't be "
+"detected here."
+msgstr ""
+"Ĉi tiu aparato ne havas elektran sensilon legeblan de Anthias, do elektraj "
+"problemoj ne estas detekteblaj ĉi tie."
+
+#: app/templates/system_info.html
+msgid "Not enough power"
+msgstr "Nesufiĉa elektro"
+
+#: app/templates/system_info.html
+msgid "Happening right now."
+msgstr "Okazas ĝuste nun."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "First seen %(first_seen)s."
+msgstr "Unue vidita %(first_seen)s."
+
+#: app/templates/system_info.html
+msgid ""
+"Fit the official Raspberry Pi power supply for this model. See the warning "
+"at the top of the page."
+msgstr ""
+"Uzu la oficialan Raspberry Pi-elektroprovizilon por ĉi tiu modelo. Vidu la "
+"averton supre de la paĝo."
+
+#: app/templates/system_info.html
+msgid "Dropped earlier"
+msgstr "Falis antaŭe"
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Power dropped too low %(times)s time since the last restart, most recently "
+"%(last_seen)s."
+msgid_plural ""
+"Power dropped too low %(times)s times since the last restart, most recently "
+"%(last_seen)s."
+msgstr[0] ""
+"La tensio falis tro malalten %(times)s fojon ekde la lasta restartigo, plej "
+"lastatempe %(last_seen)s."
+msgstr[1] ""
+"La tensio falis tro malalten %(times)s fojojn ekde la lasta restartigo, plej "
+"lastatempe %(last_seen)s."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Power dropped too low %(times)s time since the last restart."
+msgid_plural "Power dropped too low %(times)s times since the last restart."
+msgstr[0] ""
+"La tensio falis tro malalten %(times)s fojon ekde la lasta restartigo."
+msgstr[1] ""
+"La tensio falis tro malalten %(times)s fojojn ekde la lasta restartigo."
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Power dropped too low once since the last restart, most recently "
+"%(last_seen)s."
+msgstr ""
+"La tensio falis tro malalten unufoje ekde la lasta restartigo, plej "
+"lastatempe %(last_seen)s."
+
+#: app/templates/system_info.html
+msgid "Power dropped too low once since the last restart."
+msgstr "La tensio falis tro malalten unufoje ekde la lasta restartigo."
+
+#: app/templates/system_info.html
+msgid "It's steady now."
+msgstr "Nun ĝi estas stabila."
+
+#: app/templates/system_info.html
+msgid "No power problems since this player last restarted."
+msgstr "Neniuj elektraj problemoj ekde la lasta restartigo de ĉi tiu ludilo."
+
+#: app/templates/system_info.html
+msgid "Sensor"
+msgstr "Sensilo"
+
+#: app/templates/system_info.html
+msgid "Polled"
+msgstr "Kontrolata"
+
+#: app/templates/system_info.html
+msgid "every 2 s by the firmware"
+msgstr "ĉiujn 2 s de la mikroprogramaro"
+
+#: app/templates/system_info.html
+msgid "Dips"
+msgstr "Faloj"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(count)s since restart"
+msgstr "%(count)s ekde restartigo"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "first %(first_seen)s"
+msgstr "unue %(first_seen)s"
+
+#: app/templates/system_info.html
+msgid "Most recent"
+msgstr "Plej lasta"
+
+#: app/templates/system_info.html
+msgid ""
+"The count resets when the device restarts, because the kernel keeps no "
+"record of it across a reboot."
+msgstr ""
+"La nombro nuliĝas kiam la aparato restartiĝas, ĉar la kerno ne konservas ĝin "
+"trans restartigo."
+
+#: app/templates/system_info.html
+msgid "Resolution"
+msgstr "Distingivo"
+
+#: app/templates/system_info.html
+msgid "Reported by viewer"
+msgstr "Raportita de la montrilo"
+
+#: app/templates/system_info.html
+msgid "Configured (no viewer report yet)"
+msgstr "Agordita (ankoraŭ neniu raporto de la montrilo)"
+
+#: app/templates/system_info.html
+msgid "Display Power"
+msgstr "Ekrana ŝaltado"
+
+#: app/templates/system_info.html
+msgctxt "display power state unknown"
+msgid "None"
+msgstr "Nekonata"
+
+#: app/templates/system_info.html
+msgid "Display health"
+msgstr "Stato de ekrano"
+
+#: app/templates/system_info.html
+msgid "Reported by the Sharp/NEC display itself, refreshed every five minutes."
+msgstr "Raportita de la Sharp/NEC-ekrano mem, ĝisdatigata ĉiujn kvin minutojn."
+
+#: app/templates/system_info.html
+msgid "Reported by the Sharp/NEC display itself."
+msgstr "Raportita de la Sharp/NEC-ekrano mem."
+
+#. Translators: keep the <span> and <i> markup exactly as is; only translate the words
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Temperature: <span class=\"app-badge app-badge--success\" data-health-"
+"state=\"ok\"><i class=\"ti ti-circle-check\" aria-hidden=\"true\"></i>OK</"
+"span> below %(warn)s °C, <span class=\"app-badge app-badge--warning\" data-"
+"health-state=\"warn\"><i class=\"ti ti-alert-triangle\" aria-"
+"hidden=\"true\"></i>Warning</span> from %(warn)s °C, <span class=\"app-badge "
+"app-badge--danger\" data-health-state=\"fail\"><i class=\"ti ti-alert-"
+"octagon\" aria-hidden=\"true\"></i>Failure</span> from %(fail)s °C."
+msgstr ""
+"Temperaturo: <span class=\"app-badge app-badge--success\" data-health-"
+"state=\"ok\"><i class=\"ti ti-circle-check\" aria-hidden=\"true\"></i>Bone</"
+"span> sub %(warn)s °C, <span class=\"app-badge app-badge--warning\" data-"
+"health-state=\"warn\"><i class=\"ti ti-alert-triangle\" aria-"
+"hidden=\"true\"></i>Averto</span> de %(warn)s °C, <span class=\"app-badge "
+"app-badge--danger\" data-health-state=\"fail\"><i class=\"ti ti-alert-"
+"octagon\" aria-hidden=\"true\"></i>Fiasko</span> de %(fail)s °C."
+
+#: app/templates/system_info.html
+msgid ""
+"A fault the display reports itself (temperature, fan or other) overrides the "
+"readings."
+msgstr ""
+"Fiasko, kiun la ekrano mem raportas (temperaturo, ventolilo aŭ alia), "
+"superregas la mezurojn."
+
+#: app/templates/system_info.html
+msgid "No report from the display."
+msgstr "Neniu raporto de la ekrano."
+
+#: app/templates/system_info.html
+msgid "Waiting for the first report from the display."
+msgstr "Atendante la unuan raporton de la ekrano."
+
+#: app/templates/system_info.html
+msgid "Identity"
+msgstr "Identeco"
+
+#: app/templates/system_info.html
+msgid "Anthias build and host network identifiers."
+msgstr "Anthias-versio kaj retaj identigiloj de la gastiganto."
+
+#: app/templates/system_info.html
+msgid "Anthias version"
+msgstr "Versio de Anthias"
+
+#: app/templates/system_info.html
+msgid "A newer release is available"
+msgstr "Pli nova eldono disponeblas"
+
+#: app/templates/system_info.html
+msgid "Update available"
+msgstr "Ĝisdatigo disponeblas"
+
+#: app/templates/system_info.html
+msgid "MAC address"
+msgstr "MAC-adreso"
+
+#: app/templatetags/asset_filters.py
+msgid "Everyday"
+msgstr "Ĉiutage"
+
+#: app/templatetags/asset_filters.py
+msgid "No window"
+msgstr "Sen tempofenestro"
+
+#: app/templatetags/asset_filters.py
+msgid "Starts soon"
+msgstr "Komenciĝos baldaŭ"
+
+#. Translators: %(when)s is e.g. "in 3 days".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Starts %(when)s"
+msgstr "Komenciĝos %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "Just ended"
+msgstr "Ĵus finiĝis"
+
+#. Translators: %(when)s is e.g. "2 days ago".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Ended %(when)s"
+msgstr "Finiĝis %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "Scheduled · off-window now"
+msgstr "Planita · nun ekster tempofenestro"
+
+#: app/templatetags/asset_filters.py
+msgid "Live · open-ended"
+msgstr "Aktiva · senlima"
+
+#. Translators: %(when)s is e.g. "in 3 days".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Live · ends %(when)s"
+msgstr "Aktiva · finiĝos %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "now"
+msgstr "nun"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d day"
+msgid_plural "%(count)d days"
+msgstr[0] "%(count)d tago"
+msgstr[1] "%(count)d tagoj"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d month"
+msgid_plural "%(count)d months"
+msgstr[0] "%(count)d monato"
+msgstr[1] "%(count)d monatoj"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d year"
+msgid_plural "%(count)d years"
+msgstr[0] "%(count)d jaro"
+msgstr[1] "%(count)d jaroj"
+
+#. Translators: %(time)s is e.g. "3 days" or "5h".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "in %(time)s"
+msgstr "post %(time)s"
+
+#. Translators: %(time)s is e.g. "3 days" or "5h".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(time)s ago"
+msgstr "antaŭ %(time)s"
+
+#: app/views.py
+msgid "Malformed upload id. Please try again."
+msgstr "Misformita alŝuta identigilo. Bonvolu reprovi."
+
+#: app/views.py
+msgid "Malformed upload range. Please try again."
+msgstr "Misformita alŝuta intervalo. Bonvolu reprovi."
+
+#: app/views.py
+msgid "Cannot upload an empty file in chunks. Please try again."
+msgstr "Ne eblas alŝuti malplenan dosieron popece. Bonvolu reprovi."
+
+#: app/views.py
+msgid "Invalid upload range. Please try again."
+msgstr "Nevalida alŝuta intervalo. Bonvolu reprovi."
+
+#: app/views.py
+msgid "Upload chunk did not match its range. Please try again."
+msgstr "Alŝuta peco ne kongruis kun sia intervalo. Bonvolu reprovi."
+
+#: app/views.py
+msgid ""
+"This upload could not be resumed. Check whether it already appears in the "
+"asset list before uploading it again."
+msgstr ""
+"Ĉi tiu alŝuto ne povis esti daŭrigita. Kontrolu, ĉu ĝi jam aperas en la "
+"listo de enhaveroj, antaŭ ol alŝuti ĝin denove."
+
+#: app/views.py
+msgid "RTMP streams are not supported. Use an RTSP, HLS, or DASH URL instead."
+msgstr "RTMP-fluoj ne estas subtenataj. Uzu anstataŭe RTSP-, HLS- aŭ DASH-URL."
+
+#: app/views.py
+msgid "Invalid URL."
+msgstr "Nevalida URL."
+
+#: app/views.py
+msgid "Downloading YouTube video…"
+msgstr "Elŝutado de YouTube-video…"
+
+#: app/views.py
+msgid "Asset added"
+msgstr "Enhavero aldonita"
+
+#: app/views.py
+msgid "Could not add app — invalid app data."
+msgstr "Ne eblis aldoni aplikaĵon — nevalidaj aplikaĵaj datumoj."
+
+#: app/views.py
+msgid "That app is not from a recognised app store."
+msgstr "Tiu aplikaĵo ne venas el agnoskita aplikaĵa vendejo."
+
+#: app/views.py
+msgid "App added"
+msgstr "Aplikaĵo aldonita"
+
+#: app/views.py
+msgid "No file uploaded."
+msgstr "Neniu dosiero alŝutita."
+
+#: app/views.py
+msgid "Invalid file type. Expected image or video."
+msgstr "Nevalida dosiertipo. Atendis bildon aŭ videon."
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — reading metadata…"
+msgstr "Alŝutis %(name)s — legado de metadatumoj…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — converting image…"
+msgstr "%(name)s alŝutita — konvertado de bildo…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s"
+msgstr "%(name)s alŝutita"
+
+#: app/views.py
+msgid "Could not read the start/end date — not saved"
+msgstr "Ne eblis legi la komencan/finan daton — ne konservita"
+
+#: app/views.py
+msgid "Could not read the play from/until times — not saved"
+msgstr "Ne eblis legi la ludtempojn ekde/ĝis — ne konservita"
+
+#: app/views.py
+msgid "Set both play from and until times, or clear both — not saved"
+msgstr "Agordu ambaŭ ludtempojn ekde kaj ĝis, aŭ vakigu ambaŭ — ne konservita"
+
+#: app/views.py
+msgid "That app URL is not from a recognised app store — not saved"
+msgstr "Tiu aplikaĵa URL ne venas el konata aplikaĵa vendejo — ne konservita"
+
+#: app/views.py
+msgid "Changes saved"
+msgstr "Ŝanĝoj konservitaj"
+
+#: app/views.py
+msgid "Asset enabled"
+msgstr "Enhavero ŝaltita"
+
+#: app/views.py
+msgid "Asset disabled"
+msgstr "Enhavero malŝaltita"
+
+#: app/views.py
+msgid "Asset deleted"
+msgstr "Enhavero forigita"
+
+#: app/views.py
+msgid "Unknown bulk action"
+msgstr "Nekonata amasa ago"
+
+#: app/views.py
+msgid "No assets selected"
+msgstr "Neniu enhavero elektita"
+
+#: app/views.py
+msgid "No matching assets to delete"
+msgstr "Neniuj kongruaj enhaveroj por forigi"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset deleted"
+msgid_plural "%(count)d assets deleted"
+msgstr[0] "%(count)d enhavero forigita"
+msgstr[1] "%(count)d enhaveroj forigitaj"
+
+#: app/views.py
+msgid "No matching assets selected"
+msgstr "Neniuj kongruaj enhaveroj elektitaj"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset enabled"
+msgid_plural "%(count)d assets enabled"
+msgstr[0] "%(count)d enhavero ŝaltita"
+msgstr[1] "%(count)d enhaveroj ŝaltitaj"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset disabled"
+msgid_plural "%(count)d assets disabled"
+msgstr[0] "%(count)d enhavero malŝaltita"
+msgstr[1] "%(count)d enhaveroj malŝaltitaj"
+
+#: app/views.py
+msgid "Nothing to change — pick a field to edit"
+msgstr "Nenio por ŝanĝi — elektu kampon por redakti"
+
+#: app/views.py
+msgid "Could not read the start/end date — nothing changed"
+msgstr "Ne eblis legi la komencan/finan daton — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Enter a duration — nothing changed"
+msgstr "Enigu daŭron — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Duration must be a number — nothing changed"
+msgstr "Daŭro devas esti nombro — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Duration must be zero or more — nothing changed"
+msgstr "Daŭro devas esti nulo aŭ pli — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Could not read the play from/until times — nothing changed"
+msgstr "Ne eblis legi la ludtempojn ekde/ĝis — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Set both play from and until times, or clear both — nothing changed"
+msgstr "Agordu ambaŭ ludtempojn ekde kaj ĝis, aŭ vakigu ambaŭ — nenio ŝanĝita"
+
+#: app/views.py
+msgid "Duration applies to images and web pages only — nothing changed"
+msgstr "Daŭro validas nur por bildoj kaj retpaĝoj — nenio ŝanĝita"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset updated"
+msgid_plural "%(count)d assets updated"
+msgstr[0] "%(count)d enhavero ĝisdatigita"
+msgstr[1] "%(count)d enhaveroj ĝisdatigitaj"
+
+#: app/views.py
+#, python-format
+msgid "Ignored invalid display schedule time: %(time)s"
+msgstr "Ignoris nevalidan tempon de ekrana horaro: %(time)s"
+
+#: app/views.py lib/web_certificate.py
+msgid "The certificate file is too large."
+msgstr "La atestila dosiero estas tro granda."
+
+#: app/views.py lib/web_certificate.py
+msgid "The private key file is too large."
+msgstr "La dosiero de privata ŝlosilo estas tro granda."
+
+#: app/views.py lib/web_certificate.py
+msgid "The chain file is too large."
+msgstr "La ĉena dosiero estas tro granda."
+
+#: app/views.py
+msgid "Choose both a certificate and its private key."
+msgstr "Elektu kaj atestilon kaj ĝian privatan ŝlosilon."
+
+#: app/views.py
+msgid "The web server rejected this certificate; nothing was changed."
+msgstr "La retservilo rifuzis ĉi tiun atestilon; nenio estis ŝanĝita."
+
+#: app/views.py
+msgid "The web server is not reachable right now; nothing was changed."
+msgstr "La retservilo nun ne estas atingebla; nenio estis ŝanĝita."
+
+#: app/views.py
+#, python-format
+msgid ""
+"Certificate for %(name)s installed. It expires on %(date)s. Reload the page "
+"to see it."
+msgstr ""
+"Atestilo por %(name)s instalita. Ĝi eksvalidiĝos je %(date)s. Reŝargu la "
+"paĝon por vidi ĝin."
+
+#: app/views.py
+msgid "Could not switch back to the default certificate; nothing was changed."
+msgstr "Ne eblis reveni al la defaŭlta atestilo; nenio estis ŝanĝita."
+
+#: app/views.py
+msgid "Switched back to the screen's own certificate."
+msgstr "Revenis al la propra atestilo de la ekrano."
+
+#: app/views.py
+msgid "That token was already revoked."
+msgstr "Tiu ĵetono jam estis revokita."
+
+#: app/views.py
+msgid ""
+"Turn on authentication first: a controller holds access to every screen it "
+"manages."
+msgstr ""
+"Unue ŝaltu aŭtentigon: regilo havas aliron al ĉiu ekrano, kiun ĝi "
+"administras."
+
+#: app/views.py
+msgid ""
+"This screen is managed by (or waiting to join) a controller, so it cannot be "
+"one. Leave management first."
+msgstr ""
+"Ĉi tiu ekrano estas administrata de regilo (aŭ atendas aliĝi al ĝi), do ĝi "
+"ne povas esti regilo. Unue forlasu la administradon."
+
+#: app/views.py
+msgid "This screen is now a controller. Add screens from here."
+msgstr "Ĉi tiu ekrano nun estas regilo. Aldonu ekranojn de ĉi tie."
+
+#: app/views.py
+msgid "This screen left management. Its web interface is back."
+msgstr "Ĉi tiu ekrano forlasis la administradon. Ĝia retinterfaco revenis."
+
+#: app/views.py
+#, python-format
+msgid "Unknown or unavailable timezone: %(timezone)s."
+msgstr "Nekonata aŭ nedisponebla horzono: %(timezone)s."
+
+#: app/views.py
+msgid "Controller mode was turned off: it needs authentication."
+msgstr "Regila reĝimo estis malŝaltita: ĝi bezonas aŭtentigon."
+
+#: app/views.py
+msgid "Settings were successfully saved."
+msgstr "Agordoj sukcese konservitaj."
+
+#: app/views.py
+msgid "Failed to save settings."
+msgstr "Malsukcesis konservi agordojn."
+
+#: app/views.py
+msgid ""
+"Backup not created: turn on authentication before exporting the device keys."
+msgstr ""
+"Savkopio ne kreita: ŝaltu aŭtentigon antaŭ ol eksporti la aparatajn "
+"ŝlosilojn."
+
+#: app/views.py
+msgid "Backup not created: the current password is incorrect."
+msgstr "Savkopio ne kreita: la nuna pasvorto estas malĝusta."
+
+#: app/views.py
+#, python-format
+msgid "Backup not created: %(reason)s"
+msgstr "Savkopio ne kreita: %(reason)s"
+
+#: app/views.py
+msgid "Recovery successful, including this device's keys."
+msgstr "Restaŭro sukcesis, inkluzive de la ŝlosiloj de ĉi tiu aparato."
+
+#: app/views.py
+msgid ""
+"Recovery successful. The backup also holds device keys, which were not "
+"restored: upload it again with its keys password to restore them."
+msgstr ""
+"Restaŭro sukcesis. La savkopio enhavas ankaŭ aparatajn ŝlosilojn, kiuj ne "
+"estis restaŭritaj: alŝutu ĝin denove kun ĝia ŝlosila pasvorto por restaŭri "
+"ilin."
+
+#: app/views.py
+msgid "Recovery successful."
+msgstr "Restaŭro sukcesis."
+
+#: app/views.py
+msgid "No backup file uploaded."
+msgstr "Neniu savkopia dosiero alŝutita."
+
+#: app/views.py
+msgid "Incorrect file extension."
+msgstr "Malĝusta dosiersufikso."
+
+#: app/views.py
+#, python-format
+msgid "Nothing was restored: %(reason)s"
+msgstr "Nenio estis restaŭrita: %(reason)s"
+
+#: app/views.py
+msgid "Invalid backup archive."
+msgstr "Nevalida savkopia arkivo."
+
+#: app/views.py
+msgid "Reboot has started successfully."
+msgstr "Restartigo sukcese komenciĝis."
+
+#: app/views.py
+msgid ""
+"Device shutdown has started successfully. Soon you will be able to unplug "
+"the power from your Raspberry Pi."
+msgstr ""
+"Malŝaltado de la aparato sukcese komenciĝis. Baldaŭ vi povos malkonekti la "
+"elektron de via Raspberry Pi."
+
+#: app/views.py
+msgid "Display control settings were saved."
+msgstr "Agordoj de ekranregado estis konservitaj."
+
+#: app/views.py
+msgid "Invalid display state."
+msgstr "Nevalida ekrana stato."
+
+#: app/views.py
+msgid "Invalid action."
+msgstr "Nevalida ago."
+
+#: app/views.py
+msgid "Invalid username or password"
+msgstr "Nevalida uzantnomo aŭ pasvorto"
+
+#: controller/service.py
+msgid "Display on"
+msgstr "Ŝalti ekranon"
+
+#: controller/service.py
+msgid "Display off"
+msgstr "Malŝalti ekranon"
+
+#: controller/service.py
+msgid "Reboot"
+msgstr "Restartigi"
+
+#: controller/templates/controller/_activity.html
+msgid "Activity"
+msgstr "Agado"
+
+#: controller/templates/controller/_activity.html
+#, python-format
+msgid "Latest %(count)s"
+msgstr "Lastaj %(count)s"
+
+#: controller/templates/controller/_activity.html
+#, python-format
+msgid "by %(actor)s"
+msgstr "de %(actor)s"
+
+#: controller/templates/controller/_activity.html
+msgid "Nothing yet. Joins, approvals, publishes and commands show up here."
+msgstr "Ankoraŭ nenio. Aliĝoj, aproboj, publikigoj kaj komandoj aperas ĉi tie."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Waiting for approval"
+msgstr "Atendas aprobon"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(counter)s waiting"
+msgid_plural "%(counter)s waiting"
+msgstr[0] "%(counter)s atendas"
+msgstr[1] "%(counter)s atendas"
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"Check that the code matches the one shown on the screen before you approve "
+"it. Requests expire after 24 hours."
+msgstr ""
+"Kontrolu, ke la kodo kongruas kun tiu montrata sur la ekrano, antaŭ ol "
+"aprobi ĝin. Petoj eksvalidiĝas post 24 horoj."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Screen"
+msgstr "Ekrano"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Check code"
+msgstr "Kontrola kodo"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "column heading: when the join request was made"
+msgid "Asked"
+msgstr "Petita"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Approve"
+msgstr "Aprobi"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Reject the request from %(name)s?"
+msgstr "Ĉu rifuzi la peton de %(name)s?"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Reject"
+msgstr "Rifuzi"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Add your first screen"
+msgstr "Aldonu vian unuan ekranon"
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"On the screen, open <strong>Settings</strong> and turn on "
+"<strong>Authentication</strong>."
+msgstr ""
+"Sur la ekrano, malfermu <strong>Agordoj</strong> kaj ŝaltu "
+"<strong>Aŭtentigo</strong>."
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"Under <strong>Multi-screen management</strong>, paste the <a href=\"#join-"
+"information\">join information</a> below and click <strong>Join controller</"
+"strong>."
+msgstr ""
+"Sub <strong>Plurekrana administrado</strong>, algluu la <a href=\"#join-"
+"information\">aliĝinformojn</a> sube kaj alklaku <strong>Aliĝi al regilo</"
+"strong>."
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"It shows up here. Check that its code matches the one on the screen, then "
+"approve it."
+msgstr ""
+"Ĝi aperas ĉi tie. Kontrolu, ke ĝia kodo kongruas kun tiu sur la ekrano, "
+"poste aprobu ĝin."
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(online_count)s of %(node_count)s online"
+msgstr "%(online_count)s el %(node_count)s enretaj"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(counter)s needs attention"
+msgid_plural "%(counter)s need attention"
+msgstr[0] "%(counter)s bezonas atenton"
+msgstr[1] "%(counter)s bezonas atenton"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Last publish"
+msgstr "Lasta publikigo"
+
+#: controller/templates/controller/_screens_table.html
+msgid "This screen"
+msgstr "Ĉi tiu ekrano"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Controller · the source of every publish"
+msgstr "Regilo · la fonto de ĉiu publikigo"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Online"
+msgstr "Enreta"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "badge: this screen is the publish source"
+msgid "Source"
+msgstr "Fonto"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Actions for this screen"
+msgstr "Agoj por ĉi tiu ekrano"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "menu button"
+msgid "More"
+msgstr "Pli"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Reboot this screen (the controller)?"
+msgstr "Ĉu restartigi ĉi tiun ekranon (la regilon)?"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Certificate %(fingerprint)s…"
+msgstr "Atestilo %(fingerprint)s…"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Last seen %(when)s"
+msgstr "Laste vidita %(when)s"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Never connected"
+msgstr "Neniam konektita"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid ""
+"Publish to %(name)s? Its playlist is replaced with this screen's, and assets "
+"added directly on it are removed."
+msgstr ""
+"Ĉu publikigi al %(name)s? Ĝia ludlisto estos anstataŭigita per tiu de ĉi tiu "
+"ekrano, kaj enhaveroj aldonitaj rekte sur ĝi estos forigitaj."
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "button"
+msgid "Publish"
+msgstr "Publikigi"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "More actions for %(name)s"
+msgstr "Pliaj agoj por %(name)s"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Reboot %(name)s?"
+msgstr "Ĉu restartigi %(name)s?"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid ""
+"Remove %(name)s? Its access is revoked and it keeps playing what it has."
+msgstr ""
+"Ĉu forigi %(name)s? Ĝia aliro estos revokita, kaj ĝi daŭre ludos tion, kion "
+"ĝi havas."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Remove"
+msgstr "Forigi"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Manage other Anthias screens from this one. Publishing makes every screen "
+"play this screen's schedule."
+msgstr ""
+"Administru aliajn Anthias-ekranojn de ĉi tiu. Publikigo igas ĉiun ekranon "
+"ludi la horaron de ĉi tiu ekrano."
+
+#: controller/templates/controller/screens.html
+msgid "Controller mode is off"
+msgstr "Regila reĝimo estas malŝaltita"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Turn on authentication, then choose <strong>Make this a controller</strong> "
+"under <strong>Settings → Multi-screen management</strong>. A controller "
+"holds access to every screen it manages, so it must not be open to everyone "
+"on the network."
+msgstr ""
+"Ŝaltu aŭtentigon, poste elektu <strong>Fari ĉi tion regilo</strong> sub "
+"<strong>Agordoj → Plurekrana administrado</strong>. Regilo havas aliron al "
+"ĉiu ekrano, kiun ĝi administras, do ĝi ne estu malfermita al ĉiuj en la reto."
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Choose <strong>Make this a controller</strong> under <strong>Settings → "
+"Multi-screen management</strong> to manage other screens from here."
+msgstr ""
+"Elektu <strong>Fari ĉi tion regilo</strong> sub <strong>Agordoj → Plurekrana "
+"administrado</strong> por administri aliajn ekranojn de ĉi tie."
+
+#: controller/templates/controller/screens.html
+msgid "Open settings"
+msgstr "Malfermi agordojn"
+
+#: controller/templates/controller/screens.html
+msgid "This controller's certificate authority is unusable"
+msgstr "La atestila aŭtoritato de ĉi tiu regilo estas neuzebla"
+
+#: controller/templates/controller/screens.html
+msgctxt "section heading"
+msgid "Publish"
+msgstr "Publikigo"
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid ""
+"Makes every screen's playlist match this screen's %(counter)s asset, "
+"including schedules and order. Assets added directly on a managed screen are "
+"removed. Unchanged files are not uploaded again."
+msgid_plural ""
+"Makes every screen's playlist match this screen's %(counter)s assets, "
+"including schedules and order. Assets added directly on a managed screen are "
+"removed. Unchanged files are not uploaded again."
+msgstr[0] ""
+"Igas la ludliston de ĉiu ekrano kongrui kun la %(counter)s enhavero de ĉi "
+"tiu ekrano, inkluzive de horaroj kaj ordo. Enhaveroj aldonitaj rekte sur "
+"administrata ekrano estas forigataj. Neŝanĝitaj dosieroj ne estas denove "
+"alŝutataj."
+msgstr[1] ""
+"Igas la ludliston de ĉiu ekrano kongrui kun la %(counter)s enhaveroj de ĉi "
+"tiu ekrano, inkluzive de horaroj kaj ordo. Enhaveroj aldonitaj rekte sur "
+"administrata ekrano estas forigataj. Neŝanĝitaj dosieroj ne estas denove "
+"alŝutataj."
+
+#. Translators: %(skipped)s is a comma-separated list of asset names.
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Not included right now: %(skipped)s."
+msgstr "Nuntempe ne inkluzivitaj: %(skipped)s."
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Publish to all %(counter)s screen?"
+msgid_plural "Publish to all %(counter)s screens?"
+msgstr[0] "Ĉu publikigi al la %(counter)s ekrano?"
+msgstr[1] "Ĉu publikigi al ĉiuj %(counter)s ekranoj?"
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid ""
+"Their playlists are replaced with this screen's %(counter)s asset, and "
+"assets added directly on them are removed."
+msgid_plural ""
+"Their playlists are replaced with this screen's %(counter)s assets, and "
+"assets added directly on them are removed."
+msgstr[0] ""
+"Iliaj ludlistoj estos anstataŭigitaj per la %(counter)s enhavero de ĉi tiu "
+"ekrano, kaj enhaveroj aldonitaj rekte sur ili estos forigitaj."
+msgstr[1] ""
+"Iliaj ludlistoj estos anstataŭigitaj per la %(counter)s enhaveroj de ĉi tiu "
+"ekrano, kaj enhaveroj aldonitaj rekte sur ili estos forigitaj."
+
+#: controller/templates/controller/screens.html
+msgid "Publish to all screens"
+msgstr "Publikigi al ĉiuj ekranoj"
+
+#: controller/templates/controller/screens.html
+msgid "Control all screens"
+msgstr "Regi ĉiujn ekranojn"
+
+#: controller/templates/controller/screens.html
+msgid "Check now"
+msgstr "Kontroli nun"
+
+#: controller/templates/controller/screens.html
+msgid "Reboot every managed screen? This screen is not rebooted."
+msgstr ""
+"Ĉu restartigi ĉiun administratan ekranon? Ĉi tiu ekrano ne estos "
+"restartigita."
+
+#: controller/templates/controller/screens.html
+msgid "Reboot all"
+msgstr "Restartigi ĉiujn"
+
+#: controller/templates/controller/screens.html
+msgid "Join information"
+msgstr "Aliĝinformoj"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"To add a screen, paste this into the screen's <strong>Settings → Multi-"
+"screen management</strong>. You can reuse it for any number of screens until "
+"it expires an hour after it was created (reload this page for new join "
+"information); each one still needs your approval here."
+msgstr ""
+"Por aldoni ekranon, algluu ĉi tion en <strong>Agordoj → Plurekrana "
+"administrado</strong> de la ekrano. Vi povas reuzi ĝin por iu ajn nombro da "
+"ekranoj, ĝis ĝi eksvalidiĝos unu horon post sia kreado (reŝargu ĉi tiun "
+"paĝon por novaj aliĝinformoj); ĉiu tamen bezonas vian aprobon ĉi tie."
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Valid until %(time)s (%(left)s left)."
+msgstr "Valida ĝis %(time)s (restas %(left)s)."
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Create new join information? The current one stops working for screens that "
+"have not joined yet."
+msgstr ""
+"Ĉu krei novajn aliĝinformojn? La nunaj ĉesos funkcii por ekranoj, kiuj "
+"ankoraŭ ne aliĝis."
+
+#: controller/templates/controller/screens.html
+msgid "Regenerate"
+msgstr "Regeneri"
+
+#: controller/views.py
+#, python-format
+msgid "Join information is not available yet. %(reason)s Check the server log."
+msgstr ""
+"Aliĝinformoj ankoraŭ ne disponeblas. %(reason)s Kontrolu la servilan "
+"protokolon."
+
+#: controller/views.py
+msgid "Controller mode is off."
+msgstr "Regila reĝimo estas malŝaltita."
+
+#: controller/views.py
+msgid "There are no screens to publish to."
+msgstr "Ne estas ekranoj, al kiuj publikigi."
+
+#: controller/views.py
+#, python-format
+msgid "Publishing to %(count)d screen. Progress shows in the table."
+msgid_plural "Publishing to %(count)d screens. Progress shows in the table."
+msgstr[0] "Publikigado al %(count)d ekrano. La progreso aperas en la tabelo."
+msgstr[1] "Publikigado al %(count)d ekranoj. La progreso aperas en la tabelo."
+
+#: controller/views.py
+msgid "Unknown command."
+msgstr "Nekonata komando."
+
+#: controller/views.py
+#, python-format
+msgid "This screen: %(result)s"
+msgstr "Ĉi tiu ekrano: %(result)s"
+
+#: controller/views.py
+msgid "There are no screens to send that to."
+msgstr "Ne estas ekranoj, al kiuj sendi tion."
+
+#: controller/views.py
+#, python-format
+msgid "%(command)s: sent to %(count)d screen. Results are in the activity log."
+msgid_plural ""
+"%(command)s: sent to %(count)d screens. Results are in the activity log."
+msgstr[0] ""
+"%(command)s: sendita al %(count)d ekrano. La rezultoj estas en la "
+"agadprotokolo."
+msgstr[1] ""
+"%(command)s: sendita al %(count)d ekranoj. La rezultoj estas en la "
+"agadprotokolo."
+
+#: controller/views.py
+msgid "Checking every screen now."
+msgstr "Kontrolado de ĉiuj ekranoj nun."
+
+#: controller/views.py
+#, python-format
+msgid "Could not remove %(name)s: %(reason)s"
+msgstr "Ne eblis forigi %(name)s: %(reason)s"
+
+#: controller/views.py
+#, python-format
+msgid "Removed %(name)s: %(detail)s."
+msgstr "Forigis %(name)s: %(detail)s."
+
+#: controller/views.py
+msgid ""
+"New join information created. Screens that already joined are not affected."
+msgstr ""
+"Novaj aliĝinformoj kreitaj. Ekranoj, kiuj jam aliĝis, ne estas tuŝitaj."
+
+#: controller/views.py
+#, python-format
+msgid "Could not approve %(name)s: %(reason)s"
+msgstr "Ne eblis aprobi %(name)s: %(reason)s"
+
+#: controller/views.py
+#, python-format
+msgid "%(name)s joined. You can publish to it now."
+msgstr "%(name)s aliĝis. Vi nun povas publikigi al ĝi."
+
+#: controller/views.py
+#, python-format
+msgid "Rejected the request from %(name)s."
+msgstr "Rifuzis la peton de %(name)s."
+
+#: lib/api_tokens.py
+msgid ""
+"Turn on authentication before creating API tokens. While authentication is "
+"disabled the API is open to anyone on the network, so a token would not "
+"protect it."
+msgstr ""
+"Ŝaltu aŭtentigon antaŭ ol krei API-ĵetonojn. Dum aŭtentigo estas malŝaltita, "
+"la API estas malfermita al ĉiuj en la reto, do ĵetono ne protektus ĝin."
+
+#: lib/api_tokens.py
+msgid "Sign in to create API tokens."
+msgstr "Ensalutu por krei API-ĵetonojn."
+
+#: lib/api_tokens.py
+msgid "Give the token a name."
+msgstr "Donu nomon al la ĵetono."
+
+#: lib/api_tokens.py
+#, python-format
+msgid "Token names can be at most %(max)d characters."
+msgstr "Ĵetonaj nomoj povas havi maksimume %(max)d signojn."
+
+#: lib/backup_helper.py lib/identity_backup.py
+msgid "The device keys in this backup are unreadable."
+msgstr "La aparataj ŝlosiloj en ĉi tiu savkopio estas nelegeblaj."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "The password must be at least %(min)d characters."
+msgstr "La pasvorto devas havi almenaŭ %(min)d signojn."
+
+#: lib/identity_backup.py
+msgid "The two passwords do not match."
+msgstr "La du pasvortoj ne kongruas."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "Cannot read %(name)s: %(error)s"
+msgstr "Ne eblas legi %(name)s: %(error)s"
+
+#: lib/identity_backup.py
+msgid "Wrong password for the device keys in this backup."
+msgstr "Malĝusta pasvorto por la aparataj ŝlosiloj en ĉi tiu savkopio."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "Unexpected files in the device keys: %(files)s"
+msgstr "Neatenditaj dosieroj en la aparataj ŝlosiloj: %(files)s"
+
+#: lib/integrations/pisignage.py
+msgid "Copy images and videos from a piSignage account into this player."
+msgstr "Kopii bildojn kaj videojn el piSignage-konto en ĉi tiun ludilon."
+
+#: lib/integrations/pisignage.py
+msgid ""
+"Enter your piSignage account as \"subdomain:email:password\". The subdomain "
+"is the \"<name>\" in <name>.pisignage.com, followed by your login email (or "
+"username) and password. It is used only for this import and is never stored."
+msgstr ""
+"Enigu vian piSignage-konton kiel \"subdomajno:retpoŝto:pasvorto\". La "
+"subdomajno estas la \"<name>\" en <name>.pisignage.com, sekvata de via "
+"ensaluta retpoŝtadreso (aŭ uzantnomo) kaj pasvorto. Ĝi estas uzata nur por "
+"ĉi tiu importado kaj neniam konservata."
+
+#: lib/integrations/screencloud.py
+msgid ""
+"Copy images, videos and web pages from a ScreenCloud (Studio) account into "
+"this player using a ScreenCloud API token."
+msgstr ""
+"Kopii bildojn, videojn kaj retpaĝojn el konto de ScreenCloud (Studio) en ĉi "
+"tiun ludilon per API-ĵetono de ScreenCloud."
+
+#: lib/integrations/screencloud.py
+msgid ""
+"Create an API token in ScreenCloud Studio under Account Settings → Developer "
+"→ New Token, then paste it here. The region (EU or US) is detected "
+"automatically. It is used only for this import and is never stored."
+msgstr ""
+"Kreu API-ĵetonon en ScreenCloud Studio sub Account Settings → Developer → "
+"New Token, poste algluu ĝin ĉi tie. La regiono (EU aŭ US) estas detektata "
+"aŭtomate. Ĝi estas uzata nur por ĉi tiu importado kaj neniam konservata."
+
+#: lib/integrations/xibo.py
+msgid ""
+"Copy images and videos from a Xibo CMS library into this player (Xibo Cloud "
+"or self-hosted)."
+msgstr ""
+"Kopii bildojn kaj videojn el biblioteko de Xibo CMS en ĉi tiun ludilon (Xibo "
+"Cloud aŭ memgastigata)."
+
+#: lib/integrations/xibo.py
+msgid ""
+"In your Xibo CMS create an API application (Applications → Add), then enter "
+"\"<cms-url> <client_id> <client_secret>\" (space separated). The CMS URL is "
+"your Xibo address, e.g. https://name.xibosignage.com, or your self-hosted "
+"CMS URL. Used only for this import and never stored."
+msgstr ""
+"En via Xibo CMS kreu API-aplikaĵon (Applications → Add), poste enigu \"<cms-"
+"url> <client_id> <client_secret>\" (apartigitajn per spacetoj). La CMS-URL "
+"estas via Xibo-adreso, ekz. https://name.xibosignage.com, aŭ la URL de via "
+"memgastigata CMS. Uzata nur por ĉi tiu importado kaj neniam konservata."
+
+#: lib/integrations/yodeck.py
+msgid ""
+"Copy images, videos and web pages from a Yodeck account into this player "
+"using a Yodeck API token."
+msgstr ""
+"Kopii bildojn, videojn kaj retpaĝojn el Yodeck-konto en ĉi tiun ludilon per "
+"API-ĵetono de Yodeck."
+
+#: lib/integrations/yodeck.py
+msgid ""
+"Create an API token in Yodeck under Account Settings → Advanced Settings → "
+"API Tokens, then paste the token value here. (You can also enter it as "
+"\"<label>:<token>\" if you prefer.) It is used only for this import and is "
+"never stored."
+msgstr ""
+"Kreu API-ĵetonon en Yodeck sub Account Settings → Advanced Settings → API "
+"Tokens, poste algluu la valoron de la ĵetono ĉi tie. (Vi ankaŭ povas enigi "
+"ĝin kiel \"<label>:<token>\", se vi preferas.) Ĝi estas uzata nur por ĉi tiu "
+"importado kaj neniam konservata."
+
+#: lib/web_certificate.py
+msgid "The chain file is not in PEM format."
+msgstr "La ĉena dosiero ne estas en PEM-formato."
+
+#: lib/web_certificate.py
+msgid "The certificate file is not in PEM format."
+msgstr "La atestila dosiero ne estas en PEM-formato."
+
+#: lib/web_certificate.py
+msgid "The chain file does not contain a readable PEM certificate."
+msgstr "La ĉena dosiero ne enhavas legeblan PEM-atestilon."
+
+#: lib/web_certificate.py
+msgid "The certificate file does not contain a readable PEM certificate."
+msgstr "La atestila dosiero ne enhavas legeblan PEM-atestilon."
+
+#: lib/web_certificate.py
+msgid ""
+"The private key is protected by a passphrase. Upload an unencrypted key."
+msgstr ""
+"La privata ŝlosilo estas protektita per pasfrazo. Alŝutu neĉifritan ŝlosilon."
+
+#: lib/web_certificate.py
+msgid "The private key file does not contain a readable PEM key."
+msgstr "La dosiero de privata ŝlosilo ne enhavas legeblan PEM-ŝlosilon."
+
+#: lib/web_certificate.py
+msgid "Unsupported key type. Use an RSA, ECDSA or Ed25519 key."
+msgstr "Nesubtenata ŝlosiltipo. Uzu ŝlosilon RSA, ECDSA aŭ Ed25519."
+
+#: lib/web_certificate.py
+msgid "The chain has too many certificates."
+msgstr "La ĉeno havas tro da atestiloj."
+
+#: lib/web_certificate.py
+msgid "The private key does not belong to the certificate."
+msgstr "La privata ŝlosilo ne apartenas al la atestilo."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "The certificate expired on %(date)s."
+msgstr "La atestilo eksvalidiĝis je %(date)s."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "The certificate is not valid until %(date)s."
+msgstr "La atestilo validos nur ekde %(date)s."
+
+#: lib/web_certificate.py
+#, python-format
+msgid ""
+"The chain is out of order: certificate %(parent)d did not issue certificate "
+"%(child)d. Put the leaf first, then each issuer in turn."
+msgstr ""
+"La ĉeno estas en malĝusta ordo: atestilo %(parent)d ne eldonis atestilon "
+"%(child)d. Metu unue la finan atestilon, poste ĉiun eldoninton laŭvice."
+
+#: lib/web_certificate.py
+#, python-format
+msgid ""
+"Certificate %(child)d is not signed by certificate %(parent)d in the chain."
+msgstr ""
+"Atestilo %(child)d ne estas subskribita de atestilo %(parent)d en la ĉeno."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "Chain certificate %(number)d expired on %(date)s."
+msgstr "Ĉena atestilo %(number)d eksvalidiĝis je %(date)s."
