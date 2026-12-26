@@ -259,8 +259,10 @@ def get_test_context() -> dict[str, Any]:
     # redis-cli, and redis-server writes and reads back the old AOF
     # layout: tests/test_redis_entrypoint.py drives the Redis image's
     # entrypoint against both.
+    # gettext: msgfmt, for bin/compile_translations.sh and the
+    # translation catalog tests (tests/test_i18n.py).
     return {
-        'apt_dependencies': ['redis-server', 'redis-tools'],
+        'apt_dependencies': ['gettext', 'redis-server', 'redis-tools'],
     }
 
 

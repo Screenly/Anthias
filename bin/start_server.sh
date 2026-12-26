@@ -121,6 +121,8 @@ fi
 if [[ "$ENVIRONMENT" == "development" ]]; then
     echo "Building frontend assets..."
     bun install --ignore-scripts && bun run build
+    echo "Compiling translations..."
+    /usr/src/app/bin/compile_translations.sh
     echo "Starting uvicorn (development, --reload)..."
     # uvicorn's --reload watches *.py only by default. Add Django
     # templates and built CSS so a template / CSS edit on the host
