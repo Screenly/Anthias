@@ -362,7 +362,10 @@ const SCREENLY_MIGRATION_TEXT = {
 // Fill %(name)s placeholders in a translated message.
 function screenlyMigrationFormat(format, values) {
   return format.replace(/%\((\w+)\)s/g, (match, name) =>
-    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match)
+    // Not Object.hasOwn: the Qt 5 webview (Chromium 87) lacks it.
+    Object.prototype.hasOwnProperty.call(values, name) // NOSONAR
+      ? String(values[name])
+      : match)
 }
 
 function screenlyMigrationCount(n, one, other) {

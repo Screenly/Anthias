@@ -455,7 +455,8 @@ def _display_health() -> dict[str, Any]:
         power = data.get('power')
         if isinstance(power, str):
             labels = {
-                'on': pgettext('power state', 'On'),
+                # xgettext needs the context as a literal, so it repeats.
+                'on': pgettext('power state', 'On'),  # NOSONAR
                 'off': pgettext('power state', 'Off'),
                 'standby': pgettext('power state', 'Standby'),
             }
@@ -557,7 +558,8 @@ def _clock_sync_text() -> str:
     from django.contrib.humanize.templatetags.humanize import naturaltime
 
     if not settings['nec_clock_sync']:
-        return pgettext('feature state', 'Off')
+        # xgettext needs the context as a literal, so it repeats.
+        return pgettext('feature state', 'Off')  # NOSONAR
     state = display_clock.last()
     checked = _parse_iso(state.get('checked_at'))
     if checked is None:

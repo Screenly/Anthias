@@ -322,7 +322,10 @@ const CONTENT_IMPORT_TEXT = {
 // Fill the %(name)s placeholders of a CONTENT_IMPORT_TEXT message.
 function contentImportFormat(message, values) {
   return message.replace(/%\((\w+)\)s/g, (match, name) =>
-    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match)
+    // Not Object.hasOwn: the Qt 5 webview (Chromium 87) lacks it.
+    Object.prototype.hasOwnProperty.call(values, name) // NOSONAR
+      ? String(values[name])
+      : match)
 }
 
 const CONTENT_IMPORT_PROVIDER = '{{ provider.key|escapejs }}'

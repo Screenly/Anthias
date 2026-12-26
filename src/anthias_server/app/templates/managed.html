@@ -63,10 +63,11 @@
           can't manage it again until it joins again.
           {% endblocktranslate %}
         </p>
-        {# autoescape off: the text goes through escapejs below, not into HTML. #}
-        {% autoescape off %}{% blocktranslate with name=controller.name asvar leave_confirm %}Take this screen back from {{ name }}? The controller can no longer manage it, and its web interface comes back.{% endblocktranslate %}{% endautoescape %}
+        {# The prompt sits in an HTML-escaped attribute; the browser decodes it for confirm(). #}
+        {% blocktranslate with name=controller.name asvar leave_confirm %}Take this screen back from {{ name }}? The controller can no longer manage it, and its web interface comes back.{% endblocktranslate %}
         <form method="post" action="{% url 'anthias_app:managed_leave' %}"
-          onsubmit="return confirm('{{ leave_confirm|escapejs }}');">
+          data-confirm="{{ leave_confirm }}"
+          onsubmit="return confirm(this.dataset.confirm);">
           {% csrf_token %}
           <button type="submit" id="btn-managed-leave" class="app-btn app-btn-outline-dark">
             <i class="ti ti-plug-connected-x" aria-hidden="true"></i><span>{% translate "Leave management" %}</span>

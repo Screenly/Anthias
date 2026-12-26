@@ -46,9 +46,10 @@
                   <i class="ti ti-check" aria-hidden="true"></i><span>{% translate "Approve" %}</span>
                 </button>
               </form>
-              {% autoescape off %}{% blocktranslate with name=pending.name asvar reject_confirm %}Reject the request from {{ name }}?{% endblocktranslate %}{% endautoescape %}
+              {% blocktranslate with name=pending.name asvar reject_confirm %}Reject the request from {{ name }}?{% endblocktranslate %}
               <form method="post" action="{% url 'controller:screens_reject' pending.pk %}" class="inline m-0"
-                onsubmit="return confirm('{{ reject_confirm|escapejs }}');">
+                data-confirm="{{ reject_confirm }}"
+                onsubmit="return confirm(this.dataset.confirm);">
                 {% csrf_token %}
                 <button type="submit" class="app-btn app-btn-outline-dark" id="btn-reject-{{ pending.pk }}">{% translate "Reject" %}</button>
               </form>
@@ -146,9 +147,10 @@
           <td class="text-right">
             <div class="screens__row-actions">
               {% if node.status != 'unauthorized' %}
-              {% autoescape off %}{% blocktranslate with name=node.name asvar publish_confirm %}Publish to {{ name }}? Its playlist is replaced with this screen's, and assets added directly on it are removed.{% endblocktranslate %}{% endautoescape %}
+              {% blocktranslate with name=node.name asvar publish_confirm %}Publish to {{ name }}? Its playlist is replaced with this screen's, and assets added directly on it are removed.{% endblocktranslate %}
               <form method="post" action="{% url 'controller:screens_publish' %}" class="inline m-0"
-                onsubmit="return confirm('{{ publish_confirm|escapejs }}');">
+                data-confirm="{{ publish_confirm }}"
+                onsubmit="return confirm(this.dataset.confirm);">
                 {% csrf_token %}
                 <input type="hidden" name="target" value="{{ node.pk }}">
                 <button type="submit" class="app-btn app-btn-primary" id="btn-publish-{{ node.pk }}">{% translate "Publish" context "button" %}</button>
@@ -162,7 +164,7 @@
                   {% if node.status != 'unauthorized' %}
                   {% for command, label, icon in command_buttons %}
                   <form method="post" action="{% url 'controller:screens_command' %}" class="m-0"
-                    {% if command == 'reboot' %}onsubmit="return confirm('{% autoescape off %}{% filter escapejs %}{% blocktranslate with name=node.name %}Reboot {{ name }}?{% endblocktranslate %}{% endfilter %}{% endautoescape %}');"{% endif %}>
+                    {% if command == 'reboot' %}data-confirm="{% blocktranslate with name=node.name %}Reboot {{ name }}?{% endblocktranslate %}" onsubmit="return confirm(this.dataset.confirm);"{% endif %}>
                     {% csrf_token %}
                     <input type="hidden" name="target" value="{{ node.pk }}">
                     <input type="hidden" name="command" value="{{ command }}">
@@ -171,9 +173,10 @@
                   {% endfor %}
                   <hr class="app-menu__sep">
                   {% endif %}
-                  {% autoescape off %}{% blocktranslate with name=node.name asvar remove_confirm %}Remove {{ name }}? Its access is revoked and it keeps playing what it has.{% endblocktranslate %}{% endautoescape %}
+                  {% blocktranslate with name=node.name asvar remove_confirm %}Remove {{ name }}? Its access is revoked and it keeps playing what it has.{% endblocktranslate %}
                   <form method="post" action="{% url 'controller:screens_remove' node.pk %}" class="m-0"
-                    onsubmit="return confirm('{{ remove_confirm|escapejs }}');">
+                    data-confirm="{{ remove_confirm }}"
+                    onsubmit="return confirm(this.dataset.confirm);">
                     {% csrf_token %}
                     <button type="submit" class="app-menu__item app-menu__item--danger" id="btn-remove-{{ node.pk }}"><i class="ti ti-trash" aria-hidden="true"></i><span>{% translate "Remove" %}</span></button>
                   </form>

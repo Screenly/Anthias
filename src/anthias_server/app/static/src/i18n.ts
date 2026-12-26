@@ -75,7 +75,10 @@ export function interpolate(
   values: Record<string, string | number>,
 ): string {
   return format.replace(/%\((\w+)\)s/g, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match,
+    // Not Object.hasOwn: the Qt 5 webview (Chromium 87) lacks it.
+    Object.prototype.hasOwnProperty.call(values, name) // NOSONAR
+      ? String(values[name])
+      : match,
   )
 }
 

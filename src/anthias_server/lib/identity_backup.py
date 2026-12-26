@@ -132,17 +132,19 @@ def pack_checked(password: str, confirm: str) -> bytes:
     return pack(password)
 
 
+def _unreadable() -> IdentityBackupError:
+    return IdentityBackupError(
+        _('The device keys in this backup are unreadable.')
+    )
+
+
 def unpack(blob: bytes, password: str) -> dict[str, bytes]:
     """The files in a bundle. Raises IdentityBackupError if it can't."""
     head = len(MAGIC) + _SALT_BYTES + _NONCE_BYTES
     if len(blob) > MAX_BUNDLE_BYTES or not blob.startswith(MAGIC):
-        raise IdentityBackupError(
-            _('The device keys in this backup are unreadable.')
-        )
+        raise _unreadable()
     if len(blob) <= head:
-        raise IdentityBackupError(
-            _('The device keys in this backup are unreadable.')
-        )
+        raise _unreadable()
     salt = blob[len(MAGIC) : len(MAGIC) + _SALT_BYTES]
     nonce = blob[len(MAGIC) + _SALT_BYTES : head]
     try:
@@ -160,9 +162,7 @@ def unpack(blob: bytes, password: str) -> dict[str, bytes]:
             for name, value in data['files'].items()
         }
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise IdentityBackupError(
-            _('The device keys in this backup are unreadable.')
-        ) from exc
+        raise _unreadable() from exc
     known = _locations()
     unknown = set(files) - set(known)
     if unknown:

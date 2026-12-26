@@ -28,7 +28,7 @@
       {# Translators: dialog title; %(n)s is the number of selected assets. #}
       {% blocktranslate count counter=1 with n='%(n)s' asvar edit_one %}Edit {{ n }} asset{% plural %}Edit {{ n }} assets{% endblocktranslate %}
       {% blocktranslate count counter=2 with n='%(n)s' asvar edit_many %}Edit {{ n }} asset{% plural %}Edit {{ n }} assets{% endblocktranslate %}
-      <h2 id="bulk-edit-modal-title" x-text="(selectedIds.length === 1 ? '{{ edit_one|escapejs }}' : '{{ edit_many|escapejs }}').replace('%(n)s', selectedIds.length)"></h2>
+      <h2 id="bulk-edit-modal-title" x-text="(selectedIds.length === 1 ? '{{ edit_one|escapejs }}' : '{{ edit_many|escapejs }}').replace('%(n)s', selectedIds.length)">{% translate "Edit assets" %}</h2>
       <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkEdit()" aria-label="{% translate 'Close' %}">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
