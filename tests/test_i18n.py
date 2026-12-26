@@ -160,15 +160,17 @@ def test_translations_keep_placeholders(lang: str, domain: str) -> None:
     for entry in parse_po(path):
         source = set(_placeholders(entry.msgid))
         source |= set(_placeholders(entry.msgid_plural))
+        plural = set(_placeholders(entry.msgid_plural))
         for index, text in entry.msgstr.items():
             got = set(_placeholders(text))
-            # A plural form may spell the count out ("unu", not "1"),
-            # but must not invent a placeholder; a singular entry must
-            # keep every one.
-            if entry.msgid_plural:
-                ok = got <= source
-            else:
+            if not entry.msgid_plural:
                 ok = got == source
+            elif index == 0:
+                # The form for one may spell the count out ("unu", not
+                # "1"): at most one placeholder may go, none be added.
+                ok = got <= source and len(plural - got) <= 1
+            else:
+                ok = got == plural
             if not ok:
                 broken.append((entry.msgid, index, text))
     assert not broken, f'{path}: placeholder mismatch: {broken[:10]}'
