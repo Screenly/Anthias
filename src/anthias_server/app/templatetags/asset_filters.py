@@ -19,7 +19,7 @@ from django.template import Library
 from django.utils import timezone
 from django.utils.safestring import SafeString, mark_safe
 from django.utils.translation import gettext as _
-from django.utils.translation import gettext_lazy, ngettext
+from django.utils.translation import gettext_lazy, ngettext, pgettext
 
 from anthias_server.settings import settings
 
@@ -294,9 +294,17 @@ def schedule_window(asset: Any) -> dict[str, str]:
     # (matches the primary line's sentence-case style).
     # Django format spec: `F` = full month name, `j` = day with no
     # leading zero, `S` = English ordinal suffix ("st"/"nd"/"rd"/"th"),
-    # `Y` = 4-digit year. Yields 'June 2nd' or 'June 2nd, 2027'.
+    # `Y` = 4-digit year. Yields 'June 2nd' or 'June 2nd, 2027'. `S` is
+    # English only, so each language supplies its own format.
     same_year = start_local.year == end_local.year == now.year
-    abs_fmt = 'F jS' if same_year else 'F jS, Y'
+    if same_year:
+        # Translators: a Django date format (docs.djangoproject.com
+        # /en/stable/ref/templates/builtins/#date) for a day in the
+        # current year, e.g. "June 2nd". Escape literal letters with \.
+        abs_fmt = pgettext('date format', 'F jS')
+    else:
+        # Translators: like "F jS", with the year: "June 2nd, 2027".
+        abs_fmt = pgettext('date format', 'F jS, Y')
 
     def _label(value: datetime) -> str:
         rendered = str(naturalday(value, abs_fmt))

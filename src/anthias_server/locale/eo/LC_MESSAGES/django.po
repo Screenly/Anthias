@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Anthias\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 23:11+0000\n"
+"POT-Creation-Date: 2026-12-27 00:54+0000\n"
 "PO-Revision-Date: 2026-12-26 20:30+0000\n"
 "Last-Translator: Anthias contributors\n"
 "Language-Team: Esperanto\n"
@@ -1207,7 +1207,7 @@ msgstr[1] "%(n)s enhaveroj"
 #: app/templates/_bulk_action_bar.html app/templates/home.html
 #, python-format
 msgid "You're about to delete %(target)s. This action cannot be undone."
-msgstr "Vi estas forigonta %(target)s. Ĉi tiu ago ne estas malfarebla."
+msgstr "Forigota: %(target)s. Ĉi tiu ago ne estas malfarebla."
 
 #. Translators: dialog title; %(n)s is the number of selected assets.
 #: app/templates/_bulk_edit_modal.html
@@ -2228,7 +2228,7 @@ msgstr "Ĉu forigi la enhaveron?"
 
 #: app/templates/home.html
 msgid "this asset"
-msgstr "ĉi tiun enhaveron"
+msgstr "ĉi tiu enhavero"
 
 #: app/templates/home.html
 msgid "Upload already in progress"
@@ -4111,6 +4111,20 @@ msgstr "Ĉiutage"
 #: app/templatetags/asset_filters.py
 msgid "No window"
 msgstr "Sen tempofenestro"
+
+#. Translators: a Django date format (docs.djangoproject.com
+#. /en/stable/ref/templates/builtins/#date) for a day in the
+#. current year, e.g. "June 2nd". Escape literal letters with \.
+#: app/templatetags/asset_filters.py
+msgctxt "date format"
+msgid "F jS"
+msgstr "j-\\a \\d\\e F"
+
+#. Translators: like "F jS", with the year: "June 2nd, 2027".
+#: app/templatetags/asset_filters.py
+msgctxt "date format"
+msgid "F jS, Y"
+msgstr "j-\\a \\d\\e F Y"
 
 #: app/templatetags/asset_filters.py
 msgid "Starts soon"
