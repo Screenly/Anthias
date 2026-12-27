@@ -1,14 +1,20 @@
-//! HDMI-CEC display control fans out across all live kernel adapters.
+//! HDMI-CEC display control: Anthias' policy over the
+//! [cec-rs](https://github.com/Screenly-Labs/cec-rs) kernel-CEC crate.
+//!
+//! cec-rs owns the kernel interface: adapter discovery, claiming a
+//! logical address, frames, acknowledgements and the ioctl timeout.
+//! This module adds what is Anthias': the OSD name, fanning a command
+//! out to every connected display and combining their answers, the
+//! process-wide bus lock and its budgets, and failure reporting.
 
 use std::io;
 use std::sync::{Arc, Condvar, Mutex};
-use std::thread;
 use std::time::Duration;
 
-use crate::{DisplayControl, PowerStatus};
+pub use cec_rs::{Adapter, Frame};
+use cec_rs::{Config, Delivery, KernelTransport, Session, UiCommand, sequence};
 
-#[cfg(target_os = "linux")]
-mod linux;
+use crate::{DisplayControl, PowerStatus};
 
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -61,21 +67,10 @@ impl std::fmt::Display for CecError {
 /// The name the TV shows for this device in its source list.
 pub const OSD_NAME: &[u8] = b"Anthias";
 
-const TV: u8 = 0x0;
-const AUDIO_SYSTEM: u8 = 0x5;
-const BROADCAST: u8 = 0xf;
+const TV: u8 = cec_rs::address::TV;
+const AUDIO_SYSTEM: u8 = cec_rs::address::AUDIO_SYSTEM;
 
-const IMAGE_VIEW_ON: u8 = 0x04;
-const STANDBY: u8 = 0x36;
-const USER_CONTROL_PRESSED: u8 = 0x44;
-const USER_CONTROL_RELEASED: u8 = 0x45;
-const SET_OSD_NAME: u8 = 0x47;
-const ACTIVE_SOURCE: u8 = 0x82;
-const GIVE_DEVICE_POWER_STATUS: u8 = 0x8f;
-const REPORT_POWER_STATUS: u8 = 0x90;
-
-/// A remote-control key sent with `<User Control Pressed>` (CEC 1.4
-/// table 27).
+/// The remote-control keys Anthias exposes (`/api/v2/display/...`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteKey {
     VolumeUp,
@@ -91,14 +86,19 @@ pub enum RemoteKey {
 
 impl RemoteKey {
     #[must_use]
-    pub fn ui_command(self) -> u8 {
+    pub fn command(self) -> UiCommand {
         match self {
-            Self::ChannelUp => 0x30,
-            Self::ChannelDown => 0x31,
-            Self::VolumeUp => 0x41,
-            Self::VolumeDown => 0x42,
-            Self::Mute => 0x43,
+            Self::ChannelUp => UiCommand::ChannelUp,
+            Self::ChannelDown => UiCommand::ChannelDown,
+            Self::VolumeUp => UiCommand::VolumeUp,
+            Self::VolumeDown => UiCommand::VolumeDown,
+            Self::Mute => UiCommand::Mute,
         }
+    }
+
+    #[must_use]
+    pub fn ui_command(self) -> u8 {
+        self.command().code()
     }
 
     #[must_use]
@@ -121,29 +121,6 @@ impl RemoteKey {
     }
 }
 
-/// One directed CEC message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    pub destination: u8,
-    pub opcode: u8,
-    /// At most 14 bytes: a CEC message is 16 bytes including the
-    /// header and the opcode.
-    pub operands: Vec<u8>,
-    /// Opcode of the reply to wait for, or 0 for none.
-    pub reply: u8,
-}
-
-impl Frame {
-    fn new(destination: u8, opcode: u8, operands: &[u8]) -> Self {
-        Self {
-            destination,
-            opcode,
-            operands: operands.to_vec(),
-            reply: 0,
-        }
-    }
-}
-
 /// Sends the frames in order under one logical-address claim. Returns
 /// one result per frame sent; frames after the first failed transmit
 /// are not sent and have no entry. An error means nothing was sent, or
@@ -162,6 +139,27 @@ struct Transmission {
     status: PowerStatus,
 }
 
+impl Transmission {
+    /// What Anthias reads from one delivery: no acknowledgement or no
+    /// reply is no peer; a `<Feature Abort>` or an undefined status is
+    /// an answer Anthias cannot use.
+    fn from_delivery(delivery: &Delivery) -> Self {
+        use cec_rs::PowerStatus as Cec;
+        let status = match delivery.power_status() {
+            Some(Cec::On) => PowerStatus::On,
+            Some(Cec::Standby) => PowerStatus::Standby,
+            Some(Cec::TransitionToOn | Cec::TransitionToStandby) => PowerStatus::Transitioning,
+            Some(Cec::Other(_)) => PowerStatus::Unknown,
+            None if delivery.reply().is_some_and(|reply| reply.len() >= 2) => PowerStatus::Unknown,
+            None => PowerStatus::NoPeer,
+        };
+        Self {
+            acknowledged: delivery.is_acknowledged(),
+            status,
+        }
+    }
+}
+
 impl Cec {
     #[must_use]
     pub fn new(report_failure: ReportFailure) -> Self {
@@ -176,10 +174,7 @@ impl Cec {
     /// ioctl worker still holds the bus and its adapter, so the fan-out
     /// must stop rather than start the next adapter alongside it.
     fn query(&self, bus: &Arc<BusGuard>, adapter: &Adapter) -> (PowerStatus, bool) {
-        let frame = Frame {
-            reply: REPORT_POWER_STATUS,
-            ..Frame::new(TV, GIVE_DEVICE_POWER_STATUS, &[])
-        };
+        let frame = Frame::give_device_power_status(TV);
         match (self.transmit)(bus, &adapter.node, vec![frame]) {
             Ok(sent) => (
                 sent.first()
@@ -217,19 +212,13 @@ impl Cec {
     }
 
     /// Power on also announces the OSD name, so the TV labels this
-    /// input "Anthias". The kernel answers `<Give OSD Name>` itself,
-    /// but only while the logical address is claimed, which is for the
-    /// few milliseconds of each command; a TV that asks later gets no
-    /// answer. Sending `<Set OSD Name>` unprompted covers that. Its
-    /// outcome does not decide the command's.
+    /// input "Anthias" (see `cec_rs::sequence::power_on`). Its outcome
+    /// does not decide the command's.
     fn power_frames(on: bool) -> Vec<Frame> {
         if on {
-            vec![
-                Frame::new(TV, IMAGE_VIEW_ON, &[]),
-                Frame::new(TV, SET_OSD_NAME, OSD_NAME),
-            ]
+            sequence::power_on(OSD_NAME)
         } else {
-            vec![Frame::new(TV, STANDBY, &[])]
+            vec![Frame::standby(TV)]
         }
     }
 
@@ -238,18 +227,11 @@ impl Cec {
     /// HDMI input Anthias is on, and name the input. A broadcast has no
     /// acknowledgement; a clean transmit means no device rejected it.
     fn input_frames(physical_address: u16) -> Vec<Frame> {
-        vec![
-            Frame::new(TV, IMAGE_VIEW_ON, &[]),
-            Frame::new(BROADCAST, ACTIVE_SOURCE, &physical_address.to_be_bytes()),
-            Frame::new(TV, SET_OSD_NAME, OSD_NAME),
-        ]
+        sequence::one_touch_play(physical_address, OSD_NAME)
     }
 
     fn key_frames(destination: u8, key: RemoteKey) -> Vec<Frame> {
-        vec![
-            Frame::new(destination, USER_CONTROL_PRESSED, &[key.ui_command()]),
-            Frame::new(destination, USER_CONTROL_RELEASED, &[]),
-        ]
+        sequence::key_press(destination, key.command())
     }
 
     /// Volume keys go to the audio system (logical address 5) when one
@@ -326,35 +308,10 @@ impl Cec {
     }
 }
 
-#[derive(Debug)]
-pub struct Adapter {
-    pub node: String,
-    pub driver: String,
-    pub name: String,
-    pub capabilities: u32,
-    pub physical_address: u16,
-    pub drm_card: Option<u32>,
-    pub drm_connector_id: Option<u32>,
-}
-
-impl Adapter {
-    #[must_use]
-    pub fn has_link(&self) -> bool {
-        self.physical_address != 0xffff
-    }
-
-    #[must_use]
-    pub fn can_transmit(&self) -> bool {
-        self.capabilities & 0x004 != 0
-    }
-}
-
+/// Every adapter that answered its probe, with or without a display.
 #[must_use]
 pub fn adapters() -> Vec<Adapter> {
-    #[cfg(target_os = "linux")]
-    return linux::adapters();
-    #[cfg(not(target_os = "linux"))]
-    Vec::new()
+    cec_rs::adapters()
 }
 
 struct BusGuard;
@@ -386,56 +343,20 @@ impl Drop for BusGuard {
     }
 }
 
-fn bounded<T: Send + 'static>(
-    bus: &Arc<BusGuard>,
-    op: impl FnOnce() -> io::Result<T> + Send + 'static,
-    timeout: Duration,
-) -> io::Result<T> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    // The worker owns its fd and keeps the bus reserved even if the caller times out.
-    let bus = Arc::clone(bus);
-    thread::Builder::new()
-        .name("cec-ioctl".into())
-        .spawn(move || {
-            let result = op();
-            drop(bus);
-            let _ = tx.send(result);
-        })?;
-    match rx.recv_timeout(timeout) {
-        Ok(result) => result,
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(io::Error::new(
-            io::ErrorKind::TimedOut,
-            "CEC operation exceeded its timeout",
-        )),
-        Err(err) => Err(io::Error::other(err)),
-    }
-}
-
-#[cfg(target_os = "linux")]
+/// Opens the adapter, claims a logical address as Anthias and sends
+/// `frames`, all on a worker bounded by `OPERATION_TIMEOUT` that keeps
+/// the bus reserved until the kernel returns, even after a timeout.
 fn transmit(bus: &Arc<BusGuard>, node: &str, frames: Vec<Frame>) -> io::Result<Vec<Transmission>> {
     let node = node.to_owned();
-    bounded(
-        bus,
-        move || {
-            Ok(linux::transmit(&node, &frames)?
-                .iter()
-                .map(|message| Transmission {
-                    acknowledged: message.acknowledged(),
-                    status: message.power_status(),
-                })
-                .collect())
-        },
-        OPERATION_TIMEOUT,
-    )
-}
-
-#[cfg(not(target_os = "linux"))]
-fn transmit(
-    _bus: &Arc<BusGuard>,
-    _node: &str,
-    _frames: Vec<Frame>,
-) -> io::Result<Vec<Transmission>> {
-    Err(io::ErrorKind::Unsupported.into())
+    cec_rs::with_timeout(OPERATION_TIMEOUT, Arc::clone(bus), move || {
+        let name = String::from_utf8_lossy(OSD_NAME).into_owned();
+        let mut session = Session::new(KernelTransport::open(&node)?, Config::new(name))?;
+        Ok(session
+            .transmit(&frames)?
+            .iter()
+            .map(Transmission::from_delivery)
+            .collect())
+    })
 }
 
 fn aggregate(results: impl IntoIterator<Item = PowerStatus>) -> PowerStatus {
@@ -488,6 +409,11 @@ impl DisplayControl for Cec {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cec_rs::address::BROADCAST;
+    use cec_rs::opcode::{
+        ACTIVE_SOURCE, IMAGE_VIEW_ON, SET_OSD_NAME, STANDBY, USER_CONTROL_PRESSED,
+        USER_CONTROL_RELEASED,
+    };
 
     // Keep tests that exercise the process-wide CEC reservation exclusive.
     static BUS_TEST: Mutex<()> = Mutex::new(());
@@ -640,14 +566,10 @@ mod tests {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let bus = BusGuard::acquire().unwrap();
         let (release, block) = std::sync::mpsc::channel::<()>();
-        let error = bounded(
-            &bus,
-            move || {
-                let _ = block.recv();
-                Ok(())
-            },
-            Duration::from_millis(20),
-        )
+        let error = cec_rs::with_timeout(Duration::from_millis(20), Arc::clone(&bus), move || {
+            let _ = block.recv();
+            Ok(())
+        })
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         drop(bus);
@@ -662,11 +584,9 @@ mod tests {
         let _ = release.send(());
         let bus = BusGuard::acquire().unwrap();
 
-        let error = bounded(
-            &bus,
-            || Err::<(), _>(io::ErrorKind::PermissionDenied.into()),
-            Duration::from_secs(1),
-        )
+        let error = cec_rs::with_timeout(Duration::from_secs(1), Arc::clone(&bus), || {
+            Err::<(), _>(io::ErrorKind::PermissionDenied.into())
+        })
         .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     }
@@ -710,6 +630,41 @@ mod tests {
     #[test]
     fn osd_name_fits_a_cec_message_and_the_address_request() {
         assert!(OSD_NAME.len() <= 14);
+        let name = String::from_utf8_lossy(OSD_NAME).into_owned();
+        assert!(Config::new(name).validate().is_ok());
+    }
+
+    #[test]
+    fn reads_deliveries_as_before_the_extraction() {
+        use cec_rs::{rx_status, tx_status};
+        let read = |tx, rx, reply: &[u8]| {
+            let t = Transmission::from_delivery(&Delivery::new(tx, rx, reply));
+            (t.acknowledged, t.status)
+        };
+        let (ok, rx_ok) = (tx_status::OK, rx_status::OK);
+        for (code, state) in [
+            (0, PowerStatus::On),
+            (1, PowerStatus::Standby),
+            (2, PowerStatus::Transitioning),
+            (3, PowerStatus::Transitioning),
+            (4, PowerStatus::Unknown),
+        ] {
+            assert_eq!(read(ok, rx_ok, &[0x90, code]), (true, state));
+        }
+        // No reply, or a reply without its operand: no peer.
+        assert_eq!(read(ok, 0, &[]), (true, PowerStatus::NoPeer));
+        assert_eq!(read(ok, rx_ok, &[0x90]), (true, PowerStatus::NoPeer));
+        // <Feature Abort> for the request: an answer, but not a status.
+        let abort = rx_ok | rx_status::FEATURE_ABORT;
+        assert_eq!(
+            read(ok, abort, &[0x00, 0x8f, 0x04]),
+            (true, PowerStatus::Unknown)
+        );
+        // Not acknowledged: whatever is in the buffer is ignored.
+        assert_eq!(
+            read(tx_status::NACK, rx_ok, &[0x90, 0]),
+            (false, PowerStatus::NoPeer)
+        );
     }
 
     #[test]

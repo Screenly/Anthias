@@ -30,9 +30,9 @@ dependencies = [
 name = "anthias_display"
 version = "0.1.0"
 dependencies = [
+ "cec-rs",
  "lg-rs",
  "necpd",
- "rustix",
  "samsung-rs",
 ]
 
@@ -120,6 +120,14 @@ name = "byteorder-lite"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+
+[[package]]
+name = "cec-rs"
+version = "2026.12.0"
+source = "git+https://github.com/Screenly-Labs/cec-rs?tag=v2026.12.0#4167de857daf4740cb365983964c69278e51a3e3"
+dependencies = [
+ "rustix",
+]
 
 [[package]]
 name = "cfg-if"
