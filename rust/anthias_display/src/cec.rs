@@ -315,18 +315,34 @@ impl Cec {
         })
     }
 
-    /// Claims a logical address as Anthias on every live adapter and
+    /// Claims a logical address as Anthias on the adapter at `node` and
     /// sends nothing else. Claiming makes the kernel broadcast
     /// `<Report Physical Address>`, and from then on it answers the
     /// TV's name and address queries (see [`KeepClaim`]). The viewer
-    /// calls it when CEC is selected and whenever an adapter gains a
-    /// link, so the TV can name this input before any command has been
-    /// sent. Returns `(claimed, attempted)`.
+    /// calls it for each adapter that gains a link, so the TV can name
+    /// this input before any command has been sent.
+    ///
+    /// One adapter at a time, so retrying one that fails does not clear
+    /// and re-claim the others while a TV may be asking them. `false`
+    /// when the claim failed, or `node` is not a live adapter.
     ///
     /// # Errors
-    /// As `press`.
-    pub fn announce(&mut self) -> Result<(usize, usize), CecError> {
-        self.fan_out(|bus, adapter| self.send(bus, adapter, "announce", Vec::new(), 0))
+    /// `Busy` when another process holds the bus, `Stalled` when the
+    /// adapter's ioctl timed out.
+    pub fn announce(&mut self, node: &str) -> Result<bool, CecError> {
+        let Some(adapter) = self.live().into_iter().find(|a| a.node == node) else {
+            return Ok(false);
+        };
+        let bus = BusGuard::acquire()?;
+        let (claimed, stalled) = self.send(&bus, &adapter, "announce", Vec::new(), 0);
+        if stalled {
+            return Err(CecError::Stalled {
+                node: adapter.node,
+                acknowledged: 0,
+                skipped: 0,
+            });
+        }
+        Ok(claimed)
     }
 }
 
@@ -872,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn announce_claims_on_every_live_adapter_and_sends_nothing() {
+    fn announce_claims_on_one_adapter_and_sends_nothing() {
         let _exclusive = BUS_TEST
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -887,16 +903,26 @@ mod tests {
             transmit: |_, node, frames| {
                 assert!(frames.is_empty(), "announcing is the claim alone");
                 assert_ne!(node, "offline", "no link, nothing to claim on");
-                if node == "broken" {
-                    return Err(io::ErrorKind::PermissionDenied.into());
+                match node {
+                    "broken" => Err(io::ErrorKind::PermissionDenied.into()),
+                    "stalled" => Err(io::ErrorKind::TimedOut.into()),
+                    _ => Ok(Vec::new()),
                 }
-                Ok(Vec::new())
             },
             report_failure: |operation, node, _| {
-                assert_eq!((operation, node), ("announce", "broken"));
+                assert_eq!(operation, "announce");
+                assert!(matches!(node, "broken" | "stalled"));
             },
         };
-        assert_eq!(cec.announce().unwrap(), (1, 2));
+        assert!(cec.announce("hdmi0").unwrap());
+        assert!(!cec.announce("broken").unwrap());
+        assert!(!cec.announce("offline").unwrap());
+        assert!(!cec.announce("missing").unwrap());
+        cec.adapters = || vec![adapter("stalled", 0x1000)];
+        assert!(matches!(
+            cec.announce("stalled"),
+            Err(CecError::Stalled { .. })
+        ));
     }
 
     #[test]

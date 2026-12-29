@@ -718,13 +718,13 @@ def test_switch_input_busy_bus_raises_for_retry() -> None:
         cec.switch_input()
 
 
-def test_announce_forwards_the_native_counts() -> None:
+def test_announce_forwards_the_node_and_result() -> None:
     native = _native()
     with mock.patch.object(
-        native, 'announce', return_value=(1, 1), create=True
+        native, 'announce', return_value=True, create=True
     ) as command:
-        assert cec.announce() == (1, 1)
-    command.assert_called_once_with()
+        assert cec.announce('/dev/cec0') is True
+    command.assert_called_once_with('/dev/cec0')
 
 
 def test_announce_busy_bus_raises() -> None:
@@ -733,7 +733,7 @@ def test_announce_busy_bus_raises() -> None:
         mock.patch.object(native, 'announce', return_value=None, create=True),
         pytest.raises(cec.CecBusyError),
     ):
-        cec.announce()
+        cec.announce('/dev/cec0')
 
 
 def _adapter(node: str, physical_address: int) -> cec.CecAdapter:
@@ -789,11 +789,11 @@ def test_announce_claims_once_per_link(cec_selected: Any) -> None:
     adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0xFFFF)]
     with (
         mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
-        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
     ):
         cec_selected._cec_announce_step(announced)
         cec_selected._cec_announce_step(announced)
-    announce.assert_called_once_with()
+    announce.assert_called_once_with('/dev/cec0')
     assert announced == {'/dev/cec0': 0x1000}
 
 
@@ -805,12 +805,12 @@ def test_announce_waits_for_the_link(cec_selected: Any) -> None:
     up = [_adapter('/dev/cec0', 0x1000)]
     with (
         mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=[down, up]),
-        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
     ):
         cec_selected._cec_announce_step(announced)
         announce.assert_not_called()
         cec_selected._cec_announce_step(announced)
-    announce.assert_called_once_with()
+    announce.assert_called_once_with('/dev/cec0')
 
 
 def test_a_dropped_link_is_not_claimed_again(cec_selected: Any) -> None:
@@ -830,6 +830,29 @@ def test_a_dropped_link_is_not_claimed_again(cec_selected: Any) -> None:
     announce.assert_not_called()
 
 
+def test_only_the_failed_adapter_is_retried(cec_selected: Any) -> None:
+    """Retrying one adapter must not clear and re-claim another that a
+    TV may be asking for its name."""
+    announced: dict[str, int] = {}
+    adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0x2000)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(
+            cec,
+            'announce',
+            side_effect=lambda node: node == '/dev/cec0',
+        ) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        cec_selected._cec_announce_step(announced)
+    assert [c.args for c in announce.call_args_list] == [
+        ('/dev/cec0',),
+        ('/dev/cec1',),
+        ('/dev/cec1',),
+    ]
+    assert announced == {'/dev/cec0': 0x1000}
+
+
 def test_a_replaced_adapter_is_claimed_again(cec_selected: Any) -> None:
     """A dongle unplugged and plugged back in comes up with no address
     claimed, even at the same node and physical address."""
@@ -837,12 +860,12 @@ def test_a_replaced_adapter_is_claimed_again(cec_selected: Any) -> None:
     states = [[], [_adapter('/dev/cec0', 0x1000)]]
     with (
         mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=states),
-        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
     ):
         assert cec_selected._cec_announce_step(announced) is False
         assert announced == {}
         cec_selected._cec_announce_step(announced)
-    announce.assert_called_once_with()
+    announce.assert_called_once_with('/dev/cec0')
     assert announced == {'/dev/cec0': 0x1000}
 
 
@@ -903,21 +926,21 @@ def test_a_new_physical_address_is_claimed_again(cec_selected: Any) -> None:
             'enumerate',
             return_value=[_adapter('/dev/cec0', 0x2000)],
         ),
-        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
     ):
         cec_selected._cec_announce_step(announced)
-    announce.assert_called_once_with()
+    announce.assert_called_once_with('/dev/cec0')
     assert announced == {'/dev/cec0': 0x2000}
 
 
 @pytest.mark.parametrize(
     'outcome',
-    [cec.CecBusyError('busy'), TimeoutError('stalled'), (0, 1)],
+    [cec.CecBusyError('busy'), TimeoutError('stalled'), False],
     ids=['busy', 'stalled', 'not-claimed'],
 )
 def test_a_failed_announce_is_retried(cec_selected: Any, outcome: Any) -> None:
     announced: dict[str, int] = {}
-    effect = [outcome, (1, 1)]
+    effect = [outcome, True]
     with (
         mock.patch.object(
             cec.CecAdapter,
