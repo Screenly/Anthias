@@ -10,8 +10,12 @@ instructions: [Developer documentation: the Rust extension](https://anthias.scre
 [`anthias_host_agent/README.md`](anthias_host_agent/README.md).
 
 - `anthias_native/`: the crate and its maturin `pyproject.toml`.
-- `anthias_display/`: shared display power interface, the Linux HDMI-CEC backend,
-  and the Sharp/NEC, Samsung and LG mappings into it.
+- `anthias_display/`: shared display power interface, the HDMI-CEC backend
+  (Anthias' fan-out, bus lock and OSD name over `cec-rs`), and the
+  Sharp/NEC, Samsung and LG mappings into it.
+- [`cec-rs`](https://github.com/Screenly-Labs/cec-rs): Linux kernel-CEC
+  control (adapter discovery, address claiming, frames, power, One Touch
+  Play, remote keys) and a CLI, pinned to a release tag.
 - `anthias_host_agent/`: the host agent binary.
 - [`necpd`](https://github.com/Screenly-Labs/necpd): Sharp/NEC display
   control, diagnostics, and CLI. Cargo pins the Git revision, and

@@ -9,15 +9,11 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+cec-rs.workspace = true
 necpd.workspace = true
 samsung-rs = { workspace = true, features = ["serial"] }
 lg-rs.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-rustix = "1.1.6"
-
-[lints.rust]
-unsafe_code = "deny"
-
-[lints.clippy]
-pedantic = { level = "warn", priority = -1 }
+# No unsafe code left here: the one ioctl call site moved to cec-rs.
+[lints]
+workspace = true

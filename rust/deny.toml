@@ -45,6 +45,7 @@ wildcards = "deny"
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-git = [
+    "https://github.com/Screenly-Labs/cec-rs",
     "https://github.com/Screenly-Labs/necpd",
     "https://github.com/Screenly-Labs/samsung-rs",
     "https://github.com/Screenly-Labs/lg-rs",

@@ -235,7 +235,9 @@ module is still the public interface and calls into Rust, with Python fallbacks 
   Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
   dependency.
 - `cec`: Linux HDMI-CEC adapter discovery and power control through
-  `rust/anthias_display`. The viewer uses the native extension for CEC
+  `rust/anthias_display`, which adds Anthias' multi-display fan-out and
+  bus lock on top of the [cec-rs](https://github.com/Screenly-Labs/cec-rs)
+  kernel-CEC crate. The viewer uses the native extension for CEC
   regardless of `ANTHIAS_NATIVE_DISABLE`.
 - `necpd`: Sharp/NEC display control and diagnostics
   (`src/anthias_server/lib/necpd.py`, used by the viewer through
