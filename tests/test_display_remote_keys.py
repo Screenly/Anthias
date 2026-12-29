@@ -718,6 +718,77 @@ def test_switch_input_busy_bus_raises_for_retry() -> None:
         cec.switch_input()
 
 
+def test_announce_forwards_the_native_counts() -> None:
+    native = _native()
+    with mock.patch.object(
+        native, 'announce', return_value=(1, 1), create=True
+    ) as command:
+        assert cec.announce() == (1, 1)
+    command.assert_called_once_with()
+
+
+def test_announce_busy_bus_raises() -> None:
+    native = _native()
+    with (
+        mock.patch.object(native, 'announce', return_value=None, create=True),
+        pytest.raises(cec.CecBusyError),
+    ):
+        cec.announce()
+
+
+def test_choosing_cec_claims_an_address_at_once() -> None:
+    """The TV asks for the name after it powers on, before any command;
+    only a claimed address can answer it."""
+    import anthias_viewer as viewer
+
+    client = mock.MagicMock()
+    adapter = cec.CecAdapter(
+        '/dev/cec0', 'vc4_hdmi', 'vc4-hdmi-0', 0x31E, 0x1000, 1, 35
+    )
+    with (
+        mock.patch.object(
+            display_backend,
+            'select',
+            return_value=display_backend.CecBackend(),
+        ),
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=[adapter]),
+        mock.patch.object(display_backend, 'log_selection'),
+        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+        mock.patch(
+            'anthias_common.utils.connect_to_redis', return_value=client
+        ),
+    ):
+        viewer._select_display_backend()
+    announce.assert_called_once_with()
+    client.set.assert_called_once_with(display_backend.BACKEND_KEY, 'cec')
+
+
+def test_a_failed_announce_does_not_stop_the_viewer() -> None:
+    import anthias_viewer as viewer
+
+    with mock.patch.object(
+        cec, 'announce', side_effect=cec.CecBusyError('busy')
+    ):
+        viewer._announce_cec()
+
+
+def test_other_backends_claim_no_cec_address() -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            display_backend,
+            'select',
+            return_value=display_backend.NecBackend(),
+        ),
+        mock.patch.object(display_backend, 'log_selection'),
+        mock.patch.object(cec, 'announce') as announce,
+        mock.patch('anthias_common.utils.connect_to_redis'),
+    ):
+        viewer._select_display_backend()
+    announce.assert_not_called()
+
+
 def test_native_switch_input_without_adapters_is_a_no_op() -> None:
     native = _native()
     if not hasattr(native, 'switch_input'):

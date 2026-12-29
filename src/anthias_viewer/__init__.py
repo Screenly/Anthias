@@ -4832,6 +4832,29 @@ def _select_display_backend_once() -> None:
         display_backend.log_selection(name, adapters)
     except Exception:
         logger.warning('Could not log the display selection', exc_info=True)
+    if name == 'cec':
+        _announce_cec()
+
+
+def _announce_cec() -> None:
+    """Claim a CEC logical address as Anthias now, rather than at the
+    first display command, so the TV can name this input.
+
+    A TV builds its source list by asking each device for its name
+    (``<Give OSD Name>``), and a Samsung does so after every power-on.
+    Only a claimed address can answer, and before this the viewer had
+    none until it sent a command. Never raises: a TV without CEC is
+    the normal case for plain monitors.
+    """
+    try:
+        claimed, attempted = cec.announce()
+        logger.info(
+            'CEC: announced as Anthias on %d of %d adapter(s)',
+            claimed,
+            attempted,
+        )
+    except Exception as exc:
+        logger.warning('Could not announce on CEC: %s', exc)
 
 
 def main() -> None:

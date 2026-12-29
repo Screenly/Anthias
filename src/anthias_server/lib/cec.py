@@ -162,6 +162,23 @@ def switch_input() -> tuple[int, int]:
     return result
 
 
+def announce() -> tuple[int, int]:
+    """Claim a logical address as Anthias on every live adapter, and
+    keep it, so the TV can ask this input's name (``<Give OSD Name>``)
+    and get "Anthias". The kernel answers those queries itself while the
+    address is claimed, and claims it again after the TV's hot-plug
+    cycle on power-on; every later command keeps it claimed too.
+
+    ``(claimed, attempted)``, raising like ``set_power``.
+    """
+    from anthias_native import cec as native
+
+    result = native.announce()
+    if result is None:
+        raise CecBusyError('CEC bus busy; nothing claimed')
+    return result
+
+
 def press_key(key: RemoteKey) -> tuple[int, int]:
     """Press and release ``key`` on every live adapter.
 

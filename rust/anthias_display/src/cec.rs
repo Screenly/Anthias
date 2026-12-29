@@ -6,13 +6,21 @@
 //! This module adds what is Anthias': the OSD name, fanning a command
 //! out to every connected display and combining their answers, the
 //! process-wide bus lock and its budgets, and failure reporting.
+//!
+//! The logical address stays claimed between commands (see
+//! [`KeepClaim`]). While it is claimed the kernel answers the TV's
+//! `<Give OSD Name>`, `<Give Physical Address>`, `<Give Device Vendor
+//! ID>` and `<Get CEC Version>` itself, and claims it again and
+//! re-announces this device after the TV cycles hot-plug detect, which
+//! it does on every power-on. A TV that builds its source list by
+//! asking (Samsung does) only learns the name "Anthias" this way.
 
 use std::io;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 pub use cec_rs::{Adapter, Frame};
-use cec_rs::{Config, Delivery, KernelTransport, Session, UiCommand, sequence};
+use cec_rs::{Config, Delivery, KernelTransport, Session, Transport, UiCommand, sequence};
 
 use crate::{DisplayControl, PowerStatus};
 
@@ -306,6 +314,19 @@ impl Cec {
             self.send(bus, adapter, "input", frames, 2)
         })
     }
+
+    /// Claims a logical address as Anthias on every live adapter and
+    /// sends nothing else. Claiming makes the kernel broadcast
+    /// `<Report Physical Address>`, and from then on it answers the
+    /// TV's name and address queries (see [`KeepClaim`]). Called when
+    /// the viewer starts, so the TV can name this input before any
+    /// command has been sent. Returns `(claimed, attempted)`.
+    ///
+    /// # Errors
+    /// As `press`.
+    pub fn announce(&mut self) -> Result<(usize, usize), CecError> {
+        self.fan_out(|bus, adapter| self.send(bus, adapter, "announce", Vec::new(), 0))
+    }
 }
 
 /// Every adapter that answered its probe, with or without a display.
@@ -343,14 +364,52 @@ impl Drop for BusGuard {
     }
 }
 
+/// The kernel adapter, with the logical address left claimed when the
+/// [`Session`] ends.
+///
+/// cec-rs gives the address back when a session drops. Anthias' used to
+/// last only for the frames of one command, so the TV's own
+/// `<Give OSD Name>`, which a Samsung sends after every power-on once
+/// hot-plug detect settles, seconds after `<Image View On>`, went
+/// unanswered and the input kept its generic "HDMI" label. The kernel
+/// keeps a configured address after the file is closed, answers the core
+/// queries for it, and claims it again whenever the physical address
+/// comes back. The next command's claim replaces it (cec-rs clears
+/// whatever is configured first), so nothing accumulates.
+struct KeepClaim<T>(T);
+
+impl<T: Transport> Transport for KeepClaim<T> {
+    fn claim(&mut self, config: &Config) -> io::Result<u8> {
+        self.0.claim(config)
+    }
+
+    fn transmit(
+        &mut self,
+        initiator: u8,
+        frame: &Frame,
+        reply_timeout: Duration,
+    ) -> io::Result<Delivery> {
+        self.0.transmit(initiator, frame, reply_timeout)
+    }
+
+    fn physical_address(&mut self) -> io::Result<u16> {
+        self.0.physical_address()
+    }
+
+    /// Deliberately keeps the address: see the type's documentation.
+    fn release(&mut self) {}
+}
+
 /// Opens the adapter, claims a logical address as Anthias and sends
 /// `frames`, all on a worker bounded by `OPERATION_TIMEOUT` that keeps
-/// the bus reserved until the kernel returns, even after a timeout.
+/// the bus reserved until the kernel returns, even after a timeout. The
+/// address stays claimed afterwards ([`KeepClaim`]).
 fn transmit(bus: &Arc<BusGuard>, node: &str, frames: Vec<Frame>) -> io::Result<Vec<Transmission>> {
     let node = node.to_owned();
     cec_rs::with_timeout(OPERATION_TIMEOUT, Arc::clone(bus), move || {
         let name = String::from_utf8_lossy(OSD_NAME).into_owned();
-        let mut session = Session::new(KernelTransport::open(&node)?, Config::new(name))?;
+        let transport = KeepClaim(KernelTransport::open(&node)?);
+        let mut session = Session::new(transport, Config::new(name))?;
         Ok(session
             .transmit(&frames)?
             .iter()
@@ -809,6 +868,46 @@ mod tests {
         };
         // The refused name does not fail the switch.
         assert_eq!(cec.switch_input().unwrap(), (2, 2));
+    }
+
+    #[test]
+    fn announce_claims_on_every_live_adapter_and_sends_nothing() {
+        let _exclusive = BUS_TEST
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut cec = Cec {
+            adapters: || {
+                vec![
+                    adapter("hdmi0", 0x1000),
+                    adapter("broken", 0x2000),
+                    adapter("offline", 0xffff),
+                ]
+            },
+            transmit: |_, node, frames| {
+                assert!(frames.is_empty(), "announcing is the claim alone");
+                assert_ne!(node, "offline", "no link, nothing to claim on");
+                if node == "broken" {
+                    return Err(io::ErrorKind::PermissionDenied.into());
+                }
+                Ok(Vec::new())
+            },
+            report_failure: |operation, node, _| {
+                assert_eq!((operation, node), ("announce", "broken"));
+            },
+        };
+        assert_eq!(cec.announce().unwrap(), (1, 2));
+    }
+
+    #[test]
+    fn the_claim_outlives_the_session() {
+        use cec_rs::MockTransport;
+        // Control: a plain session gives the address back when it ends.
+        let session = Session::new(MockTransport::new(), Config::new("Anthias")).unwrap();
+        assert!(session.close().released());
+        // Anthias' keeps it, so the kernel goes on answering for it.
+        let session =
+            Session::new(KeepClaim(MockTransport::new()), Config::new("Anthias")).unwrap();
+        assert!(!session.close().0.released());
     }
 
     #[test]

@@ -489,6 +489,14 @@ mod anthias_native {
             outcome(py.detach(|| cec::Cec::new(report_failure).switch_input()))
         }
 
+        /// Claim a logical address as Anthias on every live adapter, so
+        /// the kernel answers the TV's name and address queries from now
+        /// on. ``(claimed, attempted)``; otherwise as ``set_power``.
+        #[pyfunction]
+        fn announce(py: Python<'_>) -> PyResult<Option<(usize, usize)>> {
+            outcome(py.detach(|| cec::Cec::new(report_failure).announce()))
+        }
+
         fn outcome(
             result: Result<(usize, usize), cec::CecError>,
         ) -> PyResult<Option<(usize, usize)>> {
