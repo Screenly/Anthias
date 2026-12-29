@@ -1,3 +1,5 @@
+import re
+
 # Upper bound on a single firmware-supplied string. Real values are
 # far shorter — 'Raspberry Pi 5 Model B Rev 1.0' is 30 characters —
 # so this only ever truncates something malformed or hostile.
@@ -306,6 +308,31 @@ def get_device_model_parts(dt_model: str | None = None) -> tuple[str, str]:
     from platform import machine
 
     return f'Generic {machine() or "x86_64"} Device', ''
+
+
+def get_device_illustration(model: str) -> str:
+    """Static path of the drawing that matches a device model label.
+
+    Matches the model name, not ``DEVICE_TYPE``: that one is ``pi5``
+    for both a Pi 5 and a Compute Module 5. The keyboard models (400,
+    500) use the drawing of the board generation they are built on.
+    """
+    match = re.search(
+        r'Raspberry Pi (?:(Compute Module) ([345])|([2345])(?:00)?)\b', model
+    )
+    if match:
+        name = f'cm{match[2]}' if match[1] else f'pi{match[3]}'
+    else:
+        from platform import machine
+
+        arch = machine().lower()
+        if arch in ('x86_64', 'amd64'):
+            name = 'x86'
+        elif arch.startswith(('aarch64', 'arm')):
+            name = 'arm'
+        else:
+            name = 'unknown'
+    return f'img/devices/{name}.svg'
 
 
 def get_device_type() -> str:

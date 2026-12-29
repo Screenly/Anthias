@@ -112,6 +112,34 @@
   }
 }
 
+/* A whole row, whatever the column count: for a card much taller than
+ * its neighbours, which would otherwise be stretched to match it. */
+.stat-card--span-full {
+  grid-column: 1 / -1;
+}
+
+/* Device model: name on the left, drawing of the board on the right. */
+.device-card {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: calc(var(--spacing) * 5);
+}
+.device-card__text {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  min-width: 0;
+}
+.device-card__image {
+  align-self: center;
+  flex: none;
+  width: 10rem;
+  max-width: 45%;
+  height: auto;
+  max-height: 7rem;
+}
+
 /* Status line for the diagnostic cards (Power supply, Memory card).
  * Sized off .stat-card__value so it keeps the card rhythm, but
  * recoloured by severity. These are the cards whose headline value is
