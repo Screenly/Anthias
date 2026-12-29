@@ -4897,6 +4897,12 @@ def _cec_announce_step(announced: dict[str, int]) -> bool:
             continue
         try:
             claimed = cec.announce(node)
+        except (cec.CecBusyError, TimeoutError) as exc:
+            # The bus lock is process-wide, and a stalled ioctl keeps
+            # holding it, so the remaining adapters would only wait out
+            # the lock and fail the same way. Try them all next step.
+            logger.info('CEC bus unavailable; will retry: %s', exc)
+            break
         except Exception as exc:
             logger.warning(
                 'Could not announce on CEC %s; will retry: %s', node, exc

@@ -853,6 +853,31 @@ def test_only_the_failed_adapter_is_retried(cec_selected: Any) -> None:
     assert announced == {'/dev/cec0': 0x1000}
 
 
+@pytest.mark.parametrize(
+    'error',
+    [cec.CecBusyError('busy'), TimeoutError('stalled')],
+    ids=['busy', 'stalled'],
+)
+def test_an_unavailable_bus_ends_the_step(
+    cec_selected: Any, error: Exception
+) -> None:
+    """The bus lock is shared by every adapter: once it is busy (or held
+    by a stalled ioctl) the rest would only wait and fail too."""
+    announced: dict[str, int] = {}
+    adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0x2000)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(
+            cec, 'announce', side_effect=[error, True, True]
+        ) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        assert announce.call_count == 1
+        cec_selected._cec_announce_step(announced)
+    assert announce.call_count == 3
+    assert announced == {'/dev/cec0': 0x1000, '/dev/cec1': 0x2000}
+
+
 def test_a_replaced_adapter_is_claimed_again(cec_selected: Any) -> None:
     """A dongle unplugged and plugged back in comes up with no address
     claimed, even at the same node and physical address."""
