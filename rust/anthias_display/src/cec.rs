@@ -318,9 +318,10 @@ impl Cec {
     /// Claims a logical address as Anthias on every live adapter and
     /// sends nothing else. Claiming makes the kernel broadcast
     /// `<Report Physical Address>`, and from then on it answers the
-    /// TV's name and address queries (see [`KeepClaim`]). Called when
-    /// the viewer starts, so the TV can name this input before any
-    /// command has been sent. Returns `(claimed, attempted)`.
+    /// TV's name and address queries (see [`KeepClaim`]). The viewer
+    /// calls it when CEC is selected and whenever an adapter gains a
+    /// link, so the TV can name this input before any command has been
+    /// sent. Returns `(claimed, attempted)`.
     ///
     /// # Errors
     /// As `press`.

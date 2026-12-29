@@ -4833,28 +4833,77 @@ def _select_display_backend_once() -> None:
     except Exception:
         logger.warning('Could not log the display selection', exc_info=True)
     if name == 'cec':
-        _announce_cec()
+        # Claim now rather than at the next watcher tick.
+        _cec_announce_wake.set()
 
 
-def _announce_cec() -> None:
-    """Claim a CEC logical address as Anthias now, rather than at the
-    first display command, so the TV can name this input.
+#: How often the CEC announce watcher looks for an adapter to claim on.
+#: Enumerating costs well under a millisecond per adapter.
+CEC_ANNOUNCE_INTERVAL_S = 10.0
+
+#: Wakes the watcher early: set when CEC is (re)selected.
+_cec_announce_wake = Event()
+
+
+def _cec_announce_step(announced: dict[str, int]) -> None:
+    """Claim a CEC logical address as Anthias on every adapter that has
+    gained a link since the last successful claim, so the TV can name
+    this input.
 
     A TV builds its source list by asking each device for its name
     (``<Give OSD Name>``), and a Samsung does so after every power-on.
-    Only a claimed address can answer, and before this the viewer had
-    none until it sent a command. Never raises: a TV without CEC is
-    the normal case for plain monitors.
+    Only a claimed address can answer. Once claimed, the kernel keeps
+    the address and claims it again after the TV's hot-plug cycle on
+    its own, so each adapter needs this once per physical address.
+
+    ``announced`` maps a node to the physical address it was claimed
+    at. An adapter whose link is down at startup is claimed when the
+    link comes up; a busy bus or a failed claim is retried at the next
+    step. A link that drops is not forgotten: the kernel restores that
+    claim itself, and claiming again then would briefly drop the
+    address just as the TV starts asking. Never raises: a TV without
+    CEC is the normal case for plain monitors.
     """
     try:
+        if _display_backend_selecting.is_set():
+            return
+        if display_backend.active().name != 'cec':
+            announced.clear()
+            return
+        live = {
+            a.node: a.physical_address
+            for a in cec.CecAdapter.enumerate()
+            if a.has_link
+        }
+        if all(announced.get(node) == pa for node, pa in live.items()):
+            return
         claimed, attempted = cec.announce()
+    except Exception as exc:
+        logger.warning('Could not announce on CEC; will retry: %s', exc)
+        return
+    if attempted and claimed == attempted:
+        announced.update(live)
+        logger.info('CEC: announced as Anthias on %d adapter(s)', claimed)
+    else:
         logger.info(
-            'CEC: announced as Anthias on %d of %d adapter(s)',
+            'CEC: announced on %d of %d adapter(s); will retry',
             claimed,
             attempted,
         )
-    except Exception as exc:
-        logger.warning('Could not announce on CEC: %s', exc)
+
+
+def _cec_announce_loop() -> None:
+    """Background thread running ``_cec_announce_step``: when CEC is
+    selected, then every ``CEC_ANNOUNCE_INTERVAL_S``."""
+    announced: dict[str, int] = {}
+
+    def run() -> None:
+        while True:
+            _cec_announce_step(announced)
+            _cec_announce_wake.wait(CEC_ANNOUNCE_INTERVAL_S)
+            _cec_announce_wake.clear()
+
+    Thread(target=run, name='cec-announce', daemon=True).start()
 
 
 def main() -> None:
@@ -4876,6 +4925,8 @@ def main() -> None:
     _publish_cec_availability()
 
     _select_display_backend()
+
+    _cec_announce_loop()
 
     _publish_touchscreen_attached()
 
