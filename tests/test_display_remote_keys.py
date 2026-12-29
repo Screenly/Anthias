@@ -830,6 +830,71 @@ def test_a_dropped_link_is_not_claimed_again(cec_selected: Any) -> None:
     announce.assert_not_called()
 
 
+def test_a_replaced_adapter_is_claimed_again(cec_selected: Any) -> None:
+    """A dongle unplugged and plugged back in comes up with no address
+    claimed, even at the same node and physical address."""
+    announced = {'/dev/cec0': 0x1000}
+    states = [[], [_adapter('/dev/cec0', 0x1000)]]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=states),
+        mock.patch.object(cec, 'announce', return_value=(1, 1)) as announce,
+    ):
+        assert cec_selected._cec_announce_step(announced) is False
+        assert announced == {}
+        cec_selected._cec_announce_step(announced)
+    announce.assert_called_once_with()
+    assert announced == {'/dev/cec0': 0x1000}
+
+
+def test_a_running_selection_defers_the_step() -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            viewer._display_backend_selecting, 'is_set', return_value=True
+        ),
+        mock.patch.object(cec, 'announce') as announce,
+    ):
+        assert viewer._cec_announce_step({}) is True
+    announce.assert_not_called()
+
+
+def test_a_wake_during_a_selection_is_not_spent() -> None:
+    """CEC is selected while the selection flag is still up, so the
+    step that wake starts cannot act. The loop looks again shortly
+    instead of waiting out the full interval."""
+    import anthias_viewer as viewer
+
+    waits: list[float] = []
+
+    def wait(timeout: float) -> bool:
+        waits.append(timeout)
+        if len(waits) == 2:
+            raise SystemExit  # stop the loop
+        return False
+
+    started: list[Any] = []
+
+    def thread(target: Any, **_: Any) -> Any:
+        started.append(target)
+        return mock.MagicMock()
+
+    with (
+        mock.patch.object(
+            viewer, '_cec_announce_step', side_effect=[True, False]
+        ),
+        mock.patch.object(viewer._cec_announce_wake, 'wait', side_effect=wait),
+        mock.patch.object(viewer, 'Thread', side_effect=thread),
+    ):
+        viewer._cec_announce_loop()
+        with pytest.raises(SystemExit):
+            started[0]()
+    assert waits == [
+        viewer.CEC_ANNOUNCE_DEFER_S,
+        viewer.CEC_ANNOUNCE_INTERVAL_S,
+    ]
+
+
 def test_a_new_physical_address_is_claimed_again(cec_selected: Any) -> None:
     announced = {'/dev/cec0': 0x1000}
     with (

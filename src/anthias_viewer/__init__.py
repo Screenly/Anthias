@@ -4841,11 +4841,14 @@ def _select_display_backend_once() -> None:
 #: Enumerating costs well under a millisecond per adapter.
 CEC_ANNOUNCE_INTERVAL_S = 10.0
 
+#: How soon the watcher looks again while a backend selection runs.
+CEC_ANNOUNCE_DEFER_S = 0.5
+
 #: Wakes the watcher early: set when CEC is (re)selected.
 _cec_announce_wake = Event()
 
 
-def _cec_announce_step(announced: dict[str, int]) -> None:
+def _cec_announce_step(announced: dict[str, int]) -> bool:
     """Claim a CEC logical address as Anthias on every adapter that has
     gained a link since the last successful claim, so the TV can name
     this input.
@@ -4861,26 +4864,32 @@ def _cec_announce_step(announced: dict[str, int]) -> None:
     link comes up; a busy bus or a failed claim is retried at the next
     step. A link that drops is not forgotten: the kernel restores that
     claim itself, and claiming again then would briefly drop the
-    address just as the TV starts asking. Never raises: a TV without
-    CEC is the normal case for plain monitors.
+    address just as the TV starts asking. An adapter that disappears
+    altogether (a USB dongle unplugged, a driver reload) is forgotten,
+    as its replacement comes up with no address claimed.
+
+    Returns ``True`` when a backend selection is under way and the step
+    should run again shortly, so the wake that selection sends is not
+    spent on a step that could not act. Never raises: a TV without CEC
+    is the normal case for plain monitors.
     """
     try:
         if _display_backend_selecting.is_set():
-            return
+            return True
         if display_backend.active().name != 'cec':
             announced.clear()
-            return
-        live = {
-            a.node: a.physical_address
-            for a in cec.CecAdapter.enumerate()
-            if a.has_link
-        }
+            return False
+        adapters = cec.CecAdapter.enumerate()
+        present = {a.node for a in adapters}
+        for node in [n for n in announced if n not in present]:
+            del announced[node]
+        live = {a.node: a.physical_address for a in adapters if a.has_link}
         if all(announced.get(node) == pa for node, pa in live.items()):
-            return
+            return False
         claimed, attempted = cec.announce()
     except Exception as exc:
         logger.warning('Could not announce on CEC; will retry: %s', exc)
-        return
+        return False
     if attempted and claimed == attempted:
         announced.update(live)
         logger.info('CEC: announced as Anthias on %d adapter(s)', claimed)
@@ -4890,6 +4899,7 @@ def _cec_announce_step(announced: dict[str, int]) -> None:
             claimed,
             attempted,
         )
+    return False
 
 
 def _cec_announce_loop() -> None:
@@ -4899,9 +4909,13 @@ def _cec_announce_loop() -> None:
 
     def run() -> None:
         while True:
-            _cec_announce_step(announced)
-            _cec_announce_wake.wait(CEC_ANNOUNCE_INTERVAL_S)
+            # Cleared before the step, so a wake sent while it runs
+            # starts the next one at once rather than being lost.
             _cec_announce_wake.clear()
+            deferred = _cec_announce_step(announced)
+            _cec_announce_wake.wait(
+                CEC_ANNOUNCE_DEFER_S if deferred else CEC_ANNOUNCE_INTERVAL_S
+            )
 
     Thread(target=run, name='cec-announce', daemon=True).start()
 
