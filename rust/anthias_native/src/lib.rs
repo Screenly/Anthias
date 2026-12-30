@@ -489,6 +489,22 @@ mod anthias_native {
             outcome(py.detach(|| cec::Cec::new(report_failure).switch_input()))
         }
 
+        /// Claim a logical address as Anthias on the adapter at
+        /// ``node``, so the kernel answers the TV's name and address
+        /// queries from now on. Whether it was claimed; ``None`` when
+        /// another process holds the CEC bus. Raises ``TimeoutError``
+        /// when the adapter stalled.
+        #[pyfunction]
+        fn announce(py: Python<'_>, node: &str) -> PyResult<Option<bool>> {
+            match py.detach(|| cec::Cec::new(report_failure).announce(node)) {
+                Ok(claimed) => Ok(Some(claimed)),
+                Err(cec::CecError::Busy) => Ok(None),
+                Err(stalled @ cec::CecError::Stalled { .. }) => {
+                    Err(PyTimeoutError::new_err(stalled.to_string()))
+                }
+            }
+        }
+
         fn outcome(
             result: Result<(usize, usize), cec::CecError>,
         ) -> PyResult<Option<(usize, usize)>> {

@@ -4832,6 +4832,111 @@ def _select_display_backend_once() -> None:
         display_backend.log_selection(name, adapters)
     except Exception:
         logger.warning('Could not log the display selection', exc_info=True)
+    if name == 'cec':
+        # Claim now rather than at the next watcher tick.
+        _cec_announce_wake.set()
+
+
+#: How often the CEC announce watcher looks for an adapter to claim on.
+#: Short, so a link that comes up is claimed within about this long: a
+#: look is one enumeration (a few ioctls per adapter) and nothing else
+#: when every adapter is already claimed.
+CEC_ANNOUNCE_INTERVAL_S = 2.0
+
+#: How soon the watcher looks again while a backend selection runs.
+CEC_ANNOUNCE_DEFER_S = 0.5
+
+#: Wakes the watcher early: set when CEC is (re)selected.
+_cec_announce_wake = Event()
+
+
+def _cec_announce_step(announced: dict[str, int]) -> bool:
+    """Claim a CEC logical address as Anthias on each adapter that has
+    gained a link since it was last claimed, so the TV can name this
+    input.
+
+    A TV builds its source list by asking each device for its name
+    (``<Give OSD Name>``), and a Samsung does so after every power-on.
+    Only a claimed address can answer. Once claimed, the kernel keeps
+    the address and claims it again after the TV's hot-plug cycle on
+    its own, so each adapter needs this once per physical address.
+
+    ``announced`` maps a node to the physical address it was claimed
+    at. Adapters are claimed one at a time, and only those that need
+    it, so retrying one that fails never clears another's claim while
+    its TV may be asking. An adapter whose link is down at startup is
+    claimed when the link comes up; a busy bus or a failed claim is
+    retried at the next step. A link that drops is not forgotten: the
+    kernel restores that claim itself, and claiming again then would
+    briefly drop the address just as the TV starts asking. An adapter
+    that disappears altogether (a USB dongle unplugged, a driver
+    reload) is forgotten, as its replacement comes up with no address
+    claimed.
+
+    Returns ``True`` when a backend selection is under way and the step
+    should run again shortly, so the wake that selection sends is not
+    spent on a step that could not act. Never raises: a TV without CEC
+    is the normal case for plain monitors.
+    """
+    try:
+        if _display_backend_selecting.is_set():
+            return True
+        if display_backend.active().name != 'cec':
+            announced.clear()
+            return False
+        adapters = cec.CecAdapter.enumerate()
+    except Exception as exc:
+        logger.warning('Could not list CEC adapters; will retry: %s', exc)
+        return False
+    present = {a.node for a in adapters}
+    for node in [n for n in announced if n not in present]:
+        del announced[node]
+    for adapter in adapters:
+        node, address = adapter.node, adapter.physical_address
+        if not adapter.has_link or announced.get(node) == address:
+            continue
+        try:
+            claimed = cec.announce(node)
+        except (cec.CecBusyError, TimeoutError) as exc:
+            # The bus lock is process-wide, and a stalled ioctl keeps
+            # holding it, so the remaining adapters would only wait out
+            # the lock and fail the same way. Try them all next step.
+            logger.info('CEC bus unavailable; will retry: %s', exc)
+            break
+        except Exception as exc:
+            logger.warning(
+                'Could not announce on CEC %s; will retry: %s', node, exc
+            )
+            continue
+        if claimed:
+            announced[node] = address
+            logger.info(
+                'CEC: announced as Anthias on %s (%s)',
+                node,
+                adapter.physical_address_str,
+            )
+        else:
+            logger.info('CEC: could not claim on %s; will retry', node)
+    return False
+
+
+def _cec_announce_loop() -> None:
+    """Background thread running ``_cec_announce_step``: when CEC is
+    selected, then every ``CEC_ANNOUNCE_INTERVAL_S`` (every
+    ``CEC_ANNOUNCE_DEFER_S`` while a selection is still running)."""
+    announced: dict[str, int] = {}
+
+    def run() -> None:
+        while True:
+            # Cleared before the step, so a wake sent while it runs
+            # starts the next one at once rather than being lost.
+            _cec_announce_wake.clear()
+            deferred = _cec_announce_step(announced)
+            _cec_announce_wake.wait(
+                CEC_ANNOUNCE_DEFER_S if deferred else CEC_ANNOUNCE_INTERVAL_S
+            )
+
+    Thread(target=run, name='cec-announce', daemon=True).start()
 
 
 def main() -> None:
@@ -4853,6 +4958,8 @@ def main() -> None:
     _publish_cec_availability()
 
     _select_display_backend()
+
+    _cec_announce_loop()
 
     _publish_touchscreen_attached()
 

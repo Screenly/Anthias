@@ -718,6 +718,289 @@ def test_switch_input_busy_bus_raises_for_retry() -> None:
         cec.switch_input()
 
 
+def test_announce_forwards_the_node_and_result() -> None:
+    native = _native()
+    with mock.patch.object(
+        native, 'announce', return_value=True, create=True
+    ) as command:
+        assert cec.announce('/dev/cec0') is True
+    command.assert_called_once_with('/dev/cec0')
+
+
+def test_announce_busy_bus_raises() -> None:
+    native = _native()
+    with (
+        mock.patch.object(native, 'announce', return_value=None, create=True),
+        pytest.raises(cec.CecBusyError),
+    ):
+        cec.announce('/dev/cec0')
+
+
+def _adapter(node: str, physical_address: int) -> cec.CecAdapter:
+    return cec.CecAdapter(
+        node, 'vc4_hdmi', node, 0x31E, physical_address, 1, 35
+    )
+
+
+@pytest.fixture
+def cec_selected() -> Any:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            display_backend,
+            'active',
+            return_value=display_backend.CecBackend(),
+        ),
+        mock.patch.object(
+            viewer._display_backend_selecting, 'is_set', return_value=False
+        ),
+    ):
+        yield viewer
+
+
+def test_choosing_cec_wakes_the_announce_watcher() -> None:
+    """The TV asks for the name after it powers on, before any command;
+    only a claimed address can answer it, so claim at once."""
+    import anthias_viewer as viewer
+
+    viewer._cec_announce_wake.clear()
+    with (
+        mock.patch.object(
+            display_backend,
+            'select',
+            return_value=display_backend.CecBackend(),
+        ),
+        mock.patch.object(
+            cec.CecAdapter,
+            'enumerate',
+            return_value=[_adapter('/dev/cec0', 0x1000)],
+        ),
+        mock.patch.object(display_backend, 'log_selection'),
+        mock.patch('anthias_common.utils.connect_to_redis'),
+    ):
+        viewer._select_display_backend()
+    assert viewer._cec_announce_wake.is_set()
+    viewer._cec_announce_wake.clear()
+
+
+def test_announce_claims_once_per_link(cec_selected: Any) -> None:
+    announced: dict[str, int] = {}
+    adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0xFFFF)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        cec_selected._cec_announce_step(announced)
+    announce.assert_called_once_with('/dev/cec0')
+    assert announced == {'/dev/cec0': 0x1000}
+
+
+def test_announce_waits_for_the_link(cec_selected: Any) -> None:
+    """Viewer started with the TV's HDMI link down: claim when it comes
+    up, not only at startup."""
+    announced: dict[str, int] = {}
+    down = [_adapter('/dev/cec0', 0xFFFF)]
+    up = [_adapter('/dev/cec0', 0x1000)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=[down, up]),
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        announce.assert_not_called()
+        cec_selected._cec_announce_step(announced)
+    announce.assert_called_once_with('/dev/cec0')
+
+
+def test_a_dropped_link_is_not_claimed_again(cec_selected: Any) -> None:
+    """The kernel restores the claim after the TV's hot-plug cycle;
+    claiming again would drop the address just as the TV asks."""
+    announced = {'/dev/cec0': 0x1000}
+    states = [
+        [_adapter('/dev/cec0', 0xFFFF)],
+        [_adapter('/dev/cec0', 0x1000)],
+    ]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=states),
+        mock.patch.object(cec, 'announce') as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        cec_selected._cec_announce_step(announced)
+    announce.assert_not_called()
+
+
+def test_only_the_failed_adapter_is_retried(cec_selected: Any) -> None:
+    """Retrying one adapter must not clear and re-claim another that a
+    TV may be asking for its name."""
+    announced: dict[str, int] = {}
+    adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0x2000)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(
+            cec,
+            'announce',
+            side_effect=lambda node: node == '/dev/cec0',
+        ) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        cec_selected._cec_announce_step(announced)
+    assert [c.args for c in announce.call_args_list] == [
+        ('/dev/cec0',),
+        ('/dev/cec1',),
+        ('/dev/cec1',),
+    ]
+    assert announced == {'/dev/cec0': 0x1000}
+
+
+@pytest.mark.parametrize(
+    'error',
+    [cec.CecBusyError('busy'), TimeoutError('stalled')],
+    ids=['busy', 'stalled'],
+)
+def test_an_unavailable_bus_ends_the_step(
+    cec_selected: Any, error: Exception
+) -> None:
+    """The bus lock is shared by every adapter: once it is busy (or held
+    by a stalled ioctl) the rest would only wait and fail too."""
+    announced: dict[str, int] = {}
+    adapters = [_adapter('/dev/cec0', 0x1000), _adapter('/dev/cec1', 0x2000)]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', return_value=adapters),
+        mock.patch.object(
+            cec, 'announce', side_effect=[error, True, True]
+        ) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        assert announce.call_count == 1
+        cec_selected._cec_announce_step(announced)
+    assert announce.call_count == 3
+    assert announced == {'/dev/cec0': 0x1000, '/dev/cec1': 0x2000}
+
+
+def test_a_replaced_adapter_is_claimed_again(cec_selected: Any) -> None:
+    """A dongle unplugged and plugged back in comes up with no address
+    claimed, even at the same node and physical address."""
+    announced = {'/dev/cec0': 0x1000}
+    states = [[], [_adapter('/dev/cec0', 0x1000)]]
+    with (
+        mock.patch.object(cec.CecAdapter, 'enumerate', side_effect=states),
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
+    ):
+        assert cec_selected._cec_announce_step(announced) is False
+        assert announced == {}
+        cec_selected._cec_announce_step(announced)
+    announce.assert_called_once_with('/dev/cec0')
+    assert announced == {'/dev/cec0': 0x1000}
+
+
+def test_a_running_selection_defers_the_step() -> None:
+    import anthias_viewer as viewer
+
+    with (
+        mock.patch.object(
+            viewer._display_backend_selecting, 'is_set', return_value=True
+        ),
+        mock.patch.object(cec, 'announce') as announce,
+    ):
+        assert viewer._cec_announce_step({}) is True
+    announce.assert_not_called()
+
+
+def test_a_wake_during_a_selection_is_not_spent() -> None:
+    """CEC is selected while the selection flag is still up, so the
+    step that wake starts cannot act. The loop looks again shortly
+    instead of waiting out the full interval."""
+    import anthias_viewer as viewer
+
+    waits: list[float] = []
+
+    def wait(timeout: float) -> bool:
+        waits.append(timeout)
+        if len(waits) == 2:
+            raise SystemExit  # stop the loop
+        return False
+
+    started: list[Any] = []
+
+    def thread(target: Any, **_: Any) -> Any:
+        started.append(target)
+        return mock.MagicMock()
+
+    with (
+        mock.patch.object(
+            viewer, '_cec_announce_step', side_effect=[True, False]
+        ),
+        mock.patch.object(viewer._cec_announce_wake, 'wait', side_effect=wait),
+        mock.patch.object(viewer, 'Thread', side_effect=thread),
+    ):
+        viewer._cec_announce_loop()
+        with pytest.raises(SystemExit):
+            started[0]()
+    assert waits == [
+        viewer.CEC_ANNOUNCE_DEFER_S,
+        viewer.CEC_ANNOUNCE_INTERVAL_S,
+    ]
+
+
+def test_a_new_physical_address_is_claimed_again(cec_selected: Any) -> None:
+    announced = {'/dev/cec0': 0x1000}
+    with (
+        mock.patch.object(
+            cec.CecAdapter,
+            'enumerate',
+            return_value=[_adapter('/dev/cec0', 0x2000)],
+        ),
+        mock.patch.object(cec, 'announce', return_value=True) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+    announce.assert_called_once_with('/dev/cec0')
+    assert announced == {'/dev/cec0': 0x2000}
+
+
+@pytest.mark.parametrize(
+    'outcome',
+    [cec.CecBusyError('busy'), TimeoutError('stalled'), False],
+    ids=['busy', 'stalled', 'not-claimed'],
+)
+def test_a_failed_announce_is_retried(cec_selected: Any, outcome: Any) -> None:
+    announced: dict[str, int] = {}
+    effect = [outcome, True]
+    with (
+        mock.patch.object(
+            cec.CecAdapter,
+            'enumerate',
+            return_value=[_adapter('/dev/cec0', 0x1000)],
+        ),
+        mock.patch.object(cec, 'announce', side_effect=effect) as announce,
+    ):
+        cec_selected._cec_announce_step(announced)
+        assert announced == {}
+        cec_selected._cec_announce_step(announced)
+    assert announce.call_count == 2
+    assert announced == {'/dev/cec0': 0x1000}
+
+
+def test_other_backends_claim_no_cec_address() -> None:
+    import anthias_viewer as viewer
+
+    announced = {'/dev/cec0': 0x1000}
+    with (
+        mock.patch.object(
+            display_backend,
+            'active',
+            return_value=display_backend.NecBackend(),
+        ),
+        mock.patch.object(
+            viewer._display_backend_selecting, 'is_set', return_value=False
+        ),
+        mock.patch.object(cec, 'announce') as announce,
+    ):
+        viewer._cec_announce_step(announced)
+    announce.assert_not_called()
+    assert announced == {}
+
+
 def test_native_switch_input_without_adapters_is_a_no_op() -> None:
     native = _native()
     if not hasattr(native, 'switch_input'):
