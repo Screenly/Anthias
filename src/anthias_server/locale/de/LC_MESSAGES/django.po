@@ -4708,7 +4708,7 @@ msgid_plural ""
 "Makes every screen's playlist match this screen's %(counter)s assets, "
 "including schedules and order. Assets added directly on a managed screen are "
 "removed. Unchanged files are not uploaded again."
-msgstr[0] "Gleicht die Wiedergabeliste jedes Bildschirms an den %(counter)s Inhalt dieses Bildschirms an, einschließlich Zeitplänen und Reihenfolge. Direkt auf einem verwalteten Bildschirm hinzugefügte Inhalte werden entfernt. Unveränderte Dateien werden nicht erneut hochgeladen."
+msgstr[0] "Gleicht die Wiedergabeliste jedes Bildschirms an den einzigen Inhalt dieses Bildschirms an, einschließlich Zeitplänen und Reihenfolge. Direkt auf einem verwalteten Bildschirm hinzugefügte Inhalte werden entfernt. Unveränderte Dateien werden nicht erneut hochgeladen."
 msgstr[1] "Gleicht die Wiedergabeliste jedes Bildschirms an die %(counter)s Inhalte dieses Bildschirms an, einschließlich Zeitplänen und Reihenfolge. Direkt auf einem verwalteten Bildschirm hinzugefügte Inhalte werden entfernt. Unveränderte Dateien werden nicht erneut hochgeladen."
 
 #. Translators: %(skipped)s is a comma-separated list of asset names.
@@ -4732,7 +4732,7 @@ msgid ""
 msgid_plural ""
 "Their playlists are replaced with this screen's %(counter)s assets, and "
 "assets added directly on them are removed."
-msgstr[0] "Ihre Wiedergabelisten werden durch den %(counter)s Inhalt dieses Bildschirms ersetzt, und direkt darauf hinzugefügte Inhalte werden entfernt."
+msgstr[0] "Ihre Wiedergabelisten werden durch den einzigen Inhalt dieses Bildschirms ersetzt, und direkt darauf hinzugefügte Inhalte werden entfernt."
 msgstr[1] "Ihre Wiedergabelisten werden durch die %(counter)s Inhalte dieses Bildschirms ersetzt, und direkt darauf hinzugefügte Inhalte werden entfernt."
 
 #: controller/templates/controller/screens.html
