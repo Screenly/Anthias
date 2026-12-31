@@ -7,11 +7,7 @@
 import QRCode from 'qrcode'
 
 import { gettext } from './i18n'
-
-interface WifiSetupUnavailable {
-  code?: string
-  hint?: string
-}
+import { setupUnavailableHint, type WifiSetupUnavailable } from './splash/setup-hint'
 
 interface IpResponse {
   ip_addresses?: string[]
@@ -49,7 +45,8 @@ let lastSig = ''
 // its first boot, waiting for the WiFi setup network to come up.
 const stillLookingAfterMs = 15 * 1000
 let stillLooking = false
-// wifi-connect's explanation, while it says setup cannot happen here.
+// Why setup cannot happen here, in the interface language, while
+// wifi-connect says so (splash/setup-hint.ts).
 let unavailableHint = ''
 const defaultHint = noNetworkHint?.textContent ?? ''
 const defaultDetecting = detectingText?.textContent ?? ''
@@ -153,7 +150,7 @@ function poll(): void {
       if (!data) return
       return render(
         data.ip_addresses || [],
-        data.wifi_setup_unavailable?.hint || '',
+        setupUnavailableHint(data.wifi_setup_unavailable),
       )
     })
     .catch(() => {

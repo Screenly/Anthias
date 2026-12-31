@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Anthias\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 20:27+0000\n"
+"POT-Creation-Date: 2026-12-31 06:52+0000\n"
 "PO-Revision-Date: 2026-12-26 20:30+0000\n"
 "Last-Translator: Anthias contributors\n"
 "Language-Team: Esperanto\n"
@@ -192,3 +192,42 @@ msgstr "Ankoraŭ serĉante reton…"
 #: app/static/src/splash.ts
 msgid "No network"
 msgstr "Neniu reto"
+
+#. Translators: names the kernel driver of the WiFi adapter.
+#: app/static/src/splash/setup-hint.ts
+msgid "driver %(name)s"
+msgstr "pelilo %(name)s"
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"This screen's WiFi adapter%(adapter)s can't create a setup network, so WiFi "
+"setup is not available. Connect an Ethernet cable, or use a WiFi adapter "
+"that supports access-point mode."
+msgstr ""
+"La WiFi-adaptilo de ĉi tiu ekrano%(adapter)s ne povas krei agordan reton, do "
+"WiFi-agordo ne disponeblas. Konektu Ethernet-kablon, aŭ uzu WiFi-adaptilon, "
+"kiu subtenas alirpunktan reĝimon."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"No WiFi adapter was found, so WiFi setup is not available. Connect an "
+"Ethernet cable, or plug in a supported WiFi adapter."
+msgstr ""
+"Neniu WiFi-adaptilo troviĝis, do WiFi-agordo ne disponeblas. Konektu "
+"Ethernet-kablon, aŭ enŝovu subtenatan WiFi-adaptilon."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"WiFi is switched off on this device (rfkill or a hardware switch), so WiFi "
+"setup is not available. Unblock it, or connect an Ethernet cable."
+msgstr ""
+"WiFi estas malŝaltita en ĉi tiu aparato (rfkill aŭ aparata ŝaltilo), do WiFi-"
+"agordo ne disponeblas. Malbloku ĝin, aŭ konektu Ethernet-kablon."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"The WiFi adapter%(adapter)s is not managed by NetworkManager, so WiFi setup "
+"is not available. Connect an Ethernet cable."
+msgstr ""
+"La WiFi-adaptilo%(adapter)s ne estas administrata de NetworkManager, do WiFi-"
+"agordo ne disponeblas. Konektu Ethernet-kablon."
