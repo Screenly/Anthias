@@ -125,6 +125,17 @@ def _placeholders(text: str) -> list[str]:
     return sorted(m.group(0) for m in PLACEHOLDER.finditer(text))
 
 
+def _catalog_path(lang: str, domain: str) -> Path:
+    """A language code's catalog: Django keeps a regional variant under
+    its locale name (`pt-br` → `pt_BR`)."""
+    return (
+        LOCALE_DIR
+        / translation.to_locale(lang)
+        / 'LC_MESSAGES'
+        / f'{domain}.po'
+    )
+
+
 def _catalogs() -> list[tuple[str, str]]:
     return [
         (lang, domain) for lang in TRANSLATED_LANGUAGES for domain in DOMAINS
@@ -133,7 +144,7 @@ def _catalogs() -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize(('lang', 'domain'), _catalogs())
 def test_catalog_exists(lang: str, domain: str) -> None:
-    path = LOCALE_DIR / lang / 'LC_MESSAGES' / f'{domain}.po'
+    path = _catalog_path(lang, domain)
     assert path.is_file(), f'{path} missing: run bin/update_translations.sh'
     assert parse_po(path), f'{path} has no entries'
 
@@ -142,7 +153,7 @@ def test_catalog_exists(lang: str, domain: str) -> None:
 def test_catalog_is_fully_translated(lang: str, domain: str) -> None:
     """A shipped language has no gaps: an untranslated or fuzzy entry
     would show English mid-page (fuzzy entries are not compiled)."""
-    path = LOCALE_DIR / lang / 'LC_MESSAGES' / f'{domain}.po'
+    path = _catalog_path(lang, domain)
     missing = [
         e.msgid
         for e in parse_po(path)
@@ -156,7 +167,7 @@ def test_translations_keep_placeholders(lang: str, domain: str) -> None:
     """A translation that drops or renames %(name)s raises KeyError (or
     prints the raw placeholder) at render time. msgfmt --check covers
     the Python side; this also covers the djangojs catalog."""
-    path = LOCALE_DIR / lang / 'LC_MESSAGES' / f'{domain}.po'
+    path = _catalog_path(lang, domain)
     broken = []
     for entry in parse_po(path):
         source = set(_placeholders(entry.msgid))
@@ -180,7 +191,7 @@ def test_translations_keep_placeholders(lang: str, domain: str) -> None:
 @needs_msgfmt
 @pytest.mark.parametrize(('lang', 'domain'), _catalogs())
 def test_catalog_compiles(lang: str, domain: str, tmp_path: Path) -> None:
-    path = LOCALE_DIR / lang / 'LC_MESSAGES' / f'{domain}.po'
+    path = _catalog_path(lang, domain)
     subprocess.run(
         ['msgfmt', '--check', '-o', str(tmp_path / 'out.mo'), str(path)],
         check=True,
@@ -440,3 +451,22 @@ def test_system_info_chart_sizes_stay_css_numbers(
     assert '--slice-1: 37.5; --slice-2: 12.25' in styles
     assert '--slice-1: 61.3; --slice-2: 0' in styles
     assert not [s for s in styles if re.search(r'\d,\d', s)], styles
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('compiled_locale')
+@pytest.mark.parametrize(
+    'accept_language', ['pt', 'pt-PT', 'pt-pt,pt;q=0.9', 'pt-BR']
+)
+def test_portuguese_browsers_get_brazilian_portuguese(
+    accept_language: str,
+) -> None:
+    """Only Brazilian Portuguese ships, so a browser asking for plain
+    Portuguese, or the European variant, gets it rather than English:
+    Django falls back to a listed variant of the same base language."""
+    response = Client().get(
+        reverse('anthias_app:login'),
+        HTTP_ACCEPT_LANGUAGE=f'{accept_language},en;q=0.5',
+    )
+    assert response['Content-Language'] == 'pt-br'
+    assert '<html lang="pt-br"' in response.content.decode()

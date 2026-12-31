@@ -3,6 +3,7 @@ import { German } from 'flatpickr/dist/l10n/de'
 import { Esperanto } from 'flatpickr/dist/l10n/eo'
 import { Spanish } from 'flatpickr/dist/l10n/es'
 import { French } from 'flatpickr/dist/l10n/fr'
+import { Portuguese } from 'flatpickr/dist/l10n/pt'
 
 import { flatpickrLocale } from './flatpickr-locale'
 
@@ -22,6 +23,7 @@ describe('flatpickrLocale', () => {
     ['eo', Esperanto],
     ['es', Spanish],
     ['fr', French],
+    ['pt-br', Portuguese],
   ])('%s gets its own month and weekday names', (lang, locale) => {
     document.documentElement.lang = lang
     expect(flatpickrLocale()).toBe(locale)
