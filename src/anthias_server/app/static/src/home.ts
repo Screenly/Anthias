@@ -5,9 +5,6 @@
 
 import type Alpine from 'alpinejs'
 import type flatpickrLib from 'flatpickr'
-import { German } from 'flatpickr/dist/l10n/de'
-import { Esperanto } from 'flatpickr/dist/l10n/eo'
-import type { CustomLocale } from 'flatpickr/dist/types/locale'
 import type { Options as FlatpickrOptions } from 'flatpickr/dist/types/options'
 
 import {
@@ -23,14 +20,10 @@ import {
   needsChunking,
   planChunks,
 } from './home/chunking'
+import { flatpickrLocale } from './home/flatpickr-locale'
 import { bindPickerEscape } from './home/picker-escape'
 import { uploadErrorMessage, type UploadFailure } from './home/upload-error'
-import {
-  currentLanguage,
-  gettext,
-  interpolate,
-  pgettext,
-} from './i18n'
+import { gettext, interpolate, pgettext } from './i18n'
 
 declare global {
   interface Window {
@@ -320,21 +313,6 @@ const DATE_FMT_MAP: Record<string, string> = {
   'mm.dd.yyyy': 'm.d.Y',
   'dd.mm.yyyy': 'd.m.Y',
   'yyyy.mm.dd': 'Y.m.d',
-}
-
-// Flatpickr's own month/weekday names for the interface languages that
-// have them. English is Flatpickr's built-in default, so it needs no
-// entry; another language is one import and one line here.
-const FLATPICKR_LOCALES: Record<string, CustomLocale> = {
-  de: German,
-  eo: Esperanto,
-}
-
-// The Flatpickr locale for the active language, or undefined (English).
-// `pt-br` falls back to `pt` should only the base language be mapped.
-function flatpickrLocale(): CustomLocale | undefined {
-  const lang = currentLanguage().toLowerCase()
-  return FLATPICKR_LOCALES[lang] ?? FLATPICKR_LOCALES[lang.split('-')[0]]
 }
 
 // Whether a drag is carrying files, i.e. whether it is an upload

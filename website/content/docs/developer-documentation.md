@@ -265,7 +265,7 @@ The script runs `manage.py makemessages` for both domains and every existing lan
 
    This writes `src/anthias_server/locale/de/LC_MESSAGES/django.po` and `djangojs.po`. Fill in the header (`Language-Team`, `Last-Translator`) and check that `Plural-Forms` matches the language.
 3. Translate every entry, in any gettext editor ([Poedit](https://poedit.net/), Weblate, Lokalize) or by hand. Keep placeholders such as `%(name)s` and HTML tags exactly as they appear in the English text. Remove the `fuzzy` flag from entries you've checked.
-4. If the date picker has a locale for the language, add it to the Flatpickr locale map in `src/anthias_server/app/static/src/home.ts`.
+4. If the date picker has a locale for the language, add it to the Flatpickr locale map in `src/anthias_server/app/static/src/home/flatpickr-locale.ts` and its test.
 5. Compile and check:
 
    ```bash
