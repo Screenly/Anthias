@@ -407,3 +407,36 @@ def test_screenly_migration_counts_use_every_form() -> None:
         assert (
             f'TEXT.{prefix}Zero, TEXT.{prefix}One, TEXT.{prefix}Other)'
         ) in template
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('compiled_locale')
+@pytest.mark.parametrize('lang', [code for code, _name in settings.LANGUAGES])
+def test_system_info_chart_sizes_stay_css_numbers(
+    lang: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The load bars and the memory and disk rings take their size from
+    numbers in a style attribute. Languages with a decimal comma would
+    write `width: 46,8%`, which CSS rejects (bars full, rings empty),
+    so those numbers must stay unlocalized."""
+    from anthias_server.app import page_context
+
+    real = page_context.system_info
+
+    def fractional() -> dict[str, object]:
+        context = real()
+        for window, _label in context['load']['windows']:
+            window['pct'] = 46.8
+        context['memory']['used_pct'] = 37.5
+        context['memory']['cache_pct'] = 12.25
+        context['disk']['used_pct'] = 61.3
+        return context
+
+    monkeypatch.setattr(page_context, 'system_info', fractional)
+    response = _client(lang).get(reverse('anthias_app:system_info'))
+    assert response.status_code == 200
+    styles = re.findall(r'style="([^"]*)"', response.content.decode())
+    assert 'width: 46.8%' in styles
+    assert '--slice-1: 37.5; --slice-2: 12.25' in styles
+    assert '--slice-1: 61.3; --slice-2: 0' in styles
+    assert not [s for s in styles if re.search(r'\d,\d', s)], styles
