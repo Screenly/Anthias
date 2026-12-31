@@ -14,6 +14,7 @@ import { buildLaunchUrl } from './apps/launch-url'
 import { renderManifestForm, teardownHost } from './apps/manifest-form'
 import { suggestedName } from './apps/suggested-name'
 import type { CatalogApp, SettingValue } from './apps/types'
+import { gettext } from './i18n'
 
 type Phase = 'loading' | 'ready' | 'error' | 'config'
 
@@ -84,7 +85,7 @@ export function appsTab(): AppsTabData {
       const url = indexUrl()
       if (!url) {
         this.phase = 'error'
-        this.error = 'No app store configured.'
+        this.error = gettext('No app store configured.')
         return
       }
       this.phase = 'loading'
@@ -96,16 +97,16 @@ export function appsTab(): AppsTabData {
         this.loaded = true
         if (!this.apps.length) {
           this.phase = 'error'
-          this.error = 'No apps are available right now.'
+          this.error = gettext('No apps are available right now.')
           return
         }
         this.phase = 'ready'
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return
         this.phase = 'error'
-        this.error =
-          "Couldn't reach the app store. Check your network connection " +
-          'and try again.'
+        this.error = gettext(
+          "Couldn't reach the app store. Check your network connection and try again.",
+        )
       }
     },
 
@@ -234,7 +235,7 @@ export function appEdit(asset: EditAsset): AppEditData {
       const manifestUrl = app?.manifest_url
       if (!manifestUrl) {
         this.phase = 'error'
-        this.error = 'This app has no manifest reference.'
+        this.error = gettext('This app has no manifest reference.')
         return
       }
       abort = new AbortController()
@@ -274,9 +275,9 @@ export function appEdit(asset: EditAsset): AppEditData {
         .catch((e) => {
           if (e instanceof DOMException && e.name === 'AbortError') return
           this.phase = 'error'
-          this.error =
-            "Couldn't load this app's settings. Check your network " +
-            'connection and reopen.'
+          this.error = gettext(
+            "Couldn't load this app's settings. Check your network connection and reopen.",
+          )
         })
     },
   }

@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %} Floating bulk-action bar (#3046). Shown whenever one or
    more rows are selected (selectedIds is the homeApp Alpine state).
    Enable / Disable / Delete each POST the comma-joined selection to
@@ -13,14 +14,19 @@
   x-cloak
   x-transition.opacity
   role="region"
-  aria-label="Bulk actions"
+  aria-label="{% translate 'Bulk actions' %}"
 >
   <div class="bulk-bar__inner">
     <div class="bulk-bar__count">
       <i class="ti ti-checkbox" aria-hidden="true"></i>
+      {% comment %} Only the one and the many forms are rendered (the
+         count is only known client-side), which covers the two-form
+         plural rules of the shipped languages. {% endcomment %}
+      {# Translators: follows the number of selected assets, shown in bold. #}
+      {% blocktranslate count counter=1 asvar selected_one %}asset selected{% plural %}assets selected{% endblocktranslate %}
+      {% blocktranslate count counter=2 asvar selected_many %}asset selected{% plural %}assets selected{% endblocktranslate %}
       <span><strong x-text="selectedIds.length"></strong>
-        <span x-text="selectedIds.length === 1 ? 'asset' : 'assets'"></span>
-        selected</span>
+        <span x-text="selectedIds.length === 1 ? '{{ selected_one|escapejs }}' : '{{ selected_many|escapejs }}'"></span></span>
     </div>
 
     <div class="bulk-bar__actions">
@@ -37,7 +43,7 @@
         <input type="hidden" name="action" value="enable">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-light app-btn-pill">
-          <i class="ti ti-toggle-right" aria-hidden="true"></i><span>Enable</span>
+          <i class="ti ti-toggle-right" aria-hidden="true"></i><span>{% translate "Enable" %}</span>
         </button>
       </form>
 
@@ -54,19 +60,19 @@
         <input type="hidden" name="action" value="disable">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-light app-btn-pill">
-          <i class="ti ti-player-pause" aria-hidden="true"></i><span>Disable</span>
+          <i class="ti ti-player-pause" aria-hidden="true"></i><span>{% translate "Disable" %}</span>
         </button>
       </form>
 
       <button type="button" class="app-btn app-btn-light app-btn-pill" @click="openBulkEdit()">
-        <i class="ti ti-pencil" aria-hidden="true"></i><span>Edit</span>
+        <i class="ti ti-pencil" aria-hidden="true"></i><span>{% translate "Edit" context "verb, button" %}</span>
       </button>
 
       <button type="button" class="app-btn app-btn-danger app-btn-pill" @click="bulkDeleteOpen = true">
-        <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
+        <i class="ti ti-trash" aria-hidden="true"></i><span>{% translate "Delete" %}</span>
       </button>
 
-      <button type="button" class="app-btn app-btn-icon bulk-bar__clear" @click="clearSelection()" title="Clear selection" aria-label="Clear selection">
+      <button type="button" class="app-btn app-btn-icon bulk-bar__clear" @click="clearSelection()" title="{% translate 'Clear selection' %}" aria-label="{% translate 'Clear selection' %}">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
@@ -85,21 +91,27 @@
 >
   <div class="modal-card modal-card--sm" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="bulk-delete-modal-title">
     <div class="modal-card__header">
-      <h2 id="bulk-delete-modal-title">Delete selected assets?</h2>
-      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkDelete()" aria-label="Close">
+      <h2 id="bulk-delete-modal-title">{% translate "Delete selected assets?" %}</h2>
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkDelete()" aria-label="{% translate 'Close' %}">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
     <div class="modal-card__body">
-      <p class="m-0">
-        You're about to delete
-        <strong><span x-text="selectedIds.length"></span>
-          <span x-text="selectedIds.length === 1 ? 'asset' : 'assets'"></span></strong>.
-        This action cannot be undone.
+      {% comment %} Same two-form plural as the bar above. The <strong>
+         goes in whole as %(target)s, so the sentence is one msgid; it
+         reads the count phrase from this <p>'s x-data. {% endcomment %}
+      {# Translators: %(n)s is the number of selected assets. #}
+      {% blocktranslate count counter=1 with n='%(n)s' asvar count_one %}{{ n }} asset{% plural %}{{ n }} assets{% endblocktranslate %}
+      {% blocktranslate count counter=2 with n='%(n)s' asvar count_many %}{{ n }} asset{% plural %}{{ n }} assets{% endblocktranslate %}
+      <p class="m-0" x-data="{ countLabel(n) { return (n === 1 ? '{{ count_one|escapejs }}' : '{{ count_many|escapejs }}').replace('%(n)s', n) } }">
+        {# Translators: %(target)s is the asset name or "3 assets", shown in bold. #}
+        {% blocktranslate trimmed with target='<strong x-text="countLabel(selectedIds.length)"></strong>' %}
+        You're about to delete {{ target }}. This action cannot be undone.
+        {% endblocktranslate %}
       </p>
     </div>
     <div class="modal-card__footer">
-      <button type="button" class="app-btn app-btn-link" @click="closeBulkDelete()">Cancel</button>
+      <button type="button" class="app-btn app-btn-link" @click="closeBulkDelete()">{% translate "Cancel" %}</button>
       <form
         method="post"
         action="{% url 'anthias_app:assets_bulk_action' %}"
@@ -113,7 +125,7 @@
         <input type="hidden" name="action" value="delete">
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <button type="submit" class="app-btn app-btn-danger confirm-bulk-delete">
-          <i class="ti ti-trash" aria-hidden="true"></i><span>Delete</span>
+          <i class="ti ti-trash" aria-hidden="true"></i><span>{% translate "Delete" %}</span>
         </button>
       </form>
     </div>

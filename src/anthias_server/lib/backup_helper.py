@@ -22,6 +22,8 @@ from enum import StrEnum
 from os import getenv, listdir, makedirs, path, remove
 from typing import Any, Protocol
 
+from django.utils.translation import gettext as _
+
 from anthias_common import native
 from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_common.version import get_anthias_release
@@ -1444,7 +1446,9 @@ def _open_device_keys(
     from anthias_server.lib import identity_backup
 
     if bundle is None:
-        raise DeviceKeysError('The device keys in this backup are unreadable.')
+        raise DeviceKeysError(
+            _('The device keys in this backup are unreadable.')
+        )
     try:
         files = identity_backup.unpack(bundle, password)
     except identity_backup.IdentityBackupError as exc:

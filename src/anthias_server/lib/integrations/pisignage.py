@@ -26,6 +26,7 @@ from typing import Any
 from urllib.parse import quote
 
 import requests
+from django.utils.translation import gettext_lazy
 
 from . import ingest
 from .base import (
@@ -123,10 +124,10 @@ def _duration(dbdata: dict[str, Any]) -> int | None:
 class PiSignageProvider(ImportProvider):
     key = PROVIDER_KEY
     label = 'piSignage'
-    description = (
+    description = gettext_lazy(
         'Copy images and videos from a piSignage account into this player.'
     )
-    token_help = (
+    token_help = gettext_lazy(
         'Enter your piSignage account as "subdomain:email:password". The '
         'subdomain is the "<name>" in <name>.pisignage.com, followed by your '
         'login email (or username) and password. It is used only for this '

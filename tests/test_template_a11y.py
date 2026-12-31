@@ -70,8 +70,16 @@ _VOID = frozenset(
 )
 
 
+_TRANSLATE_TAG = re.compile(r'\{%\s*(?:translate|trans)\s.*?%\}', re.DOTALL)
+_STORED_AS = re.compile(r'\sas\s+\w+\s*%\}$')
+
+
 def _prepare(text: str) -> str:
     """Drop comments and block tags; a {{ variable }} is text.
+
+    So is a ``{% translate %}`` that prints its string (one with
+    ``as name`` prints nothing). A ``{% blocktranslate %}`` body is
+    already left in place as text once its tags are dropped.
 
     Removed spans keep their newlines so reported lines stay right.
     """
@@ -80,6 +88,10 @@ def _prepare(text: str) -> str:
         return '\n' * match.group(0).count('\n')
 
     text = _COMMENT.sub(blank, text)
+    text = _TRANSLATE_TAG.sub(
+        lambda m: blank(m) if _STORED_AS.search(m[0]) else ' X ' + blank(m),
+        text,
+    )
     text = _BLOCK_TAG.sub(blank, text)
     return _VARIABLE.sub(lambda m: ' X ' + blank(m), text)
 

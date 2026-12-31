@@ -1,4 +1,4 @@
-{% load static humanize %}
+{% load i18n static humanize %}
 {% comment %}
   What the web interface of a managed screen shows instead of the app
   (lib/management.ManagedUILockdownMiddleware). Standalone like
@@ -8,13 +8,14 @@
   was replaced, or its CA was not in the backup it was restored from),
   this is the only way back short of a shell on the device.
 {% endcomment %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   {% include '_theme_head.html' %}
-  <title>Managed by {{ controller.name }} · Anthias</title>
+  <title>{% blocktranslate with name=controller.name %}Managed by {{ name }} · Anthias{% endblocktranslate %}</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
@@ -28,33 +29,48 @@
         {% include '_wordmark.html' %}
       </div>
 
-      <h1 class="auth-headline" id="managed-title">Managed by {{ controller.name }}</h1>
+      <h1 class="auth-headline" id="managed-title">{% blocktranslate with name=controller.name %}Managed by {{ name }}{% endblocktranslate %}</h1>
       <p class="auth-subhead">
-        {% if player_name %}{{ player_name }}{% else %}This screen{% endif %}
-        gets its content and settings from
-        <strong>{{ controller.name }}</strong>, so its own web interface is
+        {% if player_name %}
+        {% blocktranslate trimmed with name=controller.name %}
+        {{ player_name }} gets its content and settings from
+        <strong>{{ name }}</strong>, so its own web interface is
         turned off. Change what plays here from the controller.
+        {% endblocktranslate %}
+        {% else %}
+        {% blocktranslate trimmed with name=controller.name %}
+        This screen gets its content and settings from
+        <strong>{{ name }}</strong>, so its own web interface is
+        turned off. Change what plays here from the controller.
+        {% endblocktranslate %}
+        {% endif %}
       </p>
       {% if controller_web_url %}
       <a class="app-btn app-btn-primary auth-submit" href="{{ controller_web_url }}" id="btn-open-controller">
-        <i class="ti ti-external-link" aria-hidden="true"></i><span>Open {{ controller.name }}</span>
+        <i class="ti ti-external-link" aria-hidden="true"></i><span>{% blocktranslate with name=controller.name %}Open {{ name }}{% endblocktranslate %}</span>
       </a>
       {% endif %}
-      <p class="managed-page__meta">Joined {{ controller.paired_at|naturaltime }}</p>
+      {# Translators: %(joined)s is a relative time such as "3 days ago". #}
+      <p class="managed-page__meta">{% blocktranslate with joined=controller.paired_at|naturaltime %}Joined {{ joined }}{% endblocktranslate %}</p>
 
       <details class="managed-page__leave">
-        <summary>The controller is gone?</summary>
+        <summary>{% translate "The controller is gone?" %}</summary>
         <p>
+          {% blocktranslate trimmed %}
           If the controller was replaced or no longer exists, take this
           screen back. It stops following the controller, forgets its
           certificate, and its web interface comes back. The controller
           can't manage it again until it joins again.
+          {% endblocktranslate %}
         </p>
+        {# The prompt sits in an HTML-escaped attribute; the browser decodes it for confirm(). #}
+        {% blocktranslate with name=controller.name asvar leave_confirm %}Take this screen back from {{ name }}? The controller can no longer manage it, and its web interface comes back.{% endblocktranslate %}
         <form method="post" action="{% url 'anthias_app:managed_leave' %}"
-          onsubmit="return confirm('Take this screen back from {{ controller.name|escapejs }}? The controller can no longer manage it, and its web interface comes back.');">
+          data-confirm="{{ leave_confirm }}"
+          onsubmit="return confirm(this.dataset.confirm);">
           {% csrf_token %}
           <button type="submit" id="btn-managed-leave" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-plug-connected-x" aria-hidden="true"></i><span>Leave management</span>
+            <i class="ti ti-plug-connected-x" aria-hidden="true"></i><span>{% translate "Leave management" %}</span>
           </button>
         </form>
       </details>

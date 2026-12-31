@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %} Bulk-edit modal (#3046). Applies common schedule fields
    to every selected asset at once. Each field group is opt-in via a
    "Change …" toggle: only ticked groups are POSTed (their inputs are
@@ -21,11 +22,14 @@
 >
   <div class="modal-card" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="bulk-edit-modal-title">
     <div class="modal-card__header">
-      <h2 id="bulk-edit-modal-title">Edit
-        <span x-text="selectedIds.length"></span>
-        <span x-text="selectedIds.length === 1 ? 'asset' : 'assets'"></span>
-      </h2>
-      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkEdit()" aria-label="Close">
+      {% comment %} The count is only known client-side, so the one and
+         the many forms are both rendered and Alpine picks one (the
+         shipped languages have two-form plurals). {% endcomment %}
+      {# Translators: dialog title; %(n)s is the number of selected assets. #}
+      {% blocktranslate count counter=1 with n='%(n)s' asvar edit_one %}Edit {{ n }} asset{% plural %}Edit {{ n }} assets{% endblocktranslate %}
+      {% blocktranslate count counter=2 with n='%(n)s' asvar edit_many %}Edit {{ n }} asset{% plural %}Edit {{ n }} assets{% endblocktranslate %}
+      <h2 id="bulk-edit-modal-title" x-text="(selectedIds.length === 1 ? '{{ edit_one|escapejs }}' : '{{ edit_many|escapejs }}').replace('%(n)s', selectedIds.length)">{% translate "Edit assets" %}</h2>
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closeBulkEdit()" aria-label="{% translate 'Close' %}">
         <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
@@ -44,24 +48,26 @@
         <input type="hidden" name="ids" :value="selectedIds.join(',')">
         <div class="modal-card__body">
           <p class="modal-section__hint">
+            {% blocktranslate trimmed %}
             Tick a field to change it on every selected asset. Unticked
             fields are left as they are.
+            {% endblocktranslate %}
           </p>
 
           {# ---- Availability dates ---- #}
           <section class="app-panel bulk-field" :class="applyDates && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_dates" value="true" x-model="applyDates">
-              <span class="app-check-label ml-2">Start &amp; end dates</span>
+              <span class="app-check-label ml-2">{% translate "Start &amp; end dates" %}</span>
             </label>
             <div class="app-form-grid mt-3" x-show="applyDates" x-cloak>
               <div class="app-floating">
                 <input type="text" class="app-input js-flatpickr-datetime" id="bulk-start" name="start_date" :disabled="!applyDates" autocomplete="off">
-                <label for="bulk-start">Start</label>
+                <label for="bulk-start">{% translate "Start" context "start date and time" %}</label>
               </div>
               <div class="app-floating">
                 <input type="text" class="app-input js-flatpickr-datetime" id="bulk-end" name="end_date" :disabled="!applyDates" autocomplete="off">
-                <label for="bulk-end">End</label>
+                <label for="bulk-end">{% translate "End" context "end date and time" %}</label>
               </div>
             </div>
           </section>
@@ -70,16 +76,18 @@
           <section class="app-panel bulk-field" :class="applyDuration && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_duration" value="true" x-model="applyDuration">
-              <span class="app-check-label ml-2">Duration</span>
+              <span class="app-check-label ml-2">{% translate "Duration" %}</span>
             </label>
             <div class="mt-3" x-show="applyDuration" x-cloak>
               <div class="app-floating">
                 <input type="number" class="app-input" id="bulk-duration" name="duration" min="0" step="1" required :disabled="!applyDuration">
-                <label for="bulk-duration">Duration (seconds)</label>
+                <label for="bulk-duration">{% translate "Duration (seconds)" %}</label>
               </div>
               <p class="modal-section__hint">
+                {% blocktranslate trimmed %}
                 Video assets keep their measured length — duration only
                 applies to images and web pages.
+                {% endblocktranslate %}
               </p>
             </div>
           </section>
@@ -88,21 +96,21 @@
           <section class="app-panel bulk-field" :class="applyTime && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_time" value="true" x-model="applyTime">
-              <span class="app-check-label ml-2">Play from / until times</span>
+              <span class="app-check-label ml-2">{% translate "Play from / until times" %}</span>
             </label>
             <div class="mt-3" x-show="applyTime" x-cloak>
               <div class="app-form-grid">
                 <div class="app-floating">
                   <input type="text" class="app-input js-flatpickr-time" id="bulk-play-from" name="play_time_from" :disabled="!applyTime" autocomplete="off">
-                  <label for="bulk-play-from">Play from</label>
+                  <label for="bulk-play-from">{% translate "Play from" %}</label>
                 </div>
                 <div class="app-floating">
                   <input type="text" class="app-input js-flatpickr-time" id="bulk-play-to" name="play_time_to" :disabled="!applyTime" autocomplete="off">
-                  <label for="bulk-play-to">Play until</label>
+                  <label for="bulk-play-to">{% translate "Play until" %}</label>
                 </div>
               </div>
               <p class="modal-section__hint">
-                Leave both empty to clear the time window (play all day).
+                {% translate "Leave both empty to clear the time window (play all day)." %}
               </p>
             </div>
           </section>
@@ -111,11 +119,19 @@
           <section class="app-panel bulk-field" :class="applyDays && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_days" value="true" x-model="applyDays">
-              <span class="app-check-label ml-2">Days of week</span>
+              <span class="app-check-label ml-2">{% translate "Days of week" %}</span>
             </label>
             <div class="mt-3" x-show="applyDays" x-cloak>
-              <div class="app-choice" role="group" aria-label="Days">
-                <template x-for="d in [{n:1,l:'Mon'},{n:2,l:'Tue'},{n:3,l:'Wed'},{n:4,l:'Thu'},{n:5,l:'Fri'},{n:6,l:'Sat'},{n:7,l:'Sun'}]" :key="d.n">
+              {# Translators: short weekday names on the day picker. #}
+              {% translate "Mon" context "weekday abbreviation" as day_mon %}
+              {% translate "Tue" context "weekday abbreviation" as day_tue %}
+              {% translate "Wed" context "weekday abbreviation" as day_wed %}
+              {% translate "Thu" context "weekday abbreviation" as day_thu %}
+              {% translate "Fri" context "weekday abbreviation" as day_fri %}
+              {% translate "Sat" context "weekday abbreviation" as day_sat %}
+              {% translate "Sun" context "weekday abbreviation" as day_sun %}
+              <div class="app-choice" role="group" aria-label="{% translate 'Days' %}">
+                <template x-for="d in [{n:1,l:'{{ day_mon|escapejs }}'},{n:2,l:'{{ day_tue|escapejs }}'},{n:3,l:'{{ day_wed|escapejs }}'},{n:4,l:'{{ day_thu|escapejs }}'},{n:5,l:'{{ day_fri|escapejs }}'},{n:6,l:'{{ day_sat|escapejs }}'},{n:7,l:'{{ day_sun|escapejs }}'}]" :key="d.n">
                   <label class="app-choice__option">
                     <input class="app-choice__input" type="checkbox" name="play_days" :value="d.n" checked :disabled="!applyDays">
                     <span x-text="d.l"></span>
@@ -138,17 +154,17 @@
           <section class="app-panel bulk-field" :class="applyNocache && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_nocache" value="true" x-model="applyNocache">
-              <span class="app-check-label ml-2">No cache</span>
+              <span class="app-check-label ml-2">{% translate "No cache" %}</span>
             </label>
             <div class="mt-3" x-show="applyNocache" x-cloak>
-              <div class="app-choice" role="radiogroup" aria-label="No cache value">
+              <div class="app-choice" role="radiogroup" aria-label="{% translate 'No cache value' %}">
                 <label class="app-choice__option">
                   <input class="app-choice__input" type="radio" name="nocache" value="true" checked :disabled="!applyNocache">
-                  <span>On</span>
+                  <span>{% translate "On" context "switch state" %}</span>
                 </label>
                 <label class="app-choice__option">
                   <input class="app-choice__input" type="radio" name="nocache" value="false" :disabled="!applyNocache">
-                  <span>Off</span>
+                  <span>{% translate "Off" context "switch state" %}</span>
                 </label>
               </div>
             </div>
@@ -158,17 +174,17 @@
           <section class="app-panel bulk-field" :class="applySkip && 'app-panel--selected'">
             <label class="app-check app-switch bulk-field__toggle m-0">
               <input type="checkbox" class="app-check-input" name="apply_skip_asset_check" value="true" x-model="applySkip">
-              <span class="app-check-label ml-2">Skip asset check</span>
+              <span class="app-check-label ml-2">{% translate "Skip asset check" %}</span>
             </label>
             <div class="mt-3" x-show="applySkip" x-cloak>
-              <div class="app-choice" role="radiogroup" aria-label="Skip asset check value">
+              <div class="app-choice" role="radiogroup" aria-label="{% translate 'Skip asset check value' %}">
                 <label class="app-choice__option">
                   <input class="app-choice__input" type="radio" name="skip_asset_check" value="true" checked :disabled="!applySkip">
-                  <span>On</span>
+                  <span>{% translate "On" context "switch state" %}</span>
                 </label>
                 <label class="app-choice__option">
                   <input class="app-choice__input" type="radio" name="skip_asset_check" value="false" :disabled="!applySkip">
-                  <span>Off</span>
+                  <span>{% translate "Off" context "switch state" %}</span>
                 </label>
               </div>
             </div>
@@ -176,10 +192,10 @@
         </div>
 
         <div class="modal-card__footer">
-          <button type="button" class="app-btn app-btn-link" @click="closeBulkEdit()">Cancel</button>
+          <button type="button" class="app-btn app-btn-link" @click="closeBulkEdit()">{% translate "Cancel" %}</button>
           <button type="submit" class="app-btn app-btn-primary"
             :disabled="!(applyDates || applyDuration || applyTime || applyDays || applyNocache || applySkip)">
-            <i class="ti ti-check" aria-hidden="true"></i><span>Apply to selected</span>
+            <i class="ti ti-check" aria-hidden="true"></i><span>{% translate "Apply to selected" %}</span>
           </button>
         </div>
       </form>

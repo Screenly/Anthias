@@ -36,6 +36,7 @@ from cryptography.hazmat.primitives.asymmetric import (
     ed25519,
     rsa,
 )
+from django.utils.translation import gettext as _
 
 from anthias_server.lib import node_identity
 
@@ -116,15 +117,30 @@ def state_path() -> Path:
 
 
 def _load_certs(data: bytes, what: str) -> list[x509.Certificate]:
+    """``what`` is ``'certificate'`` or ``'chain'``."""
+    chain = what == 'chain'
     if len(data) > MAX_PEM_BYTES:
-        raise CertificateError(f'The {what} file is too large.')
+        raise CertificateError(
+            _('The chain file is too large.')
+            if chain
+            else _('The certificate file is too large.')
+        )
     if b'-----BEGIN' not in data:
-        raise CertificateError(f'The {what} file is not in PEM format.')
+        raise CertificateError(
+            _('The chain file is not in PEM format.')
+            if chain
+            else _('The certificate file is not in PEM format.')
+        )
     try:
         return x509.load_pem_x509_certificates(data)
     except ValueError as exc:
         raise CertificateError(
-            f'The {what} file does not contain a readable PEM certificate.'
+            _('The chain file does not contain a readable PEM certificate.')
+            if chain
+            else _(
+                'The certificate file does not contain a readable PEM '
+                'certificate.'
+            )
         ) from exc
 
 
@@ -134,17 +150,19 @@ def _load_key(
     rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey
 ):
     if len(data) > MAX_PEM_BYTES:
-        raise CertificateError('The private key file is too large.')
+        raise CertificateError(_('The private key file is too large.'))
     try:
         key = serialization.load_pem_private_key(data, password=None)
     except TypeError as exc:
         raise CertificateError(
-            'The private key is protected by a passphrase. Upload an '
-            'unencrypted key.'
+            _(
+                'The private key is protected by a passphrase. Upload an '
+                'unencrypted key.'
+            )
         ) from exc
     except ValueError as exc:
         raise CertificateError(
-            'The private key file does not contain a readable PEM key.'
+            _('The private key file does not contain a readable PEM key.')
         ) from exc
     if isinstance(key, dsa.DSAPrivateKey) or not isinstance(
         key,
@@ -153,7 +171,7 @@ def _load_key(
         | ed25519.Ed25519PrivateKey,
     ):
         raise CertificateError(
-            'Unsupported key type. Use an RSA, ECDSA or Ed25519 key.'
+            _('Unsupported key type. Use an RSA, ECDSA or Ed25519 key.')
         )
     return key
 
@@ -202,23 +220,24 @@ def validate(
     if chain_pem and chain_pem.strip():
         certs += _load_certs(chain_pem, 'chain')
     if len(certs) > 10:
-        raise CertificateError('The chain has too many certificates.')
+        raise CertificateError(_('The chain has too many certificates.'))
     leaf = certs[0]
     key = _load_key(key_pem)
 
     if leaf.public_key() != key.public_key():
         raise CertificateError(
-            'The private key does not belong to the certificate.'
+            _('The private key does not belong to the certificate.')
         )
 
     if leaf.not_valid_after_utc <= now:
         raise CertificateError(
-            f'The certificate expired on {leaf.not_valid_after_utc:%Y-%m-%d}.'
+            _('The certificate expired on %(date)s.')
+            % {'date': f'{leaf.not_valid_after_utc:%Y-%m-%d}'}
         )
     if leaf.not_valid_before_utc > now:
         raise CertificateError(
-            'The certificate is not valid until '
-            f'{leaf.not_valid_before_utc:%Y-%m-%d}.'
+            _('The certificate is not valid until %(date)s.')
+            % {'date': f'{leaf.not_valid_before_utc:%Y-%m-%d}'}
         )
 
     for position, (child, parent) in enumerate(
@@ -226,21 +245,30 @@ def validate(
     ):
         if child.issuer != parent.subject:
             raise CertificateError(
-                f'The chain is out of order: certificate {position + 1} '
-                f'did not issue certificate {position}. Put the leaf '
-                'first, then each issuer in turn.'
+                _(
+                    'The chain is out of order: certificate %(parent)d '
+                    'did not issue certificate %(child)d. Put the leaf '
+                    'first, then each issuer in turn.'
+                )
+                % {'parent': position + 1, 'child': position}
             )
         try:
             child.verify_directly_issued_by(parent)
         except (InvalidSignature, ValueError, TypeError) as exc:
             raise CertificateError(
-                f'Certificate {position} is not signed by certificate '
-                f'{position + 1} in the chain.'
+                _(
+                    'Certificate %(child)d is not signed by certificate '
+                    '%(parent)d in the chain.'
+                )
+                % {'child': position, 'parent': position + 1}
             ) from exc
         if parent.not_valid_after_utc <= now:
             raise CertificateError(
-                f'Chain certificate {position + 1} expired on '
-                f'{parent.not_valid_after_utc:%Y-%m-%d}.'
+                _('Chain certificate %(number)d expired on %(date)s.')
+                % {
+                    'number': position + 1,
+                    'date': f'{parent.not_valid_after_utc:%Y-%m-%d}',
+                }
             )
 
     fullchain = b''.join(

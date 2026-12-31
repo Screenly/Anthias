@@ -22,6 +22,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
+from django.utils.functional import Promise
+
 
 class ProviderImportError(Exception):
     """A per-item import failure with an operator-facing message.
@@ -109,10 +111,11 @@ class ImportProvider(ABC):
     key: str = ''
     #: Display name shown in the UI ("Yodeck").
     label: str = ''
-    #: One-line description for the settings card.
-    description: str = ''
-    #: Guidance shown next to the token field in the wizard.
-    token_help: str = ''
+    #: One-line description for the settings card (translatable).
+    description: str | Promise = ''
+    #: Guidance shown next to the token field in the wizard
+    #: (translatable).
+    token_help: str | Promise = ''
 
     @abstractmethod
     def validate_token(self, token: str) -> bool:

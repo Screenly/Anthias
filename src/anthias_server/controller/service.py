@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from django.utils import timezone
+from django.utils.translation import gettext_lazy
 
 from anthias_server.controller import vault
 from anthias_server.controller.client import (
@@ -31,12 +32,13 @@ logger = logging.getLogger(__name__)
 
 STATUS_READ_TIMEOUT_S = 15
 
+# Labels for the Screens page buttons and flash messages.
 COMMANDS = {
-    'previous': 'Previous asset',
-    'next': 'Next asset',
-    'display_on': 'Display on',
-    'display_off': 'Display off',
-    'reboot': 'Reboot',
+    'previous': gettext_lazy('Previous asset'),
+    'next': gettext_lazy('Next asset'),
+    'display_on': gettext_lazy('Display on'),
+    'display_off': gettext_lazy('Display off'),
+    'reboot': gettext_lazy('Reboot'),
 }
 # Tabler icons for the compact per-screen buttons.
 COMMAND_ICONS = {

@@ -1,18 +1,55 @@
 {% extends "_layout.html" %}
-{% load static %}
+{% load i18n static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Settings{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "Settings" %}{% endblock %}
 
 {% block main %}
 <div class="app-container">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Settings</h1>
-      <p class="page-header-bar__lede">Configure how this player behaves and what it should display.</p>
+      <h1 class="page-header">{% translate "Settings" %}</h1>
+      <p class="page-header-bar__lede">{% translate "Configure how this player behaves and what it should display." %}</p>
     </div>
   </div>
 
   {% comment %}Flash messages are emitted as toasts by _toasts.html (vendor.ts drainDjangoMessages()).{% endcomment %}
+
+  {% comment %}
+    Language: its own form, posting to Django's set_language view, which
+    stores the choice in the language cookie and redirects back here.
+    First on the page so someone who can't read the current language
+    finds it. Language names are each in their own language.
+  {% endcomment %}
+  {% get_current_language as LANGUAGE_CODE %}
+  {% get_available_languages as LANGUAGES %}
+  {% get_language_info_list for LANGUAGES as languages %}
+  <form method="post" action="{% url 'set_language' %}" class="mb-4" id="language">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{% url 'anthias_app:settings' %}">
+    <section class="settings-section">
+      <header>
+        <div>
+          <h2>{% translate "Language" %}</h2>
+          <p class="settings-section__lede">{% translate "The language of this web interface, for this browser." %}</p>
+        </div>
+      </header>
+      <div class="app-form-grid">
+        <div class="app-floating">
+          <select class="app-select" id="language_code" name="language" onchange="this.form.requestSubmit()">
+            {% for language in languages %}
+            <option value="{{ language.code }}" lang="{{ language.code }}" {% if language.code == LANGUAGE_CODE %}selected{% endif %}>{{ language.name_local }}</option>
+            {% endfor %}
+          </select>
+          <label for="language_code">{% translate "Interface language" %}</label>
+        </div>
+      </div>
+      <noscript>
+        <div class="flex justify-end mt-4">
+          <button type="submit" class="app-btn app-btn-outline-dark">{% translate "Change language" %}</button>
+        </div>
+      </noscript>
+    </section>
+  </form>
 
   <form
     method="post"
@@ -26,13 +63,13 @@
     <section class="settings-section">
       <header>
         <div>
-          <h2>Player identity</h2>
-          <p class="settings-section__lede">A friendly name shown in this UI and in the page title.</p>
+          <h2>{% translate "Player identity" %}</h2>
+          <p class="settings-section__lede">{% translate "A friendly name shown in this UI and in the page title." %}</p>
         </div>
       </header>
       <div class="app-floating">
         <input type="text" class="app-input" id="player_name" name="player_name" value="{{ player_name }}" placeholder=" ">
-        <label for="player_name">Player name</label>
+        <label for="player_name">{% translate "Player name" %}</label>
       </div>
     </section>
 
@@ -40,19 +77,19 @@
     <section class="settings-section">
       <header>
         <div>
-          <h2>Display & playback</h2>
-          <p class="settings-section__lede">Defaults, audio, timezone, and display.</p>
+          <h2>{% translate "Display & playback" %}</h2>
+          <p class="settings-section__lede">{% translate "Defaults, audio, timezone, and display." %}</p>
         </div>
       </header>
 
       <div class="app-form-grid mb-4">
         <div class="app-floating">
           <input type="number" class="app-input" id="default_duration" name="default_duration" value="{{ default_duration }}" placeholder=" " required>
-          <label for="default_duration">Default duration (seconds)</label>
+          <label for="default_duration">{% translate "Default duration (seconds)" %}</label>
         </div>
         <div class="app-floating">
           <input type="number" class="app-input" id="default_streaming_duration" name="default_streaming_duration" value="{{ default_streaming_duration }}" placeholder=" " required>
-          <label for="default_streaming_duration">Default streaming duration (seconds)</label>
+          <label for="default_streaming_duration">{% translate "Default streaming duration (seconds)" %}</label>
         </div>
       </div>
 
@@ -61,10 +98,10 @@
           <select class="app-select" id="audio_output" name="audio_output">
             <option value="hdmi" {% if audio_output == 'hdmi' %}selected{% endif %}>HDMI</option>
             {% if not is_pi5 %}
-            <option value="local" {% if audio_output == 'local' %}selected{% endif %}>3.5mm jack</option>
+            <option value="local" {% if audio_output == 'local' %}selected{% endif %}>{% translate "3.5mm jack" %}</option>
             {% endif %}
           </select>
-          <label for="audio_output">Audio output</label>
+          <label for="audio_output">{% translate "Audio output" %}</label>
         </div>
 
         <div class="app-floating">
@@ -73,7 +110,7 @@
             <option value="{{ value }}" {% if date_format == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          <label for="date_format">Date format</label>
+          <label for="date_format">{% translate "Date format" %}</label>
         </div>
 
         <div class="app-floating">
@@ -82,29 +119,38 @@
             <option value="{{ value }}" {% if timezone == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select>
-          <label for="timezone">Timezone</label>
+          <label for="timezone">{% translate "Timezone" %}</label>
         </div>
 
         <div class="app-floating">
           <select class="app-select" id="screen_rotation" name="screen_rotation">
-            <option value="0" {% if screen_rotation == 0 %}selected{% endif %}>Landscape (0°)</option>
-            <option value="90" {% if screen_rotation == 90 %}selected{% endif %}>Portrait (90°)</option>
-            <option value="180" {% if screen_rotation == 180 %}selected{% endif %}>Landscape, inverted (180°)</option>
-            <option value="270" {% if screen_rotation == 270 %}selected{% endif %}>Portrait, inverted (270°)</option>
+            <option value="0" {% if screen_rotation == 0 %}selected{% endif %}>{% translate "Landscape (0°)" %}</option>
+            <option value="90" {% if screen_rotation == 90 %}selected{% endif %}>{% translate "Portrait (90°)" %}</option>
+            <option value="180" {% if screen_rotation == 180 %}selected{% endif %}>{% translate "Landscape, inverted (180°)" %}</option>
+            <option value="270" {% if screen_rotation == 270 %}selected{% endif %}>{% translate "Portrait, inverted (270°)" %}</option>
           </select>
-          <label for="screen_rotation">Screen rotation</label>
+          <label for="screen_rotation">{% translate "Screen rotation" %}</label>
         </div>
       </div>
 
       <div>
-        {% include "_settings_toggle.html" with name="show_splash" label="Show splash screen" hint="Display the device's IP address on screen at boot." checked=show_splash %}
-        {% include "_settings_toggle.html" with name="default_assets" label="Include default sample assets" hint="Auto-add the bundled sample assets to a fresh playlist." checked=default_assets %}
-        {% include "_settings_toggle.html" with name="shuffle_playlist" label="Shuffle playlist" hint="Randomise the play order on every loop." checked=shuffle_playlist %}
-        {% include "_settings_toggle.html" with name="skip_deactivated_asset" label="Skip asset when it leaves the playlist" hint="Take an asset off the screen the moment it is disabled or its schedule ends, instead of letting it finish the rotation it already started. Deleted assets always come off immediately." checked=skip_deactivated_asset %}
-        {% include "_settings_toggle.html" with name="prefer_dark_mode" label="Prefer dark mode" hint="Ask web page assets to render in dark mode where they support it." checked=prefer_dark_mode %}
-        {% include "_settings_toggle.html" with name="use_24_hour_clock" label="Use 24-hour clock" hint="Display times in 24-hour format across the UI." checked=use_24_hour_clock %}
-        {% include "_settings_toggle.html" with name="debug_logging" label="Debug logging" hint="Verbose viewer logs. Leave off unless you're chasing a problem." checked=debug_logging %}
-        {% include "_settings_toggle.html" with name="verify_ssl" label="Verify SSL certificates" hint="Keep on. Turn off only to allow media or web pages served over HTTPS with a self-signed or untrusted certificate (e.g. an intranet host). Disables certificate checks device-wide." checked=verify_ssl warn_when_off="Not secure" %}
+        {% translate "Show splash screen" as show_splash_label %}{% translate "Display the device's IP address on screen at boot." as show_splash_hint %}
+        {% include "_settings_toggle.html" with name="show_splash" label=show_splash_label hint=show_splash_hint checked=show_splash %}
+        {% translate "Include default sample assets" as default_assets_label %}{% translate "Auto-add the bundled sample assets to a fresh playlist." as default_assets_hint %}
+        {% include "_settings_toggle.html" with name="default_assets" label=default_assets_label hint=default_assets_hint checked=default_assets %}
+        {% translate "Shuffle playlist" as shuffle_playlist_label %}{% translate "Randomise the play order on every loop." as shuffle_playlist_hint %}
+        {% include "_settings_toggle.html" with name="shuffle_playlist" label=shuffle_playlist_label hint=shuffle_playlist_hint checked=shuffle_playlist %}
+        {% translate "Skip asset when it leaves the playlist" as skip_deactivated_asset_label %}{% translate "Take an asset off the screen the moment it is disabled or its schedule ends, instead of letting it finish the rotation it already started. Deleted assets always come off immediately." as skip_deactivated_asset_hint %}
+        {% include "_settings_toggle.html" with name="skip_deactivated_asset" label=skip_deactivated_asset_label hint=skip_deactivated_asset_hint checked=skip_deactivated_asset %}
+        {% translate "Prefer dark mode" as prefer_dark_mode_label %}{% translate "Ask web page assets to render in dark mode where they support it." as prefer_dark_mode_hint %}
+        {% include "_settings_toggle.html" with name="prefer_dark_mode" label=prefer_dark_mode_label hint=prefer_dark_mode_hint checked=prefer_dark_mode %}
+        {% translate "Use 24-hour clock" as use_24_hour_clock_label %}{% translate "Display times in 24-hour format across the UI." as use_24_hour_clock_hint %}
+        {% include "_settings_toggle.html" with name="use_24_hour_clock" label=use_24_hour_clock_label hint=use_24_hour_clock_hint checked=use_24_hour_clock %}
+        {% translate "Debug logging" as debug_logging_label %}{% translate "Verbose viewer logs. Leave off unless you're chasing a problem." as debug_logging_hint %}
+        {% include "_settings_toggle.html" with name="debug_logging" label=debug_logging_label hint=debug_logging_hint checked=debug_logging %}
+        {% translate "Verify SSL certificates" as verify_ssl_label %}{% translate "Keep on. Turn off only to allow media or web pages served over HTTPS with a self-signed or untrusted certificate (e.g. an intranet host). Disables certificate checks device-wide." as verify_ssl_hint %}
+        {% translate "Not secure" as verify_ssl_warn %}
+        {% include "_settings_toggle.html" with name="verify_ssl" label=verify_ssl_label hint=verify_ssl_hint checked=verify_ssl warn_when_off=verify_ssl_warn %}
       </div>
     </section>
 
@@ -112,23 +158,23 @@
     <section class="settings-section" id="authentication">
       <header>
         <div>
-          <h2>Authentication</h2>
-          <p class="settings-section__lede">Require a username and password for this web interface and its API. Recommended: while it's off, anyone who can reach this screen on the network can change it.</p>
+          <h2>{% translate "Authentication" %}</h2>
+          <p class="settings-section__lede">{% translate "Require a username and password for this web interface and its API. Recommended: while it's off, anyone who can reach this screen on the network can change it." %}</p>
         </div>
       </header>
 
       <div class="app-floating mb-3">
         <select class="app-select" id="auth_backend" name="auth_backend" x-model="authBackend">
-          <option value="">Disabled</option>
-          <option value="auth_basic" {% if auth_backend == 'auth_basic' %}selected{% endif %}>Basic auth</option>
+          <option value="">{% translate "Disabled" context "authentication method" %}</option>
+          <option value="auth_basic" {% if auth_backend == 'auth_basic' %}selected{% endif %}>{% translate "Basic auth" %}</option>
         </select>
-        <label for="auth_backend">Method</label>
+        <label for="auth_backend">{% translate "Method" context "authentication method" %}</label>
       </div>
 
       {% if has_saved_basic_auth %}
       <div class="app-floating mb-3" x-show="authBackend === 'auth_basic' || '{{ auth_backend }}' === 'auth_basic'">
         <input type="password" class="app-input" id="current_password" name="current_password" placeholder=" " autocomplete="current-password">
-        <label for="current_password">Current password</label>
+        <label for="current_password">{% translate "Current password" %}</label>
       </div>
       {% endif %}
 
@@ -136,16 +182,16 @@
         <div>
           <div class="app-floating mb-3">
             <input type="text" class="app-input" id="user" name="user" value="{{ username }}" placeholder=" " autocomplete="username">
-            <label for="user">Username</label>
+            <label for="user">{% translate "Username" %}</label>
           </div>
           <div class="app-form-grid">
             <div class="app-floating">
               <input type="password" class="app-input" id="password" name="password" placeholder=" " autocomplete="new-password">
-              <label for="password">New password</label>
+              <label for="password">{% translate "New password" %}</label>
             </div>
             <div class="app-floating">
               <input type="password" class="app-input" id="password_2" name="password_2" placeholder=" " autocomplete="new-password">
-              <label for="password_2">Confirm new password</label>
+              <label for="password_2">{% translate "Confirm new password" %}</label>
             </div>
           </div>
         </div>
@@ -160,18 +206,21 @@
     <section class="settings-section">
       <header>
         <div>
-          <h2>Display schedule</h2>
+          <h2>{% translate "Display schedule" %}</h2>
           <p class="settings-section__lede">
+            {% blocktranslate trimmed %}
             Switch the screen off outside opening hours. Compatible displays
             power down over HDMI-CEC, or Sharp/NEC, Samsung or LG display control.
             Other displays go black.
+            {% endblocktranslate %}
           </p>
         </div>
       </header>
 
       <div x-data="{ enabled: {{ display_power_schedule_enabled|yesno:'true,false' }} }">
         <div @change="enabled = $event.target.checked">
-          {% include "_settings_toggle.html" with name="display_power_schedule_enabled" label="Enable schedule" hint="Outside the hours below, the screen switches off." checked=display_power_schedule_enabled %}
+          {% translate "Enable schedule" as display_power_schedule_enabled_label %}{% translate "Outside the hours below, the screen switches off." as display_power_schedule_enabled_hint %}
+          {% include "_settings_toggle.html" with name="display_power_schedule_enabled" label=display_power_schedule_enabled_label hint=display_power_schedule_enabled_hint checked=display_power_schedule_enabled %}
         </div>
 
         {% comment %}
@@ -194,7 +243,7 @@
                 name="display_power_on_time"
                 value="{{ display_power_on_time }}"
                 placeholder=" ">
-              <label for="display_power_on_time">Turn on at</label>
+              <label for="display_power_on_time">{% translate "Turn on at" %}</label>
             </div>
             <div class="app-floating">
               <input
@@ -204,20 +253,22 @@
                 name="display_power_off_time"
                 value="{{ display_power_off_time }}"
                 placeholder=" ">
-              <label for="display_power_off_time">Turn off at</label>
+              <label for="display_power_off_time">{% translate "Turn off at" %}</label>
             </div>
           </div>
 
           <p class="settings-section__lede">
+            {% blocktranslate trimmed %}
             Active days. An overnight schedule belongs to the day it starts —
             18:00 to 06:00 on Friday runs into Saturday morning.
+            {% endblocktranslate %}
           </p>
           {% comment %}
             Same .app-choice pill chips the asset modal and bulk-edit
             modal use for choosing days, so the two places in the product
             that pick weekdays look and behave identically.
           {% endcomment %}
-          <div class="app-choice" role="group" aria-label="Days">
+          <div class="app-choice" role="group" aria-label="{% translate 'Days' %}">
             {% for value, label in weekday_options %}
             <label class="app-choice__option">
               <input class="app-choice__input"
@@ -235,7 +286,7 @@
 
     <div class="flex justify-end">
       <button type="submit" class="app-btn app-btn-primary">
-        <i class="ti ti-check" aria-hidden="true"></i><span>Save settings</span>
+        <i class="ti ti-check" aria-hidden="true"></i><span>{% translate "Save settings" %}</span>
       </button>
     </div>
   </form>
@@ -255,12 +306,12 @@
   <section class="settings-section mt-4">
     <header>
       <div>
-        <h2>Migrate to Screenly</h2>
-        <p class="settings-section__lede">Copy this player's assets to a Screenly cloud account.</p>
+        <h2>{% translate "Migrate to Screenly" %}</h2>
+        <p class="settings-section__lede">{% translate "Copy this player's assets to a Screenly cloud account." %}</p>
       </div>
       <div class="settings-section__actions">
         <a href="{% url 'anthias_app:migrate_to_screenly' %}" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-cloud-upload" aria-hidden="true"></i><span>Start migration</span>
+          <i class="ti ti-cloud-upload" aria-hidden="true"></i><span>{% translate "Start migration" %}</span>
         </a>
       </div>
     </header>
@@ -275,8 +326,8 @@
   <section class="settings-section mt-4">
     <header>
       <div>
-        <h2>Import content</h2>
-        <p class="settings-section__lede">Bring media in from another digital signage platform.</p>
+        <h2>{% translate "Import content" %}</h2>
+        <p class="settings-section__lede">{% translate "Bring media in from another digital signage platform." %}</p>
       </div>
     </header>
     {% for provider in import_providers %}
@@ -287,7 +338,7 @@
       </div>
       <div class="settings-section__actions">
         <a href="{% url 'anthias_app:import_content' provider.key %}" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-download" aria-hidden="true"></i><span>Import from {{ provider.label }}</span>
+          <i class="ti ti-download" aria-hidden="true"></i><span>{% blocktranslate with provider=provider.label %}Import from {{ provider }}{% endblocktranslate %}</span>
         </a>
       </div>
     </div>
@@ -299,15 +350,16 @@
   <section class="settings-section mt-4" id="web-certificate" x-data="{ uploading: false }">
     <header>
       <div>
-        <h2>HTTPS certificate</h2>
+        <h2>{% translate "HTTPS certificate" %}</h2>
         <p class="settings-section__lede">
-          The certificate this player's web interface uses.
+          {% translate "The certificate this player's web interface uses." %}
           {% if web_tls.mode == 'default' %}
-            It is using its own self-signed certificate, so browsers show a warning. Upload a certificate for a name that points at this player to remove the warning.
+            {% translate "It is using its own self-signed certificate, so browsers show a warning. Upload a certificate for a name that points at this player to remove the warning." %}
           {% elif web_tls.mode == 'custom' %}
-            It is using a certificate you uploaded.
+            {% translate "It is using a certificate you uploaded." %}
           {% else %}
-            It gets a Let's Encrypt certificate for {{ web_tls.domain }}, set up with <code>bin/enable_ssl.sh --domain</code>.
+            {# Translators: keep the <code> command exactly as is #}
+            {% blocktranslate with domain=web_tls.domain %}It gets a Let's Encrypt certificate for {{ domain }}, set up with <code>bin/enable_ssl.sh --domain</code>.{% endblocktranslate %}
           {% endif %}
         </p>
       </div>
@@ -316,12 +368,12 @@
         <form method="post" action="{% url 'anthias_app:settings_certificate_revert' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" id="btn-certificate-revert" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>Revert to default</span>
+            <i class="ti ti-arrow-back-up" aria-hidden="true"></i><span>{% translate "Revert to default" %}</span>
           </button>
         </form>
         {% endif %}
         <button type="button" id="btn-certificate-upload" class="app-btn app-btn-primary" @click="uploading = !uploading">
-          <i class="ti ti-upload" aria-hidden="true"></i><span>Upload certificate</span>
+          <i class="ti ti-upload" aria-hidden="true"></i><span>{% translate "Upload certificate" %}</span>
         </button>
       </div>
     </header>
@@ -330,12 +382,13 @@
     <div class="settings-section__row" id="web-certificate-details">
       <div>
         <strong>{{ web_tls.certificate.sans.0|default:web_tls.certificate.subject }}</strong>
-        {% if web_tls.certificate.self_signed %}<span class="app-badge settings-section__badge">Self-signed</span>{% endif %}
+        {% if web_tls.certificate.self_signed %}<span class="app-badge settings-section__badge">{% translate "Self-signed" %}</span>{% endif %}
         <p class="settings-section__lede">
-          Names: {{ web_tls.certificate.sans|join:", "|default:"none" }}<br>
-          Subject: {{ web_tls.certificate.subject }}<br>
-          Issued by: {% if web_tls.certificate.self_signed %}itself (self-signed){% else %}{{ web_tls.certificate.issuer }}{% endif %}<br>
-          Expires: {{ web_tls.certificate.not_after|date:"Y-m-d" }}
+          {% translate "none" context "no certificate names" as no_names %}
+          {% blocktranslate with names=web_tls.certificate.sans|join:", "|default:no_names %}Names: {{ names }}{% endblocktranslate %}<br>
+          {% blocktranslate with subject=web_tls.certificate.subject %}Subject: {{ subject }}{% endblocktranslate %}<br>
+          {% if web_tls.certificate.self_signed %}{% translate "Issued by: itself (self-signed)" %}{% else %}{% blocktranslate with issuer=web_tls.certificate.issuer %}Issued by: {{ issuer }}{% endblocktranslate %}{% endif %}<br>
+          {% blocktranslate with expires=web_tls.certificate.not_after|date:"Y-m-d" %}Expires: {{ expires }}{% endblocktranslate %}
         </p>
       </div>
     </div>
@@ -343,9 +396,9 @@
 
     <div class="settings-section__row" x-data="{ copied: false }">
       <div>
-        <strong>Screen identity</strong>
+        <strong>{% translate "Screen identity" %}</strong>
         <p class="settings-section__lede">
-          SHA-256 fingerprint of this player's own certificate. Other Anthias players use it to recognize this one. Uploading a web certificate never changes it.<br>
+          {% translate "SHA-256 fingerprint of this player's own certificate. Other Anthias players use it to recognize this one. Uploading a web certificate never changes it." %}<br>
           <code id="node-fingerprint" class="break-all">{{ web_tls.node_fingerprint }}</code>
         </p>
       </div>
@@ -353,7 +406,8 @@
         <button type="button" class="app-btn app-btn-outline-dark" id="btn-copy-fingerprint"
           @click="const v = document.getElementById('node-fingerprint').textContent.trim(); const done = () => { copied = true; setTimeout(() => copied = false, 2000) }; if (window.isSecureContext && navigator.clipboard) { navigator.clipboard.writeText(v).then(done) } else { const r = document.createRange(); r.selectNodeContents(document.getElementById('node-fingerprint')); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); if (document.execCommand('copy')) done() }">
           <i class="ti" :class="copied ? 'ti-check' : 'ti-copy'" aria-hidden="true"></i>
-          <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
+          {% translate "Copied" as copied_label %}{% translate "Copy" context "verb, button" as copy_label %}
+          <span x-text="copied ? '{{ copied_label|escapejs }}' : '{{ copy_label|escapejs }}'">{{ copy_label }}</span>
         </button>
       </div>
     </div>
@@ -369,17 +423,17 @@
     >
       {% csrf_token %}
       <p class="settings-section__lede">
-        PEM files. The certificate may already include its chain; otherwise add the chain separately, leaf issuer first. The key must not be passphrase-protected.
+        {% translate "PEM files. The certificate may already include its chain; otherwise add the chain separately, leaf issuer first. The key must not be passphrase-protected." %}
       </p>
-      <label for="certificate">Certificate</label>
+      <label for="certificate">{% translate "Certificate" %}</label>
       <input type="file" class="app-input" id="certificate" name="certificate" accept=".pem,.crt,.cer" required>
-      <label for="private_key">Private key</label>
+      <label for="private_key">{% translate "Private key" %}</label>
       <input type="file" class="app-input" id="private_key" name="private_key" accept=".pem,.key" required>
-      <label for="chain">Chain (optional)</label>
+      <label for="chain">{% translate "Chain (optional)" %}</label>
       <input type="file" class="app-input" id="chain" name="chain" accept=".pem,.crt,.cer">
       <div>
         <button type="submit" id="btn-certificate-install" class="app-btn app-btn-primary">
-          <i class="ti ti-lock" aria-hidden="true"></i><span>Check &amp; install</span>
+          <i class="ti ti-lock" aria-hidden="true"></i><span>{% translate "Check &amp; install" %}</span>
         </button>
       </div>
     </form>
@@ -389,19 +443,19 @@
   <section class="settings-section mt-4" id="backup" x-data="{ keys: false, restoreFile: '' }">
     <header>
       <div>
-        <h2>Backup & restore</h2>
-        <p class="settings-section__lede">Download a tarball of your settings and asset metadata, or recover from one.</p>
+        <h2>{% translate "Backup & restore" %}</h2>
+        <p class="settings-section__lede">{% translate "Download a tarball of your settings and asset metadata, or recover from one." %}</p>
       </div>
       <div class="settings-section__actions">
         <form method="post" action="{% url 'anthias_app:settings_backup' %}" class="inline m-0" id="backup-form">
           {% csrf_token %}
           <button type="submit" id="btn-backup" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-download" aria-hidden="true"></i><span>Get backup</span>
+            <i class="ti ti-download" aria-hidden="true"></i><span>{% translate "Get backup" %}</span>
           </button>
         </form>
         <button type="button" id="btn-upload" class="app-btn app-btn-primary"
           @click="$refs.backupUpload.click()">
-          <i class="ti ti-upload" aria-hidden="true"></i><span>Upload &amp; recover</span>
+          <i class="ti ti-upload" aria-hidden="true"></i><span>{% translate "Upload &amp; recover" %}</span>
         </button>
       </div>
     </header>
@@ -413,11 +467,20 @@
     {% endcomment %}
     <div class="app-setting-row">
       <div class="app-setting-row__text">
-        <label class="app-setting-row__label" for="include_keys">Include this device's keys</label>
+        <label class="app-setting-row__label" for="include_keys">{% translate "Include this device's keys" %}</label>
         <p class="app-setting-row__hint">
-          Its certificate{% if controller_mode %}, the multi-screen CA{% endif %} and the key that protects stored tokens, encrypted with a password you choose.
-          Restoring them on new hardware keeps {% if controller_mode %}your screens connected without joining again{% else %}this device's identity{% endif %}.
-          Keep that backup safe: it can stand in for this device.
+          {% if controller_mode %}
+          {% blocktranslate trimmed %}
+          Its certificate, the multi-screen CA and the key that protects stored tokens, encrypted with a password you choose.
+          Restoring them on new hardware keeps your screens connected without joining again.
+          {% endblocktranslate %}
+          {% else %}
+          {% blocktranslate trimmed %}
+          Its certificate and the key that protects stored tokens, encrypted with a password you choose.
+          Restoring them on new hardware keeps this device's identity.
+          {% endblocktranslate %}
+          {% endif %}
+          {% translate "Keep that backup safe: it can stand in for this device." %}
         </p>
       </div>
       <div class="app-check app-switch app-setting-row__control">
@@ -428,18 +491,18 @@
       {% if auth_backend %}
       <div class="app-floating">
         <input type="password" class="app-input" id="keys_current_password" name="current_password" form="backup-form" placeholder=" " autocomplete="current-password" :required="keys">
-        <label for="keys_current_password">Your current sign-in password</label>
+        <label for="keys_current_password">{% translate "Your current sign-in password" %}</label>
       </div>
       {% else %}
-      <p class="muted-label m-0" id="keys-auth-off">Turn on authentication to export the device keys.</p>
+      <p class="muted-label m-0" id="keys-auth-off">{% translate "Turn on authentication to export the device keys." %}</p>
       {% endif %}
       <div class="app-floating">
         <input type="password" class="app-input" id="keys_password" name="keys_password" form="backup-form" placeholder=" " autocomplete="new-password" minlength="8" :required="keys">
-        <label for="keys_password">Keys password (8+ characters)</label>
+        <label for="keys_password">{% translate "Keys password (8+ characters)" %}</label>
       </div>
       <div class="app-floating">
         <input type="password" class="app-input" id="keys_password_2" name="keys_password_2" form="backup-form" placeholder=" " autocomplete="new-password" minlength="8" :required="keys">
-        <label for="keys_password_2">Confirm keys password</label>
+        <label for="keys_password_2">{% translate "Confirm keys password" %}</label>
       </div>
     </div>
     {% comment %}
@@ -459,18 +522,19 @@
         hidden
         @change="restoreFile = $event.target.files.length ? $event.target.files[0].name : ''"
       >
-      <p class="backup__restore-title"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Restore <strong x-text="restoreFile"></strong>?</p>
-      <p class="settings-section__lede">This replaces this device's settings, schedule and content with the ones in the backup.</p>
+      {# Translators: the <strong> element is filled with the backup file name; keep its markup exactly as is #}
+      <p class="backup__restore-title"><i class="ti ti-alert-triangle" aria-hidden="true"></i> {% blocktranslate %}Restore <strong x-text="restoreFile"></strong>?{% endblocktranslate %}</p>
+      <p class="settings-section__lede">{% translate "This replaces this device's settings, schedule and content with the ones in the backup." %}</p>
       <div class="app-floating">
         <input type="password" class="app-input" id="recover_keys_password" name="keys_password" placeholder=" " autocomplete="off">
-        <label for="recover_keys_password">Keys password (only if the backup includes device keys)</label>
+        <label for="recover_keys_password">{% translate "Keys password (only if the backup includes device keys)" %}</label>
       </div>
       <div class="flex gap-2">
         <button type="submit" id="btn-restore-confirm" class="app-btn app-btn-primary">
-          <i class="ti ti-upload" aria-hidden="true"></i><span>Restore</span>
+          <i class="ti ti-upload" aria-hidden="true"></i><span>{% translate "Restore" context "verb, button" %}</span>
         </button>
         <button type="button" class="app-btn app-btn-outline-dark" id="btn-restore-cancel"
-          @click="restoreFile = ''; $refs.backupUpload.value = ''">Cancel</button>
+          @click="restoreFile = ''; $refs.backupUpload.value = ''">{% translate "Cancel" %}</button>
       </div>
     </form>
   </section>
@@ -479,15 +543,15 @@
   <section class="settings-section mt-4" x-data="{ pending: null }">
     <header>
       <div>
-        <h2>System controls</h2>
-        <p class="settings-section__lede">Reboot or power down the device. Both prompt for confirmation.</p>
+        <h2>{% translate "System controls" %}</h2>
+        <p class="settings-section__lede">{% translate "Reboot or power down the device. Both prompt for confirmation." %}</p>
       </div>
       <div class="settings-section__actions">
         <button type="button" class="app-btn app-btn-outline-dark" @click="pending = 'reboot'">
-          <i class="ti ti-rotate-clockwise" aria-hidden="true"></i><span>Reboot</span>
+          <i class="ti ti-rotate-clockwise" aria-hidden="true"></i><span>{% translate "Reboot" context "verb, button" %}</span>
         </button>
         <button type="button" class="app-btn app-btn-danger" @click="pending = 'shutdown'">
-          <i class="ti ti-power" aria-hidden="true"></i><span>Shutdown</span>
+          <i class="ti ti-power" aria-hidden="true"></i><span>{% translate "Shutdown" context "verb, button" %}</span>
         </button>
       </div>
     </header>
@@ -500,27 +564,31 @@
       @keydown.escape.window="pending = null"
       @click.self="pending = null"
     >
+      {% translate "Reboot device?" as reboot_title %}{% translate "Shut down device?" as shutdown_title %}
+      {% translate "The device will reboot now. The screen will go dark for about a minute." as reboot_body %}
+      {% translate "The device will power off now. You may need to unplug and replug to bring it back up." as shutdown_body %}
+      {% translate "Reboot now" as reboot_now %}{% translate "Shut down" context "verb, button" as shut_down %}
       <div class="modal-card modal-card--sm" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="power-modal-title">
         <div class="modal-card__header">
-          <h2 id="power-modal-title" x-text="pending === 'reboot' ? 'Reboot device?' : 'Shut down device?'">Reboot device?</h2>
-          <button type="button" class="app-btn-close app-btn-close--boxed" @click="pending = null" aria-label="Close">
+          <h2 id="power-modal-title" x-text="pending === 'reboot' ? '{{ reboot_title|escapejs }}' : '{{ shutdown_title|escapejs }}'">{{ reboot_title }}</h2>
+          <button type="button" class="app-btn-close app-btn-close--boxed" @click="pending = null" aria-label="{% translate 'Close' %}">
             <i class="ti ti-x" aria-hidden="true"></i>
           </button>
         </div>
         <div class="modal-card__body">
           <p class="m-0" x-text="pending === 'reboot'
-            ? 'The device will reboot now. The screen will go dark for about a minute.'
-            : 'The device will power off now. You may need to unplug and replug to bring it back up.'"></p>
+            ? '{{ reboot_body|escapejs }}'
+            : '{{ shutdown_body|escapejs }}'"></p>
         </div>
         <div class="modal-card__footer">
-          <button type="button" class="app-btn app-btn-link" @click="pending = null">Cancel</button>
+          <button type="button" class="app-btn app-btn-link" @click="pending = null">{% translate "Cancel" %}</button>
           <form
             method="post"
             :action="pending === 'reboot' ? '{% url 'anthias_app:settings_reboot' %}' : '{% url 'anthias_app:settings_shutdown' %}'"
             class="inline m-0"
           >
             {% csrf_token %}
-            <button type="submit" class="app-btn app-btn-danger" x-text="pending === 'reboot' ? 'Reboot now' : 'Shut down'"></button>
+            <button type="submit" class="app-btn app-btn-danger" x-text="pending === 'reboot' ? '{{ reboot_now|escapejs }}' : '{{ shut_down|escapejs }}'"></button>
           </form>
         </div>
       </div>
@@ -532,23 +600,25 @@
   <section class="settings-section mt-4">
     <header>
       <div>
-        <h2>Display power <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <h2>{% translate "Display power" %} <span class="app-badge app-badge--accent settings-section__badge" aria-label="{% translate 'Experimental feature' %}">{% translate "Experimental" %}</span></h2>
         <p class="settings-section__lede">
+          {% blocktranslate trimmed %}
           Turn a compatible display on or off using HDMI-CEC, or Sharp/NEC,
           Samsung or LG display control. A message shows whether it worked.
+          {% endblocktranslate %}
         </p>
       </div>
       <div class="settings-section__actions">
         <form method="post" action="{% url 'anthias_app:settings_display_power' state='on' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-bulb" aria-hidden="true"></i><span>Turn display on</span>
+            <i class="ti ti-bulb" aria-hidden="true"></i><span>{% translate "Turn display on" %}</span>
           </button>
         </form>
         <form method="post" action="{% url 'anthias_app:settings_display_power' state='off' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark">
-            <i class="ti ti-bulb-off" aria-hidden="true"></i><span>Turn display off</span>
+            <i class="ti ti-bulb-off" aria-hidden="true"></i><span>{% translate "Turn display off" %}</span>
           </button>
         </form>
       </div>
@@ -557,7 +627,7 @@
     <div class="app-alert app-alert--warning">
       <i class="ti ti-alert-triangle app-alert__icon" aria-hidden="true"></i>
       <div class="app-alert__body">
-        <p class="app-alert__title">The last display check failed</p>
+        <p class="app-alert__title">{% translate "The last display check failed" %}</p>
         <p class="app-alert__text">{{ display_power_problem }}</p>
       </div>
     </div>
@@ -584,21 +654,25 @@
     <header>
       <div>
         {% if display_remote_keys_available %}
-        <h2>Input, volume and channel <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <h2>{% translate "Input, volume and channel" %} <span class="app-badge app-badge--accent settings-section__badge" aria-label="{% translate 'Experimental feature' %}">{% translate "Experimental" %}</span></h2>
         <p class="settings-section__lede">
+          {% blocktranslate trimmed %}
           Switch the display to Anthias, or send volume and channel keys,
           over HDMI-CEC. Switching also turns the display on. Volume goes to a
           connected soundbar or AV receiver if there is one, otherwise to
           the display. Channel keys change the display's own TV channel, so
           they only work while it shows a TV broadcast. Some displays
           ignore these keys. A message shows whether each one worked.
+          {% endblocktranslate %}
         </p>
         {% else %}
-        <h2>Volume <span class="app-badge app-badge--accent settings-section__badge" aria-label="Experimental feature">Experimental</span></h2>
+        <h2>{% translate "Volume" %} <span class="app-badge app-badge--accent settings-section__badge" aria-label="{% translate 'Experimental feature' %}">{% translate "Experimental" %}</span></h2>
         <p class="settings-section__lede">
+          {% blocktranslate trimmed %}
           Turn the display's volume up or down one step, or mute and
           unmute it, over Sharp/NEC display control.
           A message shows whether each one worked.
+          {% endblocktranslate %}
         </p>
         {% endif %}
       </div>
@@ -611,7 +685,8 @@
       >
         {% if display_remote_keys_available %}
         {% url 'anthias_app:settings_display_input' as key_url %}
-        {% include "_display_key_button.html" with url=key_url icon="ti-device-tv" label="Switch to Anthias" %}
+        {% translate "Switch to Anthias" as switch_label %}
+        {% include "_display_key_button.html" with url=key_url icon="ti-device-tv" label=switch_label %}
         {% endif %}
         {% for action, icon, label in remote_volume_buttons %}
         {% url 'anthias_app:settings_display_volume' action=action as key_url %}

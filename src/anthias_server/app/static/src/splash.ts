@@ -6,10 +6,8 @@
 
 import QRCode from 'qrcode'
 
-interface WifiSetupUnavailable {
-  code?: string
-  hint?: string
-}
+import { gettext } from './i18n'
+import { setupUnavailableHint, type WifiSetupUnavailable } from './splash/setup-hint'
 
 interface IpResponse {
   ip_addresses?: string[]
@@ -47,7 +45,8 @@ let lastSig = ''
 // its first boot, waiting for the WiFi setup network to come up.
 const stillLookingAfterMs = 15 * 1000
 let stillLooking = false
-// wifi-connect's explanation, while it says setup cannot happen here.
+// Why setup cannot happen here, in the interface language, while
+// wifi-connect says so (splash/setup-hint.ts).
 let unavailableHint = ''
 const defaultHint = noNetworkHint?.textContent ?? ''
 const defaultDetecting = detectingText?.textContent ?? ''
@@ -65,7 +64,7 @@ function svgFor(url: string): Promise<string> {
 }
 
 function showStillLooking(): void {
-  if (detectingText) detectingText.textContent = 'Still looking for a network…'
+  if (detectingText) detectingText.textContent = gettext('Still looking for a network…')
   if (noNetworkHint) noNetworkHint.hidden = false
 }
 
@@ -73,7 +72,7 @@ function showStillLooking(): void {
 // not coming, and the person in front of it should hear that now
 // rather than after a pulse that suggests otherwise.
 function showSetupUnavailable(): void {
-  if (detectingText) detectingText.textContent = 'No network'
+  if (detectingText) detectingText.textContent = gettext('No network')
   if (noNetworkHint) {
     noNetworkHint.textContent = unavailableHint
     noNetworkHint.hidden = false
@@ -151,7 +150,7 @@ function poll(): void {
       if (!data) return
       return render(
         data.ip_addresses || [],
-        data.wifi_setup_unavailable?.hint || '',
+        setupUnavailableHint(data.wifi_setup_unavailable),
       )
     })
     .catch(() => {

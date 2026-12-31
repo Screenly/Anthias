@@ -180,6 +180,102 @@ $ docker compose -f docker-compose.dev.yml exec anthias-server \
 
 Just press `Ctrl-C` to close the bundler watch.
 
+## Translations
+
+The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. Esperanto (`eo`) is the first translated language.
+
+### How it fits together
+
+| Layer | Marked with | Catalog |
+|---|---|---|
+| Django templates | `{% load i18n %}`, then `{% translate %}` / `{% blocktranslate %}` | `src/anthias_server/locale/<lang>/LC_MESSAGES/django.po` |
+| Python (views, toasts, page context) | `gettext()` / `gettext_lazy()` / `ngettext()` from `django.utils.translation` | the same `django.po` |
+| TypeScript bundles | `gettext()` / `ngettext()` / `pgettext()` / `interpolate()` from `static/src/i18n.ts` | `src/anthias_server/locale/<lang>/LC_MESSAGES/djangojs.po` |
+
+* `LANGUAGES` in `src/anthias_server/django_project/settings.py` lists the languages the interface offers. `LOCALE_PATHS` points at the single `src/anthias_server/locale/` directory.
+* `anthias_server.lib.i18n.AnthiasLocaleMiddleware` (Django's `LocaleMiddleware`) picks the language for each request: the language cookie set by the picker under **Settings → Language** (Django's `set_language` view at `/i18n/setlang/`), then the browser's `Accept-Language`, then English. The viewer's webview sends the device's system locale as `Accept-Language`, so the splash page follows it too.
+* The REST API (`/api/...`) is always English, whatever the client asks for: its messages are part of the versioned API contract. Don't mark strings under `src/anthias_server/api/` for translation.
+* The TypeScript bundles read their strings from Django's `JavaScriptCatalog`, served at `/jsi18n/` and loaded by `base.html` before the bundles. `static/src/i18n.ts` wraps it and falls back to the English text when no catalog is loaded (as under `bun test`).
+* `.po` files are committed; the compiled `.mo` files are build output and gitignored. The production image compiles them in its `locale-builder` stage (`docker/Dockerfile.server.j2`), the development and test containers on start, all through `bin/compile_translations.sh`.
+
+### Marking strings
+
+Templates:
+
+```django
+{% load i18n %}
+<h2>{% translate "Display schedule" %}</h2>
+<button aria-label="{% translate 'Close' %}">…</button>
+{% blocktranslate trimmed with name=asset.name %}
+  Delete {{ name }}?
+{% endblocktranslate %}
+{% blocktranslate count counter=assets|length trimmed %}
+  {{ counter }} asset{% plural %}{{ counter }} assets
+{% endblocktranslate %}
+```
+
+Strings inside Alpine.js expressions or inline scripts are bound to a variable first and escaped for JavaScript:
+
+```django
+{% translate "Saving…" as saving_label %}
+<span x-text="busy ? '{{ saving_label|escapejs }}' : ''"></span>
+```
+
+Python:
+
+```python
+from django.utils.translation import gettext as _
+
+toast = ('success', _('Uploaded %(name)s') % {'name': upload_name})
+```
+
+Use `gettext_lazy` for anything evaluated at import time (module constants, class attributes) and coerce it with `str()` before it goes into JSON or an HTTP header.
+
+TypeScript:
+
+```ts
+import { gettext, interpolate } from './i18n'
+
+store.push('success', interpolate(gettext('Uploaded %(name)s'), { name }))
+```
+
+Rules that keep the catalogs usable:
+
+* Mark whole sentences, never fragments glued together, so translators can reorder words.
+* Use named placeholders (`%(name)s`), never f-strings, `.format()` or template literals inside a marked string: the extractor only sees string literals.
+* Give short, ambiguous words a context (`{% translate "Open" context "verb" %}`, `pgettext('verb', 'Open')`), and leave a `Translators:` comment when the meaning isn't obvious.
+* Don't translate brand names, log messages, developer-facing exceptions, or the REST API.
+
+After changing user-facing text, refresh the catalogs and translate what's new:
+
+```bash
+$ bin/update_translations.sh
+```
+
+The script runs `manage.py makemessages` for both domains and every existing language. It needs GNU gettext (`sudo apt-get install gettext`, or `brew install gettext` on macOS) and the project's Python environment (`uv sync`). New and changed strings appear in the `.po` files with an empty or `fuzzy` translation. `tests/test_i18n.py` fails while any shipped catalog has an untranslated or fuzzy entry, or a translation that drops a placeholder.
+
+### Adding a language
+
+1. Add the language to `LANGUAGES` in `src/anthias_server/django_project/settings.py`, with its name written in the language itself (for example `('de', 'Deutsch')`). Use the [language code Django uses](https://github.com/django/django/blob/main/django/conf/global_settings.py) for it.
+2. Create its catalogs:
+
+   ```bash
+   $ bin/update_translations.sh de
+   ```
+
+   This writes `src/anthias_server/locale/de/LC_MESSAGES/django.po` and `djangojs.po`. Fill in the header (`Language-Team`, `Last-Translator`) and check that `Plural-Forms` matches the language.
+3. Translate every entry, in any gettext editor ([Poedit](https://poedit.net/), Weblate, Lokalize) or by hand. Keep placeholders such as `%(name)s` and HTML tags exactly as they appear in the English text. Remove the `fuzzy` flag from entries you've checked.
+4. If the date picker has a locale for the language, add it to the Flatpickr locale map in `src/anthias_server/app/static/src/home.ts`.
+5. Compile and check:
+
+   ```bash
+   $ bin/compile_translations.sh
+   $ uv run pytest tests/test_i18n.py
+   ```
+
+   Then start the development server, choose the language under **Settings → Language**, and click through the pages. Look for text that is still in English (a string that isn't marked yet) and for translations that are too long for their buttons.
+6. Commit the `.po` files and the settings change. Don't commit `.mo` files.
+
 ## Linting Python code locally
 
 The project uses `ruff` for linting the Python codebase. While the linter is being run on the CI/CD pipeline,

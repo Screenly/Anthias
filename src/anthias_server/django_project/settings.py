@@ -1122,6 +1122,11 @@ MIDDLEWARE = [
     # After WhiteNoise so that page still gets its stylesheets.
     'anthias_server.lib.management.ManagedUILockdownMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # Picks the interface language per request (language cookie set by
+    # the Settings picker, then Accept-Language, then LANGUAGE_CODE).
+    # After sessions and before CommonMiddleware, as Django requires.
+    # Leaves /api/ in LANGUAGE_CODE. See anthias_server/lib/i18n.py.
+    'anthias_server.lib.i18n.AnthiasLocaleMiddleware',
     # Re-resolve + activate the operator-selected timezone per request
     # so a Settings change is live without a restart. After sessions so
     # request teardown order is predictable; before the view runs.
@@ -1144,6 +1149,7 @@ TEMPLATES = [
             'context_processors': [
                 'django.template.context_processors.debug',
                 'django.template.context_processors.request',
+                'django.template.context_processors.i18n',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
@@ -1287,9 +1293,27 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+# English is the source language: every msgid in the catalogs is the
+# English text, so `en` needs no catalog of its own. To add a language,
+# list it here and follow "Translations" in
+# website/content/docs/developer-documentation.md.
+LANGUAGE_CODE = 'en'
+
+# Names are the language's own name for itself (an English speaker
+# finds "English", an Esperanto speaker finds "Esperanto"), so they are
+# deliberately not wrapped in gettext.
+LANGUAGES = [
+    ('en', 'English'),
+    ('eo', 'Esperanto'),
+]
 
 USE_I18N = True
+
+# One catalog per domain for the whole server: `django` (templates and
+# Python) and `djangojs` (the TypeScript bundles, served by
+# JavaScriptCatalog at /jsi18n/). Compiled .mo files are build output
+# (gitignored); bin/compile_translations.sh produces them.
+LOCALE_PATHS = [BASE_DIR / 'src' / 'anthias_server' / 'locale']
 
 USE_TZ = True
 

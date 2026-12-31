@@ -1,6 +1,7 @@
 {% comment %}Reusable schedule-window chip for the asset row. Vars: text — preformatted "Mon, Wed, Fri · 9:00 – 17:00" string. Empty / missing → no chip.{% endcomment %}
+{% load i18n %}
 {% if text %}
-<span class="schedule-chip" title="Schedule">
+<span class="schedule-chip" title="{% translate 'Schedule' context 'noun: when an asset plays' %}">
   <i class="ti ti-calendar-event" aria-hidden="true"></i>
   <span>{{ text }}</span>
 </span>

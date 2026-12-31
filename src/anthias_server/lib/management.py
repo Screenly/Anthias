@@ -1177,9 +1177,18 @@ def _warn_missing_controllers_table() -> None:
 def _lockdown_open_paths() -> frozenset[str]:
     from django.urls import reverse
 
+    # The language picker and the JS string catalog only touch the
+    # browser's own language cookie, so the managed page and sign-in
+    # can be read in the operator's language too.
     return frozenset(
-        reverse(f'anthias_app:{name}')
-        for name in ('login', 'managed', 'managed_leave')
+        [
+            *(
+                reverse(f'anthias_app:{name}')
+                for name in ('login', 'managed', 'managed_leave')
+            ),
+            reverse('set_language'),
+            reverse('javascript-catalog'),
+        ]
     )
 
 

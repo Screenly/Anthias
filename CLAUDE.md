@@ -151,6 +151,11 @@ docker compose exec anthias-server python manage.py createsuperuser
 - Import order: built-in → third-party → local (alphabetically sorted, blank line between groups)
 - Use `rem` instead of `px` in CSS
 
+### Translations (i18n)
+- All user-facing web UI text is translatable with Django's gettext tooling: `{% translate %}` / `{% blocktranslate trimmed %}` in templates (`{% load i18n %}` in every template that uses them), `gettext` / `gettext_lazy` in Python, and `gettext` / `interpolate` from `static/src/i18n.ts` in TypeScript. Strings in Alpine expressions or inline scripts: `{% translate "…" as x %}` then `'{{ x|escapejs }}'`.
+- Named placeholders only (`%(name)s`), never f-strings / template literals in a marked string. Never translate the REST API (`src/anthias_server/api/`), logs or developer-facing exceptions.
+- After changing UI text run `bin/update_translations.sh` and translate the new entries in every `src/anthias_server/locale/*/LC_MESSAGES/*.po`; `tests/test_i18n.py` fails on untranslated or fuzzy entries. `.mo` files are build output (`bin/compile_translations.sh`), never committed. Full guide: "Translations" in `website/content/docs/developer-documentation.md`.
+
 ### Qt/C++ (WebView)
 - Use macros for Qt5/Qt6 cross-version compatibility
 

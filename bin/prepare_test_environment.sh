@@ -49,6 +49,7 @@ if [ "$START_SERVER" = true ]; then
     cd /usr/src/app
 
     bun install --ignore-scripts && bun run build
+    bin/compile_translations.sh
 
     python -m anthias_server.manage makemigrations
     python -m anthias_server.manage migrate --fake-initial

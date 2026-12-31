@@ -2490,7 +2490,9 @@ def test_the_splash_screen_calls_it_a_passphrase() -> None:
         REPO_ROOT / 'src/anthias_server/app/templates/hotspot.html'
     ).read_text()
 
-    assert '<span class="splash-cred__label">Passphrase</span>' in template
+    assert (
+        '<span class="splash-cred__label">{% translate "Passphrase" %}</span>'
+    ) in template
     assert 'Password' not in template
 
 

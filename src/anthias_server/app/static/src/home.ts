@@ -5,6 +5,8 @@
 
 import type Alpine from 'alpinejs'
 import type flatpickrLib from 'flatpickr'
+import { Esperanto } from 'flatpickr/dist/l10n/eo'
+import type { CustomLocale } from 'flatpickr/dist/types/locale'
 import type { Options as FlatpickrOptions } from 'flatpickr/dist/types/options'
 
 import {
@@ -22,6 +24,12 @@ import {
 } from './home/chunking'
 import { bindPickerEscape } from './home/picker-escape'
 import { uploadErrorMessage, type UploadFailure } from './home/upload-error'
+import {
+  currentLanguage,
+  gettext,
+  interpolate,
+  pgettext,
+} from './i18n'
 
 declare global {
   interface Window {
@@ -73,9 +81,11 @@ interface ToastStoreLike {
 // Said when a file is dropped on a page that is busy showing something
 // else — an edit form, a preview, a delete prompt. Deliberately names
 // the way forward rather than the refusal: the file is still on the
-// operator's desktop and the gesture works a second later.
-const DROP_BLOCKED_MESSAGE =
-  'Close this dialog first, then drop your file to upload it.'
+// operator's desktop and the gesture works a second later. A function
+// rather than a constant so it is translated when shown, not at import.
+function dropBlockedMessage(): string {
+  return gettext('Close this dialog first, then drop your file to upload it.')
+}
 
 type SectionKey = 'active' | 'inactive'
 
@@ -311,6 +321,20 @@ const DATE_FMT_MAP: Record<string, string> = {
   'yyyy.mm.dd': 'Y.m.d',
 }
 
+// Flatpickr's own month/weekday names for the interface languages that
+// have them. English is Flatpickr's built-in default, so it needs no
+// entry; another language is one import and one line here.
+const FLATPICKR_LOCALES: Record<string, CustomLocale> = {
+  eo: Esperanto,
+}
+
+// The Flatpickr locale for the active language, or undefined (English).
+// `pt-br` falls back to `pt` should only the base language be mapped.
+function flatpickrLocale(): CustomLocale | undefined {
+  const lang = currentLanguage().toLowerCase()
+  return FLATPICKR_LOCALES[lang] ?? FLATPICKR_LOCALES[lang.split('-')[0]]
+}
+
 // Whether a drag is carrying files, i.e. whether it is an upload
 // gesture at all. Dragging selected text, an image already on the page
 // or a link fires the very same events, and `types` is the only thing
@@ -402,6 +426,12 @@ function homeApp(): HomeAppData {
       const dateFmt =
         DATE_FMT_MAP[metaContent('anthias-date-format')] || 'm/d/Y'
       const use24 = metaContent('anthias-use-24h') === 'true'
+      // Spread in only when there is one: an explicit `locale:
+      // undefined` would still override Flatpickr's English default.
+      const fpLocale = flatpickrLocale()
+      const localeOption: Partial<FlatpickrOptions> = fpLocale
+        ? { locale: fpLocale }
+        : {}
 
       // Alpine seeds the inputs with ISO strings (start_date_local =
       // "2026-05-02T00:00", play_time_from = "09:30") because that's
@@ -438,6 +468,7 @@ function homeApp(): HomeAppData {
           const seed = seedDateTime(el.value)
           const inst = window.flatpickr(el, {
             ...modalPickerOptions(el),
+            ...localeOption,
             enableTime: true,
             time_24hr: use24,
             dateFormat: `${dateFmt} ${use24 ? 'H:i' : 'h:i K'}`,
@@ -454,6 +485,7 @@ function homeApp(): HomeAppData {
           const seed = seedTimeOnly(el.value)
           const inst = window.flatpickr(el, {
             ...modalPickerOptions(el),
+            ...localeOption,
             enableTime: true,
             noCalendar: true,
             time_24hr: use24,
@@ -805,7 +837,7 @@ function homeApp(): HomeAppData {
         const store = window.Alpine?.store('toasts') as
           | ToastStoreLike
           | undefined
-        store?.push('info', DROP_BLOCKED_MESSAGE)
+        store?.push('info', dropBlockedMessage())
         return
       }
       // The batch's progress UI lives in the Add modal's upload pane,
@@ -1089,21 +1121,44 @@ function diffProcessingAndToast(prev: Set<string>): void {
     )
     if (!row) return
     if (row.dataset.processing === 'true') return
-    const name = row.dataset.name || 'video'
+    // Translators: fallback name for a video whose name is unknown.
+    const name = row.dataset.name || gettext('video')
     const duration = parseInt(row.dataset.duration || '0', 10)
-    const suffix = duration > 0 ? ` — ${humanizeDuration(duration)}` : ''
-    store.push('success', `Analysed ${name}${suffix}`)
+    const message =
+      duration > 0
+        ? interpolate(
+            // Translators: a video finished processing; duration is e.g. "1m 30s".
+            gettext('Analysed %(name)s — %(duration)s'),
+            { name, duration: humanizeDuration(duration) },
+          )
+        : interpolate(gettext('Analysed %(name)s'), { name })
+    store.push('success', message)
   })
 }
 
+// Compact unit suffixes, one msgid per shape so a translator can
+// change the abbreviation and the spacing.
 function humanizeDuration(total: number): string {
-  if (total <= 0) return '0s'
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const seconds = total % 60
-  if (hours) return minutes ? `${hours}h ${minutes}m` : `${hours}h`
-  if (minutes) return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`
-  return `${seconds}s`
+  const hours = Math.floor(Math.max(total, 0) / 3600)
+  const minutes = Math.floor((Math.max(total, 0) % 3600) / 60)
+  const seconds = Math.max(total, 0) % 60
+  if (hours && minutes) {
+    return interpolate(pgettext('duration', '%(hours)sh %(minutes)sm'), {
+      hours,
+      minutes,
+    })
+  }
+  if (hours) return interpolate(pgettext('duration', '%(hours)sh'), { hours })
+  if (minutes && seconds) {
+    return interpolate(pgettext('duration', '%(minutes)sm %(seconds)ss'), {
+      minutes,
+      seconds,
+    })
+  }
+  if (minutes) {
+    return interpolate(pgettext('duration', '%(minutes)sm'), { minutes })
+  }
+  return interpolate(pgettext('duration', '%(seconds)ss'), { seconds })
 }
 
 function installProcessingToastWatcher(): void {
@@ -1262,8 +1317,13 @@ function announceReorder(row: HTMLTableRowElement, tbody: HTMLElement): void {
   const status = document.getElementById('reorder-status')
   if (!status) return
   const position = Array.from(tbody.children).indexOf(row) + 1
-  const name = row.dataset.name || 'Asset'
-  status.textContent = `${name} moved to position ${position} of ${tbody.children.length}.`
+  // Translators: fallback name for an asset whose name is unknown.
+  const name = row.dataset.name || gettext('Asset')
+  status.textContent = interpolate(
+    // Translators: screen-reader announcement after reordering a row.
+    gettext('%(name)s moved to position %(position)s of %(total)s.'),
+    { name, position, total: tbody.children.length },
+  )
 }
 
 // Where `move` would put `row`, or null when it is already there.

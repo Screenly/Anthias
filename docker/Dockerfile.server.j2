@@ -44,6 +44,24 @@ COPY ./src/anthias_server/app/templates/ \
 COPY ./bin/build-legacy-css.ts ./bin/legacy-css.ts /app/bin/
 RUN bun run build
 
+{# Compile the gettext catalogs (.po → .mo) on the build host, like the
+   bun stage above: msgfmt output is architecture-independent, and this
+   keeps GNU gettext (only needed at build time) out of the device image. #}
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/debian:trixie-slim AS locale-builder
+
+{% if disable_cache_mounts %}
+RUN \
+{% else %}
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+{% endif %}
+    apt-get update && \
+    apt-get install -y --no-install-recommends gettext
+
+WORKDIR /app
+COPY ./bin/compile_translations.sh /app/bin/
+COPY ./src/anthias_server/locale/ /app/src/anthias_server/locale/
+RUN bin/compile_translations.sh
+
 {% endif %}
 {% include 'uv-builder.j2' %}
 
@@ -69,7 +87,20 @@ COPY --from=native-builder /host-agent/anthias-host-agent \
 COPY --from=bun-builder \
     /app/src/anthias_server/app/static/dist/ \
     /usr/src/app/src/anthias_server/app/static/dist/
+COPY --from=locale-builder \
+    /app/src/anthias_server/locale/ \
+    /usr/src/app/src/anthias_server/locale/
 {% else %}
+{# Development bind-mounts the checkout over /usr/src/app, so the
+   catalogs are compiled at container start (bin/start_server.sh) and
+   msgfmt has to be in the image. #}
+{% if disable_cache_mounts %}
+RUN \
+{% else %}
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+{% endif %}
+    apt-get update && \
+    apt-get install -y --no-install-recommends gettext
 COPY --from=ghcr.io/screenly/bun:1.3.13-slim /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -sf bun /usr/local/bin/bunx
 {% endif %}

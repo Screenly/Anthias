@@ -27,10 +27,13 @@ from django.http.response import HttpResponseBase
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import Promise
 from django.utils.http import (
     content_disposition_header,
     url_has_allowed_host_and_scheme,
 )
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, ngettext
 from django.views.decorators.http import require_http_methods
 
 from anthias_common.paths import PathOutsideBaseError, resolve_within
@@ -126,16 +129,31 @@ def _staged_upload_path(upload_id: str) -> str:
 # Every message a ranged upload can answer with, and its status. The
 # response is looked up here by key rather than rendered from the
 # exception, so nothing but these fixed strings can reach the client.
-_CHUNKED_UPLOAD_ERRORS: dict[str, tuple[str, int]] = {
-    'malformed_id': ('Malformed upload id. Please try again.', 400),
-    'malformed_range': ('Malformed upload range. Please try again.', 400),
-    'empty': (
-        'Cannot upload an empty file in chunks. Please try again.',
+# The uploader shows these to the operator, so they are translated;
+# DISK_FULL_ERROR is shared with the REST API and stays English.
+_CHUNKED_UPLOAD_ERRORS: dict[str, tuple[str | Promise, int]] = {
+    'malformed_id': (
+        gettext_lazy('Malformed upload id. Please try again.'),
         400,
     ),
-    'invalid_range': ('Invalid upload range. Please try again.', 400),
+    'malformed_range': (
+        gettext_lazy('Malformed upload range. Please try again.'),
+        400,
+    ),
+    'empty': (
+        gettext_lazy(
+            'Cannot upload an empty file in chunks. Please try again.'
+        ),
+        400,
+    ),
+    'invalid_range': (
+        gettext_lazy('Invalid upload range. Please try again.'),
+        400,
+    ),
     'size_mismatch': (
-        'Upload chunk did not match its range. Please try again.',
+        gettext_lazy(
+            'Upload chunk did not match its range. Please try again.'
+        ),
         400,
     ),
     # Not "try again": one way here is the sweep taking a partial that
@@ -143,7 +161,7 @@ _CHUNKED_UPLOAD_ERRORS: dict[str, tuple[str, int]] = {
     # commit — ours does not, precisely because os.replace may already
     # have moved the partial away and created the asset.
     'not_resumable': (
-        (
+        gettext_lazy(
             'This upload could not be resumed. Check whether it already '
             'appears in the asset list before uploading it again.'
         ),
@@ -467,11 +485,13 @@ def assets_create(request: HttpRequest) -> HttpResponse:
         if uri and urlparse(uri).scheme.lower() == 'rtmp':
             messages.error(
                 request,
-                'RTMP streams are not supported. '
-                'Use an RTSP, HLS, or DASH URL instead.',
+                _(
+                    'RTMP streams are not supported. '
+                    'Use an RTSP, HLS, or DASH URL instead.'
+                ),
             )
         else:
-            messages.error(request, 'Invalid URL.')
+            messages.error(request, _('Invalid URL.'))
         return _asset_table_response(request)
 
     # Best-effort mimetype guess; default to webpage. Order matters:
@@ -536,7 +556,7 @@ def assets_create(request: HttpRequest) -> HttpResponse:
         dispatch_download(asset.asset_id, uri)
         return _asset_table_response(
             request,
-            toast=('info', 'Downloading YouTube video…'),
+            toast=('info', _('Downloading YouTube video…')),
             offer_review_cta=True,
         )
 
@@ -563,7 +583,9 @@ def assets_create(request: HttpRequest) -> HttpResponse:
         end_date=now + timedelta(days=30),
     )
     return _asset_table_response(
-        request, toast=('success', 'Asset added'), offer_review_cta=True
+        request,
+        toast=('success', _('Asset added')),
+        offer_review_cta=True,
     )
 
 
@@ -626,7 +648,8 @@ def assets_create_app(request: HttpRequest) -> HttpResponse:
 
     if not app_id or not uri or not validate_url(uri):
         return _asset_table_response(
-            request, toast=('error', 'Could not add app — invalid app data.')
+            request,
+            toast=('error', _('Could not add app — invalid app data.')),
         )
 
     # Defence in depth: the launch URL and the manifest must sit on an
@@ -637,14 +660,20 @@ def assets_create_app(request: HttpRequest) -> HttpResponse:
     if not _host_allowed(urlparse(uri).hostname or ''):
         return _asset_table_response(
             request,
-            toast=('error', 'That app is not from a recognised app store.'),
+            toast=(
+                'error',
+                _('That app is not from a recognised app store.'),
+            ),
         )
     if manifest_url and not _host_allowed(
         urlparse(manifest_url).hostname or ''
     ):
         return _asset_table_response(
             request,
-            toast=('error', 'That app is not from a recognised app store.'),
+            toast=(
+                'error',
+                _('That app is not from a recognised app store.'),
+            ),
         )
 
     # Setting values chosen in the config form, echoed back for the edit
@@ -693,7 +722,9 @@ def assets_create_app(request: HttpRequest) -> HttpResponse:
         metadata=metadata,
     )
     return _asset_table_response(
-        request, toast=('success', 'App added'), offer_review_cta=True
+        request,
+        toast=('success', _('App added')),
+        offer_review_cta=True,
     )
 
 
@@ -719,7 +750,7 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
         return _asset_table_response(request, toast=('error', DISK_FULL_ERROR))
     if file_upload is None or not file_upload.name:
         return _asset_table_response(
-            request, toast=('error', 'No file uploaded.')
+            request, toast=('error', _('No file uploaded.'))
         )
 
     upload_name: str = file_upload.name
@@ -806,7 +837,10 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
     if file_type.split('/')[0] not in ('image', 'video'):
         return _asset_table_response(
             request,
-            toast=('error', 'Invalid file type. Expected image or video.'),
+            toast=(
+                'error',
+                _('Invalid file type. Expected image or video.'),
+            ),
         )
 
     # Operator-friendly display name: 'My_day-2.mp4' → 'My Day 2'.
@@ -901,7 +935,7 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
             )
         except _ChunkedUploadError as exc:
             message, status = _CHUNKED_UPLOAD_ERRORS[exc.code]
-            return JsonResponse({'error': message}, status=status)
+            return JsonResponse({'error': str(message)}, status=status)
         if not is_final:
             return JsonResponse({'upload_id': upload_id})
 
@@ -990,7 +1024,8 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'info',
-                f'Uploaded {upload_name} — reading metadata…',
+                _('Uploaded %(name)s — reading metadata…')
+                % {'name': upload_name},
             ),
             offer_review_cta=True,
         )
@@ -1002,13 +1037,14 @@ def assets_upload(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'info',
-                f'Uploaded {upload_name} — converting image…',
+                _('Uploaded %(name)s — converting image…')
+                % {'name': upload_name},
             ),
             offer_review_cta=True,
         )
     return _asset_table_response(
         request,
-        toast=('success', f'Uploaded {upload_name}'),
+        toast=('success', _('Uploaded %(name)s') % {'name': upload_name}),
         offer_review_cta=True,
     )
 
@@ -1057,7 +1093,10 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
         # server fault — surface a toast instead of a 500.
         return _asset_table_response(
             request,
-            toast=('error', 'Could not read the start/end date — not saved'),
+            toast=(
+                'error',
+                _('Could not read the start/end date — not saved'),
+            ),
         )
     asset.nocache = _checkbox(request, 'nocache')
     asset.skip_asset_check = _checkbox(request, 'skip_asset_check')
@@ -1101,7 +1140,7 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
                 request,
                 toast=(
                     'error',
-                    'Could not read the play from/until times — not saved',
+                    _('Could not read the play from/until times — not saved'),
                 ),
             )
     elif play_from or play_to:
@@ -1109,7 +1148,7 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
             request,
             toast=(
                 'error',
-                (
+                _(
                     'Set both play from and until times, or clear both '
                     '— not saved'
                 ),
@@ -1200,7 +1239,7 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
                 request,
                 toast=(
                     'error',
-                    (
+                    _(
                         'That app URL is not from a recognised '
                         'app store — not saved'
                     ),
@@ -1228,7 +1267,9 @@ def assets_update(request: HttpRequest, asset_id: str) -> HttpResponse:
     elif asset.touch_home and not is_interactive(asset.metadata):
         set_touch_home(asset, False)
     ViewerPublisher.get_instance().send_to_viewer('reload')
-    return _asset_table_response(request, toast=('success', 'Changes saved'))
+    return _asset_table_response(
+        request, toast=('success', _('Changes saved'))
+    )
 
 
 @authorized
@@ -1244,7 +1285,7 @@ def assets_toggle(request: HttpRequest, asset_id: str) -> HttpResponse:
         ViewerPublisher.get_instance().send_to_viewer('reload')
         toast = (
             'success',
-            f'Asset {"enabled" if asset.is_enabled else "disabled"}',
+            _('Asset enabled') if asset.is_enabled else _('Asset disabled'),
         )
     return _asset_table_response(request, toast=toast)
 
@@ -1258,7 +1299,9 @@ def assets_delete(request: HttpRequest, asset_id: str) -> HttpResponse:
     asset = Asset.objects.filter(asset_id=asset_id).first()
     if asset is not None:
         delete_asset_with_file(asset)
-    return _asset_table_response(request, toast=('success', 'Asset deleted'))
+    return _asset_table_response(
+        request, toast=('success', _('Asset deleted'))
+    )
 
 
 @authorized
@@ -1286,10 +1329,6 @@ def _bulk_ids(request: HttpRequest) -> list[str]:
     return [i for i in parts if i]
 
 
-def _pluralize(count: int, suffix: str = 's') -> str:
-    return '' if count == 1 else suffix
-
-
 @authorized
 @require_http_methods(['POST'])
 def assets_bulk_action(request: HttpRequest) -> HttpResponse:
@@ -1312,12 +1351,12 @@ def assets_bulk_action(request: HttpRequest) -> HttpResponse:
     if action not in ('enable', 'disable', 'delete'):
         return _asset_table_response(
             request,
-            toast=('error', 'Unknown bulk action'),
+            toast=('error', _('Unknown bulk action')),
         )
     if not ids:
         return _asset_table_response(
             request,
-            toast=('info', 'No assets selected'),
+            toast=('info', _('No assets selected')),
         )
 
     if action == 'delete':
@@ -1327,7 +1366,7 @@ def assets_bulk_action(request: HttpRequest) -> HttpResponse:
         if not assets:
             return _asset_table_response(
                 request,
-                toast=('info', 'No matching assets to delete'),
+                toast=('info', _('No matching assets to delete')),
             )
         for asset in assets:
             # Suppress the per-row viewer reload — a large batch would
@@ -1340,7 +1379,12 @@ def assets_bulk_action(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'success',
-                f'{count} asset{_pluralize(count)} deleted',
+                ngettext(
+                    '%(count)d asset deleted',
+                    '%(count)d assets deleted',
+                    count,
+                )
+                % {'count': count},
             ),
         )
 
@@ -1359,14 +1403,21 @@ def assets_bulk_action(request: HttpRequest) -> HttpResponse:
         # success gate keeps the selection and the operator sees why.
         return _asset_table_response(
             request,
-            toast=('info', 'No matching assets selected'),
+            toast=('info', _('No matching assets selected')),
         )
     qs.update(is_enabled=enabled)
     ViewerPublisher.get_instance().send_to_viewer('reload')
-    verb = 'enabled' if enabled else 'disabled'
+    if enabled:
+        message = ngettext(
+            '%(count)d asset enabled', '%(count)d assets enabled', count
+        )
+    else:
+        message = ngettext(
+            '%(count)d asset disabled', '%(count)d assets disabled', count
+        )
     return _asset_table_response(
         request,
-        toast=('success', f'{count} asset{_pluralize(count)} {verb}'),
+        toast=('success', message % {'count': count}),
     )
 
 
@@ -1394,7 +1445,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         # treating the silent 2xx as success — mirrors assets_bulk_action.
         return _asset_table_response(
             request,
-            toast=('info', 'No assets selected'),
+            toast=('info', _('No assets selected')),
         )
     base_qs = Asset.objects.filter(asset_id__in=ids)
     matched = base_qs.count()
@@ -1406,7 +1457,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         # contract as the enable/disable path.
         return _asset_table_response(
             request,
-            toast=('info', 'No matching assets selected'),
+            toast=('info', _('No matching assets selected')),
         )
 
     apply_dates = request.POST.get('apply_dates') == 'true'
@@ -1426,7 +1477,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
     ):
         return _asset_table_response(
             request,
-            toast=('info', 'Nothing to change — pick a field to edit'),
+            toast=('info', _('Nothing to change — pick a field to edit')),
         )
 
     # --- Parse everything up-front; toast on the first bad value ---
@@ -1445,7 +1496,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
                 request,
                 toast=(
                     'error',
-                    'Could not read the start/end date — nothing changed',
+                    _('Could not read the start/end date — nothing changed'),
                 ),
             )
 
@@ -1459,21 +1510,24 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         if not raw_duration:
             return _asset_table_response(
                 request,
-                toast=('error', 'Enter a duration — nothing changed'),
+                toast=('error', _('Enter a duration — nothing changed')),
             )
         try:
             new_duration = int(raw_duration)
         except (TypeError, ValueError):
             return _asset_table_response(
                 request,
-                toast=('error', 'Duration must be a number — nothing changed'),
+                toast=(
+                    'error',
+                    _('Duration must be a number — nothing changed'),
+                ),
             )
         if new_duration < 0:
             return _asset_table_response(
                 request,
                 toast=(
                     'error',
-                    'Duration must be zero or more — nothing changed',
+                    _('Duration must be zero or more — nothing changed'),
                 ),
             )
 
@@ -1492,7 +1546,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
                     request,
                     toast=(
                         'error',
-                        (
+                        _(
                             'Could not read the play from/until times '
                             '— nothing changed'
                         ),
@@ -1503,7 +1557,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
                 request,
                 toast=(
                     'error',
-                    (
+                    _(
                         'Set both play from and until times, or clear both '
                         '— nothing changed'
                     ),
@@ -1559,7 +1613,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         # e.g. apply_dates ticked but both date fields left blank.
         return _asset_table_response(
             request,
-            toast=('info', 'Nothing to change — pick a field to edit'),
+            toast=('info', _('Nothing to change — pick a field to edit')),
         )
 
     # Count the rows actually affected from matched-rows count()s rather
@@ -1584,7 +1638,7 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
             request,
             toast=(
                 'info',
-                (
+                _(
                     'Duration applies to images and web pages only '
                     '— nothing changed'
                 ),
@@ -1593,7 +1647,13 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
     ViewerPublisher.get_instance().send_to_viewer('reload')
     return _asset_table_response(
         request,
-        toast=('success', f'{count} asset{_pluralize(count)} updated'),
+        toast=(
+            'success',
+            ngettext(
+                '%(count)d asset updated', '%(count)d assets updated', count
+            )
+            % {'count': count},
+        ),
     )
 
 
@@ -1815,13 +1875,18 @@ def _merge_hx_trigger(response: HttpResponse, key: str, value: Any) -> None:
             # our structured payload supersedes for our use case.
             pass
     payload[key] = value
-    response['HX-Trigger'] = _json.dumps(payload)
+    # ensure_ascii (the default) keeps translated text such as
+    # Esperanto's ĉ/ŝ as \u escapes: header values must stay ASCII.
+    # default=str turns any lazy translation into its text.
+    response['HX-Trigger'] = _json.dumps(payload, default=str)
 
 
 def _set_toast_header(response: HttpResponse, kind: str, message: str) -> None:
     """Attach an HX-Trigger header so the global Alpine store
     (registered in vendor.ts) renders a toast for this response."""
-    _merge_hx_trigger(response, 'toast', {'kind': kind, 'message': message})
+    _merge_hx_trigger(
+        response, 'toast', {'kind': kind, 'message': str(message)}
+    )
 
 
 # How many real (operator-added, enabled) assets a device must carry
@@ -1943,7 +2008,9 @@ def _apply_display_power_schedule_settings(request: HttpRequest) -> None:
             # show the operator the old time with no sign it was
             # rejected.
             messages.error(
-                request, f'Ignored invalid display schedule time: {raw}'
+                request,
+                _('Ignored invalid display schedule time: %(time)s')
+                % {'time': raw},
             )
 
     # An empty selection means "every day" rather than "no days", which
@@ -2014,6 +2081,13 @@ def _web_tls_context() -> dict[str, Any]:
     return context
 
 
+_FILE_TOO_LARGE = {
+    'certificate': gettext_lazy('The certificate file is too large.'),
+    'private_key': gettext_lazy('The private key file is too large.'),
+    'chain': gettext_lazy('The chain file is too large.'),
+}
+
+
 def _read_upload(request: HttpRequest, field: str) -> bytes | None:
     from anthias_server.lib import web_certificate
 
@@ -2023,9 +2097,7 @@ def _read_upload(request: HttpRequest, field: str) -> bytes | None:
     if upload.size is not None and upload.size > (
         web_certificate.MAX_PEM_BYTES
     ):
-        raise web_certificate.CertificateError(
-            f'The {field.replace("_", " ")} file is too large.'
-        )
+        raise web_certificate.CertificateError(_FILE_TOO_LARGE[field])
     return bytes(upload.read())
 
 
@@ -2040,7 +2112,7 @@ def settings_certificate_upload(request: HttpRequest) -> HttpResponse:
         chain_pem = _read_upload(request, 'chain')
         if not cert_pem or not key_pem:
             raise web_certificate.CertificateError(
-                'Choose both a certificate and its private key.'
+                _('Choose both a certificate and its private key.')
             )
         validated = web_certificate.validate(cert_pem, key_pem, chain_pem)
         caddy.apply_change(lambda: web_certificate.install_custom(validated))
@@ -2051,21 +2123,32 @@ def settings_certificate_upload(request: HttpRequest) -> HttpResponse:
         logger.warning('Caddy rejected the uploaded certificate: %s', exc)
         messages.error(
             request,
-            'The web server rejected this certificate; nothing was changed.',
+            _(
+                'The web server rejected this certificate; '
+                'nothing was changed.'
+            ),
         )
     except caddy.CaddyError as exc:
         logger.warning('Cannot apply the uploaded certificate: %s', exc)
         messages.error(
             request,
-            'The web server is not reachable right now; nothing was changed.',
+            _(
+                'The web server is not reachable right now; '
+                'nothing was changed.'
+            ),
         )
     else:
         info = validated.info
         messages.success(
             request,
-            f'Certificate for {", ".join(info.sans) or info.subject} '
-            f'installed. It expires on {info.not_after:%Y-%m-%d}. '
-            'Reload the page to see it.',
+            _(
+                'Certificate for %(name)s installed. It expires on '
+                '%(date)s. Reload the page to see it.'
+            )
+            % {
+                'name': ', '.join(info.sans) or info.subject,
+                'date': f'{info.not_after:%Y-%m-%d}',
+            },
         )
     return redirect(reverse('anthias_app:settings'))
 
@@ -2081,12 +2164,14 @@ def settings_certificate_revert(request: HttpRequest) -> HttpResponse:
         logger.warning('Cannot revert the web certificate: %s', exc)
         messages.error(
             request,
-            'Could not switch back to the default certificate; '
-            'nothing was changed.',
+            _(
+                'Could not switch back to the default certificate; '
+                'nothing was changed.'
+            ),
         )
     else:
         messages.success(
-            request, "Switched back to the screen's own certificate."
+            request, _("Switched back to the screen's own certificate.")
         )
     return redirect(reverse('anthias_app:settings'))
 
@@ -2148,7 +2233,7 @@ def settings_api_tokens_revoke(
         return _api_tokens_response(request)
     if not api_tokens.revoke_token(token_id):
         return _api_tokens_response(
-            request, token_error='That token was already revoked.'
+            request, token_error=_('That token was already revoked.')
         )
     logger.info('API token %d revoked', token_id)
     return _api_tokens_response(request)
@@ -2245,9 +2330,15 @@ def settings_management_controller(request: HttpRequest) -> HttpResponse:
         return _management_response(request)
     error = None
     if not settings['auth_backend']:
-        error = 'Turn on authentication first: a controller holds access to every screen it manages.'
+        error = _(
+            'Turn on authentication first: a controller holds access '
+            'to every screen it manages.'
+        )
     elif management.is_managed() or management.pending_controller():
-        error = 'This screen is managed by (or waiting to join) a controller, so it cannot be one. Leave management first.'
+        error = _(
+            'This screen is managed by (or waiting to join) a '
+            'controller, so it cannot be one. Leave management first.'
+        )
     if error:
         return _management_response(request, error=error)
     settings['controller_mode'] = True
@@ -2255,7 +2346,8 @@ def settings_management_controller(request: HttpRequest) -> HttpResponse:
     management.sync_state()
     logger.info('Controller mode turned on')
     messages.success(
-        request, 'This screen is now a controller. Add screens from here.'
+        request,
+        _('This screen is now a controller. Add screens from here.'),
     )
     target = reverse('controller:screens')
     if request.headers.get('HX-Request'):
@@ -2314,7 +2406,7 @@ def managed_leave(request: HttpRequest) -> HttpResponse:
         logger.info('Left management from the managed page')
         messages.success(
             request,
-            'This screen left management. Its web interface is back.',
+            _('This screen left management. Its web interface is back.'),
         )
     return redirect(reverse('anthias_app:home'))
 
@@ -2341,7 +2433,9 @@ def settings_save(request: HttpRequest) -> HttpResponse:
     if tz_value and not is_valid_time_zone(tz_value):
         logger.warning('Settings save rejected: unknown timezone %r', tz_value)
         messages.error(
-            request, f'Unknown or unavailable timezone: {tz_value}.'
+            request,
+            _('Unknown or unavailable timezone: %(timezone)s.')
+            % {'timezone': tz_value},
         )
         return redirect(reverse('anthias_app:settings'))
 
@@ -2398,7 +2492,7 @@ def settings_save(request: HttpRequest) -> HttpResponse:
             controller_mode_changed = True
             messages.warning(
                 request,
-                'Controller mode was turned off: it needs authentication.',
+                _('Controller mode was turned off: it needs authentication.'),
             )
 
         # Restrict to the four cardinal angles via the shared
@@ -2450,7 +2544,7 @@ def settings_save(request: HttpRequest) -> HttpResponse:
                 management.sync_state()
         ViewerPublisher.get_instance().send_to_viewer('reload')
 
-        messages.success(request, 'Settings were successfully saved.')
+        messages.success(request, _('Settings were successfully saved.'))
     except AuthSettingsError as exc:
         # Operator input the form should have caught — mismatched or
         # incorrect password, a taken username, a too-weak password.
@@ -2459,16 +2553,19 @@ def settings_save(request: HttpRequest) -> HttpResponse:
         # logger.exception; the ERROR-level record is what Sentry's
         # logging integration turns into an event (ANTHIAS-3D).
         logger.warning('Settings save rejected: %s', exc)
-        messages.error(request, str(exc) or 'Failed to save settings.')
+        messages.error(request, str(exc) or _('Failed to save settings.'))
     except Exception as exc:
         logger.exception('Settings save failed')
-        messages.error(request, str(exc) or 'Failed to save settings.')
+        messages.error(request, str(exc) or _('Failed to save settings.'))
 
     return redirect(reverse('anthias_app:settings'))
 
 
-def _device_keys_refusal(request: HttpRequest) -> str:
-    """Why the device keys can't be exported now, or ''.
+def _device_keys_refusal(request: HttpRequest) -> tuple[str, str]:
+    """Why the device keys can't be exported now, or ``('', '')``.
+
+    Returns the reason in English for the audit log and the message
+    to show the operator, in their language.
 
     The keys can stand in for this device (and, on a controller, sign
     certificates every managed screen trusts), so exporting them needs
@@ -2476,14 +2573,23 @@ def _device_keys_refusal(request: HttpRequest) -> str:
     just a session someone may have left open.
     """
     if not settings['auth_backend']:
-        return 'turn on authentication before exporting the device keys.'
+        return (
+            'turn on authentication before exporting the device keys.',
+            _(
+                'Backup not created: turn on authentication before '
+                'exporting the device keys.'
+            ),
+        )
     from anthias_server.lib.auth import _persisted_operator
 
     operator = _persisted_operator()
     current = request.POST.get('current_password', '')
     if operator is None or not current or not operator.check_password(current):
-        return 'the current password is incorrect.'
-    return ''
+        return (
+            'the current password is incorrect.',
+            _('Backup not created: the current password is incorrect.'),
+        )
+    return '', ''
 
 
 def _audit_key_export(request: HttpRequest, outcome: str, detail: str) -> None:
@@ -2528,10 +2634,10 @@ def settings_backup(request: HttpRequest) -> HttpResponseBase:
     """
     device_keys = None
     if _checkbox(request, 'include_keys'):
-        refusal = _device_keys_refusal(request)
+        refusal, refusal_message = _device_keys_refusal(request)
         if refusal:
             _audit_key_export(request, 'refused', refusal)
-            messages.error(request, f'Backup not created: {refusal}')
+            messages.error(request, refusal_message)
             return redirect(reverse('anthias_app:settings') + '#backup')
         # Opt-in and always encrypted: see lib.identity_backup.
         from anthias_server.lib import identity_backup
@@ -2542,7 +2648,10 @@ def settings_backup(request: HttpRequest) -> HttpResponseBase:
                 request.POST.get('keys_password_2', ''),
             )
         except identity_backup.IdentityBackupError as exc:
-            messages.error(request, f'Backup not created: {exc}')
+            messages.error(
+                request,
+                _('Backup not created: %(reason)s') % {'reason': exc},
+            )
             return redirect(reverse('anthias_app:settings') + '#backup')
         _audit_key_export(request, 'ok', 'device keys exported (encrypted)')
     filename = backup_helper.backup_archive_name(settings['player_name'])
@@ -2566,17 +2675,19 @@ def _report_recovery(
         # New node certificate / CA: Caddy must serve and trust them.
         management.sync_state()
         messages.success(
-            request, "Recovery successful, including this device's keys."
+            request, _("Recovery successful, including this device's keys.")
         )
     elif keys == backup_helper.KeysRestore.SKIPPED:
         messages.warning(
             request,
-            'Recovery successful. The backup also holds device keys, '
-            'which were not restored: upload it again with its keys '
-            'password to restore them.',
+            _(
+                'Recovery successful. The backup also holds device keys, '
+                'which were not restored: upload it again with its keys '
+                'password to restore them.'
+            ),
         )
     else:
-        messages.success(request, 'Recovery successful.')
+        messages.success(request, _('Recovery successful.'))
 
 
 @authorized
@@ -2585,11 +2696,11 @@ def settings_recover(request: HttpRequest) -> HttpResponse:
     publisher = ViewerPublisher.get_instance()
     file_upload = request.FILES.get('backup_upload')
     if file_upload is None or not file_upload.name:
-        messages.error(request, 'No backup file uploaded.')
+        messages.error(request, _('No backup file uploaded.'))
         return redirect(reverse('anthias_app:settings'))
 
     if guess_type(file_upload.name)[0] != 'application/x-tar':
-        messages.error(request, 'Incorrect file extension.')
+        messages.error(request, _('Incorrect file extension.'))
         return redirect(reverse('anthias_app:settings'))
 
     # Server-side filename to defend against path traversal in the
@@ -2606,7 +2717,10 @@ def settings_recover(request: HttpRequest) -> HttpResponse:
             _report_recovery(request, keys)
         except backup_helper.DeviceKeysError as exc:
             logger.warning('Backup restore rejected: %s', exc)
-            messages.error(request, f'Nothing was restored: {exc}')
+            messages.error(
+                request,
+                _('Nothing was restored: %(reason)s') % {'reason': exc},
+            )
         except backup_helper.IncompatibleBackupError as exc:
             # Version mismatch is operator-actionable ("upgrade first"),
             # so surface the specific message rather than the generic one.
@@ -2618,7 +2732,7 @@ def settings_recover(request: HttpRequest) -> HttpResponse:
             # message below already tells them). Warning, not exception,
             # so it doesn't page Sentry (ANTHIAS-3W).
             logger.warning('Backup recovery failed: %s', exc)
-            messages.error(request, 'Invalid backup archive.')
+            messages.error(request, _('Invalid backup archive.'))
     finally:
         if path.isfile(location):
             try:
@@ -2636,7 +2750,7 @@ def settings_recover(request: HttpRequest) -> HttpResponse:
 @require_http_methods(['POST'])
 def settings_reboot(request: HttpRequest) -> HttpResponse:
     reboot_anthias.apply_async()
-    messages.success(request, 'Reboot has started successfully.')
+    messages.success(request, _('Reboot has started successfully.'))
     return redirect(reverse('anthias_app:settings'))
 
 
@@ -2646,8 +2760,11 @@ def settings_shutdown(request: HttpRequest) -> HttpResponse:
     shutdown_anthias.apply_async()
     messages.success(
         request,
-        'Device shutdown has started successfully. '
-        'Soon you will be able to unplug the power from your Raspberry Pi.',
+        _(
+            'Device shutdown has started successfully. '
+            'Soon you will be able to unplug the power from your '
+            'Raspberry Pi.'
+        ),
     )
     return redirect(reverse('anthias_app:settings'))
 
@@ -2687,15 +2804,13 @@ def settings_display_control(request: HttpRequest) -> HttpResponse:
         message = ''
     else:
         ViewerPublisher.get_instance().send_to_viewer('reload')
-        message = 'Display control settings were saved.'
+        message = _('Display control settings were saved.')
     if message and not request.headers.get('HX-Request'):
         messages.success(request, message)
         return redirect(reverse('anthias_app:settings'))
     response = _display_control_response(request, extra)
     if message:
-        _merge_hx_trigger(
-            response, 'toast', {'kind': 'success', 'message': message}
-        )
+        _set_toast_header(response, 'success', message)
     return response
 
 
@@ -2743,7 +2858,7 @@ def settings_display_test(
 @require_http_methods(['POST'])
 def settings_display_power(request: HttpRequest, state: str) -> HttpResponse:
     if state not in ('on', 'off'):
-        messages.error(request, 'Invalid display state.')
+        messages.error(request, _('Invalid display state.'))
         return redirect(reverse('anthias_app:settings'))
     # Guard the (otherwise hidden) endpoint so a stale form or a
     # direct curl on non-CEC hardware doesn't burn the request thread
@@ -2776,7 +2891,7 @@ def _settings_display_key(
 ) -> HttpResponse:
     key = actions.get(action)
     if key is None:
-        return _display_key_outcome(request, False, 'Invalid action.')
+        return _display_key_outcome(request, False, _('Invalid action.'))
     if not diagnostics.cec_available():
         return _display_key_outcome(
             request, False, diagnostics.no_display_control_message()
@@ -2861,7 +2976,7 @@ def login(request: HttpRequest) -> HttpResponse:
                 return redirect(next_url)
             return redirect(reverse('anthias_app:home'))
         else:
-            messages.error(request, 'Invalid username or password')
+            messages.error(request, _('Invalid username or password'))
             return template(request, 'login.html', _login_context(next_url))
 
     return template(request, 'login.html', _login_context(next_url))

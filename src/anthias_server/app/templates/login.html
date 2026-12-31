@@ -1,4 +1,4 @@
-{% load static %}
+{% load i18n static %}
 {% comment %}
   Standalone login shell — does NOT extend base.html on purpose.
   base.html pulls vendor.js, which unconditionally opens /ws with
@@ -10,13 +10,14 @@
   The stylesheet list now matches every other root, so this page gets
   the design tokens and the CSS reset it previously went without.
 {% endcomment %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   {% include '_theme_head.html' %}
-  <title>Login to Anthias</title>
+  <title>{% translate "Login to Anthias" %}</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
@@ -31,15 +32,15 @@
       </div>
 
       {% if managed_by %}
-      <h1 class="auth-headline">Managed by {{ managed_by }}</h1>
+      <h1 class="auth-headline">{% blocktranslate %}Managed by {{ managed_by }}{% endblocktranslate %}</h1>
       <p class="auth-subhead">
-        This screen's content and settings come from its controller.
-        {% if controller_web_url %}<a href="{{ controller_web_url }}" class="auth-link">Open {{ managed_by }} <span aria-hidden="true">→</span></a>{% endif %}
+        {% translate "This screen's content and settings come from its controller." %}
+        {% if controller_web_url %}<a href="{{ controller_web_url }}" class="auth-link">{% blocktranslate %}Open {{ managed_by }}{% endblocktranslate %} <span aria-hidden="true">→</span></a>{% endif %}
       </p>
-      <p class="auth-subhead auth-subhead--small">Sign in here only to take this screen back from its controller.</p>
+      <p class="auth-subhead auth-subhead--small">{% translate "Sign in here only to take this screen back from its controller." %}</p>
       {% else %}
-      <h1 class="auth-headline">Welcome back</h1>
-      <p class="auth-subhead">Sign in to manage what plays on your screen.</p>
+      <h1 class="auth-headline">{% translate "Welcome back" %}</h1>
+      <p class="auth-subhead">{% translate "Sign in to manage what plays on your screen." %}</p>
       {% endif %}
 
       {% if messages %}
@@ -56,14 +57,14 @@
         <input type="hidden" name="next" value="{{ next }}">
         <div class="app-floating">
           <input type="text" class="app-input" id="username" name="username" placeholder=" " autocomplete="username" required>
-          <label for="username">Username</label>
+          <label for="username">{% translate "Username" %}</label>
         </div>
         <div class="app-floating">
           <input type="password" class="app-input" id="password" name="password" placeholder=" " autocomplete="current-password" required>
-          <label for="password">Password</label>
+          <label for="password">{% translate "Password" %}</label>
         </div>
         <button type="submit" class="app-btn app-btn-primary auth-submit">
-          <i class="ti ti-login" aria-hidden="true"></i><span>Sign in</span>
+          <i class="ti ti-login" aria-hidden="true"></i><span>{% translate "Sign in" context "button" %}</span>
         </button>
       </form>
     </div>

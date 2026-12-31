@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
-{% load static %}
+{% load i18n static %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Import from {{ provider.label }}{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% blocktranslate with provider=provider.label %}Import from {{ provider }}{% endblocktranslate %}{% endblock %}
 
 {% block main %}
 <div class="app-container" x-data="importContent()" x-init="init()">
@@ -10,9 +10,9 @@
 
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Import from {{ provider.label }}</h1>
+      <h1 class="page-header">{% blocktranslate with provider=provider.label %}Import from {{ provider }}{% endblocktranslate %}</h1>
       <p class="page-header-bar__lede">
-        Copy media from a {{ provider.label }} account into this player. Existing assets are left alone.
+        {% blocktranslate with provider=provider.label %}Copy media from a {{ provider }} account into this player. Existing assets are left alone.{% endblocktranslate %}
       </p>
     </div>
   </div>
@@ -20,7 +20,7 @@
   {# ===== Step 1: Token paste + validate ===== #}
   <section class="surface" x-show="step === 'token'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>{{ provider.label }} API token</h2>
+      <h2><i class="ti ti-key mr-2" aria-hidden="true"></i>{% blocktranslate with provider=provider.label %}{{ provider }} API token{% endblocktranslate %}</h2>
     </header>
     <div class="settings-stack">
       <p class="muted-label m-0">{{ provider.token_help }}</p>
@@ -35,12 +35,12 @@
           placeholder=" "
           style="padding-right: 3rem;"
         >
-        <label for="import_token">API token</label>
+        <label for="import_token">{% translate "API token" %}</label>
         <button
           type="button"
           class="app-btn app-btn-icon"
           @click="showToken = !showToken"
-          :aria-label="showToken ? 'Hide token' : 'Show token'"
+          :aria-label="showToken ? text.hideToken : text.showToken"
           :aria-pressed="showToken"
           style="position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%);"
         >
@@ -59,7 +59,7 @@
       </div>
       <div class="flex justify-between">
         <a href="{% url 'anthias_app:settings' %}" class="app-btn app-btn-link">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back to Settings</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back to Settings" %}</span>
         </a>
         <button
           type="button"
@@ -68,7 +68,7 @@
           @click="validate()"
         >
           <i class="ti" aria-hidden="true" :class="validating ? 'ti-loader animate-spin' : 'ti-check'"></i>
-          <span x-text="validating ? 'Checking…' : 'Continue'"></span>
+          <span x-text="validating ? text.checking : text.continue"></span>
         </button>
       </div>
     </div>
@@ -77,17 +77,17 @@
   {# ===== Step 2: Media selection ===== #}
   <section class="surface" x-show="step === 'select'" x-cloak>
     <header class="surface__header">
-      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>Choose media to import</h2>
+      <h2><i class="ti ti-list mr-2" aria-hidden="true"></i>{% translate "Choose media to import" %}</h2>
       <p class="muted-label m-0" x-show="items.length">
-        <span x-text="selectedCount()"></span> of <span x-text="importableCount()"></span> importable selected
+        <span x-text="fmt(text.selectedOf, { selected: selectedCount(), total: importableCount() })"></span>
         <template x-if="skippedCount()">
-          <span>&middot; <span x-text="skippedCount()"></span> unsupported</span>
+          <span>&middot; <span x-text="fmt(text.unsupported, { count: skippedCount() })"></span></span>
         </template>
       </p>
     </header>
 
     <div class="settings-stack" x-show="loadingItems" x-cloak>
-      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> Loading media…</p>
+      <p class="muted-label"><i class="ti ti-loader animate-spin" aria-hidden="true"></i> {% translate "Loading media…" %}</p>
     </div>
 
     <div
@@ -97,34 +97,34 @@
     >
       <div class="empty-state">
         <div class="empty-state__icon"><i class="ti ti-photo-off" aria-hidden="true"></i></div>
-        <p class="empty-state__title">No media to import</p>
-        <p class="empty-state__description">This {{ provider.label }} account has no media yet.</p>
+        <p class="empty-state__title">{% translate "No media to import" %}</p>
+        <p class="empty-state__description">{% blocktranslate with provider=provider.label %}This {{ provider }} account has no media yet.{% endblocktranslate %}</p>
       </div>
       <div class="flex justify-start">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
       </div>
     </div>
 
     <div x-show="!loadingItems && items.length" x-cloak>
       <div class="settings-section__actions mb-3">
-        <button type="button" class="app-btn app-btn-link" @click="selectAll(true)">Select all</button>
-        <button type="button" class="app-btn app-btn-link" @click="selectAll(false)">Select none</button>
+        <button type="button" class="app-btn app-btn-link" @click="selectAll(true)">{% translate "Select all" %}</button>
+        <button type="button" class="app-btn app-btn-link" @click="selectAll(false)">{% translate "Select none" %}</button>
       </div>
 
       <label class="app-check mb-3">
         <input type="checkbox" class="app-check-input" x-model="enableImported">
-        <span>Enable imported assets so they play immediately</span>
+        <span>{% translate "Enable imported assets so they play immediately" %}</span>
       </label>
 
       <table class="asset-table">
         <thead>
           <tr>
             <th scope="col" style="width: 3rem"></th>
-            <th scope="col">Name</th>
-            <th scope="col" style="width: 8rem">Type</th>
-            <th scope="col">Status</th>
+            <th scope="col">{% translate "Name" %}</th>
+            <th scope="col" style="width: 8rem">{% translate "Type" context "kind of media" %}</th>
+            <th scope="col">{% translate "Status" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -144,10 +144,10 @@
               <td><span class="muted-label" x-text="item.media_type || '—'"></span></td>
               <td>
                 <template x-if="item.importable">
-                  <span class="muted-label">Ready to import</span>
+                  <span class="muted-label">{% translate "Ready to import" %}</span>
                 </template>
                 <template x-if="!item.importable">
-                  <span class="muted-label" x-text="item.skip_reason || 'Not supported'"></span>
+                  <span class="muted-label" x-text="item.skip_reason || text.notSupported"></span>
                 </template>
               </td>
             </tr>
@@ -157,7 +157,7 @@
 
       <div class="flex justify-between mt-3">
         <button type="button" class="app-btn app-btn-link" @click="step = 'token'">
-          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>Back</span>
+          <i class="ti ti-arrow-left" aria-hidden="true"></i><span>{% translate "Back" %}</span>
         </button>
         <button
           type="button"
@@ -166,7 +166,7 @@
           @click="startImport()"
         >
           <i class="ti ti-download" aria-hidden="true"></i>
-          <span>Import <span x-text="selectedCount()"></span> item<span x-show="selectedCount() !== 1">s</span></span>
+          <span x-text="fmt(selectedCount() === 1 ? text.importOne : text.importMany, { n: selectedCount() })"></span>
         </button>
       </div>
     </div>
@@ -175,21 +175,21 @@
   {# ===== Step 3 + 4: Progress and summary share the same surface ===== #}
   <section class="surface" x-show="step === 'running' || step === 'done'" x-cloak>
     <header class="surface__header">
-      <h2 x-show="step === 'running'"><i class="ti ti-download mr-2" aria-hidden="true"></i>Importing…</h2>
+      <h2 x-show="step === 'running'"><i class="ti ti-download mr-2" aria-hidden="true"></i>{% translate "Importing…" %}</h2>
       <h2 x-show="step === 'done' && failureCount() === 0">
-        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>Import complete
+        <i class="ti ti-circle-check mr-2 app-text-success" aria-hidden="true"></i>{% translate "Import complete" %}
       </h2>
       <h2 x-show="step === 'done' && failureCount() > 0">
-        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>Import finished with errors
+        <i class="ti ti-alert-triangle mr-2 app-text-warning" aria-hidden="true"></i>{% translate "Import finished with errors" %}
       </h2>
       <p class="muted-label m-0">
-        <span x-text="completedCount()"></span> of <span x-text="results.length"></span> done
-        &middot; <span x-text="successCount()"></span> imported
+        <span x-text="fmt(text.doneOf, { done: completedCount(), total: results.length })"></span>
+        &middot; <span x-text="fmt(text.imported, { count: successCount() })"></span>
         <template x-if="skippedResultCount()">
-          <span>&middot; <span x-text="skippedResultCount() + ' skipped'"></span></span>
+          <span>&middot; <span x-text="fmt(text.skipped, { count: skippedResultCount() })"></span></span>
         </template>
         <template x-if="failureCount()">
-          <span>&middot; <span class="app-text-danger" x-text="failureCount() + ' failed'"></span></span>
+          <span>&middot; <span class="app-text-danger" x-text="fmt(text.failed, { count: failureCount() })"></span></span>
         </template>
       </p>
     </header>
@@ -204,9 +204,9 @@
       <table class="asset-table">
         <thead>
           <tr>
-            <th scope="col" style="width: 8rem">Status</th>
-            <th scope="col">Media</th>
-            <th scope="col">Detail</th>
+            <th scope="col" style="width: 8rem">{% translate "Status" %}</th>
+            <th scope="col">{% translate "Media" %}</th>
+            <th scope="col">{% translate "Detail" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -214,19 +214,19 @@
             <tr>
               <td>
                 <template x-if="row.status === 'pending'">
-                  <span class="app-badge">Queued</span>
+                  <span class="app-badge">{% translate "Queued" context "import status" %}</span>
                 </template>
                 <template x-if="row.status === 'running'">
-                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>Importing…</span>
+                  <span class="app-badge"><i class="ti ti-loader animate-spin" aria-hidden="true"></i>{% translate "Importing…" %}</span>
                 </template>
                 <template x-if="row.status === 'success'">
-                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>Imported</span>
+                  <span class="app-badge app-badge--success"><i class="ti ti-check" aria-hidden="true"></i>{% translate "Imported" context "import status" %}</span>
                 </template>
                 <template x-if="row.status === 'skipped'">
-                  <span class="app-badge"><i class="ti ti-minus" aria-hidden="true"></i>Skipped</span>
+                  <span class="app-badge"><i class="ti ti-minus" aria-hidden="true"></i>{% translate "Skipped" context "import status" %}</span>
                 </template>
                 <template x-if="row.status === 'failed'">
-                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>Failed</span>
+                  <span class="app-badge app-badge--danger"><i class="ti ti-x" aria-hidden="true"></i>{% translate "Failed" context "import status" %}</span>
                 </template>
               </td>
               <td x-text="row.name || row.remote_id"></td>
@@ -245,7 +245,7 @@
 
       <div class="flex justify-end" x-show="step === 'done'" x-cloak>
         <a href="{% url 'anthias_app:home' %}" class="app-btn app-btn-outline-dark mr-2">
-          <i class="ti ti-list" aria-hidden="true"></i><span>View schedule</span>
+          <i class="ti ti-list" aria-hidden="true"></i><span>{% translate "View schedule" %}</span>
         </a>
         <button
           type="button"
@@ -254,14 +254,80 @@
           @click="retryFailed()"
         >
           <i class="ti ti-refresh" aria-hidden="true"></i>
-          <span>Retry <span x-text="failureCount()"></span> failed</span>
+          <span x-text="fmt(text.retryFailed, { n: failureCount() })"></span>
         </button>
       </div>
     </div>
   </section>
 </div>
 
+{% comment %} UI strings for the wizard below. %(name)s placeholders are
+   filled in client-side by fmt(); the counts are only known there, so
+   the plural messages render their one and many forms and fmt's caller
+   picks one (the shipped languages have two-form plurals). The
+   blocktranslate `with x='%(x)s'` bindings keep a clean %(x)s
+   placeholder in each msgid for the client to fill. {% endcomment %}
+{% translate "Hide token" as hide_token_msg %}
+{% translate "Show token" as show_token_msg %}
+{% translate "Checking…" as checking_msg %}
+{% translate "Continue" as continue_msg %}
+{% translate "Not supported" as not_supported_msg %}
+{% translate "That token looks malformed. Double-check the value you pasted." as malformed_msg %}
+{% translate "This import provider is not available." as no_provider_msg %}
+{% translate "Skipped" context "import status" as skipped_reason_msg %}
+{% translate "HTTP error (app-level)" as http_error_app_msg %}
+{% translate "HTTP error (transport)" as http_error_transport_msg %}
+{% blocktranslate with provider=provider.label asvar paste_token_msg %}Paste your {{ provider }} API token first.{% endblocktranslate %}
+{% blocktranslate with provider=provider.label asvar unreachable_msg %}Anthias couldn't reach {{ provider }}. Check the device's internet connection and try again.{% endblocktranslate %}
+{% blocktranslate with provider=provider.label asvar rejected_msg %}{{ provider }} rejected this token. Double-check it in your dashboard.{% endblocktranslate %}
+{% blocktranslate with status='%(status)s' asvar http_status_msg %}Anthias returned HTTP {{ status }} from the validate endpoint.{% endblocktranslate %}
+{% blocktranslate with selected='%(selected)s' total='%(total)s' asvar selected_of_msg %}{{ selected }} of {{ total }} importable selected{% endblocktranslate %}
+{% blocktranslate with count='%(count)s' asvar unsupported_msg %}{{ count }} unsupported{% endblocktranslate %}
+{# Translators: button; %(n)s is the number of media items to import. #}
+{% blocktranslate count counter=1 with n='%(n)s' asvar import_one_msg %}Import {{ n }} item{% plural %}Import {{ n }} items{% endblocktranslate %}
+{% blocktranslate count counter=2 with n='%(n)s' asvar import_many_msg %}Import {{ n }} item{% plural %}Import {{ n }} items{% endblocktranslate %}
+{% blocktranslate with done='%(done)s' total='%(total)s' asvar done_of_msg %}{{ done }} of {{ total }} done{% endblocktranslate %}
+{% blocktranslate with count='%(count)s' asvar imported_msg %}{{ count }} imported{% endblocktranslate %}
+{% blocktranslate with count='%(count)s' asvar skipped_msg %}{{ count }} skipped{% endblocktranslate %}
+{% blocktranslate with count='%(count)s' asvar failed_msg %}{{ count }} failed{% endblocktranslate %}
+{# Translators: button that retries the imports that failed; %(n)s is how many. #}
+{% blocktranslate with n='%(n)s' context 'content import' asvar retry_failed_msg %}Retry {{ n }} failed{% endblocktranslate %}
 <script>
+const CONTENT_IMPORT_TEXT = {
+  hideToken: '{{ hide_token_msg|escapejs }}',
+  showToken: '{{ show_token_msg|escapejs }}',
+  checking: '{{ checking_msg|escapejs }}',
+  continue: '{{ continue_msg|escapejs }}',
+  notSupported: '{{ not_supported_msg|escapejs }}',
+  pasteToken: '{{ paste_token_msg|escapejs }}',
+  unreachable: '{{ unreachable_msg|escapejs }}',
+  malformed: '{{ malformed_msg|escapejs }}',
+  noProvider: '{{ no_provider_msg|escapejs }}',
+  httpStatus: '{{ http_status_msg|escapejs }}',
+  rejected: '{{ rejected_msg|escapejs }}',
+  selectedOf: '{{ selected_of_msg|escapejs }}',
+  unsupported: '{{ unsupported_msg|escapejs }}',
+  importOne: '{{ import_one_msg|escapejs }}',
+  importMany: '{{ import_many_msg|escapejs }}',
+  doneOf: '{{ done_of_msg|escapejs }}',
+  imported: '{{ imported_msg|escapejs }}',
+  skipped: '{{ skipped_msg|escapejs }}',
+  failed: '{{ failed_msg|escapejs }}',
+  retryFailed: '{{ retry_failed_msg|escapejs }}',
+  skippedReason: '{{ skipped_reason_msg|escapejs }}',
+  httpErrorApp: '{{ http_error_app_msg|escapejs }}',
+  httpErrorTransport: '{{ http_error_transport_msg|escapejs }}',
+}
+
+// Fill the %(name)s placeholders of a CONTENT_IMPORT_TEXT message.
+function contentImportFormat(message, values) {
+  return message.replace(/%\((\w+)\)s/g, (match, name) =>
+    // Not Object.hasOwn: the Qt 5 webview (Chromium 87) lacks it.
+    Object.prototype.hasOwnProperty.call(values, name) // NOSONAR
+      ? String(values[name])
+      : match)
+}
+
 const CONTENT_IMPORT_PROVIDER = '{{ provider.key|escapejs }}'
 const CONTENT_IMPORT_ENDPOINTS = {
   validate: `/api/v2/integrations/import/${CONTENT_IMPORT_PROVIDER}/validate`,
@@ -305,6 +371,8 @@ function importContent() {
     selected: {},
     enableImported: true,
     results: [],
+    text: CONTENT_IMPORT_TEXT,
+    fmt: contentImportFormat,
 
     init() {
       // No-op; media is fetched on demand at the validate step.
@@ -317,7 +385,7 @@ function importContent() {
       this.tokenError = ''
       const token = (this.token || '').trim()
       if (!token) {
-        this.tokenError = 'Paste your {{ provider.label|escapejs }} API token first.'
+        this.tokenError = this.text.pasteToken
         return
       }
       this.token = token
@@ -328,25 +396,25 @@ function importContent() {
 
         if (status >= 500) {
           this.tokenError = payload.error
-            || 'Anthias couldn\'t reach {{ provider.label|escapejs }}. Check the device\'s internet connection and try again.'
+            || this.text.unreachable
           return
         }
         if (status === 400) {
-          this.tokenError = 'That token looks malformed. Double-check the value you pasted.'
+          this.tokenError = this.text.malformed
           return
         }
         if (status === 404) {
-          this.tokenError = 'This import provider is not available.'
+          this.tokenError = this.text.noProvider
           return
         }
         if (!ok) {
           this.tokenError = payload.error
-            || `Anthias returned HTTP ${status} from the validate endpoint.`
+            || this.fmt(this.text.httpStatus, { status })
           return
         }
         if (!payload.valid) {
           this.tokenError = payload.error
-            || '{{ provider.label|escapejs }} rejected this token. Double-check it in your dashboard.'
+            || this.text.rejected
           return
         }
 
@@ -409,13 +477,13 @@ function importContent() {
           })
           if (payload.skipped) {
             row.status = 'skipped'
-            row.detail = payload.reason || 'Skipped'
+            row.detail = payload.reason || this.text.skippedReason
           } else if (ok && payload.success) {
             row.status = 'success'
           } else {
             row.status = 'failed'
             row.detail = payload.error || payload.reason
-              || `HTTP error (${ok ? 'app-level' : 'transport'})`
+              || (ok ? this.text.httpErrorApp : this.text.httpErrorTransport)
           }
         } catch (e) {
           row.status = 'failed'
