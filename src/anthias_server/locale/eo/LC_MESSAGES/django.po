@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Anthias\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 00:54+0000\n"
+"POT-Creation-Date: 2026-12-31 06:40+0000\n"
 "PO-Revision-Date: 2026-12-26 20:30+0000\n"
 "Last-Translator: Anthias contributors\n"
 "Language-Team: Esperanto\n"
@@ -3887,6 +3887,27 @@ msgid "Device model"
 msgstr "Aparata modelo"
 
 #: app/templates/system_info.html
+msgid "Resolution"
+msgstr "Distingivo"
+
+#: app/templates/system_info.html
+msgid "Reported by viewer"
+msgstr "Raportita de la montrilo"
+
+#: app/templates/system_info.html
+msgid "Configured (no viewer report yet)"
+msgstr "Agordita (ankoraŭ neniu raporto de la montrilo)"
+
+#: app/templates/system_info.html
+msgid "Display Power"
+msgstr "Ekrana ŝaltado"
+
+#: app/templates/system_info.html
+msgctxt "display power state unknown"
+msgid "None"
+msgstr "Nekonata"
+
+#: app/templates/system_info.html
 msgid "Power supply"
 msgstr "Elektroprovizo"
 
@@ -4010,27 +4031,6 @@ msgid ""
 msgstr ""
 "La nombro nuliĝas kiam la aparato restartiĝas, ĉar la kerno ne konservas ĝin "
 "trans restartigo."
-
-#: app/templates/system_info.html
-msgid "Resolution"
-msgstr "Distingivo"
-
-#: app/templates/system_info.html
-msgid "Reported by viewer"
-msgstr "Raportita de la montrilo"
-
-#: app/templates/system_info.html
-msgid "Configured (no viewer report yet)"
-msgstr "Agordita (ankoraŭ neniu raporto de la montrilo)"
-
-#: app/templates/system_info.html
-msgid "Display Power"
-msgstr "Ekrana ŝaltado"
-
-#: app/templates/system_info.html
-msgctxt "display power state unknown"
-msgid "None"
-msgstr "Nekonata"
 
 #: app/templates/system_info.html
 msgid "Display health"
