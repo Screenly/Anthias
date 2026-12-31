@@ -211,7 +211,7 @@ msgstr "Ventoinha %(fan)s"
 
 #: app/page_context.py
 msgid "Power-on hours"
-msgstr "Horas ligada"
+msgstr "Horas com a tela ligada"
 
 #: app/page_context.py
 msgid "Operating hours"
@@ -856,7 +856,7 @@ msgstr "Dias"
 
 #: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
 msgid "Play from"
-msgstr "Reproduzir das"
+msgstr "Reproduzir a partir de"
 
 #: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
 msgid "Play until"
@@ -1922,7 +1922,7 @@ msgstr "Quase sempre são os vídeos que ocupam o espaço. Um único vídeo long
 msgid ""
 "System Info shows how much space is left, so you can check before adding "
 "anything back."
-msgstr "Informações do sistema mostra quanto espaço resta, para você conferir antes de adicionar algo de novo."
+msgstr "A página Informações do sistema mostra quanto espaço resta, para você conferir antes de adicionar algo de novo."
 
 #: app/templates/_storage_warning.html
 #, python-format
