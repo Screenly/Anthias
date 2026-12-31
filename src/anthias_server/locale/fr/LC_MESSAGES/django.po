@@ -4964,7 +4964,7 @@ msgstr "Non inclus pour le moment : %(skipped)s."
 #, python-format
 msgid "Publish to all %(counter)s screen?"
 msgid_plural "Publish to all %(counter)s screens?"
-msgstr[0] "Publier sur l’ensemble des %(counter)s écran ?"
+msgstr[0] "Publier sur %(counter)s écran ?"
 msgstr[1] "Publier sur l’ensemble des %(counter)s écrans ?"
 
 #: controller/templates/controller/screens.html
