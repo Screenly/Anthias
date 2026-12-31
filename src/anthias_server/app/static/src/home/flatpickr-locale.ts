@@ -3,6 +3,7 @@
 
 import { German } from 'flatpickr/dist/l10n/de'
 import { Esperanto } from 'flatpickr/dist/l10n/eo'
+import { French } from 'flatpickr/dist/l10n/fr'
 import type { CustomLocale } from 'flatpickr/dist/types/locale'
 
 import { currentLanguage } from '../i18n'
@@ -12,6 +13,7 @@ import { currentLanguage } from '../i18n'
 export const FLATPICKR_LOCALES: Record<string, CustomLocale> = {
   de: German,
   eo: Esperanto,
+  fr: French,
 }
 
 // The Flatpickr locale for the active language, or undefined (English).

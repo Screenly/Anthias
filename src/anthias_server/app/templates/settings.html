@@ -18,7 +18,9 @@
     Language: its own form, posting to Django's set_language view, which
     stores the choice in the language cookie and redirects back here.
     First on the page so someone who can't read the current language
-    finds it. Language names are each in their own language.
+    finds it. Language names are each in their own language, capitalised
+    like a menu entry (Django's own names start lowercase in some
+    languages, e.g. "français").
   {% endcomment %}
   {% get_current_language as LANGUAGE_CODE %}
   {% get_available_languages as LANGUAGES %}
@@ -37,7 +39,7 @@
         <div class="app-floating">
           <select class="app-select" id="language_code" name="language" onchange="this.form.requestSubmit()">
             {% for language in languages %}
-            <option value="{{ language.code }}" lang="{{ language.code }}" {% if language.code == LANGUAGE_CODE %}selected{% endif %}>{{ language.name_local }}</option>
+            <option value="{{ language.code }}" lang="{{ language.code }}" {% if language.code == LANGUAGE_CODE %}selected{% endif %}>{{ language.name_local|capfirst }}</option>
             {% endfor %}
           </select>
           <label for="language_code">{% translate "Interface language" %}</label>
