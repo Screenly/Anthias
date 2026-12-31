@@ -182,7 +182,7 @@ Just press `Ctrl-C` to close the bundler watch.
 
 ## Translations
 
-The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. The interface ships in German (`de`) and Esperanto (`eo`).
+The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. The interface ships in German (`de`), Esperanto (`eo`) and French (`fr`).
 
 ### How it fits together
 

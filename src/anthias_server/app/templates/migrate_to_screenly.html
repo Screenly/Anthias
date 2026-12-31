@@ -320,8 +320,9 @@
   The wizard's messages, translated on the server and handed to the
   script below. Counts and HTTP codes are filled into the %(name)s
   placeholders client-side by screenlyMigrationFormat(). Plurals are
-  rendered for 1 and for 2 and picked with n === 1, which covers the
-  languages Anthias ships (English, German, Esperanto).
+  rendered for 0, 1 and 2 and picked by screenlyMigrationCount(), which
+  covers the languages Anthias ships: French uses the singular for 0
+  ("0 contenu"), the others the plural.
 {% endcomment %}
 {% translate "Paste your Screenly API token first." as msg_paste_token %}
 {% translate "Anthias couldn't reach Screenly. Check the device's internet connection and try again." as msg_unreachable %}
@@ -333,10 +334,13 @@
 {% translate "Couldn't parse the asset list response. Try reloading the page." as msg_assets_parse %}
 {% translate "HTTP error (app-level)" as msg_http_app %}
 {% translate "HTTP error (transport)" as msg_http_transport %}
+{% blocktranslate count counter=0 with n='%(n)s' asvar msg_migrate_zero %}Migrate {{ n }} asset{% plural %}Migrate {{ n }} assets{% endblocktranslate %}
 {% blocktranslate count counter=1 with n='%(n)s' asvar msg_migrate_one %}Migrate {{ n }} asset{% plural %}Migrate {{ n }} assets{% endblocktranslate %}
 {% blocktranslate count counter=2 with n='%(n)s' asvar msg_migrate_other %}Migrate {{ n }} asset{% plural %}Migrate {{ n }} assets{% endblocktranslate %}
+{% blocktranslate count counter=0 with n='%(n)s' asvar msg_retry_zero %}Retry {{ n }} failed{% plural %}Retry {{ n }} failed{% endblocktranslate %}
 {% blocktranslate count counter=1 with n='%(n)s' asvar msg_retry_one %}Retry {{ n }} failed{% plural %}Retry {{ n }} failed{% endblocktranslate %}
 {% blocktranslate count counter=2 with n='%(n)s' asvar msg_retry_other %}Retry {{ n }} failed{% plural %}Retry {{ n }} failed{% endblocktranslate %}
+{% blocktranslate count counter=0 with n='%(n)s' asvar msg_failed_zero %}{{ n }} failed{% plural %}{{ n }} failed{% endblocktranslate %}
 {% blocktranslate count counter=1 with n='%(n)s' asvar msg_failed_one %}{{ n }} failed{% plural %}{{ n }} failed{% endblocktranslate %}
 {% blocktranslate count counter=2 with n='%(n)s' asvar msg_failed_other %}{{ n }} failed{% plural %}{{ n }} failed{% endblocktranslate %}
 <script>
@@ -351,10 +355,13 @@ const SCREENLY_MIGRATION_TEXT = {
   assetsParse: '{{ msg_assets_parse|escapejs }}',
   httpApp: '{{ msg_http_app|escapejs }}',
   httpTransport: '{{ msg_http_transport|escapejs }}',
+  migrateZero: '{{ msg_migrate_zero|escapejs }}',
   migrateOne: '{{ msg_migrate_one|escapejs }}',
   migrateOther: '{{ msg_migrate_other|escapejs }}',
+  retryZero: '{{ msg_retry_zero|escapejs }}',
   retryOne: '{{ msg_retry_one|escapejs }}',
   retryOther: '{{ msg_retry_other|escapejs }}',
+  failedZero: '{{ msg_failed_zero|escapejs }}',
   failedOne: '{{ msg_failed_one|escapejs }}',
   failedOther: '{{ msg_failed_other|escapejs }}',
 }
@@ -368,8 +375,8 @@ function screenlyMigrationFormat(format, values) {
       : match)
 }
 
-function screenlyMigrationCount(n, one, other) {
-  return screenlyMigrationFormat(n === 1 ? one : other, { n })
+function screenlyMigrationCount(n, zero, one, other) {
+  return screenlyMigrationFormat(n === 0 ? zero : n === 1 ? one : other, { n })
 }
 
 const SCREENLY_MIGRATION_ENDPOINTS = {
@@ -550,7 +557,7 @@ function migrateToScreenly() {
     },
 
     migrateLabel() {
-      return screenlyMigrationCount(this.selectedCount(), TEXT.migrateOne, TEXT.migrateOther)
+      return screenlyMigrationCount(this.selectedCount(), TEXT.migrateZero, TEXT.migrateOne, TEXT.migrateOther)
     },
 
     selectAll(value) {
@@ -631,10 +638,10 @@ function migrateToScreenly() {
       return this.results.filter(r => r.status === 'failed').length
     },
     failedLabel() {
-      return screenlyMigrationCount(this.failureCount(), TEXT.failedOne, TEXT.failedOther)
+      return screenlyMigrationCount(this.failureCount(), TEXT.failedZero, TEXT.failedOne, TEXT.failedOther)
     },
     retryLabel() {
-      return screenlyMigrationCount(this.failureCount(), TEXT.retryOne, TEXT.retryOther)
+      return screenlyMigrationCount(this.failureCount(), TEXT.retryZero, TEXT.retryOne, TEXT.retryOther)
     },
     progressPercent() {
       if (!this.results.length) return 0

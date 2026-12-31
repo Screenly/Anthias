@@ -355,3 +355,23 @@ def test_language_endpoints_stay_open_on_a_managed_screen() -> None:
     open_paths = _lockdown_open_paths()
     assert reverse('set_language') in open_paths
     assert reverse('javascript-catalog') in open_paths
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('compiled_locale')
+@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
+def test_screenly_migration_counts_follow_the_plural_rule(lang: str) -> None:
+    """The migration wizard fills its counts in client-side, so the
+    page carries the forms for 0, 1 and 2 already translated. 0 takes
+    the language's own form: the singular in French, the plural in
+    English."""
+    response = _client(lang).get(reverse('anthias_app:migrate_to_screenly'))
+    body = response.content.decode()
+    with translation.override(lang):
+        for n, key in ((0, 'Zero'), (1, 'One'), (2, 'Other')):
+            text = translation.ngettext(
+                'Migrate %(n)s asset', 'Migrate %(n)s assets', n
+            ) % {'n': '%(n)s'}
+            assert text != 'Migrate %(n)s asset'
+            literal = text.replace('\u2019', '\\u2019').replace("'", '\\u0027')
+            assert f"migrate{key}: '{literal}'" in body

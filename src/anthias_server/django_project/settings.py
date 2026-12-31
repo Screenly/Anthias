@@ -1306,6 +1306,7 @@ LANGUAGES = [
     ('en', 'English'),
     ('de', 'Deutsch'),
     ('eo', 'Esperanto'),
+    ('fr', 'Français'),
 ]
 
 USE_I18N = True
