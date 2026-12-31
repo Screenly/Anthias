@@ -2772,17 +2772,17 @@ msgstr "Bei Screenly registrieren oder anmelden"
 msgid ""
 "<strong>Generate an API token</strong> — in the Screenly dashboard, go to "
 "<em>Settings → Security → API Tokens</em> and create a new token."
-msgstr "<strong>API-Token erstellen</strong> – gehen Sie im Screenly-Dashboard zu <em>Settings → Security → API Tokens</em> und erstellen Sie einen neuen Token."
+msgstr "<strong>API-Token erstellen</strong> – gehen Sie im Screenly-Dashboard zu <em>Settings → Security → API Tokens</em> und erstellen Sie ein neues Token."
 
 #: app/templates/migrate_to_screenly.html
 msgid ""
 "<strong>Paste the token below</strong> — it stays on this device and is only "
 "used to talk to Screenly's API while the migration runs."
-msgstr "<strong>Token unten einfügen</strong> – er bleibt auf diesem Gerät und wird nur verwendet, um während der Migration mit der Screenly-API zu kommunizieren."
+msgstr "<strong>Token unten einfügen</strong> – es bleibt auf diesem Gerät und wird nur verwendet, um während der Migration mit der Screenly-API zu kommunizieren."
 
 #: app/templates/migrate_to_screenly.html
 msgid "I have a token"
-msgstr "Ich habe einen Token"
+msgstr "Ich habe ein Token"
 
 #: app/templates/migrate_to_screenly.html
 msgid "Screenly API token"
@@ -2792,7 +2792,7 @@ msgstr "Screenly-API-Token"
 msgid ""
 "Token format looks like <code>abcdef.123456…</code>. It is not stored on the "
 "device."
-msgstr "Das Token-Format sieht so aus: <code>abcdef.123456…</code>. Er wird nicht auf dem Gerät gespeichert."
+msgstr "Das Token-Format sieht so aus: <code>abcdef.123456…</code>. Es wird nicht auf dem Gerät gespeichert."
 
 #: app/templates/migrate_to_screenly.html
 msgid "Choose assets to migrate"
@@ -2880,7 +2880,7 @@ msgstr "Zu Screenly hochgeladen"
 
 #: app/templates/migrate_to_screenly.html
 msgid "Paste your Screenly API token first."
-msgstr "Fügen Sie zuerst Ihren Screenly-API-Token ein."
+msgstr "Fügen Sie zuerst Ihr Screenly-API-Token ein."
 
 #: app/templates/migrate_to_screenly.html
 msgid ""
@@ -2890,12 +2890,12 @@ msgstr "Anthias konnte Screenly nicht erreichen. Prüfen Sie die Internetverbind
 
 #: app/templates/migrate_to_screenly.html
 msgid "Screenly rejected this token. Double-check it in your dashboard."
-msgstr "Screenly hat diesen Token abgelehnt. Prüfen Sie ihn in Ihrem Dashboard."
+msgstr "Screenly hat dieses Token abgelehnt. Prüfen Sie es in Ihrem Dashboard."
 
 #: app/templates/migrate_to_screenly.html
 msgid ""
 "Token is valid but Screenly did not return an asset-group id. Try again."
-msgstr "Der Token ist gültig, aber Screenly hat keine Inhaltsgruppen-ID zurückgegeben. Versuchen Sie es erneut."
+msgstr "Das Token ist gültig, aber Screenly hat keine Inhaltsgruppen-ID zurückgegeben. Versuchen Sie es erneut."
 
 #: app/templates/migrate_to_screenly.html
 #, python-format
@@ -4363,7 +4363,7 @@ msgstr "Zurück zum eigenen Zertifikat des Bildschirms gewechselt."
 
 #: app/views.py
 msgid "That token was already revoked."
-msgstr "Dieser Token wurde bereits widerrufen."
+msgstr "Dieses Token wurde bereits widerrufen."
 
 #: app/views.py
 msgid ""
@@ -4926,7 +4926,7 @@ msgid ""
 "Create an API token in ScreenCloud Studio under Account Settings → Developer "
 "→ New Token, then paste it here. The region (EU or US) is detected "
 "automatically. It is used only for this import and is never stored."
-msgstr "Erstellen Sie in ScreenCloud Studio unter Account Settings → Developer → New Token einen API-Token und fügen Sie ihn hier ein. Die Region (EU oder US) wird automatisch erkannt. Er wird nur für diesen Import verwendet und nie gespeichert."
+msgstr "Erstellen Sie in ScreenCloud Studio unter Account Settings → Developer → New Token ein API-Token und fügen Sie es hier ein. Die Region (EU oder US) wird automatisch erkannt. Es wird nur für diesen Import verwendet und nie gespeichert."
 
 #: lib/integrations/xibo.py
 msgid ""
@@ -4954,7 +4954,7 @@ msgid ""
 "API Tokens, then paste the token value here. (You can also enter it as "
 "\"<label>:<token>\" if you prefer.) It is used only for this import and is "
 "never stored."
-msgstr "Erstellen Sie in Yodeck unter Account Settings → Advanced Settings → API Tokens einen API-Token und fügen Sie dann den Token-Wert hier ein. (Sie können ihn auch im Format „<label>:<token>“ eingeben.) Er wird nur für diesen Import verwendet und nie gespeichert."
+msgstr "Erstellen Sie in Yodeck unter Account Settings → Advanced Settings → API Tokens ein API-Token und fügen Sie dann den Token-Wert hier ein. (Sie können ihn auch im Format „<label>:<token>“ eingeben.) Er wird nur für diesen Import verwendet und nie gespeichert."
 
 #: lib/web_certificate.py
 msgid "The chain file is not in PEM format."
