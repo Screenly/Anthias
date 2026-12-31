@@ -1395,6 +1395,48 @@ def test_assets_update_invalid_play_time_toasts_instead_of_500(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
+    ('tz_name', 'end_date'),
+    [
+        # West of UTC: local 9999-12-31 23:59 is year 10000 in UTC.
+        ('America/New_York', '9999-12-31T23:59'),
+        # East of UTC: local 0001-01-01 00:00 is year 0 in UTC.
+        ('Asia/Tokyo', '0001-01-01T00:00'),
+    ],
+)
+def test_assets_update_out_of_range_date_toasts_instead_of_500(
+    client: Client, asset: Asset, tz_name: str, end_date: str
+) -> None:
+    """A date at the edge of the calendar parses but overflows when
+    the sqlite backend converts it to UTC on save — that used to 500
+    the edit form. It must come back as an error toast instead."""
+    with (
+        mock.patch(
+            'anthias_server.lib.timezone.resolve_time_zone',
+            return_value=tz_name,
+        ),
+        mock.patch(
+            'anthias_server.settings.ViewerPublisher.send_to_viewer',
+            return_value=None,
+        ),
+    ):
+        response = client.post(
+            reverse('anthias_app:assets_update', args=[asset.asset_id]),
+            data={
+                'name': 'Should not stick',
+                'duration': '20',
+                'start_date': '2026-01-01T00:00',
+                'end_date': end_date,
+            },
+            headers={'HX-Request': 'true'},
+        )
+    assert response.status_code == 200
+    assert 'error' in response.headers['HX-Trigger']
+    asset.refresh_from_db()
+    assert asset.name != 'Should not stick'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
     ('play_from', 'play_to'),
     [('09:00', ''), ('', '17:00')],
 )

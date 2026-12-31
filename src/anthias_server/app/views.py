@@ -5,7 +5,7 @@ import shutil
 import tarfile
 import uuid
 from contextlib import suppress
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from mimetypes import guess_extension, guess_type
 from os import path, remove
 from typing import Any
@@ -305,13 +305,26 @@ def _parse_local_datetime(value: str) -> datetime:
     date_fmt = date_part_map.get(df, '%m/%d/%Y')
     time_fmt = '%H:%M' if settings['use_24_hour_clock'] else '%I:%M %p'
     candidates = [f'{date_fmt} {time_fmt}', f'{date_fmt} %H:%M']
+    parsed: datetime | None = None
     for fmt in candidates:
         try:
             # Naive strptime is deliberate — make_aware attaches the tz.
-            return timezone.make_aware(datetime.strptime(value, fmt))
+            parsed = timezone.make_aware(datetime.strptime(value, fmt))
+            break
         except ValueError:
             continue
-    return timezone.make_aware(datetime.fromisoformat(value))
+    if parsed is None:
+        parsed = timezone.make_aware(datetime.fromisoformat(value))
+    # A date at the edge of the calendar (e.g. 12/31/9999 23:59 on a
+    # device west of UTC) parses fine but overflows when the sqlite
+    # backend converts it to UTC on save, which 500'd the edit form
+    # (Sentry ANTHIAS-3B). Probe the conversion here so callers get
+    # the ValueError they already turn into an error toast.
+    try:
+        parsed.astimezone(UTC)
+    except OverflowError as exc:
+        raise ValueError(f'date out of range: {value!r}') from exc
+    return parsed
 
 
 def _parse_local_time(value: str) -> time:
