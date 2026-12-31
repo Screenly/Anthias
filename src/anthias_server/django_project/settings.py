@@ -1304,6 +1304,7 @@ LANGUAGE_CODE = 'en'
 # deliberately not wrapped in gettext.
 LANGUAGES = [
     ('en', 'English'),
+    ('de', 'Deutsch'),
     ('eo', 'Esperanto'),
 ]
 

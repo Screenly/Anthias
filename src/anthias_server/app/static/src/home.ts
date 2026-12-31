@@ -5,6 +5,7 @@
 
 import type Alpine from 'alpinejs'
 import type flatpickrLib from 'flatpickr'
+import { German } from 'flatpickr/dist/l10n/de'
 import { Esperanto } from 'flatpickr/dist/l10n/eo'
 import type { CustomLocale } from 'flatpickr/dist/types/locale'
 import type { Options as FlatpickrOptions } from 'flatpickr/dist/types/options'
@@ -325,6 +326,7 @@ const DATE_FMT_MAP: Record<string, string> = {
 // have them. English is Flatpickr's built-in default, so it needs no
 // entry; another language is one import and one line here.
 const FLATPICKR_LOCALES: Record<string, CustomLocale> = {
+  de: German,
   eo: Esperanto,
 }
 

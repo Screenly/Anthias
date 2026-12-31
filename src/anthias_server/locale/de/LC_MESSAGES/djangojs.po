@@ -1,0 +1,210 @@
+# German translation of the Anthias web interface.
+# This file is distributed under the same license as Anthias.
+msgid ""
+msgstr ""
+"Project-Id-Version: Anthias\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 07:03+0000\n"
+"PO-Revision-Date: 2026-12-31 08:00+0000\n"
+"Last-Translator: Anthias contributors\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: app/static/src/apps.ts
+msgid "No app store configured."
+msgstr "Kein App-Store konfiguriert."
+
+#: app/static/src/apps.ts
+msgid "No apps are available right now."
+msgstr "Derzeit sind keine Apps verfügbar."
+
+#: app/static/src/apps.ts
+msgid ""
+"Couldn't reach the app store. Check your network connection and try again."
+msgstr "Der App-Store ist nicht erreichbar. Prüfen Sie Ihre Netzwerkverbindung und versuchen Sie es erneut."
+
+#: app/static/src/apps.ts
+msgid "This app has no manifest reference."
+msgstr "Diese App hat keinen Manifest-Verweis."
+
+#: app/static/src/apps.ts
+msgid ""
+"Couldn't load this app's settings. Check your network connection and reopen."
+msgstr "Die Einstellungen dieser App konnten nicht geladen werden. Prüfen Sie Ihre Netzwerkverbindung und öffnen Sie sie erneut."
+
+#: app/static/src/apps/location-map.ts
+msgid "Map unavailable — the app will auto-detect a location."
+msgstr "Karte nicht verfügbar – die App ermittelt den Standort automatisch."
+
+#: app/static/src/apps/location-map.ts
+msgid "Drag to set location"
+msgstr "Ziehen, um den Standort festzulegen"
+
+#. Translators: "Add" names the button below this list.
+#: app/static/src/apps/manifest-form.ts
+msgid "None yet — use Add to create one."
+msgstr "Noch keine – erstellen Sie einen Eintrag mit „Hinzufügen“."
+
+#: app/static/src/apps/manifest-form.ts
+msgctxt "add a row"
+msgid "Add"
+msgstr "Hinzufügen"
+
+#. Translators: Europe/London is an IANA time zone id; keep it as is.
+#: app/static/src/apps/manifest-form.ts
+msgid "e.g. Europe/London"
+msgstr "z. B. Europe/London"
+
+#: app/static/src/apps/manifest-form.ts
+msgid "Time zone"
+msgstr "Zeitzone"
+
+#: app/static/src/apps/manifest-form.ts
+msgid "Optional"
+msgstr "Optional"
+
+#: app/static/src/apps/manifest-form.ts
+msgid "Remove"
+msgstr "Entfernen"
+
+#: app/static/src/apps/select-label.ts
+msgctxt "select option"
+msgid "Default"
+msgstr "Standard"
+
+#: app/static/src/home.ts
+msgid "Close this dialog first, then drop your file to upload it."
+msgstr "Schließen Sie zuerst diesen Dialog und legen Sie dann Ihre Datei ab, um sie hochzuladen."
+
+#. Translators: fallback name for a video whose name is unknown.
+#: app/static/src/home.ts
+msgid "video"
+msgstr "Video"
+
+#. Translators: a video finished processing; duration is e.g. "1m 30s".
+#: app/static/src/home.ts
+msgid "Analysed %(name)s — %(duration)s"
+msgstr "%(name)s analysiert – %(duration)s"
+
+#: app/static/src/home.ts
+msgid "Analysed %(name)s"
+msgstr "%(name)s analysiert"
+
+#: app/static/src/home.ts
+msgctxt "duration"
+msgid "%(hours)sh %(minutes)sm"
+msgstr "%(hours)s h %(minutes)s min"
+
+#: app/static/src/home.ts
+msgctxt "duration"
+msgid "%(hours)sh"
+msgstr "%(hours)s h"
+
+#: app/static/src/home.ts
+msgctxt "duration"
+msgid "%(minutes)sm %(seconds)ss"
+msgstr "%(minutes)s min %(seconds)s s"
+
+#: app/static/src/home.ts
+msgctxt "duration"
+msgid "%(minutes)sm"
+msgstr "%(minutes)s min"
+
+#: app/static/src/home.ts
+msgctxt "duration"
+msgid "%(seconds)ss"
+msgstr "%(seconds)s s"
+
+#. Translators: fallback name for an asset whose name is unknown.
+#: app/static/src/home.ts
+msgid "Asset"
+msgstr "Inhalt"
+
+#. Translators: screen-reader announcement after reordering a row.
+#: app/static/src/home.ts
+msgid "%(name)s moved to position %(position)s of %(total)s."
+msgstr "%(name)s an Position %(position)s von %(total)s verschoben."
+
+#: app/static/src/home/upload-error.ts
+msgid "Your session expired — sign in again to upload"
+msgstr "Ihre Sitzung ist abgelaufen – melden Sie sich erneut an, um hochzuladen"
+
+#: app/static/src/home/upload-error.ts
+msgid ""
+"Even split up, each part is too large for a proxy in front of the device — "
+"lower the upload chunk size"
+msgstr "Selbst aufgeteilt ist jeder Teil zu groß für einen Proxy vor dem Gerät – verringern Sie die Chunk-Größe für Uploads"
+
+#: app/static/src/home/upload-error.ts
+msgid ""
+"Upload may have finished — check the asset list before uploading it again"
+msgstr "Der Upload wurde möglicherweise abgeschlossen – prüfen Sie die Inhaltsliste, bevor Sie die Datei erneut hochladen"
+
+#: app/static/src/home/upload-error.ts
+msgid ""
+"Upload failed mid-transfer — check your connection, or try a smaller file"
+msgstr "Upload während der Übertragung fehlgeschlagen – prüfen Sie Ihre Verbindung oder versuchen Sie es mit einer kleineren Datei"
+
+#: app/static/src/home/upload-error.ts
+msgid ""
+"File too large — it exceeds the upload size limit of the server or a proxy "
+"in front of it"
+msgstr "Datei zu groß – sie überschreitet die Upload-Größenbeschränkung des Servers oder eines vorgeschalteten Proxys"
+
+#: app/static/src/home/upload-error.ts
+msgid "Upload rejected — reload the page and try again"
+msgstr "Upload abgelehnt – laden Sie die Seite neu und versuchen Sie es erneut"
+
+#: app/static/src/home/upload-error.ts
+msgid "Not enough space on the device — free some up and try again"
+msgstr "Nicht genügend Speicherplatz auf dem Gerät – geben Sie Speicher frei und versuchen Sie es erneut"
+
+#: app/static/src/home/upload-error.ts
+msgid "The server failed while handling the upload — check the device logs"
+msgstr "Beim Verarbeiten des Uploads ist auf dem Server ein Fehler aufgetreten – prüfen Sie die Geräteprotokolle"
+
+#: app/static/src/home/upload-error.ts
+msgid "Upload failed — check the file and try again"
+msgstr "Upload fehlgeschlagen – prüfen Sie die Datei und versuchen Sie es erneut"
+
+#: app/static/src/splash.ts
+msgid "Still looking for a network…"
+msgstr "Suche weiterhin nach einem Netzwerk…"
+
+#: app/static/src/splash.ts
+msgid "No network"
+msgstr "Kein Netzwerk"
+
+#. Translators: names the kernel driver of the WiFi adapter.
+#: app/static/src/splash/setup-hint.ts
+msgid "driver %(name)s"
+msgstr "Treiber %(name)s"
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"This screen's WiFi adapter%(adapter)s can't create a setup network, so WiFi "
+"setup is not available. Connect an Ethernet cable, or use a WiFi adapter "
+"that supports access-point mode."
+msgstr "Der WiFi-Adapter%(adapter)s dieses Bildschirms kann kein Einrichtungsnetzwerk erstellen, daher ist die WiFi-Einrichtung nicht verfügbar. Schließen Sie ein Ethernet-Kabel an oder verwenden Sie einen WiFi-Adapter, der den Access-Point-Modus unterstützt."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"No WiFi adapter was found, so WiFi setup is not available. Connect an "
+"Ethernet cable, or plug in a supported WiFi adapter."
+msgstr "Es wurde kein WiFi-Adapter gefunden, daher ist die WiFi-Einrichtung nicht verfügbar. Schließen Sie ein Ethernet-Kabel an oder stecken Sie einen unterstützten WiFi-Adapter ein."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"WiFi is switched off on this device (rfkill or a hardware switch), so WiFi "
+"setup is not available. Unblock it, or connect an Ethernet cable."
+msgstr "WiFi ist auf diesem Gerät ausgeschaltet (rfkill oder ein Hardwareschalter), daher ist die WiFi-Einrichtung nicht verfügbar. Heben Sie die Sperre auf oder schließen Sie ein Ethernet-Kabel an."
+
+#: app/static/src/splash/setup-hint.ts
+msgid ""
+"The WiFi adapter%(adapter)s is not managed by NetworkManager, so WiFi setup "
+"is not available. Connect an Ethernet cable."
+msgstr "Der WiFi-Adapter%(adapter)s wird nicht von NetworkManager verwaltet, daher ist die WiFi-Einrichtung nicht verfügbar. Schließen Sie ein Ethernet-Kabel an."
