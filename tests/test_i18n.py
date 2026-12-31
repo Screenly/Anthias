@@ -24,6 +24,7 @@ from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import translation
+from django.utils.html import escapejs
 
 from anthias_server.lib.i18n import AnthiasLocaleMiddleware
 
@@ -357,21 +358,47 @@ def test_language_endpoints_stay_open_on_a_managed_screen() -> None:
     assert reverse('javascript-catalog') in open_paths
 
 
+# The wizard's count messages: TEXT key prefix, singular, plural.
+MIGRATION_COUNT_MESSAGES = [
+    ('migrate', 'Migrate %(n)s asset', 'Migrate %(n)s assets'),
+    ('retry', 'Retry %(n)s failed', 'Retry %(n)s failed'),
+    ('failed', '%(n)s failed', '%(n)s failed'),
+]
+
+
 @pytest.mark.django_db
 @pytest.mark.usefixtures('compiled_locale')
-@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
-def test_screenly_migration_counts_follow_the_plural_rule(lang: str) -> None:
+@pytest.mark.parametrize('lang', [code for code, _name in settings.LANGUAGES])
+@pytest.mark.parametrize(
+    ('prefix', 'singular', 'plural'), MIGRATION_COUNT_MESSAGES
+)
+def test_screenly_migration_counts_follow_the_plural_rule(
+    lang: str, prefix: str, singular: str, plural: str
+) -> None:
     """The migration wizard fills its counts in client-side, so the
-    page carries the forms for 0, 1 and 2 already translated. 0 takes
-    the language's own form: the singular in French, the plural in
-    English."""
+    page carries the forms for 0, 1 and 2 already translated, and each
+    is the one the language's plural rule picks for that number: 0 is
+    the singular in French, the plural in English."""
     response = _client(lang).get(reverse('anthias_app:migrate_to_screenly'))
     body = response.content.decode()
     with translation.override(lang):
         for n, key in ((0, 'Zero'), (1, 'One'), (2, 'Other')):
-            text = translation.ngettext(
-                'Migrate %(n)s asset', 'Migrate %(n)s assets', n
-            ) % {'n': '%(n)s'}
-            assert text != 'Migrate %(n)s asset'
-            literal = text.replace('\u2019', '\\u2019').replace("'", '\\u0027')
-            assert f"migrate{key}: '{literal}'" in body
+            text = translation.ngettext(singular, plural, n) % {'n': '%(n)s'}
+            assert f"{prefix}{key}: '{escapejs(text)}'" in body
+
+
+def test_screenly_migration_counts_use_every_form() -> None:
+    """Each count message hands screenlyMigrationCount() its 0, 1 and
+    2 forms, in that order."""
+    template = (
+        REPO
+        / 'src'
+        / 'anthias_server'
+        / 'app'
+        / 'templates'
+        / 'migrate_to_screenly.html'
+    ).read_text(encoding='utf-8')
+    for prefix, _singular, _plural in MIGRATION_COUNT_MESSAGES:
+        assert (
+            f'TEXT.{prefix}Zero, TEXT.{prefix}One, TEXT.{prefix}Other)'
+        ) in template
