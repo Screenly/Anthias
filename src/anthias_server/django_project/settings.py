@@ -1308,6 +1308,7 @@ LANGUAGES = [
     ('eo', 'Esperanto'),
     ('es', 'Español'),
     ('fr', 'Français'),
+    ('pt-br', 'Português Brasileiro'),
 ]
 
 USE_I18N = True

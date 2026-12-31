@@ -182,7 +182,7 @@ Just press `Ctrl-C` to close the bundler watch.
 
 ## Translations
 
-The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. The interface ships in German (`de`), Esperanto (`eo`), French (`fr`) and Spanish (`es`).
+The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. The interface ships in German (`de`), Esperanto (`eo`), French (`fr`), Spanish (`es`) and Brazilian Portuguese (`pt-br`).
 
 ### How it fits together
 
@@ -263,7 +263,7 @@ The script runs `manage.py makemessages` for both domains and every existing lan
    $ bin/update_translations.sh de
    ```
 
-   This writes `src/anthias_server/locale/de/LC_MESSAGES/django.po` and `djangojs.po`. Fill in the header (`Language-Team`, `Last-Translator`) and check that `Plural-Forms` matches the language.
+   This writes `src/anthias_server/locale/de/LC_MESSAGES/django.po` and `djangojs.po`. Fill in the header (`Language-Team`, `Last-Translator`) and check that `Plural-Forms` matches the language. For a regional variant, pass the locale name rather than the language code: `pt-br` in `LANGUAGES` is `bin/update_translations.sh pt_BR` and lives in `locale/pt_BR/`. A browser asking only for the base language (`pt`) or another region (`pt-PT`) is then served that variant.
 3. Translate every entry, in any gettext editor ([Poedit](https://poedit.net/), Weblate, Lokalize) or by hand. Keep placeholders such as `%(name)s` and HTML tags exactly as they appear in the English text. Remove the `fuzzy` flag from entries you've checked.
 4. If the date picker has a locale for the language, add it to the Flatpickr locale map in `src/anthias_server/app/static/src/home/flatpickr-locale.ts` and its test.
 5. Compile and check:
