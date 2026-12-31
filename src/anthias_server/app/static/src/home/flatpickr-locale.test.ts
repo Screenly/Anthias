@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { German } from 'flatpickr/dist/l10n/de'
 import { Esperanto } from 'flatpickr/dist/l10n/eo'
+import { Spanish } from 'flatpickr/dist/l10n/es'
 import { French } from 'flatpickr/dist/l10n/fr'
 
 import { flatpickrLocale } from './flatpickr-locale'
@@ -19,6 +20,7 @@ describe('flatpickrLocale', () => {
   test.each([
     ['de', German],
     ['eo', Esperanto],
+    ['es', Spanish],
     ['fr', French],
   ])('%s gets its own month and weekday names', (lang, locale) => {
     document.documentElement.lang = lang

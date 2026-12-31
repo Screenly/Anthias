@@ -1306,6 +1306,7 @@ LANGUAGES = [
     ('en', 'English'),
     ('de', 'Deutsch'),
     ('eo', 'Esperanto'),
+    ('es', 'Español'),
     ('fr', 'Français'),
 ]
 
