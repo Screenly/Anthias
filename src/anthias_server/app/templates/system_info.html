@@ -1,5 +1,5 @@
 {% extends "_layout.html" %}
-{% load humanize i18n %}{% load badges %}{% load static %}
+{% load humanize i18n l10n %}{% load badges %}{% load static %}
 
 {% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "System info" %}{% endblock %}
 
@@ -25,7 +25,7 @@
             {% for window, label in load.windows %}
             <div class="loadavg-row loadavg-row--{{ window.severity }}">
               <span class="loadavg-row__label">{{ label }}</span>
-              <span class="loadavg-row__bar"><span class="loadavg-row__fill" style="width: {{ window.pct }}%"></span></span>
+              <span class="loadavg-row__bar"><span class="loadavg-row__fill" style="width: {{ window.pct|unlocalize }}%"></span></span>
               <span class="loadavg-row__value">{{ window.value }}</span>
             </div>
             {% endfor %}
@@ -47,7 +47,7 @@
         <div class="resource-card">
           <div
             class="resource-pie resource-pie--memory"
-            style="--slice-1: {{ memory.used_pct }}; --slice-2: {{ memory.cache_pct }}"
+            style="--slice-1: {{ memory.used_pct|unlocalize }}; --slice-2: {{ memory.cache_pct|unlocalize }}"
            
             title="{% blocktranslate with used=memory.used|intcomma cache=memory.cache|intcomma free=memory.free|intcomma total=memory.total|intcomma %}Memory: {{ used }} MiB used, {{ cache }} MiB cache, {{ free }} MiB free of {{ total }} MiB total{% endblocktranslate %}"
           >
@@ -122,7 +122,7 @@
         <div class="resource-card">
           <div
             class="resource-pie resource-pie--disk"
-            style="--slice-1: {{ disk.used_pct }}; --slice-2: 0"
+            style="--slice-1: {{ disk.used_pct|unlocalize }}; --slice-2: 0"
            
             title="{% blocktranslate with used=disk.used_human total=disk.total_human pct=disk.used_pct %}Disk: {{ used }} used of {{ total }} total ({{ pct }}%){% endblocktranslate %}"
           >

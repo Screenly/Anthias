@@ -210,9 +210,9 @@ def _search(pattern: str, text: str) -> str:
     return match[1]
 
 
-def _eo_client() -> Client:
+def _client(lang: str) -> Client:
     client = Client()
-    client.cookies[settings.LANGUAGE_COOKIE_NAME] = 'eo'
+    client.cookies[settings.LANGUAGE_COOKIE_NAME] = lang
     return client
 
 
@@ -226,13 +226,14 @@ def test_default_language_is_english() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures('compiled_locale')
-def test_language_cookie_renders_esperanto() -> None:
-    response = _eo_client().get(reverse('anthias_app:login'))
+@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
+def test_language_cookie_renders_translation(lang: str) -> None:
+    response = _client(lang).get(reverse('anthias_app:login'))
     body = response.content.decode()
     assert response.status_code == 200
-    assert response['Content-Language'] == 'eo'
-    assert '<html lang="eo"' in body
-    with translation.override('eo'):
+    assert response['Content-Language'] == lang
+    assert f'<html lang="{lang}"' in body
+    with translation.override(lang):
         welcome = translation.gettext('Welcome back')
     assert welcome != 'Welcome back'
     assert welcome in body
@@ -241,11 +242,25 @@ def test_language_cookie_renders_esperanto() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures('compiled_locale')
-def test_accept_language_header_selects_esperanto() -> None:
+@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
+def test_accept_language_header_selects_translation(lang: str) -> None:
     response = Client().get(
-        reverse('anthias_app:login'), HTTP_ACCEPT_LANGUAGE='eo,en;q=0.5'
+        reverse('anthias_app:login'), HTTP_ACCEPT_LANGUAGE=f'{lang},en;q=0.5'
     )
-    assert response['Content-Language'] == 'eo'
+    assert response['Content-Language'] == lang
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('compiled_locale')
+@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
+def test_accept_language_with_region_selects_translation(lang: str) -> None:
+    """Browsers usually send a region (`de-DE`, `fr-CA`); the base
+    language's catalog serves it."""
+    response = Client().get(
+        reverse('anthias_app:login'),
+        HTTP_ACCEPT_LANGUAGE=f'{lang}-XX,en;q=0.5',
+    )
+    assert response['Content-Language'] == lang
 
 
 @pytest.mark.django_db
@@ -277,8 +292,9 @@ def test_set_language_rejects_unoffered_language() -> None:
 
 @pytest.mark.django_db
 @pytest.mark.usefixtures('compiled_locale')
-def test_javascript_catalog_serves_esperanto() -> None:
-    response = _eo_client().get(reverse('javascript-catalog'))
+@pytest.mark.parametrize('lang', TRANSLATED_LANGUAGES)
+def test_javascript_catalog_serves_translation(lang: str) -> None:
+    response = _client(lang).get(reverse('javascript-catalog'))
     assert response.status_code == 200
     body = response.content.decode()
     assert 'django.gettext' in body
@@ -287,6 +303,16 @@ def test_javascript_catalog_serves_esperanto() -> None:
     msgid = 'Upload failed \u2014 check the file and try again'
     catalog = json.loads(_search(r'const newcatalog = (.*?);\s*for ', body))
     assert catalog[msgid] not in ('', msgid)
+
+
+@pytest.mark.django_db
+def test_settings_language_picker_offers_every_language() -> None:
+    """Each language is listed under its own name, so someone who can't
+    read the current language still finds theirs."""
+    body = Client().get(reverse('anthias_app:settings')).content.decode()
+    for code, name in settings.LANGUAGES:
+        assert f'<option value="{code}" lang="{code}"' in body
+        assert f'>{name}</option>' in body
 
 
 def _language_seen_by_view(request: HttpRequest) -> tuple[str, HttpResponse]:
@@ -329,3 +355,36 @@ def test_language_endpoints_stay_open_on_a_managed_screen() -> None:
     open_paths = _lockdown_open_paths()
     assert reverse('set_language') in open_paths
     assert reverse('javascript-catalog') in open_paths
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures('compiled_locale')
+@pytest.mark.parametrize('lang', [code for code, _name in settings.LANGUAGES])
+def test_system_info_chart_sizes_stay_css_numbers(
+    lang: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The load bars and the memory and disk rings take their size from
+    numbers in a style attribute. Languages with a decimal comma would
+    write `width: 46,8%`, which CSS rejects (bars full, rings empty),
+    so those numbers must stay unlocalized."""
+    from anthias_server.app import page_context
+
+    real = page_context.system_info
+
+    def fractional() -> dict[str, object]:
+        context = real()
+        for window, _label in context['load']['windows']:
+            window['pct'] = 46.8
+        context['memory']['used_pct'] = 37.5
+        context['memory']['cache_pct'] = 12.25
+        context['disk']['used_pct'] = 61.3
+        return context
+
+    monkeypatch.setattr(page_context, 'system_info', fractional)
+    response = _client(lang).get(reverse('anthias_app:system_info'))
+    assert response.status_code == 200
+    styles = re.findall(r'style="([^"]*)"', response.content.decode())
+    assert 'width: 46.8%' in styles
+    assert '--slice-1: 37.5; --slice-2: 12.25' in styles
+    assert '--slice-1: 61.3; --slice-2: 0' in styles
+    assert not [s for s in styles if re.search(r'\d,\d', s)], styles
