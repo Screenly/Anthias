@@ -1,0 +1,4800 @@
+# Spanish translation of the Anthias web interface.
+# This file is distributed under the same license as Anthias.
+msgid ""
+msgstr ""
+"Project-Id-Version: Anthias\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-31 07:03+0000\n"
+"PO-Revision-Date: 2026-12-31 08:00+0000\n"
+"Last-Translator: Anthias contributors\n"
+"Language-Team: Spanish\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? "
+"1 : 2;\n"
+
+#: app/display_control.py
+msgid "Automatic"
+msgstr "Automático"
+
+#: app/display_control.py
+msgid ""
+"Tries configured displays and built-in Sharp/NEC displays in the order "
+"shown. If none respond, Anthias tries HDMI-CEC."
+msgstr "Prueba las pantallas configuradas y las pantallas Sharp/NEC integradas en el orden indicado. Si ninguna responde, Anthias prueba HDMI-CEC."
+
+#: app/display_control.py
+msgid "Always uses Sharp/NEC control."
+msgstr "Usa siempre el control Sharp/NEC."
+
+#: app/display_control.py
+msgid "Always uses Samsung control (MDC)."
+msgstr "Usa siempre el control Samsung (MDC)."
+
+#: app/display_control.py
+msgid "Always uses LG control (RS-232C)."
+msgstr "Usa siempre el control LG (RS-232C)."
+
+#: app/display_control.py
+msgid "Always uses HDMI-CEC, over the HDMI cable."
+msgstr "Usa siempre HDMI-CEC, a través del cable HDMI."
+
+#: app/display_control.py
+msgid "Choose Detect for a Compute Module installed in the display."
+msgstr "Elija Detectar para un Compute Module instalado en la pantalla."
+
+#: app/display_control.py
+msgid ""
+"In the display's menu, set the MDC connection to RS232C for a cable or RJ45 "
+"for the network, and turn Secured Protocol off."
+msgstr "En el menú de la pantalla, configure la conexión MDC como RS232C para un cable o RJ45 para la red, y desactive Secured Protocol."
+
+#: app/display_control.py
+msgid "Connect to the display's RS-232C port."
+msgstr "Conéctese al puerto RS-232C de la pantalla."
+
+#: app/display_control.py
+msgid "Detect (Compute Module)"
+msgstr "Detectar (Compute Module)"
+
+#: app/display_control.py
+msgid "Not connected"
+msgstr "No conectado"
+
+#: app/display_control.py
+msgid "Network address or serial port"
+msgstr "Dirección de red o puerto serie"
+
+#: app/display_control.py
+msgid "Serial port"
+msgstr "Puerto serie"
+
+#: app/display_control.py
+msgid "Network, or another port…"
+msgstr "Red u otro puerto…"
+
+#: app/display_control.py
+msgid "Another port…"
+msgstr "Otro puerto…"
+
+#: app/display_control.py
+msgid "Monitor ID"
+msgstr "ID de monitor"
+
+#: app/display_control.py
+msgid "Display ID"
+msgstr "ID de pantalla"
+
+#: app/display_control.py
+msgid "Set ID"
+msgstr "Set ID"
+
+#: app/display_control.py
+msgid "Enter an address."
+msgstr "Introduzca una dirección."
+
+#: app/display_control.py app/page_context.py
+msgctxt "power state"
+msgid "On"
+msgstr "Encendida"
+
+#: app/display_control.py app/page_context.py
+msgctxt "power state"
+msgid "Standby"
+msgstr "En espera"
+
+#: app/display_control.py
+msgid "Turning on or off"
+msgstr "Encendiéndose o apagándose"
+
+#. Translators: %(display)s is a brand, e.g. Sharp/NEC.
+#: app/display_control.py
+#, python-format
+msgid "The %(display)s display answered"
+msgstr "Ha respondido la pantalla %(display)s"
+
+#: app/display_control.py
+msgid "Unclear (several displays disagree, or an unknown state)"
+msgstr "Indeterminado (varias pantallas no coinciden o el estado es desconocido)"
+
+#: app/display_control.py
+msgid "No display to control was found"
+msgstr "No se ha encontrado ninguna pantalla que controlar"
+
+#: app/display_control.py
+msgid ""
+"This device has no HDMI-CEC adapter. Choose a Sharp/NEC, Samsung or LG "
+"display above if you have one."
+msgstr "Este dispositivo no tiene adaptador HDMI-CEC. Si tiene una pantalla Sharp/NEC, Samsung o LG, elíjala arriba."
+
+#: app/display_control.py
+msgid "No HDMI-CEC display answered"
+msgstr "No ha respondido ninguna pantalla HDMI-CEC"
+
+#: app/display_control.py
+msgid ""
+"Check the HDMI cable and that HDMI-CEC is on in the display's menu. Many "
+"monitors do not support it."
+msgstr "Compruebe el cable HDMI y que HDMI-CEC esté activado en el menú de la pantalla. Muchos monitores no lo admiten."
+
+#: app/page_context.py
+msgid "memory card"
+msgstr "tarjeta de memoria"
+
+#: app/page_context.py
+msgid "built-in storage"
+msgstr "memoria integrada"
+
+#: app/page_context.py
+msgid "drive"
+msgstr "unidad"
+
+#: app/page_context.py
+msgid "storage"
+msgstr "unidad de almacenamiento"
+
+#: app/page_context.py
+msgid "Sharp/NEC control"
+msgstr "Control Sharp/NEC"
+
+#. Translators: no display-control backend is in use.
+#: app/page_context.py
+msgid "None"
+msgstr "Ninguno"
+
+#: app/page_context.py
+msgid "OK"
+msgstr "Correcto"
+
+#: app/page_context.py
+msgid "Warning"
+msgstr "Advertencia"
+
+#: app/page_context.py
+msgid "Failure"
+msgstr "Fallo"
+
+#: app/page_context.py app/templates/import_content.html
+msgid "Not supported"
+msgstr "No compatible"
+
+#: app/page_context.py
+msgctxt "power state"
+msgid "Off"
+msgstr "Apagada"
+
+#: app/page_context.py
+msgid "Power"
+msgstr "Alimentación"
+
+#: app/page_context.py
+msgid "Model"
+msgstr "Modelo"
+
+#: app/page_context.py
+msgid "Serial number"
+msgstr "Número de serie"
+
+#: app/page_context.py
+msgid "Firmware"
+msgstr "Firmware"
+
+#: app/page_context.py
+msgid "Self-diagnosis"
+msgstr "Autodiagnóstico"
+
+#: app/page_context.py
+#, python-format
+msgid "Fan %(fan)s"
+msgstr "Ventilador %(fan)s"
+
+#: app/page_context.py
+msgid "Power-on hours"
+msgstr "Horas de encendido"
+
+#: app/page_context.py
+msgid "Operating hours"
+msgstr "Horas de funcionamiento"
+
+#: app/page_context.py
+msgid "Input signal"
+msgstr "Señal de entrada"
+
+#: app/page_context.py
+msgid "Display IP"
+msgstr "IP de la pantalla"
+
+#: app/page_context.py
+msgid "Display MAC address"
+msgstr "Dirección MAC de la pantalla"
+
+#: app/page_context.py
+msgid "Display clock"
+msgstr "Reloj de la pantalla"
+
+#: app/page_context.py
+msgid "Clock sync"
+msgstr "Sincronización del reloj"
+
+#: app/page_context.py
+msgctxt "feature state"
+msgid "Off"
+msgstr "Desactivado"
+
+#: app/page_context.py
+msgid "Waiting for the first check"
+msgstr "Esperando la primera comprobación"
+
+#. Translators: %(when)s is a relative time ("5 minutes ago");
+#. %(drift)s is how far off the clock was ("3 min ahead").
+#: app/page_context.py
+#, python-format
+msgid "Set %(when)s; it was %(drift)s"
+msgstr "Ajustado %(when)s; iba %(drift)s"
+
+#: app/page_context.py
+#, python-format
+msgid "In step, checked %(checked)s. Last set %(set)s"
+msgstr "Sincronizado, comprobado %(checked)s. Último ajuste %(set)s"
+
+#: app/page_context.py
+#, python-format
+msgid "In step, checked %(checked)s"
+msgstr "Sincronizado, comprobado %(checked)s"
+
+#: app/page_context.py
+msgid "Waiting for this player to get network time"
+msgstr "Esperando a que este reproductor obtenga la hora de la red"
+
+#: app/page_context.py
+msgid "Not supported by this display"
+msgstr "No compatible con esta pantalla"
+
+#: app/page_context.py
+#, python-format
+msgid "Last check failed %(when)s: %(error)s"
+msgstr "La última comprobación falló %(when)s: %(error)s"
+
+#: app/page_context.py
+msgid "Input"
+msgstr "Entrada"
+
+#: app/page_context.py
+msgid "Brightness"
+msgstr "Brillo"
+
+#: app/page_context.py app/templates/settings.html
+msgid "Volume"
+msgstr "Volumen"
+
+#: app/page_context.py
+msgid "Audio mute"
+msgstr "Silenciar audio"
+
+#: app/page_context.py
+msgid "Screen mute"
+msgstr "Apagar imagen"
+
+#: app/page_context.py
+msgid "Power save"
+msgstr "Ahorro de energía"
+
+#: app/page_context.py
+msgid "Compute Module power"
+msgstr "Alimentación del Compute Module"
+
+#: app/page_context.py
+msgid "Compute Module auto power on"
+msgstr "Encendido automático del Compute Module"
+
+#: app/page_context.py
+msgid "Monitor control"
+msgstr "Control del monitor"
+
+#: app/page_context.py
+msgid "Shutdown signal"
+msgstr "Señal de apagado"
+
+#: app/page_context.py
+msgid "IR signal"
+msgstr "Señal IR"
+
+#: app/page_context.py
+msgid "Watchdog timer"
+msgstr "Temporizador watchdog"
+
+#: app/page_context.py
+msgctxt "feature state"
+msgid "On"
+msgstr "Activado"
+
+#: app/page_context.py app/templates/_asset_row.html
+#: app/templates/_asset_table.html
+msgid "Enabled"
+msgstr "Activado"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Disabled"
+msgstr "Desactivado"
+
+#. Translators: a setting's level, e.g. "3 of 10".
+#: app/page_context.py
+#, python-format
+msgid "%(value)d of %(max)d"
+msgstr "%(value)d de %(max)d"
+
+#: app/page_context.py
+msgid "Compute Module service menu"
+msgstr "Menú de servicio del Compute Module"
+
+#: app/page_context.py
+msgid "Locked (Setting Lock is on), so its settings are hidden"
+msgstr "Bloqueado (Setting Lock está activado), por lo que su configuración está oculta"
+
+#: app/page_context.py
+#, python-format
+msgid ""
+"OK below %(warn)s °C, warning from %(warn)s °C, failure from %(fail)s °C"
+msgstr "Correcto por debajo de %(warn)s °C, advertencia a partir de %(warn)s °C, fallo a partir de %(fail)s °C"
+
+#: app/page_context.py
+#, python-format
+msgid "Temperature sensor %(sensor)s"
+msgstr "Sensor de temperatura %(sensor)s"
+
+#: app/page_context.py
+msgid "Temperature"
+msgstr "Temperatura"
+
+#: app/page_context.py
+msgid "Reported by the display"
+msgstr "Informado por la pantalla"
+
+#: app/page_context.py
+msgid "Not reported by this display"
+msgstr "Esta pantalla no lo informa"
+
+#: app/page_context.py
+msgid "1 min"
+msgstr "1 min"
+
+#: app/page_context.py
+msgid "5 min"
+msgstr "5 min"
+
+#: app/page_context.py
+msgid "15 min"
+msgstr "15 min"
+
+#: app/page_context.py
+msgid "month/day/year"
+msgstr "mes/día/año"
+
+#: app/page_context.py
+msgid "day/month/year"
+msgstr "día/mes/año"
+
+#: app/page_context.py
+msgid "year/month/day"
+msgstr "año/mes/día"
+
+#: app/page_context.py
+msgid "month-day-year"
+msgstr "mes-día-año"
+
+#: app/page_context.py
+msgid "day-month-year"
+msgstr "día-mes-año"
+
+#: app/page_context.py
+msgid "year-month-day"
+msgstr "año-mes-día"
+
+#: app/page_context.py
+msgid "month.day.year"
+msgstr "mes.día.año"
+
+#: app/page_context.py
+msgid "day.month.year"
+msgstr "día.mes.año"
+
+#: app/page_context.py
+msgid "year.month.day"
+msgstr "año.mes.día"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Mon"
+msgstr "lun"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Tue"
+msgstr "mar"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Wed"
+msgstr "mié"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Thu"
+msgstr "jue"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Fri"
+msgstr "vie"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Sat"
+msgstr "sáb"
+
+#: app/page_context.py app/templatetags/asset_filters.py
+msgid "Sun"
+msgstr "dom"
+
+#: app/page_context.py
+msgid "System default"
+msgstr "Predeterminado del sistema"
+
+#: app/page_context.py
+msgid "Volume down"
+msgstr "Bajar volumen"
+
+#: app/page_context.py
+msgid "Volume up"
+msgstr "Subir volumen"
+
+#: app/page_context.py
+msgid "Mute / unmute"
+msgstr "Silenciar / activar sonido"
+
+#: app/page_context.py
+msgid "Channel down"
+msgstr "Canal anterior"
+
+#: app/page_context.py
+msgid "Channel up"
+msgstr "Canal siguiente"
+
+#: app/templates/400.html
+msgid "Bad request — Anthias"
+msgstr "Solicitud incorrecta — Anthias"
+
+#: app/templates/400.html
+msgid "Bad request"
+msgstr "Solicitud incorrecta"
+
+#: app/templates/400.html
+msgid ""
+"The server couldn't understand that request. Try going back and re-"
+"submitting."
+msgstr "El servidor no ha podido interpretar la solicitud. Vuelva atrás e intente enviarla de nuevo."
+
+#: app/templates/403.html
+msgid "Forbidden — Anthias"
+msgstr "Acceso prohibido — Anthias"
+
+#: app/templates/403.html
+msgid "You can't access this page"
+msgstr "No puede acceder a esta página"
+
+#: app/templates/403.html
+msgid ""
+"This URL is restricted — by an IP allow-list, an internal-auth check, or a "
+"permission boundary. Contact your operator if you believe this is wrong."
+msgstr "Esta URL está restringida por una lista de IP permitidas, una comprobación de autenticación interna o un límite de permisos. Si cree que se trata de un error, póngase en contacto con su operador."
+
+#: app/templates/403_csrf.html
+msgid "Session expired — Anthias"
+msgstr "Sesión caducada — Anthias"
+
+#: app/templates/403_csrf.html
+msgid "Your session expired"
+msgstr "Su sesión ha caducado"
+
+#: app/templates/403_csrf.html
+msgid "The form's security token didn't match. Reload the page and try again."
+msgstr "El token de seguridad del formulario no coincide. Vuelva a cargar la página e inténtelo de nuevo."
+
+#: app/templates/404.html
+msgid "Page not found — Anthias"
+msgstr "Página no encontrada — Anthias"
+
+#: app/templates/404.html
+msgid "Page not found"
+msgstr "Página no encontrada"
+
+#: app/templates/404.html
+msgid ""
+"The page you were looking for has moved, been removed, or never existed."
+msgstr "La página que buscaba se ha movido, se ha eliminado o nunca ha existido."
+
+#: app/templates/500.html
+msgid "Server error — Anthias"
+msgstr "Error del servidor — Anthias"
+
+#: app/templates/500.html
+msgid "Something broke on our end"
+msgstr "Algo ha fallado por nuestra parte"
+
+#: app/templates/500.html
+msgid ""
+"The server hit an unexpected error. Try reloading; if it persists, check the "
+"device logs."
+msgstr "El servidor ha encontrado un error inesperado. Vuelva a cargar la página; si persiste, revise los registros del dispositivo."
+
+#: app/templates/_api_tokens.html
+msgid "API tokens"
+msgstr "Tokens de API"
+
+#. Translators: keep the <code> part exactly as is; it is an HTTP header
+#: app/templates/_api_tokens.html
+msgid ""
+"Let scripts and other devices use the REST API without sharing your "
+"password. Send the token over HTTPS as <code>Authorization: Bearer "
+"&lt;token&gt;</code>. A token can manage content and the screen, but cannot "
+"take or restore backups, so treat it like a password and revoke it if it "
+"leaks."
+msgstr "Permita que scripts y otros dispositivos usen la API REST sin compartir su contraseña. Envíe el token por HTTPS como <code>Authorization: Bearer &lt;token&gt;</code>. Un token puede gestionar el contenido y la pantalla, pero no puede crear ni restaurar copias de seguridad; aun así, trátelo como una contraseña y revóquelo si se filtra."
+
+#: app/templates/_api_tokens.html
+msgid ""
+"Authentication is disabled, so the API is open to anyone on the network and "
+"tokens have no effect. Turn on authentication above to create and use tokens."
+msgstr "La autenticación está desactivada, por lo que la API está abierta a cualquiera en la red y los tokens no tienen efecto. Active la autenticación más arriba para crear y usar tokens."
+
+#: app/templates/_api_tokens.html
+msgid "Existing tokens are inactive until you do."
+msgstr "Los tokens existentes permanecerán inactivos hasta que lo haga."
+
+#: app/templates/_api_tokens.html
+msgid "<strong>Copy your new token now.</strong> It won't be shown again."
+msgstr "<strong>Copie su nuevo token ahora.</strong> No se volverá a mostrar."
+
+#: app/templates/_api_tokens.html
+msgid "New API token"
+msgstr "Nuevo token de API"
+
+#: app/templates/_api_tokens.html app/templates/_asset_modal.html
+#: app/templates/settings.html controller/templates/controller/screens.html
+msgid "Copied"
+msgstr "Copiado"
+
+#: app/templates/_api_tokens.html app/templates/settings.html
+#: controller/templates/controller/screens.html
+msgctxt "verb, button"
+msgid "Copy"
+msgstr "Copiar"
+
+#: app/templates/_api_tokens.html
+msgid "Token name, e.g. \"Lobby controller\""
+msgstr "Nombre del token, p. ej., “Controlador de la recepción”"
+
+#: app/templates/_api_tokens.html
+msgid "Create token"
+msgstr "Crear token"
+
+#. Translators: created is a relative time, e.g. "3 days ago"
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "created %(created)s"
+msgstr "creado %(created)s"
+
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "last used %(last_used)s"
+msgstr "usado por última vez %(last_used)s"
+
+#: app/templates/_api_tokens.html
+msgid "never used"
+msgstr "nunca usado"
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_api_tokens.html
+#, python-format
+msgid ""
+"Revoke the token &quot;%(name)s&quot;? Anything using it loses API access "
+"immediately."
+msgstr "¿Revocar el token &quot;%(name)s&quot;? Todo lo que lo use perderá el acceso a la API de inmediato."
+
+#: app/templates/_api_tokens.html
+#, python-format
+msgid "Revoke token %(name)s"
+msgstr "Revocar el token %(name)s"
+
+#: app/templates/_api_tokens.html
+msgid "Revoke"
+msgstr "Revocar"
+
+#: app/templates/_api_tokens.html
+msgid "No tokens yet."
+msgstr "Aún no hay tokens."
+
+#: app/templates/_asset_modal.html
+msgid "Edit asset"
+msgstr "Editar contenido"
+
+#: app/templates/_asset_modal.html app/templates/home.html
+msgid "Add asset"
+msgstr "Añadir contenido"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_action_bar.html
+#: app/templates/_bulk_edit_modal.html app/templates/_preview_modal.html
+#: app/templates/home.html app/templates/settings.html
+msgid "Close"
+msgstr "Cerrar"
+
+#: app/templates/_asset_modal.html
+msgid "Asset source"
+msgstr "Origen del contenido"
+
+#: app/templates/_asset_modal.html
+msgid "From URL"
+msgstr "Desde URL"
+
+#: app/templates/_asset_modal.html
+msgid "Upload file"
+msgstr "Subir archivo"
+
+#: app/templates/_asset_modal.html
+msgctxt "tab: signage app catalog"
+msgid "Apps"
+msgstr "Aplicaciones"
+
+#: app/templates/_asset_modal.html
+msgid "Asset URL"
+msgstr "URL del contenido"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Web pages, hosted images, hosted videos, and streaming URLs are all "
+"supported."
+msgstr "Se admiten páginas web, imágenes y vídeos alojados, y URL de streaming."
+
+#: app/templates/_asset_modal.html app/templates/_bulk_action_bar.html
+#: app/templates/_bulk_edit_modal.html app/templates/home.html
+#: app/templates/settings.html
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: app/templates/_asset_modal.html
+msgid "Click to choose files, or drop them anywhere"
+msgstr "Haga clic para elegir archivos o suéltelos en cualquier lugar"
+
+#: app/templates/_asset_modal.html
+msgid "Images or videos. Select one or many — upload starts immediately."
+msgstr "Imágenes o vídeos. Seleccione uno o varios: la subida empieza de inmediato."
+
+#: app/templates/_asset_modal.html app/templates/migrate_to_screenly.html
+msgid "Uploading…"
+msgstr "Subiendo…"
+
+#: app/templates/_asset_modal.html
+msgid "Processing on server…"
+msgstr "Procesando en el servidor…"
+
+#. Translators: position in a batch upload, e.g. "File 2 of 5".
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "File %(index)s of %(total)s"
+msgstr "Archivo %(index)s de %(total)s"
+
+#. Translators: upload progress; %(progress)s is a number from 0 to 100.
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "Uploading… %(progress)s%%"
+msgstr "Subiendo… %(progress)s%%"
+
+#: app/templates/_asset_modal.html
+msgctxt "verb, button: hide the upload dialog"
+msgid "Hide"
+msgstr "Ocultar"
+
+#: app/templates/_asset_modal.html
+msgid "Loading apps…"
+msgstr "Cargando aplicaciones…"
+
+#: app/templates/_asset_modal.html
+msgid "Try again"
+msgstr "Reintentar"
+
+#: app/templates/_asset_modal.html
+msgid "All apps"
+msgstr "Todas las aplicaciones"
+
+#: app/templates/_asset_modal.html app/templates/_asset_row.html
+#: app/templates/_asset_table.html app/templates/import_content.html
+#: app/templates/migrate_to_screenly.html
+msgid "Name"
+msgstr "Nombre"
+
+#: app/templates/_asset_modal.html
+msgid "This app has no settings — it's ready to add."
+msgstr "Esta aplicación no tiene configuración: ya se puede añadir."
+
+#: app/templates/_asset_modal.html app/templates/import_content.html
+#: app/templates/migrate_to_screenly.html
+msgid "Back"
+msgstr "Atrás"
+
+#: app/templates/_asset_modal.html
+msgid "Add app"
+msgstr "Añadir aplicación"
+
+#: app/templates/_asset_modal.html
+msgid "Processing failed"
+msgstr "Error en el procesamiento"
+
+#: app/templates/_asset_modal.html
+msgid "Copy ffmpeg command"
+msgstr "Copiar comando de ffmpeg"
+
+#: app/templates/_asset_modal.html
+msgid "Copy command"
+msgstr "Copiar comando"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Prefer a graphical app? Convert it with <a href=\"https://handbrake.fr/\" "
+"target=\"_blank\" rel=\"noopener noreferrer\">HandBrake</a>:"
+msgstr "¿Prefiere una aplicación gráfica? Conviértalo con <a href=\"https://handbrake.fr/\" target=\"_blank\" rel=\"noopener noreferrer\">HandBrake</a>:"
+
+#: app/templates/_asset_modal.html
+msgid "Asset location"
+msgstr "Ubicación del contenido"
+
+#: app/templates/_asset_modal.html
+msgctxt "kind of asset"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/_asset_modal.html
+msgctxt "asset type"
+msgid "App"
+msgstr "Aplicación"
+
+#: app/templates/_asset_modal.html
+msgid "App settings"
+msgstr "Configuración de la aplicación"
+
+#: app/templates/_asset_modal.html
+msgid "Loading settings…"
+msgstr "Cargando configuración…"
+
+#: app/templates/_asset_modal.html
+msgid "Availability"
+msgstr "Disponibilidad"
+
+#: app/templates/_asset_modal.html
+msgid "The asset is only shown between these dates and times."
+msgstr "El contenido solo se muestra entre estas fechas y horas."
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "start date and time"
+msgid "Start"
+msgstr "Inicio"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "end date and time"
+msgid "End"
+msgstr "Fin"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Duration (seconds)"
+msgstr "Duración (segundos)"
+
+#: app/templates/_asset_modal.html
+msgctxt "section of advanced settings"
+msgid "Advanced"
+msgstr "Avanzado"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Restrict playback to specific weekdays and hours within the availability "
+"window. Leave times empty to play all day."
+msgstr "Limite la reproducción a días de la semana y horas concretos dentro del periodo de disponibilidad. Deje las horas vacías para reproducir todo el día."
+
+#. Translators: short weekday names on the day picker.
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Mon"
+msgstr "lun"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Tue"
+msgstr "mar"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Wed"
+msgstr "mié"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Thu"
+msgstr "jue"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Fri"
+msgstr "vie"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Sat"
+msgstr "sáb"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgctxt "weekday abbreviation"
+msgid "Sun"
+msgstr "dom"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+#: app/templates/settings.html
+msgid "Days"
+msgstr "Días"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Play from"
+msgstr "Reproducir desde"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Play until"
+msgstr "Reproducir hasta"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "No cache"
+msgstr "Sin caché"
+
+#: app/templates/_asset_modal.html app/templates/_bulk_edit_modal.html
+msgid "Skip asset check"
+msgstr "Omitir comprobación del contenido"
+
+#: app/templates/_asset_modal.html
+msgid "Skip SSL verification"
+msgstr "Omitir verificación SSL"
+
+#: app/templates/_asset_modal.html
+msgid "Auto-refresh interval (seconds)"
+msgstr "Intervalo de actualización automática (segundos)"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Reload the page on this cadence so dashboards stay current. Empty or 0 "
+"disables."
+msgstr "Vuelve a cargar la página con esta frecuencia para que los paneles se mantengan al día. Vacío o 0 lo desactiva."
+
+#: app/templates/_asset_modal.html
+msgid "Custom HTTP headers"
+msgstr "Encabezados HTTP personalizados"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"One <code>Name: Value</code> per line, sent only with requests to the "
+"asset's own origin (same scheme, host, and port). Leave empty for none."
+msgstr "Un <code>Name: Value</code> por línea; solo se envían con las solicitudes al propio origen del contenido (mismo esquema, host y puerto). Déjelo vacío si no necesita ninguno."
+
+#: app/templates/_asset_modal.html
+msgid "Interactive (touch)"
+msgstr "Interactivo (táctil)"
+
+#: app/templates/_asset_modal.html
+msgid "Reset after idle (seconds)"
+msgstr "Reiniciar tras inactividad (segundos)"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"Lets people use the page on a touchscreen. While someone is using it the "
+"playlist waits; after this many seconds without a touch the page starts over "
+"and the playlist moves on."
+msgstr "Permite usar la página en una pantalla táctil. Mientras alguien la usa, la lista de reproducción espera; tras estos segundos sin ningún toque, la página vuelve a empezar y la lista de reproducción continúa."
+
+#: app/templates/_asset_modal.html
+msgid "Start here on touch"
+msgstr "Empezar aquí al tocar"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"A touch on any other asset jumps straight to this page. Only one asset can "
+"have this; switching it on here switches it off for the other."
+msgstr "Un toque en cualquier otro contenido salta directamente a esta página. Solo un contenido puede tener esta opción; activarla aquí la desactiva en el otro."
+
+#: app/templates/_asset_modal.html
+msgid "Allowed sites"
+msgstr "Sitios permitidos"
+
+#: app/templates/_asset_modal.html
+msgid ""
+"The page can always open other pages on its own site. To let it open other "
+"sites too, list them here, one per line: a host such as "
+"<code>booking.example.com</code>, <code>*.example.com</code> for a site and "
+"all its subdomains, or <code>https://pay.example.com</code> to pin the "
+"scheme. Everything else is blocked."
+msgstr "La página siempre puede abrir otras páginas de su propio sitio. Para que también pueda abrir otros sitios, indíquelos aquí, uno por línea: un host como <code>booking.example.com</code>, <code>*.example.com</code> para un sitio y todos sus subdominios, o <code>https://pay.example.com</code> para fijar el esquema. Todo lo demás se bloquea."
+
+#: app/templates/_asset_modal.html
+msgid "Save changes"
+msgstr "Guardar cambios"
+
+#. Translators: stands in for the name of an asset that has none, e.g. "Select asset".
+#: app/templates/_asset_row.html
+msgctxt "fallback for an unnamed asset"
+msgid "asset"
+msgstr "contenido"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+msgid "Select"
+msgstr "Seleccionar"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Select %(name)s"
+msgstr "Seleccionar %(name)s"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Reorder %(name)s"
+msgstr "Reordenar %(name)s"
+
+#: app/templates/_asset_row.html
+msgid "Drag, click or use the arrow keys to reorder"
+msgstr "Arrastre, haga clic o use las teclas de flecha para reordenar"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Move %(name)s"
+msgstr "Mover %(name)s"
+
+#: app/templates/_asset_row.html
+msgid "Move to top"
+msgstr "Mover al principio"
+
+#: app/templates/_asset_row.html
+msgid "Move up"
+msgstr "Subir"
+
+#: app/templates/_asset_row.html
+msgid "Move down"
+msgstr "Bajar"
+
+#: app/templates/_asset_row.html
+msgid "Move to bottom"
+msgstr "Mover al final"
+
+#: app/templates/_asset_row.html
+msgid "Interactive: people can use this page on a touchscreen"
+msgstr "Interactivo: se puede usar esta página en una pantalla táctil"
+
+#: app/templates/_asset_row.html
+msgctxt "chip: touch-interactive asset"
+msgid "Touch"
+msgstr "Táctil"
+
+#: app/templates/_asset_row.html
+msgid "Start here on touch: a touch on any other asset jumps here"
+msgstr "Empezar aquí al tocar: un toque en cualquier otro contenido salta aquí"
+
+#: app/templates/_asset_row.html
+msgctxt "chip: asset a touch jumps to"
+msgid "Touch home"
+msgstr "Inicio táctil"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+msgid "Schedule window"
+msgstr "Periodo programado"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+#: app/templates/_bulk_edit_modal.html
+msgid "Duration"
+msgstr "Duración"
+
+#: app/templates/_asset_row.html
+msgctxt "asset status"
+msgid "Processing"
+msgstr "Procesando"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Processing failed: %(message)s — click to view details"
+msgstr "Error en el procesamiento: %(message)s — haga clic para ver los detalles"
+
+#: app/templates/_asset_row.html
+msgctxt "asset status"
+msgid "Failed"
+msgstr "Error"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Enable %(name)s"
+msgstr "Activar %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_asset_table.html
+#: controller/templates/controller/_screens_table.html
+msgid "Actions"
+msgstr "Acciones"
+
+#: app/templates/_asset_row.html
+msgctxt "verb, button"
+msgid "Preview"
+msgstr "Vista previa"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Preview %(name)s"
+msgstr "Vista previa de %(name)s"
+
+#: app/templates/_asset_row.html
+msgctxt "verb, button"
+msgid "Download"
+msgstr "Descargar"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Download %(name)s"
+msgstr "Descargar %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_bulk_action_bar.html
+msgctxt "verb, button"
+msgid "Edit"
+msgstr "Editar"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Edit %(name)s"
+msgstr "Editar %(name)s"
+
+#: app/templates/_asset_row.html app/templates/_bulk_action_bar.html
+#: app/templates/home.html
+msgid "Delete"
+msgstr "Eliminar"
+
+#: app/templates/_asset_row.html
+#, python-format
+msgid "Delete %(name)s"
+msgstr "Eliminar %(name)s"
+
+#: app/templates/_asset_table.html
+msgid "Select all enabled"
+msgstr "Seleccionar todos los activados"
+
+#: app/templates/_asset_table.html
+msgid "Select all enabled assets"
+msgstr "Seleccionar todos los contenidos activados"
+
+#: app/templates/_asset_table.html
+msgctxt "heading: section of enabled assets"
+msgid "Enabled"
+msgstr "Activados"
+
+#: app/templates/_asset_table.html
+#, python-format
+msgid "%(counter)s item"
+msgid_plural "%(counter)s items"
+msgstr[0] "%(counter)s elemento"
+msgstr[1] "%(counter)s elementos"
+msgstr[2] "%(counter)s elementos"
+
+#: app/templates/_asset_table.html
+msgid "Select all inactive"
+msgstr "Seleccionar todos los inactivos"
+
+#: app/templates/_asset_table.html
+msgid "Select all inactive assets"
+msgstr "Seleccionar todos los contenidos inactivos"
+
+#: app/templates/_asset_table.html
+msgctxt "heading: section of disabled assets"
+msgid "Inactive"
+msgstr "Inactivos"
+
+#: app/templates/_auth_warning.html
+msgid "Anyone on your network can change this screen"
+msgstr "Cualquiera en su red puede modificar esta pantalla"
+
+#: app/templates/_auth_warning.html
+#, python-format
+msgid ""
+"Authentication is off, so this web interface and its API are open to every "
+"device that can reach this screen. Turn it on under <a "
+"href=\"%(settings_url)s#authentication\">Settings&nbsp;→&nbsp;Authentication</"
+"a> to require a username and password."
+msgstr "La autenticación está desactivada, por lo que esta interfaz web y su API están abiertas a cualquier dispositivo que pueda acceder a esta pantalla. Actívela en <a href=\"%(settings_url)s#authentication\">Configuración&nbsp;→&nbsp;Autenticación</a> para exigir un nombre de usuario y una contraseña."
+
+#: app/templates/_bulk_action_bar.html
+msgid "Bulk actions"
+msgstr "Acciones en lote"
+
+#. Translators: follows the number of selected assets, shown in bold.
+#: app/templates/_bulk_action_bar.html
+msgid "asset selected"
+msgid_plural "assets selected"
+msgstr[0] "contenido seleccionado"
+msgstr[1] "contenidos seleccionados"
+msgstr[2] "contenidos seleccionados"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Enable"
+msgstr "Activar"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Disable"
+msgstr "Desactivar"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Clear selection"
+msgstr "Borrar selección"
+
+#: app/templates/_bulk_action_bar.html
+msgid "Delete selected assets?"
+msgstr "¿Eliminar los contenidos seleccionados?"
+
+#. Translators: %(n)s is the number of selected assets.
+#: app/templates/_bulk_action_bar.html
+#, python-format
+msgid "%(n)s asset"
+msgid_plural "%(n)s assets"
+msgstr[0] "%(n)s contenido"
+msgstr[1] "%(n)s contenidos"
+msgstr[2] "%(n)s contenidos"
+
+#. Translators: %(target)s is the asset name or "3 assets", shown in bold.
+#: app/templates/_bulk_action_bar.html app/templates/home.html
+#, python-format
+msgid "You're about to delete %(target)s. This action cannot be undone."
+msgstr "Está a punto de eliminar %(target)s. Esta acción no se puede deshacer."
+
+#. Translators: dialog title; %(n)s is the number of selected assets.
+#: app/templates/_bulk_edit_modal.html
+#, python-format
+msgid "Edit %(n)s asset"
+msgid_plural "Edit %(n)s assets"
+msgstr[0] "Editar %(n)s contenido"
+msgstr[1] "Editar %(n)s contenidos"
+msgstr[2] "Editar %(n)s contenidos"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Edit assets"
+msgstr "Editar contenidos"
+
+#: app/templates/_bulk_edit_modal.html
+msgid ""
+"Tick a field to change it on every selected asset. Unticked fields are left "
+"as they are."
+msgstr "Marque un campo para cambiarlo en todos los contenidos seleccionados. Los campos sin marcar se dejan como están."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Start &amp; end dates"
+msgstr "Fechas de inicio y de fin"
+
+#: app/templates/_bulk_edit_modal.html
+msgid ""
+"Video assets keep their measured length — duration only applies to images "
+"and web pages."
+msgstr "Los contenidos de vídeo conservan su duración medida; la duración solo se aplica a imágenes y páginas web."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Play from / until times"
+msgstr "Horas de reproducción desde / hasta"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Leave both empty to clear the time window (play all day)."
+msgstr "Deje ambas vacías para eliminar la franja horaria (reproducir todo el día)."
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Days of week"
+msgstr "Días de la semana"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "No cache value"
+msgstr "Valor de Sin caché"
+
+#: app/templates/_bulk_edit_modal.html
+msgctxt "switch state"
+msgid "On"
+msgstr "Activado"
+
+#: app/templates/_bulk_edit_modal.html
+msgctxt "switch state"
+msgid "Off"
+msgstr "Desactivado"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Skip asset check value"
+msgstr "Valor de Omitir comprobación del contenido"
+
+#: app/templates/_bulk_edit_modal.html
+msgid "Apply to selected"
+msgstr "Aplicar a la selección"
+
+#: app/templates/_display_control.html
+msgid "Display control"
+msgstr "Control de la pantalla"
+
+#: app/templates/_display_control.html
+msgid ""
+"Choose how Anthias controls your display. Changes take effect when you save."
+msgstr "Elija cómo controla Anthias su pantalla. Los cambios se aplican al guardar."
+
+#: app/templates/_display_control.html
+msgid "Nothing was saved."
+msgstr "No se ha guardado nada."
+
+#: app/templates/_display_control.html
+msgid "Control the display with"
+msgstr "Controlar la pantalla con"
+
+#. Translators: vendor is a display brand, e.g. "NEC", "Samsung"
+#: app/templates/_display_control.html
+#, python-format
+msgid "%(vendor)s display"
+msgstr "Pantalla %(vendor)s"
+
+#: app/templates/_display_control.html
+msgid "Connection"
+msgstr "Conexión"
+
+#: app/templates/_display_control.html
+msgid "Keep the display's clock in step"
+msgstr "Mantener sincronizado el reloj de la pantalla"
+
+#: app/templates/_display_control.html
+#, python-format
+msgid ""
+"The display's own schedules and timers run on its clock. Anthias sets it to "
+"this player's time (%(time_zone)s) once the player has network time, then "
+"checks it every hour."
+msgstr "Las programaciones y los temporizadores propios de la pantalla funcionan con su reloj. Anthias lo ajusta a la hora de este reproductor (%(time_zone)s) en cuanto el reproductor obtiene la hora de la red y, después, lo comprueba cada hora."
+
+#. Translators: followed by a comma-separated list of device paths, e.g. /dev/ttyUSB0
+#: app/templates/_display_control.html
+msgid "Detected serial ports:"
+msgstr "Puertos serie detectados:"
+
+#: app/templates/_display_control.html
+msgid "No serial ports detected."
+msgstr "No se han detectado puertos serie."
+
+#: app/templates/_display_control.html
+msgid ""
+"Plugged an adapter in just now? Reload this page to see it. For a display on "
+"the network, enter its address, such as 192.0.2.10."
+msgstr "¿Acaba de conectar un adaptador? Vuelva a cargar esta página para verlo. Para una pantalla en la red, introduzca su dirección, por ejemplo 192.0.2.10."
+
+#: app/templates/_display_control.html
+msgid "Save and test connection"
+msgstr "Guardar y probar la conexión"
+
+#: app/templates/_display_control.html
+msgid "Save display control"
+msgstr "Guardar control de la pantalla"
+
+#: app/templates/_display_control_test.html
+msgid "Testing the connection…"
+msgstr "Probando la conexión…"
+
+#: app/templates/_display_control_test.html
+msgid ""
+"The settings are saved. A display that doesn't answer can take up to a "
+"minute."
+msgstr "La configuración se ha guardado. Una pantalla que no responde puede tardar hasta un minuto."
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Power: <strong>%(power)s</strong>"
+msgstr "Alimentación: <strong>%(power)s</strong>"
+
+#. Translators: shown when no display control method answered
+#: app/templates/_display_control_test.html
+msgctxt "display control in use"
+msgid "None"
+msgstr "Ninguno"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Control in use: <strong>%(backend)s</strong> (chosen automatically)"
+msgstr "Control en uso: <strong>%(backend)s</strong> (elegido automáticamente)"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "Control in use: <strong>%(backend)s</strong>"
+msgstr "Control en uso: <strong>%(backend)s</strong>"
+
+#: app/templates/_display_control_test.html
+#, python-format
+msgid "%(label)s didn't work."
+msgstr "%(label)s no ha funcionado."
+
+#: app/templates/_empty_assets.html
+msgid "No active assets"
+msgstr "No hay contenidos activos"
+
+#: app/templates/_empty_assets.html
+msgid "No inactive assets"
+msgstr "No hay contenidos inactivos"
+
+#: app/templates/_empty_assets.html
+msgid "Assets you toggle on appear here and play on the screen."
+msgstr "Los contenidos que active aparecen aquí y se reproducen en la pantalla."
+
+#: app/templates/_empty_assets.html
+msgid "Assets you toggle off — or that haven't been enabled yet — appear here."
+msgstr "Los contenidos que desactive, o que aún no se hayan activado, aparecen aquí."
+
+#: app/templates/_empty_assets.html
+msgid "Add an asset"
+msgstr "Añadir un contenido"
+
+#: app/templates/_error.html
+msgid "Error — Anthias"
+msgstr "Error — Anthias"
+
+#: app/templates/_error.html
+msgid "Something went wrong"
+msgstr "Algo ha salido mal"
+
+#: app/templates/_error.html
+msgid "Back to dashboard"
+msgstr "Volver al panel"
+
+#: app/templates/_footer.html
+msgid "Want to get more out of your digital signage?"
+msgstr "¿Quiere sacar más partido a su señalización digital?"
+
+#: app/templates/_footer.html
+msgid "Try Screenly →"
+msgstr "Pruebe Screenly →"
+
+#: app/templates/_footer.html app/templates/_review_cta.html
+msgid "Star on GitHub"
+msgstr "Estrella en GitHub"
+
+#: app/templates/_footer.html app/templates/_review_cta.html
+msgid "Review on G2"
+msgstr "Reseña en G2"
+
+#: app/templates/_footer.html
+msgid "FAQ"
+msgstr "Preguntas frecuentes"
+
+#: app/templates/_footer.html
+msgctxt "footer link to the support forums"
+msgid "Support"
+msgstr "Soporte"
+
+#: app/templates/_layout.html
+msgid "Skip to main content"
+msgstr "Saltar al contenido principal"
+
+#: app/templates/_managed_banner.html app/templates/login.html
+#, python-format
+msgid "Managed by %(managed_by)s"
+msgstr "Gestionado por %(managed_by)s"
+
+#: app/templates/_managed_banner.html
+#, python-format
+msgid ""
+"This screen's content is published from %(managed_by)s. Changes you make "
+"here are replaced the next time it publishes. To manage this screen on its "
+"own again, use <a href=\"%(settings_url)s#management\">Leave management</a> "
+"in Settings."
+msgstr "El contenido de esta pantalla se publica desde %(managed_by)s. Los cambios que haga aquí se sustituirán la próxima vez que publique. Para volver a gestionar esta pantalla de forma independiente, use <a href=\"%(settings_url)s#management\">Dejar la gestión</a> en Configuración."
+
+#: app/templates/_management.html
+msgid "Multi-screen management"
+msgstr "Gestión multipantalla"
+
+#: app/templates/_management.html
+msgid ""
+"Run several screens from one: a <strong>controller</strong> publishes its "
+"schedule to the screens that join it and controls them from its "
+"<strong>Screens</strong> page."
+msgstr "Gestione varias pantallas desde una: un <strong>controlador</strong> publica su programación en las pantallas que se unen a él y las controla desde su página <strong>Pantallas</strong>."
+
+#: app/templates/_management.html
+msgid "This screen is a controller"
+msgstr "Esta pantalla es un controlador"
+
+#: app/templates/_management.html
+#, python-format
+msgid "It manages %(counter)s screen."
+msgid_plural "It manages %(counter)s screens."
+msgstr[0] "Gestiona %(counter)s pantalla."
+msgstr[1] "Gestiona %(counter)s pantallas."
+msgstr[2] "Gestiona %(counter)s pantallas."
+
+#: app/templates/_management.html
+msgid "No screens have joined yet."
+msgstr "Todavía no se ha unido ninguna pantalla."
+
+#: app/templates/_management.html
+#, python-format
+msgid "%(counter)s waiting for approval."
+msgid_plural "%(counter)s waiting for approval."
+msgstr[0] "%(counter)s pendiente de aprobación."
+msgstr[1] "%(counter)s pendientes de aprobación."
+msgstr[2] "%(counter)s pendientes de aprobación."
+
+#: app/templates/_management.html
+msgid "Open Screens"
+msgstr "Abrir Pantallas"
+
+#: app/templates/_management.html
+msgid ""
+"Turn off controller mode? You can't publish to or control your screens until "
+"it is back on. They keep playing what they have."
+msgstr "¿Desactivar el modo controlador? No podrá publicar en sus pantallas ni controlarlas hasta que vuelva a activarlo. Seguirán reproduciendo lo que tienen."
+
+#: app/templates/_management.html
+msgid "Turn off controller mode"
+msgstr "Desactivar el modo controlador"
+
+#: app/templates/_management.html
+#, python-format
+msgid "Waiting for approval on %(name)s"
+msgstr "Esperando la aprobación de %(name)s"
+
+#: app/templates/_management.html
+msgid ""
+"On the controller, open <strong>Screens</strong> and approve this screen. "
+"Check that it shows the same code:"
+msgstr "En el controlador, abra <strong>Pantallas</strong> y apruebe esta pantalla. Compruebe que muestra el mismo código:"
+
+#. Translators: asked is a relative time, e.g. "5 minutes ago"
+#: app/templates/_management.html
+#, python-format
+msgid "Asked %(asked)s. The request expires after 24 hours."
+msgstr "Solicitado %(asked)s. La solicitud caduca a las 24 horas."
+
+#: app/templates/_management.html
+msgid ""
+"Once approved, this screen's own web interface turns off; you manage it from "
+"the controller."
+msgstr "Una vez aprobada, la interfaz web propia de esta pantalla se desactiva; se gestiona desde el controlador."
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_management.html
+#, python-format
+msgid "Withdraw the request to join &quot;%(name)s&quot;?"
+msgstr "¿Retirar la solicitud para unirse a &quot;%(name)s&quot;?"
+
+#: app/templates/_management.html
+msgid "Cancel request"
+msgstr "Cancelar solicitud"
+
+#: app/templates/_management.html app/templates/managed.html
+#, python-format
+msgid "Managed by %(name)s"
+msgstr "Gestionado por %(name)s"
+
+#. Translators: joined is a relative time, e.g. "2 days ago"
+#. Translators: %(joined)s is a relative time such as "3 days ago".
+#: app/templates/_management.html app/templates/managed.html
+#, python-format
+msgid "Joined %(joined)s"
+msgstr "Unido %(joined)s"
+
+#: app/templates/_management.html
+#, python-format
+msgid "last contact %(last_contact)s"
+msgstr "último contacto %(last_contact)s"
+
+#. Translators: &quot; is an HTML-escaped double quote; keep it as is
+#: app/templates/_management.html
+#, python-format
+msgid ""
+"Leave management by &quot;%(name)s&quot;? The controller loses access to "
+"this screen immediately. Content already on the screen stays."
+msgstr "¿Dejar la gestión de &quot;%(name)s&quot;? El controlador perderá el acceso a esta pantalla de inmediato. El contenido que ya está en la pantalla se mantiene."
+
+#: app/templates/_management.html app/templates/managed.html
+msgid "Leave management"
+msgstr "Dejar la gestión"
+
+#: app/templates/_management.html
+msgid ""
+"Multi-screen management needs authentication. Turn it on under <a "
+"href=\"#authentication\">Authentication</a> first, then come back here."
+msgstr "La gestión de varias pantallas requiere autenticación. Actívela primero en <a href=\"#authentication\">Autenticación</a> y, después, vuelva aquí."
+
+#: app/templates/_management.html
+msgid "Join a controller"
+msgstr "Unirse a un controlador"
+
+#: app/templates/_management.html
+msgid ""
+"On the controller, open <strong>Screens</strong> and click <strong>Copy</"
+"strong> under <strong>Join information</strong>."
+msgstr "En el controlador, abra <strong>Pantallas</strong> y haga clic en <strong>Copiar</strong>, en <strong>Información de unión</strong>."
+
+#: app/templates/_management.html
+msgid "Paste it below and click <strong>Join controller</strong>."
+msgstr "Péguela abajo y haga clic en <strong>Unirse al controlador</strong>."
+
+#: app/templates/_management.html
+msgid ""
+"Approve this screen on the controller, after checking that both show the "
+"same code."
+msgstr "Apruebe esta pantalla en el controlador tras comprobar que ambas muestran el mismo código."
+
+#: app/templates/_management.html
+msgid ""
+"Once approved, this screen's own web interface turns off: you manage it from "
+"the controller."
+msgstr "Una vez aprobada, la interfaz web propia de esta pantalla se desactiva: se gestiona desde el controlador."
+
+#. Translators: "anthias-join:" is a literal prefix; keep it untranslated
+#: app/templates/_management.html
+msgid "Join information (starts with anthias-join:)"
+msgstr "Información de unión (empieza por anthias-join:)"
+
+#: app/templates/_management.html
+msgctxt "disclosure of advanced options"
+msgid "Advanced"
+msgstr "Avanzado"
+
+#: app/templates/_management.html
+msgid "This screen's address, as the controller should reach it"
+msgstr "Dirección de esta pantalla, tal como debe acceder a ella el controlador"
+
+#: app/templates/_management.html
+msgid ""
+"Only needed if the controller can't reach this screen at the address it "
+"connects from, for example behind NAT. An IP address or DNS name."
+msgstr "Solo es necesaria si el controlador no puede acceder a esta pantalla en la dirección desde la que se conecta, por ejemplo, detrás de NAT. Una dirección IP o un nombre DNS."
+
+#: app/templates/_management.html
+msgid "Join controller"
+msgstr "Unirse al controlador"
+
+#: app/templates/_management.html
+msgid "Make this screen a controller"
+msgstr "Convertir esta pantalla en controlador"
+
+#: app/templates/_management.html
+msgid ""
+"It keeps playing its own schedule, and gets a <strong>Screens</strong> page "
+"from which it publishes that schedule to other screens and controls them. "
+"Best on a Raspberry Pi 4 or later, or an x86 PC."
+msgstr "Sigue reproduciendo su propia programación y obtiene una página <strong>Pantallas</strong> desde la que publica esa programación en otras pantallas y las controla. Funciona mejor en una Raspberry Pi 4 o posterior, o en un PC x86."
+
+#: app/templates/_management.html
+msgid "Make this a controller"
+msgstr "Convertir en controlador"
+
+#: app/templates/_navbar.html
+msgid "Toggle navigation"
+msgstr "Mostrar/ocultar navegación"
+
+#: app/templates/_navbar.html
+msgid "Schedule"
+msgstr "Programación"
+
+#: app/templates/_navbar.html app/templates/integrations.html
+msgid "Integrations"
+msgstr "Integraciones"
+
+#: app/templates/_navbar.html
+#: controller/templates/controller/_screens_table.html
+#: controller/templates/controller/screens.html
+msgid "Screens"
+msgstr "Pantallas"
+
+#: app/templates/_navbar.html
+#, python-format
+msgid "%(counter)s waiting for approval"
+msgid_plural "%(counter)s waiting for approval"
+msgstr[0] "%(counter)s pendiente de aprobación"
+msgstr[1] "%(counter)s pendientes de aprobación"
+msgstr[2] "%(counter)s pendientes de aprobación"
+
+#: app/templates/_navbar.html
+msgid "waiting for approval"
+msgstr "pendiente de aprobación"
+
+#: app/templates/_navbar.html app/templates/settings.html
+msgid "Settings"
+msgstr "Configuración"
+
+#: app/templates/_navbar.html app/templates/system_info.html
+msgid "System info"
+msgstr "Información del sistema"
+
+#: app/templates/_power_warning.html
+msgid "This player isn't getting enough power"
+msgstr "Este reproductor no recibe suficiente alimentación"
+
+#: app/templates/_power_warning.html
+msgid ""
+"The power supply can't keep up with what this player needs. That's what "
+"makes the picture freeze or glitch and stray text appear at the edge of the "
+"screen. Left alone, it can also corrupt the memory card until the player "
+"stops starting up."
+msgstr "La fuente de alimentación no da abasto para lo que necesita este reproductor. Por eso la imagen se congela o tiene fallos y aparece texto extraño en el borde de la pantalla. Si no se soluciona, también puede dañar la tarjeta de memoria hasta que el reproductor deje de arrancar."
+
+#: app/templates/_power_warning.html
+msgid "This player briefly lost power"
+msgstr "Este reproductor se quedó sin alimentación momentáneamente"
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low %(times)s time since this player last restarted, "
+"most recently %(last_seen)s."
+msgid_plural ""
+"The power dropped too low %(times)s times since this player last restarted, "
+"most recently %(last_seen)s."
+msgstr[0] "La tensión bajó demasiado %(times)s vez desde el último reinicio de este reproductor, la más reciente %(last_seen)s."
+msgstr[1] "La tensión bajó demasiado %(times)s veces desde el último reinicio de este reproductor, la más reciente %(last_seen)s."
+msgstr[2] "La tensión bajó demasiado %(times)s veces desde el último reinicio de este reproductor, la más reciente %(last_seen)s."
+
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low %(times)s time since this player last restarted."
+msgid_plural ""
+"The power dropped too low %(times)s times since this player last restarted."
+msgstr[0] "La tensión bajó demasiado %(times)s vez desde el último reinicio de este reproductor."
+msgstr[1] "La tensión bajó demasiado %(times)s veces desde el último reinicio de este reproductor."
+msgstr[2] "La tensión bajó demasiado %(times)s veces desde el último reinicio de este reproductor."
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/_power_warning.html
+#, python-format
+msgid ""
+"The power dropped too low once since this player last restarted, most "
+"recently %(last_seen)s."
+msgstr "La tensión bajó demasiado una vez desde el último reinicio de este reproductor, %(last_seen)s."
+
+#: app/templates/_power_warning.html
+msgid "The power dropped too low once since this player last restarted."
+msgstr "La tensión bajó demasiado una vez desde el último reinicio de este reproductor."
+
+#: app/templates/_power_warning.html
+msgid ""
+"It's steady now, but a supply that struggles under load usually gets worse."
+msgstr "Ahora es estable, pero una fuente que tiene dificultades bajo carga suele ir a peor."
+
+#: app/templates/_power_warning.html app/templates/_storage_warning.html
+msgid "What to do"
+msgstr "Qué hacer"
+
+#: app/templates/_power_warning.html
+msgid ""
+"<strong>Use the official Raspberry Pi power supply for this model.</strong> "
+"This is the fix in almost every case. Third-party adapters, even well-"
+"reviewed and correctly-rated ones, often can't hold the voltage steady once "
+"the player is under load."
+msgstr "<strong>Use la fuente de alimentación oficial de Raspberry Pi para este modelo.</strong> Es la solución en casi todos los casos. Los adaptadores de otros fabricantes, incluso los bien valorados y con la potencia correcta, a menudo no logran mantener estable la tensión cuando el reproductor está bajo carga."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Use the cable that came with it. A thin or long cable drops enough voltage "
+"to cause this on its own, even with the right adapter."
+msgstr "Use el cable que venía con ella. Un cable fino o largo pierde suficiente tensión como para provocar esto por sí solo, incluso con el adaptador adecuado."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Unplug anything powered by the player itself: USB drives, hubs, keyboards."
+msgstr "Desconecte todo lo que se alimente del propio reproductor: unidades USB, concentradores, teclados."
+
+#: app/templates/_power_warning.html
+msgid ""
+"Don't run the player from a TV's USB socket or a phone charger. Neither "
+"supplies enough power."
+msgstr "No alimente el reproductor desde el puerto USB de un televisor ni con un cargador de teléfono. Ninguno de los dos proporciona suficiente alimentación."
+
+#: app/templates/_power_warning.html app/templates/_storage_warning.html
+msgid "See details"
+msgstr "Ver detalles"
+
+#: app/templates/_preview_modal.html
+msgctxt "noun: dialog title"
+msgid "Preview"
+msgstr "Vista previa"
+
+#. Translators: title of the frame previewing a web page; %(name)s is its name or URL.
+#: app/templates/_preview_modal.html
+#, python-format
+msgid "Preview of %(name)s"
+msgstr "Vista previa de %(name)s"
+
+#: app/templates/_preview_modal.html
+msgid ""
+"Some sites refuse to load inside an iframe. Use Open in new tab if the "
+"preview is blank."
+msgstr "Algunos sitios no se cargan dentro de un iframe. Use Abrir en una pestaña nueva si la vista previa aparece en blanco."
+
+#: app/templates/_preview_modal.html
+msgid "Open in new tab"
+msgstr "Abrir en una pestaña nueva"
+
+#: app/templates/_preview_modal.html
+msgid "Done"
+msgstr "Listo"
+
+#: app/templates/_review_cta.html
+msgid "Maybe later"
+msgstr "Quizá más tarde"
+
+#: app/templates/_review_cta.html
+msgid "Enjoying Anthias?"
+msgstr "¿Le gusta Anthias?"
+
+#: app/templates/_review_cta.html
+msgid ""
+"Anthias is free and open source. A quick star or review helps others find it "
+"and keeps the project going."
+msgstr "Anthias es gratuito y de código abierto. Una estrella o una reseña rápida ayuda a que otros lo descubran y mantiene vivo el proyecto."
+
+#: app/templates/_schedule_chip.html
+msgctxt "noun: when an asset plays"
+msgid "Schedule"
+msgstr "Programación"
+
+#: app/templates/_storage_warning.html
+msgid "This player has stopped saving changes"
+msgstr "Este reproductor ha dejado de guardar cambios"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s has switched to read-only, which happens automatically once it "
+"can no longer be written to safely. The screen keeps playing what it already "
+"has, so nothing looks wrong from the front, but anything you change now is "
+"lost the moment this player restarts."
+msgstr "La %(media)s ha pasado a modo de solo lectura, algo que ocurre automáticamente cuando ya no se puede escribir en ella de forma segura. La pantalla sigue reproduciendo lo que ya tiene, así que desde fuera nada parece ir mal, pero todo lo que cambie ahora se perderá en cuanto este reproductor se reinicie."
+
+#: app/templates/_storage_warning.html
+msgid "This player can't save anything"
+msgstr "Este reproductor no puede guardar nada"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"Anthias saved a small test file to the %(media)s and read back something "
+"different. It is handing back data that isn't what was written to it, which "
+"is how storage behaves shortly before it stops working altogether."
+msgstr "Anthias guardó un pequeño archivo de prueba en la %(media)s y, al leerlo, obtuvo algo distinto. Está devolviendo datos que no coinciden con lo que se escribió, que es como se comporta el almacenamiento poco antes de dejar de funcionar por completo."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"Anthias tried to save a small test file to the %(media)s and couldn't. "
+"Uploads, schedule changes and settings are failing the same way, whether or "
+"not the screen still looks right."
+msgstr "Anthias intentó guardar un pequeño archivo de prueba en la %(media)s y no pudo. Las subidas, los cambios de programación y la configuración fallan de la misma forma, aunque la pantalla siga pareciendo correcta."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s is returning errors"
+msgstr "La %(media)s está devolviendo errores"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "This player has hit %(errors)s storage error since it last restarted."
+msgid_plural ""
+"This player has hit %(errors)s storage errors since it last restarted."
+msgstr[0] "Este reproductor ha sufrido %(errors)s error de almacenamiento desde su último reinicio."
+msgstr[1] "Este reproductor ha sufrido %(errors)s errores de almacenamiento desde su último reinicio."
+msgstr[2] "Este reproductor ha sufrido %(errors)s errores de almacenamiento desde su último reinicio."
+
+#: app/templates/_storage_warning.html
+msgid "This player has hit a storage error since it last restarted."
+msgstr "Este reproductor ha sufrido un error de almacenamiento desde su último reinicio."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Saving still works for now, but storage that has started corrupting data "
+"doesn't recover, and what usually comes next is that it stops accepting "
+"changes at all."
+msgstr "Por ahora se sigue pudiendo guardar, pero un almacenamiento que ha empezado a corromper datos no se recupera, y lo habitual es que después deje de aceptar cambios por completo."
+
+#: app/templates/_storage_warning.html
+msgid "This player has run out of space"
+msgstr "Este reproductor se ha quedado sin espacio"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s is full, so uploads, schedule changes and settings are failing "
+"to save. There's nothing wrong with the hardware. Freeing up space fixes "
+"this."
+msgstr "La %(media)s está llena, por lo que las subidas, los cambios de programación y la configuración no se pueden guardar. El hardware no tiene ningún problema. Liberar espacio lo soluciona."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s is developing bad spots"
+msgstr "La %(media)s está desarrollando sectores defectuosos"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "%(blocks)s block on this %(media)s has gone bad."
+msgid_plural "%(blocks)s blocks on this %(media)s have gone bad."
+msgstr[0] "%(blocks)s bloque de esta %(media)s está defectuoso."
+msgstr[1] "%(blocks)s bloques de esta %(media)s están defectuosos."
+msgstr[2] "%(blocks)s bloques de esta %(media)s están defectuosos."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"The drive is working around them for now and everything still saves, so this "
+"is early warning rather than a fault you would notice. Bad spots don't heal, "
+"though, and they usually keep appearing once they start."
+msgstr "Por ahora la unidad los está sorteando y todo se sigue guardando, así que se trata de un aviso temprano más que de un fallo que vaya a notar. Sin embargo, los sectores defectuosos no se reparan y suelen seguir apareciendo una vez que empiezan."
+
+#: app/templates/_storage_warning.html
+msgid "This player's storage is wearing out"
+msgstr "El almacenamiento de este reproductor se está desgastando"
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used most of the writes it was built for."
+msgstr "La %(media)s indica que ha consumido la mayor parte de las escrituras para las que fue diseñada."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used %(pct)s%% of the writes it was built "
+"for."
+msgstr "La %(media)s indica que ha consumido el %(pct)s%% de las escrituras para las que fue diseñada."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"The %(media)s reports that it has used up to %(pct)s%% of the writes it was "
+"built for."
+msgstr "La %(media)s indica que ha consumido hasta el %(pct)s%% de las escrituras para las que fue diseñada."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Everything is working normally today. This is the warning that arrives early "
+"enough to plan a replacement instead of discovering it on a Monday morning."
+msgstr "Hoy todo funciona con normalidad. Este es el aviso que llega con tiempo suficiente para planificar una sustitución en lugar de descubrirlo un lunes por la mañana."
+
+#. Translators: media is the storage device, e.g. "memory card", "SD card", "SSD"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "The %(media)s has recorded errors"
+msgstr "La %(media)s ha registrado errores"
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"%(errors)s storage error is recorded on this player, most recently "
+"%(last_error)s."
+msgid_plural ""
+"%(errors)s storage errors are recorded on this player, most recently "
+"%(last_error)s."
+msgstr[0] "Hay %(errors)s error de almacenamiento registrado en este reproductor, el más reciente %(last_error)s."
+msgstr[1] "Hay %(errors)s errores de almacenamiento registrados en este reproductor, el más reciente %(last_error)s."
+msgstr[2] "Hay %(errors)s errores de almacenamiento registrados en este reproductor, el más reciente %(last_error)s."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid "%(errors)s storage error is recorded on this player."
+msgid_plural "%(errors)s storage errors are recorded on this player."
+msgstr[0] "Hay %(errors)s error de almacenamiento registrado en este reproductor."
+msgstr[1] "Hay %(errors)s errores de almacenamiento registrados en este reproductor."
+msgstr[2] "Hay %(errors)s errores de almacenamiento registrados en este reproductor."
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"A storage error is recorded on this player, most recently %(last_error)s."
+msgstr "Hay un error de almacenamiento registrado en este reproductor, %(last_error)s."
+
+#: app/templates/_storage_warning.html
+msgid "A storage error is recorded on this player."
+msgstr "Hay un error de almacenamiento registrado en este reproductor."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Saving is working right now, and these can date from well before today. They "
+"don't happen on healthy storage, though, so treat it as a warning that this "
+"one won't last."
+msgstr "Ahora mismo se puede guardar, y estos errores pueden ser muy anteriores a hoy. Sin embargo, no se producen en un almacenamiento en buen estado, así que tómelo como un aviso de que este no durará."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"<strong>Remove content you no longer need</strong> from the Schedule page. "
+"Deleting an asset frees its file straight away."
+msgstr "<strong>Elimine el contenido que ya no necesite</strong> desde la página Programación. Al eliminar un contenido, su archivo se libera de inmediato."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Videos are almost always what filled it. One long, high-quality video can "
+"take more space than a whole playlist of images."
+msgstr "Casi siempre son los vídeos los que la han llenado. Un solo vídeo largo y de alta calidad puede ocupar más espacio que toda una lista de reproducción de imágenes."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"System Info shows how much space is left, so you can check before adding "
+"anything back."
+msgstr "Información del sistema muestra cuánto espacio queda, para que pueda comprobarlo antes de volver a añadir nada."
+
+#: app/templates/_storage_warning.html
+#, python-format
+msgid ""
+"<strong>Replace the %(media)s.</strong> Storage wears out from ordinary use, "
+"and once it has started failing it doesn't come back. This is the fix, and "
+"doing it now is much less work than doing it after the player stops starting "
+"up."
+msgstr "<strong>Sustituya la %(media)s.</strong> El almacenamiento se desgasta con el uso normal y, una vez que empieza a fallar, no se recupera. Esta es la solución, y hacerlo ahora supone mucho menos trabajo que hacerlo cuando el reproductor deje de arrancar."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"<strong>Plan to replace this player.</strong> Its storage is soldered to the "
+"board, so there's nothing to swap out. Getting a replacement ready now "
+"avoids an unplanned outage later."
+msgstr "<strong>Planifique la sustitución de este reproductor.</strong> Su almacenamiento está soldado a la placa, así que no hay nada que cambiar. Tener un sustituto preparado ahora evita una interrupción imprevista más adelante."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Take a backup first, from Settings, while it can still be read. If the "
+"backup itself fails, this is further gone than it looks and the replacement "
+"is urgent."
+msgstr "Haga primero una copia de seguridad desde Configuración, mientras aún se pueda leer. Si la propia copia de seguridad falla, el deterioro es mayor de lo que parece y la sustitución es urgente."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Buy a card rated A1 or A2 from a brand you recognise. Cheap cards and "
+"counterfeits are the usual cause of this, and a signage player writes far "
+"more than a card sold for a camera expects."
+msgstr "Compre una tarjeta con clasificación A1 o A2 de una marca reconocida. Las tarjetas baratas y las falsificaciones son la causa habitual de esto, y un reproductor de señalización escribe mucho más de lo que espera una tarjeta pensada para una cámara."
+
+#: app/templates/_storage_warning.html
+msgid ""
+"Check the power supply as well. A supply that can't hold its voltage is one "
+"of the main things that damages storage, and a replacement will go the same "
+"way if that's the cause."
+msgstr "Compruebe también la fuente de alimentación. Una fuente que no mantiene la tensión es una de las principales causas de daños en el almacenamiento, y si esa es la causa, la sustituta acabará igual."
+
+#: app/templates/_theme_toggle.html
+msgid "Colour theme"
+msgstr "Tema de color"
+
+#: app/templates/_theme_toggle.html
+msgid "Light theme"
+msgstr "Tema claro"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme"
+msgid "Light"
+msgstr "Claro"
+
+#: app/templates/_theme_toggle.html
+msgid "Dark theme"
+msgstr "Tema oscuro"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme"
+msgid "Dark"
+msgstr "Oscuro"
+
+#: app/templates/_theme_toggle.html
+msgid "Match the system theme"
+msgstr "Usar el tema del sistema"
+
+#: app/templates/_theme_toggle.html
+msgctxt "colour theme: follow the operating system"
+msgid "System"
+msgstr "Sistema"
+
+#: app/templates/_toasts.html
+msgid "Dismiss"
+msgstr "Descartar"
+
+#: app/templates/home.html
+msgid "Schedule overview"
+msgstr "Resumen de la programación"
+
+#: app/templates/home.html
+msgid "Manage what plays on this screen."
+msgstr "Gestione lo que se reproduce en esta pantalla."
+
+#: app/templates/home.html
+msgid "Skip to previous asset"
+msgstr "Saltar al contenido anterior"
+
+#: app/templates/home.html controller/service.py
+msgid "Previous asset"
+msgstr "Contenido anterior"
+
+#: app/templates/home.html
+msgctxt "button: previous asset"
+msgid "Previous"
+msgstr "Anterior"
+
+#: app/templates/home.html
+msgid "Skip to next asset"
+msgstr "Saltar al contenido siguiente"
+
+#: app/templates/home.html controller/service.py
+msgid "Next asset"
+msgstr "Contenido siguiente"
+
+#: app/templates/home.html
+msgctxt "button: next asset"
+msgid "Next"
+msgstr "Siguiente"
+
+#: app/templates/home.html
+msgid ""
+"Press the up or down arrow key to move this asset in the playlist, or "
+"activate for a menu of moves."
+msgstr "Pulse la tecla de flecha arriba o abajo para mover este contenido en la lista de reproducción, o actívelo para abrir un menú de movimientos."
+
+#: app/templates/home.html
+msgid "Delete asset?"
+msgstr "¿Eliminar el contenido?"
+
+#: app/templates/home.html
+msgid "this asset"
+msgstr "este contenido"
+
+#: app/templates/home.html
+msgid "Upload already in progress"
+msgstr "Ya hay una subida en curso"
+
+#: app/templates/home.html
+msgid "Drop to upload"
+msgstr "Suelte para subir"
+
+#: app/templates/home.html
+msgid "Wait for the current batch to finish, then drop these again."
+msgstr "Espere a que termine el lote actual y vuelva a soltar estos archivos."
+
+#: app/templates/home.html
+msgid "Images and videos are added to the schedule."
+msgstr "Las imágenes y los vídeos se añaden a la programación."
+
+#: app/templates/hotspot.html
+msgid "Set up WiFi — Anthias"
+msgstr "Configurar WiFi — Anthias"
+
+#: app/templates/hotspot.html
+msgid "No network — setup mode"
+msgstr "Sin red — modo de configuración"
+
+#: app/templates/hotspot.html
+msgid "Connect this screen to WiFi"
+msgstr "Conecte esta pantalla a la WiFi"
+
+#: app/templates/hotspot.html
+#, python-format
+msgid ""
+"Join the WiFi network below from a phone or laptop — scan the QR code to "
+"join without typing the passphrase — then open <strong>%(portal_url)s</"
+"strong> and pick the network this screen should use."
+msgstr "Conéctese a la red WiFi de abajo desde un teléfono o un portátil (escanee el código QR para conectarse sin escribir la contraseña) y, después, abra <strong>%(portal_url)s</strong> y elija la red que debe usar esta pantalla."
+
+#: app/templates/hotspot.html
+#, python-format
+msgid ""
+"Join the WiFi network below from a phone or laptop, then open "
+"<strong>%(portal_url)s</strong> and pick the network this screen should use."
+msgstr "Conéctese a la red WiFi de abajo desde un teléfono o un portátil y, después, abra <strong>%(portal_url)s</strong> y elija la red que debe usar esta pantalla."
+
+#: app/templates/hotspot.html
+msgid "Passphrase"
+msgstr "Contraseña de la red"
+
+#: app/templates/hotspot.html
+msgid "WiFi setup is not running"
+msgstr "La configuración de WiFi no está en marcha"
+
+#: app/templates/hotspot.html
+msgid "Nothing to set up"
+msgstr "No hay nada que configurar"
+
+#: app/templates/hotspot.html
+msgid ""
+"This screen is not in WiFi setup mode. The setup network only appears when "
+"the device cannot reach a network of its own."
+msgstr "Esta pantalla no está en modo de configuración de WiFi. La red de configuración solo aparece cuando el dispositivo no puede conectarse a una red propia."
+
+#: app/templates/hotspot.html
+#, python-format
+msgid "QR code to join the %(ssid)s setup network"
+msgstr "Código QR para conectarse a la red de configuración %(ssid)s"
+
+#: app/templates/hotspot.html
+msgid "Scan to join"
+msgstr "Escanee para conectarse"
+
+#: app/templates/import_content.html app/templates/settings.html
+#, python-format
+msgid "Import from %(provider)s"
+msgstr "Importar desde %(provider)s"
+
+#: app/templates/import_content.html
+#, python-format
+msgid ""
+"Copy media from a %(provider)s account into this player. Existing assets are "
+"left alone."
+msgstr "Copie contenido multimedia de una cuenta de %(provider)s a este reproductor. Los contenidos existentes no se modifican."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(provider)s API token"
+msgstr "Token de API de %(provider)s"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "API token"
+msgstr "Token de API"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Back to Settings"
+msgstr "Volver a Configuración"
+
+#: app/templates/import_content.html
+msgid "Choose media to import"
+msgstr "Elija el contenido multimedia que importar"
+
+#: app/templates/import_content.html
+msgid "Loading media…"
+msgstr "Cargando contenido multimedia…"
+
+#: app/templates/import_content.html
+msgid "No media to import"
+msgstr "No hay contenido multimedia que importar"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "This %(provider)s account has no media yet."
+msgstr "Esta cuenta de %(provider)s aún no tiene contenido multimedia."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Select all"
+msgstr "Seleccionar todo"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Select none"
+msgstr "No seleccionar nada"
+
+#: app/templates/import_content.html
+msgid "Enable imported assets so they play immediately"
+msgstr "Activar los contenidos importados para que se reproduzcan de inmediato"
+
+#: app/templates/import_content.html
+msgctxt "kind of media"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#: controller/templates/controller/_screens_table.html
+msgid "Status"
+msgstr "Estado"
+
+#: app/templates/import_content.html
+msgid "Ready to import"
+msgstr "Listo para importar"
+
+#: app/templates/import_content.html
+msgid "Importing…"
+msgstr "Importando…"
+
+#: app/templates/import_content.html
+msgid "Import complete"
+msgstr "Importación completada"
+
+#: app/templates/import_content.html
+msgid "Import finished with errors"
+msgstr "Importación finalizada con errores"
+
+#: app/templates/import_content.html
+msgid "Media"
+msgstr "Multimedia"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Detail"
+msgstr "Detalle"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Queued"
+msgstr "En cola"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Imported"
+msgstr "Importado"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Skipped"
+msgstr "Omitido"
+
+#: app/templates/import_content.html
+msgctxt "import status"
+msgid "Failed"
+msgstr "Error"
+
+#: app/templates/import_content.html
+msgid "View schedule"
+msgstr "Ver programación"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Hide token"
+msgstr "Ocultar token"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Show token"
+msgstr "Mostrar token"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Checking…"
+msgstr "Comprobando…"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "Continue"
+msgstr "Continuar"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "That token looks malformed. Double-check the value you pasted."
+msgstr "Ese token parece tener un formato incorrecto. Revise el valor que ha pegado."
+
+#: app/templates/import_content.html
+msgid "This import provider is not available."
+msgstr "Este proveedor de importación no está disponible."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "HTTP error (app-level)"
+msgstr "Error HTTP (nivel de aplicación)"
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+msgid "HTTP error (transport)"
+msgstr "Error HTTP (transporte)"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "Paste your %(provider)s API token first."
+msgstr "Pegue primero su token de API de %(provider)s."
+
+#: app/templates/import_content.html
+#, python-format
+msgid ""
+"Anthias couldn't reach %(provider)s. Check the device's internet connection "
+"and try again."
+msgstr "Anthias no ha podido conectar con %(provider)s. Compruebe la conexión a Internet del dispositivo e inténtelo de nuevo."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(provider)s rejected this token. Double-check it in your dashboard."
+msgstr "%(provider)s ha rechazado este token. Revíselo en su panel."
+
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Anthias returned HTTP %(status)s from the validate endpoint."
+msgstr "Anthias ha devuelto HTTP %(status)s desde el endpoint de validación."
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(selected)s of %(total)s importable selected"
+msgstr "%(selected)s de %(total)s importables seleccionados"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s unsupported"
+msgstr "%(count)s no compatibles"
+
+#. Translators: button; %(n)s is the number of media items to import.
+#: app/templates/import_content.html
+#, python-format
+msgid "Import %(n)s item"
+msgid_plural "Import %(n)s items"
+msgstr[0] "Importar %(n)s elemento"
+msgstr[1] "Importar %(n)s elementos"
+msgstr[2] "Importar %(n)s elementos"
+
+#. Translators: %(done)s and %(total)s are numbers filled in on the page.
+#: app/templates/import_content.html app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(done)s of %(total)s done"
+msgstr "%(done)s de %(total)s completados"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s imported"
+msgstr "%(count)s importados"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s skipped"
+msgstr "%(count)s omitidos"
+
+#: app/templates/import_content.html
+#, python-format
+msgid "%(count)s failed"
+msgstr "%(count)s con error"
+
+#. Translators: button that retries the imports that failed; %(n)s is how many.
+#: app/templates/import_content.html
+#, python-format
+msgctxt "content import"
+msgid "Retry %(n)s failed"
+msgstr "Reintentar %(n)s con error"
+
+#: app/templates/integrations.html
+msgid "External platforms managing this player."
+msgstr "Plataformas externas que gestionan este reproductor."
+
+#: app/templates/integrations.html
+msgid "Field"
+msgstr "Campo"
+
+#: app/templates/integrations.html
+msgid "Value"
+msgstr "Valor"
+
+#: app/templates/integrations.html
+msgid "Description"
+msgstr "Descripción"
+
+#: app/templates/integrations.html
+msgid "Device name"
+msgstr "Nombre del dispositivo"
+
+#: app/templates/integrations.html
+msgid "The name of the device on first initialisation."
+msgstr "Nombre del dispositivo en la primera inicialización."
+
+#: app/templates/integrations.html
+msgid "Device UUID"
+msgstr "UUID del dispositivo"
+
+#: app/templates/integrations.html
+msgid "Unique identifier used by Balena to identify this device."
+msgstr "Identificador único que usa Balena para identificar este dispositivo."
+
+#: app/templates/integrations.html
+msgid "App ID"
+msgstr "ID de la aplicación"
+
+#: app/templates/integrations.html
+msgid "ID number of the Balena application this device belongs to."
+msgstr "Número de ID de la aplicación de Balena a la que pertenece este dispositivo."
+
+#: app/templates/integrations.html
+msgid "App name"
+msgstr "Nombre de la aplicación"
+
+#: app/templates/integrations.html
+msgid "Name of the Balena application this device belongs to."
+msgstr "Nombre de la aplicación de Balena a la que pertenece este dispositivo."
+
+#: app/templates/integrations.html
+msgid "Supervisor version"
+msgstr "Versión del supervisor"
+
+#: app/templates/integrations.html
+msgid "Current version of the supervisor agent on the device."
+msgstr "Versión actual del agente supervisor en el dispositivo."
+
+#: app/templates/integrations.html
+msgid "Host OS version"
+msgstr "Versión del sistema operativo host"
+
+#: app/templates/integrations.html
+msgid "Version of the host OS."
+msgstr "Versión del sistema operativo host."
+
+#: app/templates/integrations.html
+msgid "No integrations connected"
+msgstr "No hay integraciones conectadas"
+
+#: app/templates/integrations.html
+msgid ""
+"This player isn't currently managed by an external platform. Integrations "
+"like Balena will appear here when configured."
+msgstr "Este reproductor no está gestionado actualmente por ninguna plataforma externa. Las integraciones como Balena aparecerán aquí cuando se configuren."
+
+#: app/templates/login.html
+msgid "Login to Anthias"
+msgstr "Iniciar sesión en Anthias"
+
+#: app/templates/login.html
+msgid "This screen's content and settings come from its controller."
+msgstr "El contenido y la configuración de esta pantalla proceden de su controlador."
+
+#: app/templates/login.html
+#, python-format
+msgid "Open %(managed_by)s"
+msgstr "Abrir %(managed_by)s"
+
+#: app/templates/login.html
+msgid "Sign in here only to take this screen back from its controller."
+msgstr "Inicie sesión aquí solo para recuperar el control de esta pantalla de manos de su controlador."
+
+#: app/templates/login.html
+msgid "Welcome back"
+msgstr "Bienvenido de nuevo"
+
+#: app/templates/login.html
+msgid "Sign in to manage what plays on your screen."
+msgstr "Inicie sesión para gestionar lo que se reproduce en su pantalla."
+
+#: app/templates/login.html app/templates/settings.html
+msgid "Username"
+msgstr "Nombre de usuario"
+
+#: app/templates/login.html
+msgid "Password"
+msgstr "Contraseña"
+
+#: app/templates/login.html
+msgctxt "button"
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+#: app/templates/managed.html
+#, python-format
+msgid "Managed by %(name)s · Anthias"
+msgstr "Gestionado por %(name)s · Anthias"
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"%(player_name)s gets its content and settings from <strong>%(name)s</"
+"strong>, so its own web interface is turned off. Change what plays here from "
+"the controller."
+msgstr "%(player_name)s recibe su contenido y su configuración de <strong>%(name)s</strong>, por lo que su propia interfaz web está desactivada. Cambie lo que se reproduce aquí desde el controlador."
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"This screen gets its content and settings from <strong>%(name)s</strong>, so "
+"its own web interface is turned off. Change what plays here from the "
+"controller."
+msgstr "Esta pantalla recibe su contenido y su configuración de <strong>%(name)s</strong>, por lo que su propia interfaz web está desactivada. Cambie lo que se reproduce aquí desde el controlador."
+
+#: app/templates/managed.html
+#, python-format
+msgid "Open %(name)s"
+msgstr "Abrir %(name)s"
+
+#: app/templates/managed.html
+msgid "The controller is gone?"
+msgstr "¿El controlador ya no existe?"
+
+#: app/templates/managed.html
+msgid ""
+"If the controller was replaced or no longer exists, take this screen back. "
+"It stops following the controller, forgets its certificate, and its web "
+"interface comes back. The controller can't manage it again until it joins "
+"again."
+msgstr "Si el controlador se ha sustituido o ya no existe, recupere el control de esta pantalla. Dejará de seguir al controlador, olvidará su certificado y volverá a tener su interfaz web. El controlador no podrá volver a gestionarla hasta que se vuelva a unir."
+
+#: app/templates/managed.html
+#, python-format
+msgid ""
+"Take this screen back from %(name)s? The controller can no longer manage it, "
+"and its web interface comes back."
+msgstr "¿Recuperar esta pantalla de %(name)s? El controlador ya no podrá gestionarla y volverá a tener su interfaz web."
+
+#: app/templates/migrate_to_screenly.html app/templates/settings.html
+msgid "Migrate to Screenly"
+msgstr "Migrar a Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Copy this player's assets into a Screenly account. Existing assets on "
+"Screenly are left alone."
+msgstr "Copie los contenidos de este reproductor a una cuenta de Screenly. Los contenidos que ya existen en Screenly no se modifican."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Get started"
+msgstr "Empezar"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Screenly is the commercial cloud-managed sibling of Anthias. This wizard "
+"uploads each of your local assets to a Screenly account using their API."
+msgstr "Screenly es el producto hermano comercial de Anthias, gestionado en la nube. Este asistente sube cada uno de sus contenidos locales a una cuenta de Screenly mediante su API."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Sign up or sign in to Screenly"
+msgstr "Regístrese o inicie sesión en Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"<strong>Generate an API token</strong> — in the Screenly dashboard, go to "
+"<em>Settings → Security → API Tokens</em> and create a new token."
+msgstr "<strong>Genere un token de API</strong>: en el panel de Screenly, vaya a <em>Settings → Security → API Tokens</em> y cree un token nuevo."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"<strong>Paste the token below</strong> — it stays on this device and is only "
+"used to talk to Screenly's API while the migration runs."
+msgstr "<strong>Pegue el token a continuación</strong>: se queda en este dispositivo y solo se usa para comunicarse con la API de Screenly mientras dura la migración."
+
+#: app/templates/migrate_to_screenly.html
+msgid "I have a token"
+msgstr "Ya tengo un token"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Screenly API token"
+msgstr "Token de API de Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Token format looks like <code>abcdef.123456…</code>. It is not stored on the "
+"device."
+msgstr "El formato del token es similar a <code>abcdef.123456…</code>. No se guarda en el dispositivo."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Choose assets to migrate"
+msgstr "Elija los contenidos que desea migrar"
+
+#. Translators: %(selected)s and %(total)s are numbers filled in on the page.
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(selected)s of %(total)s selected"
+msgstr "%(selected)s de %(total)s seleccionados"
+
+#: app/templates/migrate_to_screenly.html
+msgid "destination group:"
+msgstr "grupo de destino:"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Loading assets…"
+msgstr "Cargando contenidos…"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Couldn't load assets"
+msgstr "No se pudieron cargar los contenidos"
+
+#: app/templates/migrate_to_screenly.html
+msgid "No assets to migrate"
+msgstr "No hay contenidos para migrar"
+
+#: app/templates/migrate_to_screenly.html
+msgid "This player has no assets yet."
+msgstr "Este reproductor aún no tiene contenidos."
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "noun, column heading"
+msgid "Type"
+msgstr "Tipo"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "column heading: where the asset comes from"
+msgid "Source"
+msgstr "Origen"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Migrating…"
+msgstr "Migrando…"
+
+#: app/templates/migrate_to_screenly.html
+msgid "All assets migrated"
+msgstr "Todos los contenidos se han migrado"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Migration finished with errors"
+msgstr "La migración ha terminado con errores"
+
+#. Translators: %(count)s is a number filled in on the page.
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(count)s succeeded"
+msgstr "%(count)s correctos"
+
+#: app/templates/migrate_to_screenly.html
+msgid "group:"
+msgstr "grupo:"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Asset"
+msgstr "Contenido"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Queued"
+msgstr "En cola"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "status badge"
+msgid "Done"
+msgstr "Hecho"
+
+#: app/templates/migrate_to_screenly.html
+msgctxt "status badge"
+msgid "Failed"
+msgstr "Error"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Uploaded to Screenly"
+msgstr "Subido a Screenly"
+
+#: app/templates/migrate_to_screenly.html
+msgid "Paste your Screenly API token first."
+msgstr "Pegue primero su token de API de Screenly."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Anthias couldn't reach Screenly. Check the device's internet connection and "
+"try again."
+msgstr "Anthias no pudo conectar con Screenly. Compruebe la conexión a Internet del dispositivo e inténtelo de nuevo."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Screenly rejected this token. Double-check it in your dashboard."
+msgstr "Screenly ha rechazado este token. Compruébelo en su panel."
+
+#: app/templates/migrate_to_screenly.html
+msgid ""
+"Token is valid but Screenly did not return an asset-group id. Try again."
+msgstr "El token es válido, pero Screenly no ha devuelto un identificador de grupo de contenidos. Inténtelo de nuevo."
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Couldn't load assets (HTTP %(status)s). Try reloading the page."
+msgstr "No se pudieron cargar los contenidos (HTTP %(status)s). Pruebe a recargar la página."
+
+#: app/templates/migrate_to_screenly.html
+msgid "Couldn't parse the asset list response. Try reloading the page."
+msgstr "No se pudo interpretar la respuesta con la lista de contenidos. Pruebe a recargar la página."
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Migrate %(n)s asset"
+msgid_plural "Migrate %(n)s assets"
+msgstr[0] "Migrar %(n)s contenido"
+msgstr[1] "Migrar %(n)s contenidos"
+msgstr[2] "Migrar %(n)s contenidos"
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "Retry %(n)s failed"
+msgid_plural "Retry %(n)s failed"
+msgstr[0] "Reintentar %(n)s fallido"
+msgstr[1] "Reintentar %(n)s fallidos"
+msgstr[2] "Reintentar %(n)s fallidos"
+
+#: app/templates/migrate_to_screenly.html
+#, python-format
+msgid "%(n)s failed"
+msgid_plural "%(n)s failed"
+msgstr[0] "%(n)s fallido"
+msgstr[1] "%(n)s fallidos"
+msgstr[2] "%(n)s fallidos"
+
+#: app/templates/settings.html
+msgid "Configure how this player behaves and what it should display."
+msgstr "Configure cómo se comporta este reproductor y qué debe mostrar."
+
+#: app/templates/settings.html
+msgid "Language"
+msgstr "Idioma"
+
+#: app/templates/settings.html
+msgid "The language of this web interface, for this browser."
+msgstr "El idioma de esta interfaz web, para este navegador."
+
+#: app/templates/settings.html
+msgid "Interface language"
+msgstr "Idioma de la interfaz"
+
+#: app/templates/settings.html
+msgid "Change language"
+msgstr "Cambiar idioma"
+
+#: app/templates/settings.html
+msgid "Player identity"
+msgstr "Identidad del reproductor"
+
+#: app/templates/settings.html
+msgid "A friendly name shown in this UI and in the page title."
+msgstr "Un nombre descriptivo que se muestra en esta interfaz y en el título de la página."
+
+#: app/templates/settings.html
+msgid "Player name"
+msgstr "Nombre del reproductor"
+
+#: app/templates/settings.html
+msgid "Display & playback"
+msgstr "Pantalla y reproducción"
+
+#: app/templates/settings.html
+msgid "Defaults, audio, timezone, and display."
+msgstr "Valores predeterminados, audio, zona horaria y pantalla."
+
+#: app/templates/settings.html
+msgid "Default duration (seconds)"
+msgstr "Duración predeterminada (segundos)"
+
+#: app/templates/settings.html
+msgid "Default streaming duration (seconds)"
+msgstr "Duración predeterminada de las transmisiones (segundos)"
+
+#: app/templates/settings.html
+msgid "3.5mm jack"
+msgstr "Conector de 3,5 mm"
+
+#: app/templates/settings.html
+msgid "Audio output"
+msgstr "Salida de audio"
+
+#: app/templates/settings.html
+msgid "Date format"
+msgstr "Formato de fecha"
+
+#: app/templates/settings.html
+msgid "Timezone"
+msgstr "Zona horaria"
+
+#: app/templates/settings.html
+msgid "Landscape (0°)"
+msgstr "Horizontal (0°)"
+
+#: app/templates/settings.html
+msgid "Portrait (90°)"
+msgstr "Vertical (90°)"
+
+#: app/templates/settings.html
+msgid "Landscape, inverted (180°)"
+msgstr "Horizontal, invertida (180°)"
+
+#: app/templates/settings.html
+msgid "Portrait, inverted (270°)"
+msgstr "Vertical, invertida (270°)"
+
+#: app/templates/settings.html
+msgid "Screen rotation"
+msgstr "Rotación de la pantalla"
+
+#: app/templates/settings.html
+msgid "Show splash screen"
+msgstr "Mostrar pantalla de bienvenida"
+
+#: app/templates/settings.html
+msgid "Display the device's IP address on screen at boot."
+msgstr "Muestra la dirección IP del dispositivo en la pantalla al arrancar."
+
+#: app/templates/settings.html
+msgid "Include default sample assets"
+msgstr "Incluir contenidos de ejemplo predeterminados"
+
+#: app/templates/settings.html
+msgid "Auto-add the bundled sample assets to a fresh playlist."
+msgstr "Añade automáticamente los contenidos de ejemplo incluidos a una lista de reproducción nueva."
+
+#: app/templates/settings.html
+msgid "Shuffle playlist"
+msgstr "Reproducción aleatoria"
+
+#: app/templates/settings.html
+msgid "Randomise the play order on every loop."
+msgstr "Cambia aleatoriamente el orden de reproducción en cada ciclo."
+
+#: app/templates/settings.html
+msgid "Skip asset when it leaves the playlist"
+msgstr "Omitir el contenido cuando sale de la lista de reproducción"
+
+#: app/templates/settings.html
+msgid ""
+"Take an asset off the screen the moment it is disabled or its schedule ends, "
+"instead of letting it finish the rotation it already started. Deleted assets "
+"always come off immediately."
+msgstr "Retira un contenido de la pantalla en cuanto se desactiva o termina su programación, en lugar de dejar que termine la rotación que ya ha empezado. Los contenidos eliminados siempre se retiran de inmediato."
+
+#: app/templates/settings.html
+msgid "Prefer dark mode"
+msgstr "Preferir el modo oscuro"
+
+#: app/templates/settings.html
+msgid "Ask web page assets to render in dark mode where they support it."
+msgstr "Pide a los contenidos de tipo página web que se muestren en modo oscuro cuando lo admitan."
+
+#: app/templates/settings.html
+msgid "Use 24-hour clock"
+msgstr "Usar formato de 24 horas"
+
+#: app/templates/settings.html
+msgid "Display times in 24-hour format across the UI."
+msgstr "Muestra las horas en formato de 24 horas en toda la interfaz."
+
+#: app/templates/settings.html
+msgid "Debug logging"
+msgstr "Registro de depuración"
+
+#: app/templates/settings.html
+msgid "Verbose viewer logs. Leave off unless you're chasing a problem."
+msgstr "Registros detallados del visor. Déjelo desactivado salvo que esté investigando un problema."
+
+#: app/templates/settings.html
+msgid "Verify SSL certificates"
+msgstr "Verificar certificados SSL"
+
+#: app/templates/settings.html
+msgid ""
+"Keep on. Turn off only to allow media or web pages served over HTTPS with a "
+"self-signed or untrusted certificate (e.g. an intranet host). Disables "
+"certificate checks device-wide."
+msgstr "Manténgalo activado. Desactívelo solo para permitir contenido multimedia o páginas web servidos por HTTPS con un certificado autofirmado o no fiable (p. ej., un servidor de la intranet). Desactiva la comprobación de certificados en todo el dispositivo."
+
+#: app/templates/settings.html
+msgid "Not secure"
+msgstr "No seguro"
+
+#: app/templates/settings.html
+msgid "Authentication"
+msgstr "Autenticación"
+
+#: app/templates/settings.html
+msgid ""
+"Require a username and password for this web interface and its API. "
+"Recommended: while it's off, anyone who can reach this screen on the network "
+"can change it."
+msgstr "Exige un nombre de usuario y una contraseña para esta interfaz web y su API. Recomendado: mientras esté desactivada, cualquiera que pueda acceder a esta pantalla a través de la red puede modificarla."
+
+#: app/templates/settings.html
+msgctxt "authentication method"
+msgid "Disabled"
+msgstr "Desactivada"
+
+#: app/templates/settings.html
+msgid "Basic auth"
+msgstr "Autenticación básica"
+
+#: app/templates/settings.html
+msgctxt "authentication method"
+msgid "Method"
+msgstr "Método"
+
+#: app/templates/settings.html
+msgid "Current password"
+msgstr "Contraseña actual"
+
+#: app/templates/settings.html
+msgid "New password"
+msgstr "Contraseña nueva"
+
+#: app/templates/settings.html
+msgid "Confirm new password"
+msgstr "Confirmar la contraseña nueva"
+
+#: app/templates/settings.html
+msgid "Display schedule"
+msgstr "Programación de la pantalla"
+
+#: app/templates/settings.html
+msgid ""
+"Switch the screen off outside opening hours. Compatible displays power down "
+"over HDMI-CEC, or Sharp/NEC, Samsung or LG display control. Other displays "
+"go black."
+msgstr "Apaga la pantalla fuera del horario de apertura. Las pantallas compatibles se apagan mediante HDMI-CEC o el control de pantallas de Sharp/NEC, Samsung o LG. Las demás pantallas se quedan en negro."
+
+#: app/templates/settings.html
+msgid "Enable schedule"
+msgstr "Activar la programación"
+
+#: app/templates/settings.html
+msgid "Outside the hours below, the screen switches off."
+msgstr "Fuera del horario indicado a continuación, la pantalla se apaga."
+
+#: app/templates/settings.html
+msgid "Turn on at"
+msgstr "Encender a las"
+
+#: app/templates/settings.html
+msgid "Turn off at"
+msgstr "Apagar a las"
+
+#: app/templates/settings.html
+msgid ""
+"Active days. An overnight schedule belongs to the day it starts — 18:00 to "
+"06:00 on Friday runs into Saturday morning."
+msgstr "Días activos. Una programación nocturna pertenece al día en que empieza: de 18:00 a 06:00 el viernes se prolonga hasta el sábado por la mañana."
+
+#: app/templates/settings.html
+msgid "Save settings"
+msgstr "Guardar configuración"
+
+#: app/templates/settings.html
+msgid "Copy this player's assets to a Screenly cloud account."
+msgstr "Copie los contenidos de este reproductor a una cuenta en la nube de Screenly."
+
+#: app/templates/settings.html
+msgid "Start migration"
+msgstr "Iniciar migración"
+
+#: app/templates/settings.html
+msgid "Import content"
+msgstr "Importar contenido"
+
+#: app/templates/settings.html
+msgid "Bring media in from another digital signage platform."
+msgstr "Traiga contenido multimedia desde otra plataforma de señalización digital."
+
+#: app/templates/settings.html
+msgid "HTTPS certificate"
+msgstr "Certificado HTTPS"
+
+#: app/templates/settings.html
+msgid "The certificate this player's web interface uses."
+msgstr "El certificado que usa la interfaz web de este reproductor."
+
+#: app/templates/settings.html
+msgid ""
+"It is using its own self-signed certificate, so browsers show a warning. "
+"Upload a certificate for a name that points at this player to remove the "
+"warning."
+msgstr "Usa su propio certificado autofirmado, por lo que los navegadores muestran una advertencia. Suba un certificado para un nombre que apunte a este reproductor para eliminar la advertencia."
+
+#: app/templates/settings.html
+msgid "It is using a certificate you uploaded."
+msgstr "Usa un certificado que usted ha subido."
+
+#. Translators: keep the <code> command exactly as is
+#: app/templates/settings.html
+#, python-format
+msgid ""
+"It gets a Let's Encrypt certificate for %(domain)s, set up with <code>bin/"
+"enable_ssl.sh --domain</code>."
+msgstr "Obtiene un certificado de Let's Encrypt para %(domain)s, configurado con <code>bin/enable_ssl.sh --domain</code>."
+
+#: app/templates/settings.html
+msgid "Revert to default"
+msgstr "Restablecer el predeterminado"
+
+#: app/templates/settings.html
+msgid "Upload certificate"
+msgstr "Subir certificado"
+
+#: app/templates/settings.html
+msgid "Self-signed"
+msgstr "Autofirmado"
+
+#: app/templates/settings.html
+msgctxt "no certificate names"
+msgid "none"
+msgstr "ninguno"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Names: %(names)s"
+msgstr "Nombres: %(names)s"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Subject: %(subject)s"
+msgstr "Sujeto: %(subject)s"
+
+#: app/templates/settings.html
+msgid "Issued by: itself (self-signed)"
+msgstr "Emitido por: él mismo (autofirmado)"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Issued by: %(issuer)s"
+msgstr "Emitido por: %(issuer)s"
+
+#: app/templates/settings.html
+#, python-format
+msgid "Expires: %(expires)s"
+msgstr "Caduca: %(expires)s"
+
+#: app/templates/settings.html
+msgid "Screen identity"
+msgstr "Identidad de la pantalla"
+
+#: app/templates/settings.html
+msgid ""
+"SHA-256 fingerprint of this player's own certificate. Other Anthias players "
+"use it to recognize this one. Uploading a web certificate never changes it."
+msgstr "Huella digital SHA-256 del certificado propio de este reproductor. Otros reproductores Anthias la usan para reconocerlo. Subir un certificado web nunca la modifica."
+
+#: app/templates/settings.html
+msgid ""
+"PEM files. The certificate may already include its chain; otherwise add the "
+"chain separately, leaf issuer first. The key must not be passphrase-"
+"protected."
+msgstr "Archivos PEM. El certificado puede incluir ya su cadena; si no, añada la cadena por separado, empezando por el emisor del certificado final. La clave no debe estar protegida con frase de contraseña."
+
+#: app/templates/settings.html
+msgid "Certificate"
+msgstr "Certificado"
+
+#: app/templates/settings.html
+msgid "Private key"
+msgstr "Clave privada"
+
+#: app/templates/settings.html
+msgid "Chain (optional)"
+msgstr "Cadena (opcional)"
+
+#: app/templates/settings.html
+msgid "Check &amp; install"
+msgstr "Comprobar e instalar"
+
+#: app/templates/settings.html
+msgid "Backup & restore"
+msgstr "Copia de seguridad y restauración"
+
+#: app/templates/settings.html
+msgid ""
+"Download a tarball of your settings and asset metadata, or recover from one."
+msgstr "Descargue un archivo tar con su configuración y los metadatos de los contenidos, o restaure a partir de uno."
+
+#: app/templates/settings.html
+msgid "Get backup"
+msgstr "Descargar copia de seguridad"
+
+#: app/templates/settings.html
+msgid "Upload &amp; recover"
+msgstr "Subir y restaurar"
+
+#: app/templates/settings.html
+msgid "Include this device's keys"
+msgstr "Incluir las claves de este dispositivo"
+
+#: app/templates/settings.html
+msgid ""
+"Its certificate, the multi-screen CA and the key that protects stored "
+"tokens, encrypted with a password you choose. Restoring them on new hardware "
+"keeps your screens connected without joining again."
+msgstr "Su certificado, la CA multipantalla y la clave que protege los tokens guardados, cifrados con una contraseña que usted elija. Restaurarlos en un hardware nuevo mantiene sus pantallas conectadas sin tener que volver a unirlas."
+
+#: app/templates/settings.html
+msgid ""
+"Its certificate and the key that protects stored tokens, encrypted with a "
+"password you choose. Restoring them on new hardware keeps this device's "
+"identity."
+msgstr "Su certificado y la clave que protege los tokens guardados, cifrados con una contraseña que usted elija. Restaurarlos en un hardware nuevo conserva la identidad de este dispositivo."
+
+#: app/templates/settings.html
+msgid "Keep that backup safe: it can stand in for this device."
+msgstr "Guarde esa copia de seguridad en un lugar seguro: puede suplantar a este dispositivo."
+
+#: app/templates/settings.html
+msgid "Your current sign-in password"
+msgstr "Su contraseña de inicio de sesión actual"
+
+#: app/templates/settings.html
+msgid "Turn on authentication to export the device keys."
+msgstr "Active la autenticación para exportar las claves del dispositivo."
+
+#: app/templates/settings.html
+msgid "Keys password (8+ characters)"
+msgstr "Contraseña de las claves (8 caracteres o más)"
+
+#: app/templates/settings.html
+msgid "Confirm keys password"
+msgstr "Confirmar la contraseña de las claves"
+
+#. Translators: the <strong> element is filled with the backup file name; keep its markup exactly as is
+#: app/templates/settings.html
+msgid "Restore <strong x-text=\"restoreFile\"></strong>?"
+msgstr "¿Restaurar <strong x-text=\"restoreFile\"></strong>?"
+
+#: app/templates/settings.html
+msgid ""
+"This replaces this device's settings, schedule and content with the ones in "
+"the backup."
+msgstr "Esto sustituye la configuración, la programación y el contenido de este dispositivo por los de la copia de seguridad."
+
+#: app/templates/settings.html
+msgid "Keys password (only if the backup includes device keys)"
+msgstr "Contraseña de las claves (solo si la copia de seguridad incluye las claves del dispositivo)"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Restore"
+msgstr "Restaurar"
+
+#: app/templates/settings.html
+msgid "System controls"
+msgstr "Controles del sistema"
+
+#: app/templates/settings.html
+msgid "Reboot or power down the device. Both prompt for confirmation."
+msgstr "Reinicie o apague el dispositivo. Ambas acciones piden confirmación."
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Reboot"
+msgstr "Reiniciar"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Shutdown"
+msgstr "Apagar"
+
+#: app/templates/settings.html
+msgid "Reboot device?"
+msgstr "¿Reiniciar el dispositivo?"
+
+#: app/templates/settings.html
+msgid "Shut down device?"
+msgstr "¿Apagar el dispositivo?"
+
+#: app/templates/settings.html
+msgid "The device will reboot now. The screen will go dark for about a minute."
+msgstr "El dispositivo se reiniciará ahora. La pantalla se quedará en negro durante aproximadamente un minuto."
+
+#: app/templates/settings.html
+msgid ""
+"The device will power off now. You may need to unplug and replug to bring it "
+"back up."
+msgstr "El dispositivo se apagará ahora. Puede que tenga que desenchufarlo y volver a enchufarlo para que se encienda de nuevo."
+
+#: app/templates/settings.html
+msgid "Reboot now"
+msgstr "Reiniciar ahora"
+
+#: app/templates/settings.html
+msgctxt "verb, button"
+msgid "Shut down"
+msgstr "Apagar"
+
+#: app/templates/settings.html
+msgid "Display power"
+msgstr "Encendido de la pantalla"
+
+#: app/templates/settings.html
+msgid "Experimental feature"
+msgstr "Función experimental"
+
+#: app/templates/settings.html
+msgid "Experimental"
+msgstr "Experimental"
+
+#: app/templates/settings.html
+msgid ""
+"Turn a compatible display on or off using HDMI-CEC, or Sharp/NEC, Samsung or "
+"LG display control. A message shows whether it worked."
+msgstr "Encienda o apague una pantalla compatible mediante HDMI-CEC o el control de pantallas de Sharp/NEC, Samsung o LG. Un mensaje indica si ha funcionado."
+
+#: app/templates/settings.html
+msgid "Turn display on"
+msgstr "Encender la pantalla"
+
+#: app/templates/settings.html
+msgid "Turn display off"
+msgstr "Apagar la pantalla"
+
+#: app/templates/settings.html
+msgid "The last display check failed"
+msgstr "La última comprobación de la pantalla falló"
+
+#: app/templates/settings.html
+msgid "Input, volume and channel"
+msgstr "Entrada, volumen y canal"
+
+#: app/templates/settings.html
+msgid ""
+"Switch the display to Anthias, or send volume and channel keys, over HDMI-"
+"CEC. Switching also turns the display on. Volume goes to a connected "
+"soundbar or AV receiver if there is one, otherwise to the display. Channel "
+"keys change the display's own TV channel, so they only work while it shows a "
+"TV broadcast. Some displays ignore these keys. A message shows whether each "
+"one worked."
+msgstr "Cambie la pantalla a Anthias o envíe teclas de volumen y de canal mediante HDMI-CEC. Al cambiar, también se enciende la pantalla. El volumen se envía a una barra de sonido o un receptor AV conectados, si los hay; si no, a la pantalla. Las teclas de canal cambian el canal de TV de la propia pantalla, por lo que solo funcionan mientras muestra una emisión de televisión. Algunas pantallas ignoran estas teclas. Un mensaje indica si cada una ha funcionado."
+
+#: app/templates/settings.html
+msgid ""
+"Turn the display's volume up or down one step, or mute and unmute it, over "
+"Sharp/NEC display control. A message shows whether each one worked."
+msgstr "Suba o baje un paso el volumen de la pantalla, o silencie y reactive el sonido, mediante el control de pantallas de Sharp/NEC. Un mensaje indica si cada acción ha funcionado."
+
+#: app/templates/settings.html
+msgid "Switch to Anthias"
+msgstr "Cambiar a Anthias"
+
+#: app/templates/splash-page.html
+msgid "Welcome to Anthias"
+msgstr "Bienvenido a Anthias"
+
+#: app/templates/splash-page.html
+msgid "Detecting network…"
+msgstr "Detectando la red…"
+
+#: app/templates/splash-page.html
+msgid ""
+"No network yet. If this screen can’t connect on its own, WiFi setup "
+"instructions will appear here shortly. You can also plug in an Ethernet "
+"cable."
+msgstr "Todavía no hay red. Si esta pantalla no puede conectarse por sí sola, en breve aparecerán aquí las instrucciones de configuración de la WiFi. También puede conectar un cable Ethernet."
+
+#: app/templates/splash-page.html
+msgid "Ready to manage"
+msgstr "Lista para gestionar"
+
+#: app/templates/splash-page.html
+msgid "Open this on your phone or laptop"
+msgstr "Abra esto en su teléfono o portátil"
+
+#: app/templates/splash-page.html
+msgid "Point a browser at one of the addresses below, or scan the QR code."
+msgstr "Abra en un navegador una de las direcciones siguientes o escanee el código QR."
+
+#: app/templates/splash-page.html
+msgid "Scan to manage"
+msgstr "Escanear para gestionar"
+
+#: app/templates/system_info.html
+msgid "Live diagnostics for this player. Refresh the page to update."
+msgstr "Diagnóstico en tiempo real de este reproductor. Recargue la página para actualizarlo."
+
+#: app/templates/system_info.html
+msgid "Live diagnostics"
+msgstr "Diagnóstico en tiempo real"
+
+#: app/templates/system_info.html
+msgid "CPU load, memory and storage updated each refresh."
+msgstr "Carga de la CPU, memoria y almacenamiento, actualizados en cada recarga."
+
+#: app/templates/system_info.html
+msgid "Load Average"
+msgstr "Carga media"
+
+#: app/templates/system_info.html
+msgid "Trending up"
+msgstr "En aumento"
+
+#: app/templates/system_info.html
+msgid "Cooling off"
+msgstr "En descenso"
+
+#: app/templates/system_info.html
+msgid "Steady"
+msgstr "Estable"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(counter)s CPU · saturation at %(counter)s.0"
+msgid_plural "%(counter)s CPUs · saturation at %(counter)s.0"
+msgstr[0] "%(counter)s CPU · saturación en %(counter)s.0"
+msgstr[1] "%(counter)s CPU · saturación en %(counter)s.0"
+msgstr[2] "%(counter)s CPU · saturación en %(counter)s.0"
+
+#: app/templates/system_info.html
+msgid "Memory"
+msgstr "Memoria"
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Memory: %(used)s MiB used, %(cache)s MiB cache, %(free)s MiB free of "
+"%(total)s MiB total"
+msgstr "Memoria: %(used)s MiB en uso, %(cache)s MiB de caché, %(free)s MiB libres de %(total)s MiB en total"
+
+#: app/templates/system_info.html
+msgid "MiB total"
+msgstr "MiB en total"
+
+#: app/templates/system_info.html
+msgctxt "memory or disk space"
+msgid "Used"
+msgstr "En uso"
+
+#: app/templates/system_info.html
+msgid "Buffers / cache"
+msgstr "Búferes / caché"
+
+#: app/templates/system_info.html
+msgctxt "memory or disk space"
+msgid "Free"
+msgstr "Libre"
+
+#: app/templates/system_info.html
+msgid "Available"
+msgstr "Disponible"
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"<strong>Low-RAM mode:</strong> Chromium low-memory profile for web pages, "
+"1080p upload cap on video. Engages below %(threshold)s MiB MemTotal."
+msgstr "<strong>Modo de poca RAM:</strong> perfil de poca memoria de Chromium para las páginas web y límite de 1080p para los vídeos subidos. Se activa por debajo de %(threshold)s MiB de MemTotal."
+
+#: app/templates/system_info.html
+msgid "Uptime"
+msgstr "Tiempo de actividad"
+
+#: app/templates/system_info.html
+msgid "Device time"
+msgstr "Hora del dispositivo"
+
+#: app/templates/system_info.html
+msgid "Disk"
+msgstr "Disco"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Disk: %(used)s used of %(total)s total (%(pct)s%%)"
+msgstr "Disco: %(used)s en uso de %(total)s en total (%(pct)s%%)"
+
+#: app/templates/system_info.html
+msgctxt "disk size"
+msgid "total"
+msgstr "total"
+
+#: app/templates/system_info.html
+msgid "Memory card"
+msgstr "Tarjeta de memoria"
+
+#: app/templates/system_info.html
+msgid "Built-in storage"
+msgstr "Memoria integrada"
+
+#: app/templates/system_info.html
+msgid "Storage health"
+msgstr "Estado del almacenamiento"
+
+#: app/templates/system_info.html
+msgid "Not checked"
+msgstr "No comprobado"
+
+#: app/templates/system_info.html
+msgid ""
+"Anthias couldn't work out which storage it's running from, so storage "
+"problems can't be detected here."
+msgstr "Anthias no ha podido determinar desde qué almacenamiento se está ejecutando, por lo que aquí no se pueden detectar problemas de almacenamiento."
+
+#: app/templates/system_info.html
+msgid "Failing"
+msgstr "Con fallos"
+
+#: app/templates/system_info.html
+msgid "Switched to read-only, so nothing you change is being saved."
+msgstr "Ha pasado a modo de solo lectura, por lo que no se guarda nada de lo que cambie."
+
+#. Translators: when is a relative time, e.g. "5 minutes ago"
+#: app/templates/system_info.html
+#, python-format
+msgid "A test write failed %(when)s."
+msgstr "Una escritura de prueba falló %(when)s."
+
+#: app/templates/system_info.html
+msgid "A test write failed."
+msgstr "Una escritura de prueba falló."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error since this player last restarted."
+msgid_plural "%(errors)s storage errors since this player last restarted."
+msgstr[0] "%(errors)s error de almacenamiento desde el último reinicio de este reproductor."
+msgstr[1] "%(errors)s errores de almacenamiento desde el último reinicio de este reproductor."
+msgstr[2] "%(errors)s errores de almacenamiento desde el último reinicio de este reproductor."
+
+#: app/templates/system_info.html
+msgid "A storage error since this player last restarted."
+msgstr "Un error de almacenamiento desde el último reinicio de este reproductor."
+
+#: app/templates/system_info.html
+msgid "Replace it and see the warning at the top of the page."
+msgstr "Sustitúyalo y consulte la advertencia de la parte superior de la página."
+
+#: app/templates/system_info.html
+msgid "Out of space"
+msgstr "Sin espacio"
+
+#: app/templates/system_info.html
+msgid ""
+"Writes are failing because the drive is full. Remove content you no longer "
+"need from the Schedule page."
+msgstr "Las escrituras fallan porque la unidad está llena. Elimine el contenido que ya no necesite desde la página Programación."
+
+#: app/templates/system_info.html
+msgid "Bad blocks"
+msgstr "Bloques defectuosos"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(blocks)s block gone bad."
+msgid_plural "%(blocks)s blocks gone bad."
+msgstr[0] "%(blocks)s bloque defectuoso."
+msgstr[1] "%(blocks)s bloques defectuosos."
+msgstr[2] "%(blocks)s bloques defectuosos."
+
+#: app/templates/system_info.html
+msgid ""
+"Saving still works, but they don't heal and they usually keep appearing. "
+"Plan a replacement."
+msgstr "Todavía se puede guardar, pero no se reparan y suelen seguir apareciendo. Planifique una sustitución."
+
+#: app/templates/system_info.html
+msgid "Wearing out"
+msgstr "Desgastándose"
+
+#: app/templates/system_info.html
+msgid "The drive reports it is near the end of its rated write life."
+msgstr "La unidad indica que está cerca del final de su vida útil de escritura nominal."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(pct)s%% of the rated write life used."
+msgstr "%(pct)s%% de la vida útil de escritura nominal consumida."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Up to %(pct)s%% of the rated write life used."
+msgstr "Hasta el %(pct)s%% de la vida útil de escritura nominal consumida."
+
+#: app/templates/system_info.html
+msgid "Working normally today; plan a replacement."
+msgstr "Hoy funciona con normalidad; planifique una sustitución."
+
+#: app/templates/system_info.html
+msgid "Errors recorded"
+msgstr "Errores registrados"
+
+#. Translators: last_error is a relative time, e.g. "2 days ago"
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error recorded, most recently %(last_error)s."
+msgid_plural ""
+"%(errors)s storage errors recorded, most recently %(last_error)s."
+msgstr[0] "%(errors)s error de almacenamiento registrado, el más reciente %(last_error)s."
+msgstr[1] "%(errors)s errores de almacenamiento registrados, el más reciente %(last_error)s."
+msgstr[2] "%(errors)s errores de almacenamiento registrados, el más reciente %(last_error)s."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(errors)s storage error recorded."
+msgid_plural "%(errors)s storage errors recorded."
+msgstr[0] "%(errors)s error de almacenamiento registrado."
+msgstr[1] "%(errors)s errores de almacenamiento registrados."
+msgstr[2] "%(errors)s errores de almacenamiento registrados."
+
+#: app/templates/system_info.html
+msgid "Saving works right now, but these don't happen on healthy storage."
+msgstr "Ahora mismo se puede guardar, pero esto no ocurre en un almacenamiento en buen estado."
+
+#: app/templates/system_info.html
+msgctxt "health status"
+msgid "OK"
+msgstr "Correcto"
+
+#: app/templates/system_info.html
+msgid "No storage errors recorded, and the last write test passed."
+msgstr "No hay errores de almacenamiento registrados y la última prueba de escritura fue correcta."
+
+#: app/templates/system_info.html
+msgid "No storage errors recorded."
+msgstr "No hay errores de almacenamiento registrados."
+
+#: app/templates/system_info.html
+msgid "This filesystem keeps no error counter, and the last write test passed."
+msgstr "Este sistema de archivos no lleva un contador de errores y la última prueba de escritura fue correcta."
+
+#: app/templates/system_info.html
+msgid "This filesystem keeps no error counter."
+msgstr "Este sistema de archivos no lleva un contador de errores."
+
+#: app/templates/system_info.html
+msgid "Device"
+msgstr "Dispositivo"
+
+#: app/templates/system_info.html
+msgid "Vendor id"
+msgstr "ID del fabricante"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(vendor_id)s (unlisted)"
+msgstr "%(vendor_id)s (no listado)"
+
+#: app/templates/system_info.html
+msgid "Filesystem"
+msgstr "Sistema de archivos"
+
+#. Translators: e.g. "ext4 on /dev/mmcblk0p2"
+#: app/templates/system_info.html
+#, python-format
+msgid "%(fstype)s on %(device)s"
+msgstr "%(fstype)s en %(device)s"
+
+#: app/templates/system_info.html
+msgid "ext4 errors"
+msgstr "Errores de ext4"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "last in %(function)s"
+msgstr "último en %(function)s"
+
+#: app/templates/system_info.html
+msgid "Written"
+msgstr "Escrito"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(written)s lifetime"
+msgstr "%(written)s en total"
+
+#: app/templates/system_info.html
+msgid "Write test"
+msgstr "Prueba de escritura"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "passed"
+msgstr "superada"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "failed"
+msgstr "fallida"
+
+#: app/templates/system_info.html
+msgctxt "test result"
+msgid "not run"
+msgstr "no realizada"
+
+#: app/templates/system_info.html
+msgctxt "SMART test result"
+msgid "FAILED"
+msgstr "FALLIDA"
+
+#: app/templates/system_info.html
+msgctxt "SMART test result"
+msgid "unavailable"
+msgstr "no disponible"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s reallocated"
+msgstr "%(n)s reasignados"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s pending"
+msgstr "%(n)s pendientes"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(n)s media errors"
+msgstr "%(n)s errores de soporte"
+
+#: app/templates/system_info.html
+msgid "Wear"
+msgstr "Desgaste"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(pct)s%% of rated life"
+msgstr "%(pct)s%% de la vida útil nominal"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "up to %(pct)s%% of rated life (approximate)"
+msgstr "hasta el %(pct)s%% de la vida útil nominal (aproximado)"
+
+#: app/templates/system_info.html
+msgid ""
+"The error count lives in the filesystem superblock and survives reboots, so "
+"it is cleared only by a repair or a reformat."
+msgstr "El recuento de errores se guarda en el superbloque del sistema de archivos y se conserva tras los reinicios, por lo que solo se borra con una reparación o un formateo."
+
+#: app/templates/system_info.html
+msgid "Display &amp; hardware"
+msgstr "Pantalla y hardware"
+
+#: app/templates/system_info.html
+msgid "What this player is rendering to and what it's running on."
+msgstr "En qué muestra la imagen este reproductor y en qué se ejecuta."
+
+#: app/templates/system_info.html
+msgid "Device model"
+msgstr "Modelo del dispositivo"
+
+#: app/templates/system_info.html
+msgid "Resolution"
+msgstr "Resolución"
+
+#: app/templates/system_info.html
+msgid "Reported by viewer"
+msgstr "Notificada por el visor"
+
+#: app/templates/system_info.html
+msgid "Configured (no viewer report yet)"
+msgstr "Configurada (aún sin informe del visor)"
+
+#: app/templates/system_info.html
+msgid "Display Power"
+msgstr "Encendido de la pantalla"
+
+#: app/templates/system_info.html
+msgctxt "display power state unknown"
+msgid "None"
+msgstr "Ninguno"
+
+#: app/templates/system_info.html
+msgid "Power supply"
+msgstr "Fuente de alimentación"
+
+#: app/templates/system_info.html
+msgid "Not monitored"
+msgstr "Sin supervisión"
+
+#: app/templates/system_info.html
+msgid ""
+"This device has no power sensor Anthias can read, so power problems can't be "
+"detected here."
+msgstr "Este dispositivo no tiene ningún sensor de alimentación que Anthias pueda leer, por lo que aquí no se pueden detectar problemas de alimentación."
+
+#: app/templates/system_info.html
+msgid "Not enough power"
+msgstr "Alimentación insuficiente"
+
+#: app/templates/system_info.html
+msgid "Happening right now."
+msgstr "Está ocurriendo ahora mismo."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "First seen %(first_seen)s."
+msgstr "Detectado por primera vez %(first_seen)s."
+
+#: app/templates/system_info.html
+msgid ""
+"Fit the official Raspberry Pi power supply for this model. See the warning "
+"at the top of the page."
+msgstr "Use la fuente de alimentación oficial de Raspberry Pi para este modelo. Consulte la advertencia de la parte superior de la página."
+
+#: app/templates/system_info.html
+msgid "Dropped earlier"
+msgstr "Caídas anteriores"
+
+#. Translators: last_seen is a relative time, e.g. "3 minutes ago"
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Power dropped too low %(times)s time since the last restart, most recently "
+"%(last_seen)s."
+msgid_plural ""
+"Power dropped too low %(times)s times since the last restart, most recently "
+"%(last_seen)s."
+msgstr[0] "La alimentación bajó demasiado %(times)s vez desde el último reinicio, la más reciente %(last_seen)s."
+msgstr[1] "La alimentación bajó demasiado %(times)s veces desde el último reinicio, la más reciente %(last_seen)s."
+msgstr[2] "La alimentación bajó demasiado %(times)s veces desde el último reinicio, la más reciente %(last_seen)s."
+
+#: app/templates/system_info.html
+#, python-format
+msgid "Power dropped too low %(times)s time since the last restart."
+msgid_plural "Power dropped too low %(times)s times since the last restart."
+msgstr[0] "La alimentación bajó demasiado %(times)s vez desde el último reinicio."
+msgstr[1] "La alimentación bajó demasiado %(times)s veces desde el último reinicio."
+msgstr[2] "La alimentación bajó demasiado %(times)s veces desde el último reinicio."
+
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Power dropped too low once since the last restart, most recently "
+"%(last_seen)s."
+msgstr "La alimentación bajó demasiado una vez desde el último reinicio, la más reciente %(last_seen)s."
+
+#: app/templates/system_info.html
+msgid "Power dropped too low once since the last restart."
+msgstr "La alimentación bajó demasiado una vez desde el último reinicio."
+
+#: app/templates/system_info.html
+msgid "It's steady now."
+msgstr "Ahora es estable."
+
+#: app/templates/system_info.html
+msgid "No power problems since this player last restarted."
+msgstr "No ha habido problemas de alimentación desde el último reinicio de este reproductor."
+
+#: app/templates/system_info.html
+msgid "Sensor"
+msgstr "Sensor"
+
+#: app/templates/system_info.html
+msgid "Polled"
+msgstr "Sondeo"
+
+#: app/templates/system_info.html
+msgid "every 2 s by the firmware"
+msgstr "cada 2 s por el firmware"
+
+#: app/templates/system_info.html
+msgid "Dips"
+msgstr "Caídas"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "%(count)s since restart"
+msgstr "%(count)s desde el reinicio"
+
+#: app/templates/system_info.html
+#, python-format
+msgid "first %(first_seen)s"
+msgstr "la primera %(first_seen)s"
+
+#: app/templates/system_info.html
+msgid "Most recent"
+msgstr "La más reciente"
+
+#: app/templates/system_info.html
+msgid ""
+"The count resets when the device restarts, because the kernel keeps no "
+"record of it across a reboot."
+msgstr "El recuento se reinicia cuando el dispositivo se reinicia, porque el kernel no guarda ningún registro de él entre reinicios."
+
+#: app/templates/system_info.html
+msgid "Display health"
+msgstr "Estado de la pantalla"
+
+#: app/templates/system_info.html
+msgid "Reported by the Sharp/NEC display itself, refreshed every five minutes."
+msgstr "Notificado por la propia pantalla Sharp/NEC; se actualiza cada cinco minutos."
+
+#: app/templates/system_info.html
+msgid "Reported by the Sharp/NEC display itself."
+msgstr "Notificado por la propia pantalla Sharp/NEC."
+
+#. Translators: keep the <span> and <i> markup exactly as is; only translate the words
+#: app/templates/system_info.html
+#, python-format
+msgid ""
+"Temperature: <span class=\"app-badge app-badge--success\" data-health-"
+"state=\"ok\"><i class=\"ti ti-circle-check\" aria-hidden=\"true\"></i>OK</"
+"span> below %(warn)s °C, <span class=\"app-badge app-badge--warning\" data-"
+"health-state=\"warn\"><i class=\"ti ti-alert-triangle\" aria-"
+"hidden=\"true\"></i>Warning</span> from %(warn)s °C, <span class=\"app-badge "
+"app-badge--danger\" data-health-state=\"fail\"><i class=\"ti ti-alert-"
+"octagon\" aria-hidden=\"true\"></i>Failure</span> from %(fail)s °C."
+msgstr "Temperatura: <span class=\"app-badge app-badge--success\" data-health-state=\"ok\"><i class=\"ti ti-circle-check\" aria-hidden=\"true\"></i>Correcta</span> por debajo de %(warn)s °C, <span class=\"app-badge app-badge--warning\" data-health-state=\"warn\"><i class=\"ti ti-alert-triangle\" aria-hidden=\"true\"></i>Advertencia</span> a partir de %(warn)s °C, <span class=\"app-badge app-badge--danger\" data-health-state=\"fail\"><i class=\"ti ti-alert-octagon\" aria-hidden=\"true\"></i>Fallo</span> a partir de %(fail)s °C."
+
+#: app/templates/system_info.html
+msgid ""
+"A fault the display reports itself (temperature, fan or other) overrides the "
+"readings."
+msgstr "Un fallo que notifica la propia pantalla (temperatura, ventilador u otro) prevalece sobre las lecturas."
+
+#: app/templates/system_info.html
+msgid "No report from the display."
+msgstr "No hay informe de la pantalla."
+
+#: app/templates/system_info.html
+msgid "Waiting for the first report from the display."
+msgstr "Esperando el primer informe de la pantalla."
+
+#: app/templates/system_info.html
+msgid "Identity"
+msgstr "Identidad"
+
+#: app/templates/system_info.html
+msgid "Anthias build and host network identifiers."
+msgstr "Compilación de Anthias e identificadores de red del equipo."
+
+#: app/templates/system_info.html
+msgid "Anthias version"
+msgstr "Versión de Anthias"
+
+#: app/templates/system_info.html
+msgid "A newer release is available"
+msgstr "Hay una versión más reciente disponible"
+
+#: app/templates/system_info.html
+msgid "Update available"
+msgstr "Actualización disponible"
+
+#: app/templates/system_info.html
+msgid "MAC address"
+msgstr "Dirección MAC"
+
+#: app/templatetags/asset_filters.py
+msgid "Everyday"
+msgstr "Todos los días"
+
+#: app/templatetags/asset_filters.py
+msgid "No window"
+msgstr "Sin periodo"
+
+#. Translators: a Django date format (docs.djangoproject.com
+#. /en/stable/ref/templates/builtins/#date) for a day in the
+#. current year, e.g. "June 2nd". Escape literal letters with \.
+#: app/templatetags/asset_filters.py
+msgctxt "date format"
+msgid "F jS"
+msgstr "j \\d\\e F"
+
+#. Translators: like "F jS", with the year: "June 2nd, 2027".
+#: app/templatetags/asset_filters.py
+msgctxt "date format"
+msgid "F jS, Y"
+msgstr "j \\d\\e F \\d\\e Y"
+
+#: app/templatetags/asset_filters.py
+msgid "Starts soon"
+msgstr "Empieza pronto"
+
+#. Translators: %(when)s is e.g. "in 3 days".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Starts %(when)s"
+msgstr "Empieza %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "Just ended"
+msgstr "Acaba de terminar"
+
+#. Translators: %(when)s is e.g. "2 days ago".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Ended %(when)s"
+msgstr "Terminó %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "Scheduled · off-window now"
+msgstr "Programado · fuera del periodo ahora"
+
+#: app/templatetags/asset_filters.py
+msgid "Live · open-ended"
+msgstr "Activo · sin fecha de fin"
+
+#. Translators: %(when)s is e.g. "in 3 days".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "Live · ends %(when)s"
+msgstr "Activo · termina %(when)s"
+
+#: app/templatetags/asset_filters.py
+msgid "now"
+msgstr "ahora"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d day"
+msgid_plural "%(count)d days"
+msgstr[0] "%(count)d día"
+msgstr[1] "%(count)d días"
+msgstr[2] "%(count)d días"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d month"
+msgid_plural "%(count)d months"
+msgstr[0] "%(count)d mes"
+msgstr[1] "%(count)d meses"
+msgstr[2] "%(count)d meses"
+
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(count)d year"
+msgid_plural "%(count)d years"
+msgstr[0] "%(count)d año"
+msgstr[1] "%(count)d años"
+msgstr[2] "%(count)d años"
+
+#. Translators: %(time)s is e.g. "3 days" or "5h".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "in %(time)s"
+msgstr "en %(time)s"
+
+#. Translators: %(time)s is e.g. "3 days" or "5h".
+#: app/templatetags/asset_filters.py
+#, python-format
+msgid "%(time)s ago"
+msgstr "hace %(time)s"
+
+#: app/views.py
+msgid "Malformed upload id. Please try again."
+msgstr "Identificador de subida no válido. Inténtelo de nuevo."
+
+#: app/views.py
+msgid "Malformed upload range. Please try again."
+msgstr "Rango de subida no válido. Inténtelo de nuevo."
+
+#: app/views.py
+msgid "Cannot upload an empty file in chunks. Please try again."
+msgstr "No se puede subir un archivo vacío por fragmentos. Inténtelo de nuevo."
+
+#: app/views.py
+msgid "Invalid upload range. Please try again."
+msgstr "Rango de subida no válido. Inténtelo de nuevo."
+
+#: app/views.py
+msgid "Upload chunk did not match its range. Please try again."
+msgstr "El fragmento subido no coincide con su rango. Inténtelo de nuevo."
+
+#: app/views.py
+msgid ""
+"This upload could not be resumed. Check whether it already appears in the "
+"asset list before uploading it again."
+msgstr "No se pudo reanudar esta subida. Compruebe si ya aparece en la lista de contenidos antes de volver a subirla."
+
+#: app/views.py
+msgid "RTMP streams are not supported. Use an RTSP, HLS, or DASH URL instead."
+msgstr "No se admiten transmisiones RTMP. Use en su lugar una URL RTSP, HLS o DASH."
+
+#: app/views.py
+msgid "Invalid URL."
+msgstr "URL no válida."
+
+#: app/views.py
+msgid "Downloading YouTube video…"
+msgstr "Descargando vídeo de YouTube…"
+
+#: app/views.py
+msgid "Asset added"
+msgstr "Contenido añadido"
+
+#: app/views.py
+msgid "Could not add app — invalid app data."
+msgstr "No se pudo añadir la aplicación: los datos de la aplicación no son válidos."
+
+#: app/views.py
+msgid "That app is not from a recognised app store."
+msgstr "Esa aplicación no procede de una tienda de aplicaciones reconocida."
+
+#: app/views.py
+msgid "App added"
+msgstr "Aplicación añadida"
+
+#: app/views.py
+msgid "No file uploaded."
+msgstr "No se ha subido ningún archivo."
+
+#: app/views.py
+msgid "Invalid file type. Expected image or video."
+msgstr "Tipo de archivo no válido. Se esperaba una imagen o un vídeo."
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — reading metadata…"
+msgstr "%(name)s subido: leyendo metadatos…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — converting image…"
+msgstr "%(name)s subido: convirtiendo la imagen…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s"
+msgstr "%(name)s subido"
+
+#: app/views.py
+msgid "Could not read the start/end date — not saved"
+msgstr "No se pudo leer la fecha de inicio/de fin: no se ha guardado"
+
+#: app/views.py
+msgid "Could not read the play from/until times — not saved"
+msgstr "No se pudieron leer las horas de reproducción desde/hasta: no se ha guardado"
+
+#: app/views.py
+msgid "Set both play from and until times, or clear both — not saved"
+msgstr "Indique las horas de reproducción desde y hasta, o borre ambas: no se ha guardado"
+
+#: app/views.py
+msgid "That app URL is not from a recognised app store — not saved"
+msgstr "Esa URL de aplicación no procede de una tienda de aplicaciones reconocida: no se ha guardado"
+
+#: app/views.py
+msgid "Changes saved"
+msgstr "Cambios guardados"
+
+#: app/views.py
+msgid "Asset enabled"
+msgstr "Contenido activado"
+
+#: app/views.py
+msgid "Asset disabled"
+msgstr "Contenido desactivado"
+
+#: app/views.py
+msgid "Asset deleted"
+msgstr "Contenido eliminado"
+
+#: app/views.py
+msgid "Unknown bulk action"
+msgstr "Acción masiva desconocida"
+
+#: app/views.py
+msgid "No assets selected"
+msgstr "No hay contenidos seleccionados"
+
+#: app/views.py
+msgid "No matching assets to delete"
+msgstr "No hay contenidos coincidentes que eliminar"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset deleted"
+msgid_plural "%(count)d assets deleted"
+msgstr[0] "%(count)d contenido eliminado"
+msgstr[1] "%(count)d contenidos eliminados"
+msgstr[2] "%(count)d contenidos eliminados"
+
+#: app/views.py
+msgid "No matching assets selected"
+msgstr "No hay contenidos coincidentes seleccionados"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset enabled"
+msgid_plural "%(count)d assets enabled"
+msgstr[0] "%(count)d contenido activado"
+msgstr[1] "%(count)d contenidos activados"
+msgstr[2] "%(count)d contenidos activados"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset disabled"
+msgid_plural "%(count)d assets disabled"
+msgstr[0] "%(count)d contenido desactivado"
+msgstr[1] "%(count)d contenidos desactivados"
+msgstr[2] "%(count)d contenidos desactivados"
+
+#: app/views.py
+msgid "Nothing to change — pick a field to edit"
+msgstr "No hay nada que cambiar: elija un campo para editar"
+
+#: app/views.py
+msgid "Could not read the start/end date — nothing changed"
+msgstr "No se pudo leer la fecha de inicio/de fin: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Enter a duration — nothing changed"
+msgstr "Introduzca una duración: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Duration must be a number — nothing changed"
+msgstr "La duración debe ser un número: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Duration must be zero or more — nothing changed"
+msgstr "La duración debe ser cero o más: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Could not read the play from/until times — nothing changed"
+msgstr "No se pudieron leer las horas de reproducción desde/hasta: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Set both play from and until times, or clear both — nothing changed"
+msgstr "Indique las horas de reproducción desde y hasta, o borre ambas: no se ha cambiado nada"
+
+#: app/views.py
+msgid "Duration applies to images and web pages only — nothing changed"
+msgstr "La duración solo se aplica a imágenes y páginas web: no se ha cambiado nada"
+
+#: app/views.py
+#, python-format
+msgid "%(count)d asset updated"
+msgid_plural "%(count)d assets updated"
+msgstr[0] "%(count)d contenido actualizado"
+msgstr[1] "%(count)d contenidos actualizados"
+msgstr[2] "%(count)d contenidos actualizados"
+
+#: app/views.py
+#, python-format
+msgid "Ignored invalid display schedule time: %(time)s"
+msgstr "Se ha ignorado una hora no válida en la programación de la pantalla: %(time)s"
+
+#: app/views.py lib/web_certificate.py
+msgid "The certificate file is too large."
+msgstr "El archivo del certificado es demasiado grande."
+
+#: app/views.py lib/web_certificate.py
+msgid "The private key file is too large."
+msgstr "El archivo de la clave privada es demasiado grande."
+
+#: app/views.py lib/web_certificate.py
+msgid "The chain file is too large."
+msgstr "El archivo de la cadena es demasiado grande."
+
+#: app/views.py
+msgid "Choose both a certificate and its private key."
+msgstr "Elija un certificado y su clave privada."
+
+#: app/views.py
+msgid "The web server rejected this certificate; nothing was changed."
+msgstr "El servidor web ha rechazado este certificado; no se ha cambiado nada."
+
+#: app/views.py
+msgid "The web server is not reachable right now; nothing was changed."
+msgstr "El servidor web no está accesible en este momento; no se ha cambiado nada."
+
+#: app/views.py
+#, python-format
+msgid ""
+"Certificate for %(name)s installed. It expires on %(date)s. Reload the page "
+"to see it."
+msgstr "Se ha instalado el certificado para %(name)s. Caduca el %(date)s. Recargue la página para verlo."
+
+#: app/views.py
+msgid "Could not switch back to the default certificate; nothing was changed."
+msgstr "No se pudo volver al certificado predeterminado; no se ha cambiado nada."
+
+#: app/views.py
+msgid "Switched back to the screen's own certificate."
+msgstr "Se ha vuelto al certificado propio de la pantalla."
+
+#: app/views.py
+msgid "That token was already revoked."
+msgstr "Ese token ya estaba revocado."
+
+#: app/views.py
+msgid ""
+"Turn on authentication first: a controller holds access to every screen it "
+"manages."
+msgstr "Active primero la autenticación: un controlador tiene acceso a todas las pantallas que gestiona."
+
+#: app/views.py
+msgid ""
+"This screen is managed by (or waiting to join) a controller, so it cannot be "
+"one. Leave management first."
+msgstr "Esta pantalla está gestionada por un controlador (o esperando unirse a uno), por lo que no puede ser controlador. Abandone primero la gestión."
+
+#: app/views.py
+msgid "This screen is now a controller. Add screens from here."
+msgstr "Esta pantalla es ahora un controlador. Añada pantallas desde aquí."
+
+#: app/views.py
+msgid "This screen left management. Its web interface is back."
+msgstr "Esta pantalla ha abandonado la gestión. Su interfaz web vuelve a estar disponible."
+
+#: app/views.py
+#, python-format
+msgid "Unknown or unavailable timezone: %(timezone)s."
+msgstr "Zona horaria desconocida o no disponible: %(timezone)s."
+
+#: app/views.py
+msgid "Controller mode was turned off: it needs authentication."
+msgstr "Se ha desactivado el modo controlador: necesita la autenticación."
+
+#: app/views.py
+msgid "Settings were successfully saved."
+msgstr "La configuración se ha guardado correctamente."
+
+#: app/views.py
+msgid "Failed to save settings."
+msgstr "No se pudo guardar la configuración."
+
+#: app/views.py
+msgid ""
+"Backup not created: turn on authentication before exporting the device keys."
+msgstr "No se ha creado la copia de seguridad: active la autenticación antes de exportar las claves del dispositivo."
+
+#: app/views.py
+msgid "Backup not created: the current password is incorrect."
+msgstr "No se ha creado la copia de seguridad: la contraseña actual es incorrecta."
+
+#: app/views.py
+#, python-format
+msgid "Backup not created: %(reason)s"
+msgstr "No se ha creado la copia de seguridad: %(reason)s"
+
+#: app/views.py
+msgid "Recovery successful, including this device's keys."
+msgstr "Restauración correcta, incluidas las claves de este dispositivo."
+
+#: app/views.py
+msgid ""
+"Recovery successful. The backup also holds device keys, which were not "
+"restored: upload it again with its keys password to restore them."
+msgstr "Restauración correcta. La copia de seguridad también contiene claves del dispositivo, que no se han restaurado: vuelva a subirla con la contraseña de las claves para restaurarlas."
+
+#: app/views.py
+msgid "Recovery successful."
+msgstr "Restauración correcta."
+
+#: app/views.py
+msgid "No backup file uploaded."
+msgstr "No se ha subido ningún archivo de copia de seguridad."
+
+#: app/views.py
+msgid "Incorrect file extension."
+msgstr "Extensión de archivo incorrecta."
+
+#: app/views.py
+#, python-format
+msgid "Nothing was restored: %(reason)s"
+msgstr "No se ha restaurado nada: %(reason)s"
+
+#: app/views.py
+msgid "Invalid backup archive."
+msgstr "Archivo de copia de seguridad no válido."
+
+#: app/views.py
+msgid "Reboot has started successfully."
+msgstr "El reinicio se ha iniciado correctamente."
+
+#: app/views.py
+msgid ""
+"Device shutdown has started successfully. Soon you will be able to unplug "
+"the power from your Raspberry Pi."
+msgstr "El apagado del dispositivo se ha iniciado correctamente. En breve podrá desconectar la alimentación de su Raspberry Pi."
+
+#: app/views.py
+msgid "Display control settings were saved."
+msgstr "Se ha guardado la configuración del control de la pantalla."
+
+#: app/views.py
+msgid "Invalid display state."
+msgstr "Estado de la pantalla no válido."
+
+#: app/views.py
+msgid "Invalid action."
+msgstr "Acción no válida."
+
+#: app/views.py
+msgid "Invalid username or password"
+msgstr "Nombre de usuario o contraseña no válidos"
+
+#: controller/service.py
+msgid "Display on"
+msgstr "Encender pantalla"
+
+#: controller/service.py
+msgid "Display off"
+msgstr "Apagar pantalla"
+
+#: controller/service.py
+msgid "Reboot"
+msgstr "Reiniciar"
+
+#: controller/templates/controller/_activity.html
+msgid "Activity"
+msgstr "Actividad"
+
+#: controller/templates/controller/_activity.html
+#, python-format
+msgid "Latest %(count)s"
+msgstr "Últimos %(count)s"
+
+#: controller/templates/controller/_activity.html
+#, python-format
+msgid "by %(actor)s"
+msgstr "por %(actor)s"
+
+#: controller/templates/controller/_activity.html
+msgid "Nothing yet. Joins, approvals, publishes and commands show up here."
+msgstr "Todavía no hay nada. Aquí aparecen las uniones, aprobaciones, publicaciones y comandos."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Waiting for approval"
+msgstr "Pendiente de aprobación"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(counter)s waiting"
+msgid_plural "%(counter)s waiting"
+msgstr[0] "%(counter)s pendiente"
+msgstr[1] "%(counter)s pendientes"
+msgstr[2] "%(counter)s pendientes"
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"Check that the code matches the one shown on the screen before you approve "
+"it. Requests expire after 24 hours."
+msgstr "Compruebe que el código coincide con el que se muestra en la pantalla antes de aprobarla. Las solicitudes caducan al cabo de 24 horas."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Screen"
+msgstr "Pantalla"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Check code"
+msgstr "Código de comprobación"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "column heading: when the join request was made"
+msgid "Asked"
+msgstr "Solicitada"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Approve"
+msgstr "Aprobar"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Reject the request from %(name)s?"
+msgstr "¿Rechazar la solicitud de %(name)s?"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Reject"
+msgstr "Rechazar"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Add your first screen"
+msgstr "Añada su primera pantalla"
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"On the screen, open <strong>Settings</strong> and turn on "
+"<strong>Authentication</strong>."
+msgstr "En la pantalla, abra <strong>Configuración</strong> y active <strong>Autenticación</strong>."
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"Under <strong>Multi-screen management</strong>, paste the <a href=\"#join-"
+"information\">join information</a> below and click <strong>Join controller</"
+"strong>."
+msgstr "En <strong>Gestión multipantalla</strong>, pegue la <a href=\"#join-information\">información de unión</a> que aparece a continuación y haga clic en <strong>Unirse al controlador</strong>."
+
+#: controller/templates/controller/_screens_table.html
+msgid ""
+"It shows up here. Check that its code matches the one on the screen, then "
+"approve it."
+msgstr "Aparecerá aquí. Compruebe que su código coincide con el de la pantalla y apruébela."
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(online_count)s of %(node_count)s online"
+msgstr "%(online_count)s de %(node_count)s en línea"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "%(counter)s needs attention"
+msgid_plural "%(counter)s need attention"
+msgstr[0] "%(counter)s requiere atención"
+msgstr[1] "%(counter)s requieren atención"
+msgstr[2] "%(counter)s requieren atención"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Last publish"
+msgstr "Última publicación"
+
+#: controller/templates/controller/_screens_table.html
+msgid "This screen"
+msgstr "Esta pantalla"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Controller · the source of every publish"
+msgstr "Controlador · el origen de todas las publicaciones"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Online"
+msgstr "En línea"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "badge: this screen is the publish source"
+msgid "Source"
+msgstr "Origen"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Actions for this screen"
+msgstr "Acciones para esta pantalla"
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "menu button"
+msgid "More"
+msgstr "Más"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Reboot this screen (the controller)?"
+msgstr "¿Reiniciar esta pantalla (el controlador)?"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Certificate %(fingerprint)s…"
+msgstr "Certificado %(fingerprint)s…"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Last seen %(when)s"
+msgstr "Vista por última vez %(when)s"
+
+#: controller/templates/controller/_screens_table.html
+msgid "Never connected"
+msgstr "Nunca se ha conectado"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid ""
+"Publish to %(name)s? Its playlist is replaced with this screen's, and assets "
+"added directly on it are removed."
+msgstr "¿Publicar en %(name)s? Su lista de reproducción se sustituye por la de esta pantalla y se eliminan los contenidos añadidos directamente en ella."
+
+#: controller/templates/controller/_screens_table.html
+msgctxt "button"
+msgid "Publish"
+msgstr "Publicar"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "More actions for %(name)s"
+msgstr "Más acciones para %(name)s"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid "Reboot %(name)s?"
+msgstr "¿Reiniciar %(name)s?"
+
+#: controller/templates/controller/_screens_table.html
+#, python-format
+msgid ""
+"Remove %(name)s? Its access is revoked and it keeps playing what it has."
+msgstr "¿Quitar %(name)s? Se revoca su acceso y sigue reproduciendo lo que tiene."
+
+#: controller/templates/controller/_screens_table.html
+msgid "Remove"
+msgstr "Quitar"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Manage other Anthias screens from this one. Publishing makes every screen "
+"play this screen's schedule."
+msgstr "Gestione otras pantallas Anthias desde esta. Al publicar, todas las pantallas reproducen la programación de esta pantalla."
+
+#: controller/templates/controller/screens.html
+msgid "Controller mode is off"
+msgstr "El modo controlador está desactivado"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Turn on authentication, then choose <strong>Make this a controller</strong> "
+"under <strong>Settings → Multi-screen management</strong>. A controller "
+"holds access to every screen it manages, so it must not be open to everyone "
+"on the network."
+msgstr "Active la autenticación y, a continuación, elija <strong>Convertir en controlador</strong> en <strong>Configuración → Gestión multipantalla</strong>. Un controlador tiene acceso a todas las pantallas que gestiona, por lo que no debe estar abierto a todo el mundo en la red."
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Choose <strong>Make this a controller</strong> under <strong>Settings → "
+"Multi-screen management</strong> to manage other screens from here."
+msgstr "Elija <strong>Convertir en controlador</strong> en <strong>Configuración → Gestión multipantalla</strong> para gestionar otras pantallas desde aquí."
+
+#: controller/templates/controller/screens.html
+msgid "Open settings"
+msgstr "Abrir la configuración"
+
+#: controller/templates/controller/screens.html
+msgid "This controller's certificate authority is unusable"
+msgstr "La autoridad de certificación de este controlador no se puede usar"
+
+#: controller/templates/controller/screens.html
+msgctxt "section heading"
+msgid "Publish"
+msgstr "Publicar"
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid ""
+"Makes every screen's playlist match this screen's %(counter)s asset, "
+"including schedules and order. Assets added directly on a managed screen are "
+"removed. Unchanged files are not uploaded again."
+msgid_plural ""
+"Makes every screen's playlist match this screen's %(counter)s assets, "
+"including schedules and order. Assets added directly on a managed screen are "
+"removed. Unchanged files are not uploaded again."
+msgstr[0] "Hace que la lista de reproducción de todas las pantallas coincida con el único contenido de esta pantalla, incluidas la programación y el orden. Se eliminan los contenidos añadidos directamente en una pantalla gestionada. Los archivos sin cambios no se vuelven a subir."
+msgstr[1] "Hace que la lista de reproducción de todas las pantallas coincida con los %(counter)s contenidos de esta pantalla, incluidas la programación y el orden. Se eliminan los contenidos añadidos directamente en una pantalla gestionada. Los archivos sin cambios no se vuelven a subir."
+msgstr[2] "Hace que la lista de reproducción de todas las pantallas coincida con los %(counter)s contenidos de esta pantalla, incluidas la programación y el orden. Se eliminan los contenidos añadidos directamente en una pantalla gestionada. Los archivos sin cambios no se vuelven a subir."
+
+#. Translators: %(skipped)s is a comma-separated list of asset names.
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Not included right now: %(skipped)s."
+msgstr "No incluidos por ahora: %(skipped)s."
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Publish to all %(counter)s screen?"
+msgid_plural "Publish to all %(counter)s screens?"
+msgstr[0] "¿Publicar en %(counter)s pantalla?"
+msgstr[1] "¿Publicar en las %(counter)s pantallas?"
+msgstr[2] "¿Publicar en las %(counter)s pantallas?"
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid ""
+"Their playlists are replaced with this screen's %(counter)s asset, and "
+"assets added directly on them are removed."
+msgid_plural ""
+"Their playlists are replaced with this screen's %(counter)s assets, and "
+"assets added directly on them are removed."
+msgstr[0] "Sus listas de reproducción se sustituyen por el único contenido de esta pantalla y se eliminan los contenidos añadidos directamente en ellas."
+msgstr[1] "Sus listas de reproducción se sustituyen por los %(counter)s contenidos de esta pantalla y se eliminan los contenidos añadidos directamente en ellas."
+msgstr[2] "Sus listas de reproducción se sustituyen por los %(counter)s contenidos de esta pantalla y se eliminan los contenidos añadidos directamente en ellas."
+
+#: controller/templates/controller/screens.html
+msgid "Publish to all screens"
+msgstr "Publicar en todas las pantallas"
+
+#: controller/templates/controller/screens.html
+msgid "Control all screens"
+msgstr "Controlar todas las pantallas"
+
+#: controller/templates/controller/screens.html
+msgid "Check now"
+msgstr "Comprobar ahora"
+
+#: controller/templates/controller/screens.html
+msgid "Reboot every managed screen? This screen is not rebooted."
+msgstr "¿Reiniciar todas las pantallas gestionadas? Esta pantalla no se reinicia."
+
+#: controller/templates/controller/screens.html
+msgid "Reboot all"
+msgstr "Reiniciar todas"
+
+#: controller/templates/controller/screens.html
+msgid "Join information"
+msgstr "Información de unión"
+
+#: controller/templates/controller/screens.html
+msgid ""
+"To add a screen, paste this into the screen's <strong>Settings → Multi-"
+"screen management</strong>. You can reuse it for any number of screens until "
+"it expires an hour after it was created (reload this page for new join "
+"information); each one still needs your approval here."
+msgstr "Para añadir una pantalla, pegue esto en <strong>Configuración → Gestión multipantalla</strong> de la pantalla. Puede reutilizarlo para tantas pantallas como quiera hasta que caduque, una hora después de crearse (recargue esta página para obtener información de unión nueva); cada una necesita igualmente su aprobación aquí."
+
+#: controller/templates/controller/screens.html
+#, python-format
+msgid "Valid until %(time)s (%(left)s left)."
+msgstr "Válida hasta las %(time)s (quedan %(left)s)."
+
+#: controller/templates/controller/screens.html
+msgid ""
+"Create new join information? The current one stops working for screens that "
+"have not joined yet."
+msgstr "¿Crear información de unión nueva? La actual dejará de funcionar para las pantallas que aún no se hayan unido."
+
+#: controller/templates/controller/screens.html
+msgid "Regenerate"
+msgstr "Regenerar"
+
+#: controller/views.py
+#, python-format
+msgid "Join information is not available yet. %(reason)s Check the server log."
+msgstr "La información de unión aún no está disponible. %(reason)s Consulte el registro del servidor."
+
+#: controller/views.py
+msgid "Controller mode is off."
+msgstr "El modo controlador está desactivado."
+
+#: controller/views.py
+msgid "There are no screens to publish to."
+msgstr "No hay pantallas en las que publicar."
+
+#: controller/views.py
+#, python-format
+msgid "Publishing to %(count)d screen. Progress shows in the table."
+msgid_plural "Publishing to %(count)d screens. Progress shows in the table."
+msgstr[0] "Publicando en %(count)d pantalla. El progreso se muestra en la tabla."
+msgstr[1] "Publicando en %(count)d pantallas. El progreso se muestra en la tabla."
+msgstr[2] "Publicando en %(count)d pantallas. El progreso se muestra en la tabla."
+
+#: controller/views.py
+msgid "Unknown command."
+msgstr "Comando desconocido."
+
+#: controller/views.py
+#, python-format
+msgid "This screen: %(result)s"
+msgstr "Esta pantalla: %(result)s"
+
+#: controller/views.py
+msgid "There are no screens to send that to."
+msgstr "No hay pantallas a las que enviar eso."
+
+#: controller/views.py
+#, python-format
+msgid "%(command)s: sent to %(count)d screen. Results are in the activity log."
+msgid_plural ""
+"%(command)s: sent to %(count)d screens. Results are in the activity log."
+msgstr[0] "%(command)s: enviado a %(count)d pantalla. Los resultados están en el registro de actividad."
+msgstr[1] "%(command)s: enviado a %(count)d pantallas. Los resultados están en el registro de actividad."
+msgstr[2] "%(command)s: enviado a %(count)d pantallas. Los resultados están en el registro de actividad."
+
+#: controller/views.py
+msgid "Checking every screen now."
+msgstr "Comprobando todas las pantallas ahora."
+
+#: controller/views.py
+#, python-format
+msgid "Could not remove %(name)s: %(reason)s"
+msgstr "No se pudo quitar %(name)s: %(reason)s"
+
+#: controller/views.py
+#, python-format
+msgid "Removed %(name)s: %(detail)s."
+msgstr "Se ha quitado %(name)s: %(detail)s."
+
+#: controller/views.py
+msgid ""
+"New join information created. Screens that already joined are not affected."
+msgstr "Se ha creado información de unión nueva. Las pantallas que ya se han unido no se ven afectadas."
+
+#: controller/views.py
+#, python-format
+msgid "Could not approve %(name)s: %(reason)s"
+msgstr "No se pudo aprobar %(name)s: %(reason)s"
+
+#: controller/views.py
+#, python-format
+msgid "%(name)s joined. You can publish to it now."
+msgstr "%(name)s se ha unido. Ya puede publicar en ella."
+
+#: controller/views.py
+#, python-format
+msgid "Rejected the request from %(name)s."
+msgstr "Se ha rechazado la solicitud de %(name)s."
+
+#: lib/api_tokens.py
+msgid ""
+"Turn on authentication before creating API tokens. While authentication is "
+"disabled the API is open to anyone on the network, so a token would not "
+"protect it."
+msgstr "Active la autenticación antes de crear tokens de API. Mientras la autenticación esté desactivada, la API está abierta a cualquiera en la red, por lo que un token no la protegería."
+
+#: lib/api_tokens.py
+msgid "Sign in to create API tokens."
+msgstr "Inicie sesión para crear tokens de API."
+
+#: lib/api_tokens.py
+msgid "Give the token a name."
+msgstr "Asigne un nombre al token."
+
+#: lib/api_tokens.py
+#, python-format
+msgid "Token names can be at most %(max)d characters."
+msgstr "Los nombres de los tokens pueden tener como máximo %(max)d caracteres."
+
+#: lib/backup_helper.py lib/identity_backup.py
+msgid "The device keys in this backup are unreadable."
+msgstr "Las claves del dispositivo de esta copia de seguridad no se pueden leer."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "The password must be at least %(min)d characters."
+msgstr "La contraseña debe tener al menos %(min)d caracteres."
+
+#: lib/identity_backup.py
+msgid "The two passwords do not match."
+msgstr "Las dos contraseñas no coinciden."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "Cannot read %(name)s: %(error)s"
+msgstr "No se puede leer %(name)s: %(error)s"
+
+#: lib/identity_backup.py
+msgid "Wrong password for the device keys in this backup."
+msgstr "Contraseña incorrecta para las claves del dispositivo de esta copia de seguridad."
+
+#: lib/identity_backup.py
+#, python-format
+msgid "Unexpected files in the device keys: %(files)s"
+msgstr "Archivos inesperados en las claves del dispositivo: %(files)s"
+
+#: lib/integrations/pisignage.py
+msgid "Copy images and videos from a piSignage account into this player."
+msgstr "Copie imágenes y vídeos de una cuenta de piSignage a este reproductor."
+
+#: lib/integrations/pisignage.py
+msgid ""
+"Enter your piSignage account as \"subdomain:email:password\". The subdomain "
+"is the \"<name>\" in <name>.pisignage.com, followed by your login email (or "
+"username) and password. It is used only for this import and is never stored."
+msgstr "Introduzca su cuenta de piSignage con el formato “subdominio:correo:contraseña”. El subdominio es el “<nombre>” de <nombre>.pisignage.com, seguido de su correo electrónico de inicio de sesión (o nombre de usuario) y su contraseña. Solo se usa para esta importación y nunca se guarda."
+
+#: lib/integrations/screencloud.py
+msgid ""
+"Copy images, videos and web pages from a ScreenCloud (Studio) account into "
+"this player using a ScreenCloud API token."
+msgstr "Copie imágenes, vídeos y páginas web de una cuenta de ScreenCloud (Studio) a este reproductor mediante un token de API de ScreenCloud."
+
+#: lib/integrations/screencloud.py
+msgid ""
+"Create an API token in ScreenCloud Studio under Account Settings → Developer "
+"→ New Token, then paste it here. The region (EU or US) is detected "
+"automatically. It is used only for this import and is never stored."
+msgstr "Cree un token de API en ScreenCloud Studio, en Account Settings → Developer → New Token, y péguelo aquí. La región (UE o EE. UU.) se detecta automáticamente. Solo se usa para esta importación y nunca se guarda."
+
+#: lib/integrations/xibo.py
+msgid ""
+"Copy images and videos from a Xibo CMS library into this player (Xibo Cloud "
+"or self-hosted)."
+msgstr "Copie imágenes y vídeos de una biblioteca de Xibo CMS a este reproductor (Xibo Cloud o autoalojado)."
+
+#: lib/integrations/xibo.py
+msgid ""
+"In your Xibo CMS create an API application (Applications → Add), then enter "
+"\"<cms-url> <client_id> <client_secret>\" (space separated). The CMS URL is "
+"your Xibo address, e.g. https://name.xibosignage.com, or your self-hosted "
+"CMS URL. Used only for this import and never stored."
+msgstr "En su Xibo CMS, cree una aplicación de API (Applications → Add) e introduzca “<cms-url> <client_id> <client_secret>” (separados por espacios). La URL del CMS es su dirección de Xibo, p. ej., https://name.xibosignage.com, o la URL de su CMS autoalojado. Solo se usa para esta importación y nunca se guarda."
+
+#: lib/integrations/yodeck.py
+msgid ""
+"Copy images, videos and web pages from a Yodeck account into this player "
+"using a Yodeck API token."
+msgstr "Copie imágenes, vídeos y páginas web de una cuenta de Yodeck a este reproductor mediante un token de API de Yodeck."
+
+#: lib/integrations/yodeck.py
+msgid ""
+"Create an API token in Yodeck under Account Settings → Advanced Settings → "
+"API Tokens, then paste the token value here. (You can also enter it as "
+"\"<label>:<token>\" if you prefer.) It is used only for this import and is "
+"never stored."
+msgstr "Cree un token de API en Yodeck, en Account Settings → Advanced Settings → API Tokens, y pegue aquí el valor del token. (Si lo prefiere, también puede introducirlo como “<etiqueta>:<token>”). Solo se usa para esta importación y nunca se guarda."
+
+#: lib/web_certificate.py
+msgid "The chain file is not in PEM format."
+msgstr "El archivo de la cadena no está en formato PEM."
+
+#: lib/web_certificate.py
+msgid "The certificate file is not in PEM format."
+msgstr "El archivo del certificado no está en formato PEM."
+
+#: lib/web_certificate.py
+msgid "The chain file does not contain a readable PEM certificate."
+msgstr "El archivo de la cadena no contiene un certificado PEM legible."
+
+#: lib/web_certificate.py
+msgid "The certificate file does not contain a readable PEM certificate."
+msgstr "El archivo del certificado no contiene un certificado PEM legible."
+
+#: lib/web_certificate.py
+msgid ""
+"The private key is protected by a passphrase. Upload an unencrypted key."
+msgstr "La clave privada está protegida con una frase de contraseña. Suba una clave sin cifrar."
+
+#: lib/web_certificate.py
+msgid "The private key file does not contain a readable PEM key."
+msgstr "El archivo de la clave privada no contiene una clave PEM legible."
+
+#: lib/web_certificate.py
+msgid "Unsupported key type. Use an RSA, ECDSA or Ed25519 key."
+msgstr "Tipo de clave no admitido. Use una clave RSA, ECDSA o Ed25519."
+
+#: lib/web_certificate.py
+msgid "The chain has too many certificates."
+msgstr "La cadena tiene demasiados certificados."
+
+#: lib/web_certificate.py
+msgid "The private key does not belong to the certificate."
+msgstr "La clave privada no corresponde al certificado."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "The certificate expired on %(date)s."
+msgstr "El certificado caducó el %(date)s."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "The certificate is not valid until %(date)s."
+msgstr "El certificado no es válido hasta el %(date)s."
+
+#: lib/web_certificate.py
+#, python-format
+msgid ""
+"The chain is out of order: certificate %(parent)d did not issue certificate "
+"%(child)d. Put the leaf first, then each issuer in turn."
+msgstr "La cadena está desordenada: el certificado %(parent)d no emitió el certificado %(child)d. Ponga primero el certificado final y después cada emisor por orden."
+
+#: lib/web_certificate.py
+#, python-format
+msgid ""
+"Certificate %(child)d is not signed by certificate %(parent)d in the chain."
+msgstr "El certificado %(child)d no está firmado por el certificado %(parent)d de la cadena."
+
+#: lib/web_certificate.py
+#, python-format
+msgid "Chain certificate %(number)d expired on %(date)s."
+msgstr "El certificado %(number)d de la cadena caducó el %(date)s."
