@@ -384,6 +384,11 @@ def test_screenly_migration_counts_follow_the_plural_rule(
     with translation.override(lang):
         for n, key in ((0, 'Zero'), (1, 'One'), (2, 'Other')):
             text = translation.ngettext(singular, plural, n) % {'n': '%(n)s'}
+            if lang != 'en':
+                # Otherwise a catalog that failed to load would pass:
+                # page and ngettext would both fall back to English.
+                english = singular if n == 1 else plural
+                assert text != english, (lang, n, text)
             assert f"{prefix}{key}: '{escapejs(text)}'" in body
 
 
