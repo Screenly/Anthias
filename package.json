@@ -30,8 +30,8 @@
   },
   "dependencies": {
     "@alpinejs/focus": "^3.17.6",
-    "@fontsource/plus-jakarta-sans": "^5.3.1",
-    "@tabler/icons-webfont": "^3.60.0",
+    "@fontsource/plus-jakarta-sans": "^6.0.1",
+    "@tabler/icons-webfont": "^3.62.0",
     "alpinejs": "^3.17.6",
     "flatpickr": "^4.6.13",
     "htmx.org": "^2.0.11",
