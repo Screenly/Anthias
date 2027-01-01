@@ -124,6 +124,17 @@ def test_single_page_pdf_keeps_duration(asset_dir: str) -> None:
 
 
 @needs_poppler
+def test_pages_longer_than_webp_allows_still_convert(asset_dir: str) -> None:
+    """A WebP frame holds at most 24 bits of milliseconds (about 4 h 39
+    min). The asset keeps its total and the pages loop within it."""
+    src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4])
+    row = _convert(_processing_row(src, duration=36000))
+
+    assert row.duration == 36000
+    assert _frame_durations(row.uri) == [16_777_000, 16_777_000]
+
+
+@needs_poppler
 def test_zero_duration_falls_back_to_default(asset_dir: str) -> None:
     src = _write_pdf(path.join(asset_dir, 'doc1.pdf'), [A4, A4])
     with mock.patch.dict(anthias_settings.data, {'default_duration': 4}):

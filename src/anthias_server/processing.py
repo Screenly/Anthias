@@ -2255,6 +2255,9 @@ def _encode_document(
     Every frame is padded with black to the first page's size, so a
     PDF that mixes portrait and landscape pages keeps one canvas.
     """
+    # One WebP frame can't hold a longer page than this. Past it the
+    # asset keeps its full duration and the pages loop.
+    total_seconds = min(total_seconds, pages * (_MAX_WEBP_FRAME_MS // 1000))
     first = _render_pdf_page(pdf_path, 1)
     width, height = _png_size(first)
     width, height = max(2, width - width % 2), max(2, height - height % 2)
