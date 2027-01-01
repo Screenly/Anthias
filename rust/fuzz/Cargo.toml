@@ -1,0 +1,38 @@
+# cargo-fuzz targets for the backup restore's untrusted-input code. Not a
+# member of the main workspace: it needs a nightly toolchain and
+# libFuzzer, which the wheel build doesn't. Run from rust/:
+#
+#     cargo +nightly fuzz run member_validator
+#     cargo +nightly fuzz run archive_reader
+
+[package]
+name = "anthias_native_fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-2.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+anthias_native = { path = "../anthias_native", default-features = false }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "member_validator"
+path = "fuzz_targets/member_validator.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_reader"
+path = "fuzz_targets/archive_reader.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, so the main one's `cargo` commands leave it alone.
+[workspace]
+members = ["."]

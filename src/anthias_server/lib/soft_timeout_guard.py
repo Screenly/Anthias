@@ -59,8 +59,9 @@ thread, which is also the only thread CPython delivers signals on.
 from __future__ import annotations
 
 import logging
+import sys
 from time import monotonic
-from types import FrameType
+from types import CodeType, FrameType
 from typing import Any
 
 from celery.exceptions import SoftTimeLimitExceeded
@@ -128,6 +129,50 @@ _task_running = False
 _task_deadline: float | None = None
 _task_limit_resolved = False
 
+# The code object of the function the tracer calls as the task body,
+# or ``None`` when it could not be resolved.
+#
+# ``_task_running`` covers more than the body. The tracer stores the
+# result *before* it sends ``task_success`` (``mark_as_done`` sits
+# between the body returning and the signal), and on the failure path
+# it stores the error and runs ``on_failure`` before ``task_failure``.
+# A soft limit honoured in there has nothing left to cut short, and
+# it does real damage: the exception escapes the tracer's body
+# handlers into its internal-error path, so a task that succeeded is
+# recorded as failed, and the redis command it interrupted can leave
+# its reply unread on a pooled connection, so the next command on that
+# connection reads the wrong reply. That is Sentry ANTHIAS-7P: a soft
+# limit on a display-power tick, then ``Task handler raised error:
+# DecodeError('Expecting value: line 1 column 1')`` from the
+# result-backend GET that ran next.
+#
+# The handler is given the interrupted frame, so it can tell whether
+# the body is still on the stack by looking for this code object.
+_task_body_code: CodeType | None = None
+
+# Whether the body recorded in ``_task_body_code`` has been entered
+# since prerun.
+#
+# "Body not on the stack" is true on both sides of the body, and only
+# the far side is safe to suppress. ``task_prerun`` fires *before* the
+# tracer calls the body: after this module's receiver come the rest of
+# the prerun receivers, ``loader_task_init`` (Django's loader closes
+# stale DB connections there), the ``track_started`` store and
+# ``before_start``. A soft limit landing there belongs to the task and
+# must be honoured as it always was; dropping it would leave only the
+# hard limit to stop a task that has overrun.
+#
+# The flag is set by a ``sys.monitoring`` ``PY_START`` callback armed
+# on that one code object, so it costs one callback per body call and
+# nothing for any other code. Left ``False`` when monitoring could not
+# be armed, which keeps the body check from ever suppressing a signal.
+_task_body_started = False
+
+# The ``sys.monitoring`` tool id the body-start callback is registered
+# under, or ``None`` before the first attempt; ``-1`` once acquiring
+# one has failed, so it is not retried on every task.
+_monitoring_tool_id: int | None = None
+
 # Covers the skew between the parent arming the timer and this child
 # reaching ``task_prerun`` (pickling, inq transit, the tracer's
 # preamble). Only has to outlast that handover, so it is small next to
@@ -167,17 +212,112 @@ def _soft_limit_deadline(task: Any) -> tuple[float | None, bool]:
         return None, False
 
 
+def _body_code(task: Any) -> CodeType | None:
+    """The code object the tracer runs as ``task``'s body, if known.
+
+    ``task.run`` at prerun is the callable the tracer built itself
+    around, including any wrapper put there by ``autoretry_for`` or by
+    sentry-sdk's Celery integration. A wrapper's frame is on the stack
+    exactly as long as the body is, so matching it is as good as
+    matching the body itself.
+    """
+    run = getattr(task, 'run', None)
+    run = getattr(run, '__func__', run)
+    code = getattr(run, '__code__', None)
+    return code if isinstance(code, CodeType) else None
+
+
+def _monitoring_tool() -> int | None:
+    """A ``sys.monitoring`` tool id with the body-start callback set.
+
+    Takes the first id no other tool (a debugger, coverage, a
+    profiler) holds. ``None`` if every id is taken, in which case the
+    body check stays disarmed and signals are honoured as before.
+    """
+    global _monitoring_tool_id
+    if _monitoring_tool_id is None:
+        _monitoring_tool_id = -1
+        for tool_id in range(6):
+            if sys.monitoring.get_tool(tool_id) is not None:
+                continue
+            try:
+                sys.monitoring.use_tool_id(tool_id, 'anthias-soft-timeout')
+            except ValueError:  # taken between the check and the claim
+                continue
+            sys.monitoring.register_callback(
+                tool_id, sys.monitoring.events.PY_START, _on_body_start
+            )
+            _monitoring_tool_id = tool_id
+            break
+        else:
+            logger.debug(
+                'No free sys.monitoring tool id; the soft timeout guard '
+                'will honour signals that arrive after the task body.'
+            )
+    return None if _monitoring_tool_id < 0 else _monitoring_tool_id
+
+
+def _on_body_start(code: CodeType, _offset: int) -> None:
+    global _task_body_started
+    if code is _task_body_code:
+        _task_body_started = True
+
+
+def _watch_body(code: CodeType | None, watch: bool) -> None:
+    """Arm or disarm the body-start callback on ``code``."""
+    if code is None:
+        return
+    tool_id = _monitoring_tool()
+    if tool_id is None:
+        return
+    events = sys.monitoring.events.PY_START if watch else 0
+    try:
+        sys.monitoring.set_local_events(tool_id, code, events)
+    except Exception:
+        logger.debug('Could not watch the task body', exc_info=True)
+
+
 def _on_task_prerun(task: Any = None, **_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
+    global _task_body_code, _task_body_started
+    _watch_body(_task_body_code, watch=False)
     _task_deadline, _task_limit_resolved = _soft_limit_deadline(task)
+    _task_body_code = _body_code(task)
+    _task_body_started = False
+    _watch_body(_task_body_code, watch=True)
     _task_running = True
 
 
 def _on_task_finished(**_kwargs: Any) -> None:
     global _task_running, _task_deadline, _task_limit_resolved
+    global _task_body_code, _task_body_started
+    _watch_body(_task_body_code, watch=False)
     _task_running = False
     _task_deadline = None
     _task_limit_resolved = False
+    _task_body_code = None
+    _task_body_started = False
+
+
+def _body_has_returned(frame: FrameType | None) -> bool:
+    """Whether the running task's body has run and left the stack.
+
+    Absent from the stack is not enough on its own: before the body is
+    entered it is absent too, and a signal there is the task's own (see
+    ``_task_body_started``).
+
+    Falls open: with no frame, no resolved body code, or no record of
+    the body starting there is no way to tell, and the signal is
+    honoured as before.
+    """
+    if frame is None or _task_body_code is None or not _task_body_started:
+        return False
+    current: FrameType | None = frame
+    while current is not None:
+        if current.f_code is _task_body_code:
+            return False
+        current = current.f_back
+    return True
 
 
 def _is_for_an_earlier_job() -> bool:
@@ -200,7 +340,7 @@ def guarded_soft_timeout_sighandler(
     down to the parameter names: the assignment in :func:`install` is
     only type-compatible with billiard's own signature if they match.
     """
-    del signum, frame  # a signal handler's arguments, unused here
+    del signum  # a signal handler's argument, unused here
 
     if _task_running:
         if _is_for_an_earlier_job():
@@ -212,6 +352,16 @@ def guarded_soft_timeout_sighandler(
                 'task was running that the signal cannot belong to; it '
                 'was armed for an earlier job. This would otherwise have '
                 'interrupted the wrong task.'
+            )
+            return
+
+        if _body_has_returned(frame):
+            # The body is done and celery is recording the outcome.
+            # See ``_task_body_code`` for what raising here would do.
+            logger.warning(
+                'Discarded a soft time limit signal that arrived after '
+                'the task body had returned, while its result was being '
+                'stored. This would otherwise have failed a finished task.'
             )
             return
 

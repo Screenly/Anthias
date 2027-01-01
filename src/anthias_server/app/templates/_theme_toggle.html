@@ -1,0 +1,19 @@
+{% comment %}
+  Light / Dark / System switch. theme.js wires every copy on the page
+  and keeps aria-pressed on the active one, so this partial needs no
+  Alpine and works on the login and error pages, which load no other JS.
+  Pass `theme_toggle_class` to place it.
+{% endcomment %}
+{% load i18n %}
+<fieldset class="theme-toggle {{ theme_toggle_class|default:'' }}">
+  <legend class="sr-only">{% translate "Colour theme" %}</legend>
+  <button type="button" class="theme-toggle__option" data-theme-choice="light" aria-pressed="false" title="{% translate 'Light theme' %}">
+    <i class="ti ti-sun" aria-hidden="true"></i><span class="sr-only">{% translate "Light" context "colour theme" %}</span>
+  </button>
+  <button type="button" class="theme-toggle__option" data-theme-choice="dark" aria-pressed="false" title="{% translate 'Dark theme' %}">
+    <i class="ti ti-moon" aria-hidden="true"></i><span class="sr-only">{% translate "Dark" context "colour theme" %}</span>
+  </button>
+  <button type="button" class="theme-toggle__option" data-theme-choice="system" aria-pressed="false" title="{% translate 'Match the system theme' %}">
+    <i class="ti ti-device-desktop" aria-hidden="true"></i><span class="sr-only">{% translate "System" context "colour theme: follow the operating system" %}</span>
+  </button>
+</fieldset>

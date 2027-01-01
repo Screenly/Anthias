@@ -97,7 +97,7 @@
       The footer hairline, and the one row naming a primitive rather
       than a role. There is no divider role for the canvas plane
       because the app has no hairline sitting directly on the canvas;
-      sass/_styles.scss draws its footer rule on the chrome veil and
+      css/components/footer.css draws its footer rule on the chrome veil and
       reaches for a --color-paper-* rung there too.
 
         --color-paper-12         on --color-canvas  = #411f4d

@@ -31,6 +31,8 @@ import secrets
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
+from django.utils.translation import gettext as _
+
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser, User
@@ -87,18 +89,21 @@ def create_token(
 
     if not tokens_enabled():
         raise ApiTokenError(
-            'Turn on authentication before creating API tokens. '
-            'While authentication is disabled the API is open to '
-            'anyone on the network, so a token would not protect it.'
+            _(
+                'Turn on authentication before creating API tokens. '
+                'While authentication is disabled the API is open to '
+                'anyone on the network, so a token would not protect it.'
+            )
         )
     if not user.is_authenticated:
-        raise ApiTokenError('Sign in to create API tokens.')
+        raise ApiTokenError(_('Sign in to create API tokens.'))
     name = (name or '').strip()
     if not name:
-        raise ApiTokenError('Give the token a name.')
+        raise ApiTokenError(_('Give the token a name.'))
     if len(name) > MAX_NAME_LEN:
         raise ApiTokenError(
-            f'Token names can be at most {MAX_NAME_LEN} characters.'
+            _('Token names can be at most %(max)d characters.')
+            % {'max': MAX_NAME_LEN}
         )
 
     plaintext = generate_token()

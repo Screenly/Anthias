@@ -12,6 +12,7 @@ from anthias_common.board import ARM64_DEVICE_TYPES
 from anthias_common.device_helper import get_device_type
 from anthias_common.utils import clamp_screen_rotation
 from anthias_server.settings import settings
+from anthias_viewer.dbus_errors import is_session_bus_closed_error
 
 logger = logging.getLogger(__name__)
 
@@ -652,13 +653,19 @@ class MPVMediaPlayer(MediaPlayer):
                 lambda: bus.playVideo(self.uri, _marshal_dbus_options(options))
             )
             self._playing = True
-        except Exception:
+        except Exception as exc:
+            self._playing = False
+            if is_session_bus_closed_error(exc):
+                # The bus itself is closed, so every later play/stop
+                # fails the same way while the screen stays dark
+                # (Sentry ANTHIAS-7K/7M). Let it end the viewer: the
+                # container restart brings up a fresh bus and webview.
+                raise
             # pydbus surfaces transport / signature errors as
             # generic exceptions. Log + clear local state so a
             # transient AnthiasViewer crash doesn't leave the
             # player thinking a video is on screen.
             logger.exception('MPVMediaPlayer.play failed')
-            self._playing = False
 
     def stop(self) -> None:
         self._playing = False
@@ -667,7 +674,9 @@ class MPVMediaPlayer(MediaPlayer):
             return
         try:
             _call_webview(lambda: bus.stopVideo())
-        except Exception:
+        except Exception as exc:
+            if is_session_bus_closed_error(exc):
+                raise
             logger.exception('MPVMediaPlayer.stop failed')
 
     def is_playing(self) -> bool:

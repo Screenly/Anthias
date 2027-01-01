@@ -605,3 +605,26 @@ class ManagementController(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+class DeviceIdentity(models.Model):
+    """This device's anonymous telemetry id: one row, ``pk`` 1.
+
+    Sent as the GA4 ``client_id``, so it must outlive container
+    recreation; the database is the device's durable store. Devices set
+    up before this row existed kept the id in Redis, and
+    :func:`anthias_server.lib.telemetry.get_device_id` moves it here.
+    The row stays with the device across a backup restore (see
+    ``backup_helper._keep_live_device_identity``).
+    """
+
+    SINGLETON_PK = 1
+
+    device_id = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = 'device_identity'
+
+    def __str__(self) -> str:
+        return self.device_id

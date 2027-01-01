@@ -101,6 +101,19 @@
   --icon-md: 1.25rem;
   --icon-lg: 1.5rem;
   --icon-xl: 2rem;
+
+  /* Form-control indicators: the select chevron, the checkbox tick and
+   * dash, and the switch knob. An SVG in a data: URI can't read a
+   * custom property, so each theme supplies its own images, inked to
+   * match a role: the chevron and the resting knob use --color-fg-muted
+   * on --color-surface, and the tick, dash and the on knob use the ink
+   * that sits on --color-link. theme-dark.css overrides them, and
+   * test_design_tokens.py checks every pair in both themes. */
+  --control-chevron: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%235e5868' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  --control-tick: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m4 8.5 3 3 5-7'/%3e%3c/svg%3e");
+  --control-dash: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-width='3' d='M4 8h8'/%3e%3c/svg%3e");
+  --control-knob: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%235e5868'/%3e%3c/svg%3e");
+  --control-knob-on: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
 }
 
 /* Alpine sets x-cloak on elements that must not flash before it takes

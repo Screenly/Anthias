@@ -1,0 +1,19 @@
+[package]
+name = "anthias_display"
+version = "0.1.0"
+description = "Display power control for Anthias"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+cec-rs.workspace = true
+necpd.workspace = true
+samsung-rs = { workspace = true, features = ["serial"] }
+lg-rs.workspace = true
+
+# No unsafe code left here: the one ioctl call site moved to cec-rs.
+[lints]
+workspace = true

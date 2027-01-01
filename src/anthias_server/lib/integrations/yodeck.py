@@ -25,6 +25,8 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
+from django.utils.translation import gettext_lazy
+
 from . import ingest
 from .base import (
     ImportOutcome,
@@ -189,11 +191,11 @@ def _default_duration(detail: dict[str, Any]) -> int:
 class YodeckProvider(ImportProvider):
     key = PROVIDER_KEY
     label = 'Yodeck'
-    description = (
+    description = gettext_lazy(
         'Copy images, videos and web pages from a Yodeck account into '
         'this player using a Yodeck API token.'
     )
-    token_help = (
+    token_help = gettext_lazy(
         'Create an API token in Yodeck under Account Settings → Advanced '
         'Settings → API Tokens, then paste the token value here. (You can '
         'also enter it as "<label>:<token>" if you prefer.) It is used only '

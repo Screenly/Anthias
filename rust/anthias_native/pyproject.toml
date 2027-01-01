@@ -24,4 +24,6 @@ cache-keys = [
     { file = "../Cargo.toml" },
     { file = "../Cargo.lock" },
     { file = "src/**/*.rs" },
+    { file = "../anthias_display/Cargo.toml" },
+    { file = "../anthias_display/src/**/*.rs" },
 ]

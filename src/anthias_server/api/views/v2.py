@@ -62,7 +62,10 @@ from anthias_server.api.views.mixins import (
     AssetsControlViewMixin,
     BackupViewMixin,
     DeleteAssetViewMixin,
+    DisplayChannelViewMixin,
+    DisplayInputViewMixin,
     DisplayPowerViewMixin,
+    DisplayVolumeViewMixin,
     FileAssetViewMixin,
     InfoViewMixin,
     PlaylistOrderViewMixin,
@@ -77,6 +80,7 @@ from anthias_server.app.helpers import (
 from anthias_server.app.models import Asset
 from anthias_server.lib import (
     diagnostics,
+    display_config,
     management,
     system_logs,
     wifi_connect,
@@ -365,6 +369,21 @@ def _format_ip_urls(node_ip: str) -> list[str]:
     return out
 
 
+# OpenAPI shape of ``wifi_connect.SetupUnavailable.as_dict()``, shared by
+# the two endpoints that carry it.
+_WIFI_SETUP_UNAVAILABLE_SCHEMA = {
+    'type': 'object',
+    'nullable': True,
+    'properties': {
+        'code': {'type': 'string'},
+        'message': {'type': 'string'},
+        'interface': {'type': 'string', 'nullable': True},
+        'driver': {'type': 'string', 'nullable': True},
+        'hint': {'type': 'string'},
+    },
+}
+
+
 def wifi_setup_state() -> dict[str, Any]:
     """Current state of the wifi-connect setup portal.
 
@@ -387,6 +406,9 @@ def wifi_setup_state() -> dict[str, Any]:
         _resolve_node_ip(refresh=_publish_wifi_setup_refresh),
         portal.gateway,
     )
+    # Only consulted when no portal is up: a live portal is proof the
+    # radio can host one, whatever a leftover file says.
+    unavailable = None if active else wifi_connect.read_setup_unavailable()
 
     return {
         'active': active,
@@ -399,6 +421,11 @@ def wifi_setup_state() -> dict[str, Any]:
         # it can tell, once the portal has ended, that a lagging address
         # cache still listing it is not the device being online.
         'gateway': portal.gateway if active and portal else None,
+        # Set when wifi-connect has reported that this device cannot
+        # host a setup portal at all (an adapter without access-point
+        # mode, no adapter, ...), so a screen waiting for setup can say
+        # why it is not coming. None otherwise.
+        'unavailable': unavailable.as_dict() if unavailable else None,
     }
 
 
@@ -473,12 +500,26 @@ class NetworkIpAddressesViewV2(APIView):
                         'type': 'array',
                         'items': {'type': 'string'},
                     },
+                    'wifi_setup_unavailable': _WIFI_SETUP_UNAVAILABLE_SCHEMA,
                 },
             },
         },
     )
     def get(self, request: Request) -> Response:
-        return Response({'ip_addresses': _safe_ip_addresses()})
+        # The splash page's "no network yet" hint promises WiFi setup is
+        # on its way; on a device whose adapter cannot host the setup
+        # network, wifi-connect says so in its state file on the shared
+        # volume, and the splash shows that instead. A single stat on
+        # the ordinary path, so it stays within this endpoint's budget.
+        unavailable = wifi_connect.read_setup_unavailable()
+        return Response(
+            {
+                'ip_addresses': _safe_ip_addresses(),
+                'wifi_setup_unavailable': (
+                    unavailable.as_dict() if unavailable else None
+                ),
+            }
+        )
 
 
 class WifiSetupViewV2(APIView):
@@ -509,6 +550,7 @@ class WifiSetupViewV2(APIView):
                     'passphrase': {'type': 'string', 'nullable': True},
                     'portal_url': {'type': 'string'},
                     'gateway': {'type': 'string', 'nullable': True},
+                    'unavailable': _WIFI_SETUP_UNAVAILABLE_SCHEMA,
                 },
             },
         },
@@ -690,6 +732,18 @@ class DisplayPowerViewV2(DisplayPowerViewMixin):
     pass
 
 
+class DisplayVolumeViewV2(DisplayVolumeViewMixin):
+    pass
+
+
+class DisplayChannelViewV2(DisplayChannelViewMixin):
+    pass
+
+
+class DisplayInputViewV2(DisplayInputViewMixin):
+    pass
+
+
 class FileAssetViewV2(FileAssetViewMixin):
     pass
 
@@ -759,6 +813,13 @@ class DeviceSettingsViewV2(APIView):
                 'display_power_on_time': settings['display_power_on_time'],
                 'display_power_off_time': settings['display_power_off_time'],
                 'display_power_days': settings['display_power_days'],
+                'nec_clock_sync': settings['nec_clock_sync'],
+                'display_control': display_config.mode_of(settings),
+                **{
+                    key: display_config.without_pin(settings[key])
+                    for key in display_config.KEYS
+                    if key != 'display_control'
+                },
             }
         )
 
@@ -785,6 +846,17 @@ class DeviceSettingsViewV2(APIView):
 
             data = serializer.validated_data
             settings.load()
+
+            display_settings: dict[str, str] = {}
+            if any(key in data for key in display_config.KEYS):
+                # Before the auth settings, which are written at once.
+                try:
+                    display_settings = display_config.validate(data, settings)
+                except display_config.DisplayConfigError as exc:
+                    return Response(
+                        {key: [text] for key, text in exc.errors.items()},
+                        status=400,
+                    )
 
             current_password = data.get('current_password', '')
             auth_backend = data.get('auth_backend', settings['auth_backend'])
@@ -840,6 +912,8 @@ class DeviceSettingsViewV2(APIView):
                 settings['verify_ssl'] = data['verify_ssl']
             if 'screen_rotation' in data:
                 settings['screen_rotation'] = int(data['screen_rotation'])
+            if 'nec_clock_sync' in data:
+                settings['nec_clock_sync'] = data['nec_clock_sync']
             # Scheduled display power. Already normalised by the
             # serializer's validators ('HH:MM', sorted weekday list), so
             # the beat can never read a value it cannot parse.
@@ -851,6 +925,7 @@ class DeviceSettingsViewV2(APIView):
             ):
                 if field in data:
                     settings[field] = data[field]
+            settings.update(display_settings)
 
             # Narrow on purpose: it guards the conf write, which is the
             # only thing here that can fail *after* apply_auth_settings()
@@ -1924,6 +1999,69 @@ _SYSTEM_LOGS_RESPONSE_SCHEMA = {
         'max_count': {'type': 'integer'},
     },
 }
+
+
+class DisplayDiagnosticsViewV2(APIView):
+    """Health of the attached display, as the display itself reports it.
+
+    Only Sharp/NEC displays report health (``lib/necpd``, over the
+    Compute Module UART or the display's control port); on CEC, Samsung,
+    LG or with no display control, ``data`` is ``null``. The report is
+    refreshed every five minutes by a celery task, so this never waits
+    on the display.
+
+    ``backend`` gains a value when Anthias learns to control another
+    kind of display, so clients must accept values they do not know.
+    """
+
+    @extend_schema(
+        summary='Get the display health report (Sharp/NEC displays)',
+        responses={
+            200: {
+                'type': 'object',
+                'properties': {
+                    'backend': {
+                        'type': 'string',
+                        'enum': ['cec', 'nec', 'samsung', 'lg', 'none'],
+                        'description': (
+                            'Active display-control backend: cec '
+                            '(HDMI-CEC), nec (Sharp/NEC), samsung '
+                            '(Samsung MDC), lg (LG RS-232C) or none. '
+                            'More values may be added in v2 as Anthias '
+                            'supports more displays. Clients must '
+                            'accept values they do not know, and treat '
+                            'them as a backend without a health report '
+                            'unless data is set.'
+                        ),
+                    },
+                    'updated_at': {
+                        'type': 'string',
+                        'format': 'date-time',
+                        'description': 'When the report was read.',
+                    },
+                    'data': {
+                        'type': ['object', 'null'],
+                        'description': (
+                            'power, model, serial_number, firmware, '
+                            'self_diagnosis, temperatures, fans, '
+                            'power_on_hours, total_operating_hours, '
+                            'timing, clock, lan_mac, lan_ip, settings, '
+                            'compute_module. A field the display does '
+                            'not support holds {"error": "..."}.'
+                        ),
+                    },
+                    'error': {
+                        'type': 'string',
+                        'description': 'Why there is no report.',
+                    },
+                },
+                'required': ['backend'],
+            }
+        },
+    )
+    @authorized
+    def get(self, request: Request) -> Response:
+        return Response(diagnostics.get_display_diagnostics())
 
 
 class SystemLogsViewV2(APIView):

@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 
+# Superseded on the host by the static binary in rust/anthias_host_agent,
+# which installs and runs in its place. This module stays as the reference
+# for the Redis contract the binary must match byte for byte
+# (rust/scripts/check_host_agent.py runs both), and goes once the binary has
+# shipped in a release. A behaviour change here needs the same change there.
+
 __author__ = 'Nash Kaminski'
 __license__ = 'Dual License: GPLv2 and Commercial License'
 

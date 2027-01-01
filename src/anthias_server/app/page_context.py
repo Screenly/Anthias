@@ -10,16 +10,20 @@ import functools
 import logging
 import os
 import zoneinfo
-from datetime import timedelta
+from datetime import datetime, timedelta
 from os import getenv, statvfs
 from typing import Any
 
 import psutil
 from django.template.defaultfilters import filesizeformat
+from django.utils.functional import Promise
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, pgettext, pgettext_lazy
 
 from anthias_common import (
     board,
     device_helper,
+    display_stats,
     storage_health,
     undervoltage,
 )
@@ -31,7 +35,7 @@ from anthias_common.utils import (
     is_balena_app,
     memory_cache_mib,
 )
-from anthias_server.lib import diagnostics, display_power
+from anthias_server.lib import diagnostics, display_clock, display_power
 from anthias_server.lib.github import is_up_to_date
 from anthias_server.lib.timezone import format_utc_offset
 from anthias_server.settings import settings
@@ -177,10 +181,12 @@ _STORAGE_CRITICAL_KINDS = ('full', 'read_only', 'write_failing', 'errors_now')
 # from an SSD on x86, so a hardcoded "memory card" would be plainly
 # wrong on two of the three and would cost the warning its
 # credibility with the operator reading it.
+# Translators: these nouns are inserted into the storage warning
+# banner's sentences, e.g. "The memory card is returning errors".
 _STORAGE_NOUNS = {
-    'sd': 'memory card',
-    'emmc': 'built-in storage',
-    'disk': 'drive',
+    'sd': gettext_lazy('memory card'),
+    'emmc': gettext_lazy('built-in storage'),
+    'disk': gettext_lazy('drive'),
 }
 
 
@@ -270,7 +276,7 @@ def _storage_warning() -> dict[str, Any] | None:
         # swaps it for the module swap instead.
         'replaceable': media_kind != 'emmc',
         'media_kind': media_kind,
-        'media_noun': _STORAGE_NOUNS.get(media_kind, 'storage'),
+        'media_noun': _STORAGE_NOUNS.get(media_kind, gettext_lazy('storage')),
         'errors_count': state.get('errors_count'),
         # Errors seen during THIS boot. errors_count is ext4's
         # superblock counter and is cumulative over the filesystem's
@@ -382,6 +388,372 @@ def _resolved_resolution() -> dict[str, Any]:
     return {'value': settings['resolution'], 'source': 'configured'}
 
 
+_DISPLAY_BACKEND_LABELS: dict[str, str | Promise] = {
+    'cec': 'HDMI-CEC',
+    'nec': gettext_lazy('Sharp/NEC control'),
+    'samsung': 'Samsung MDC',
+    'lg': 'LG RS-232C',
+    # Translators: no display-control backend is in use.
+    'none': gettext_lazy('None'),
+}
+
+
+#: How each graded row's state is shown: a label and an icon next to
+#: the color, so the state never depends on color alone.
+_HEALTH_STATES: dict[str, dict[str, str | Promise]] = {
+    'ok': {'label': gettext_lazy('OK'), 'icon': 'ti-circle-check'},
+    'warn': {'label': gettext_lazy('Warning'), 'icon': 'ti-alert-triangle'},
+    'fail': {'label': gettext_lazy('Failure'), 'icon': 'ti-alert-octagon'},
+    'unsupported': {
+        'label': gettext_lazy('Not supported'),
+        'icon': 'ti-circle-minus',
+    },
+}
+
+#: A display-health row: ``(label, value, level)``. ``level`` is
+#: ``None`` for a plain fact (model, firmware...) and one of
+#: ``_HEALTH_STATES`` for a graded one (temperature, fans,
+#: self-diagnosis).
+HealthRow = tuple[str, str, str | None]
+
+
+def _display_health() -> dict[str, Any]:
+    """Rows for the System Info "Display health" card.
+
+    Built here rather than in the template so the template stays a
+    plain loop. Each row is a ``HealthRow``. A field the display
+    did not support is left out rather than shown as an error: older
+    Sharp/NEC firmware lacks several, and a wall of "not supported"
+    would bury the readings that matter. Temperature is the exception:
+    it is the one reading people come to this card for, so its absence
+    is stated.
+
+    Temperature and fan levels come from ``display_stats`` (thresholds
+    and the display's own self-diagnosis codes), the same rule the
+    Sentry tags and the GA4 health bucket use.
+    """
+    try:
+        report = diagnostics.get_display_diagnostics()
+    except Exception:
+        logger.exception('Could not read the display diagnostics report.')
+        report = {'backend': 'none', 'data': None}
+    backend = str(report.get('backend') or 'none')
+    data = report.get('data') or {}
+    rows: list[HealthRow] = []
+    # Labels of the temperature rows, which get the scale tooltip.
+    temperature_labels: set[str] = set()
+
+    def ok(value: Any) -> bool:
+        return not (isinstance(value, dict) and 'error' in value)
+
+    def add(label: Any, value: Any, level: str | None = None) -> None:
+        if value is None or value == '' or not ok(value):
+            return
+        rows.append((str(label), str(value), level))
+
+    if isinstance(data, dict) and data:
+        power = data.get('power')
+        if isinstance(power, str):
+            labels = {
+                # xgettext needs the context as a literal, so it repeats.
+                'on': pgettext('power state', 'On'),  # NOSONAR
+                'off': pgettext('power state', 'Off'),
+                'standby': pgettext('power state', 'Standby'),
+            }
+            power = labels.get(power, power)
+        add(_('Power'), power)
+        add(_('Model'), data.get('model'))
+        add(_('Serial number'), data.get('serial_number'))
+        firmware = data.get('firmware')
+        if isinstance(firmware, list) and firmware:
+            add(_('Firmware'), ', '.join(str(f) for f in firmware))
+        diag = data.get('self_diagnosis')
+        diag_level = display_stats.diagnosis_level(data)
+        if isinstance(diag, list) and diag_level is not None:
+            add(
+                _('Self-diagnosis'),
+                '; '.join(
+                    str(d.get('text')) for d in diag if isinstance(d, dict)
+                ),
+                diag_level,
+            )
+        temperature_labels = _temperature_rows(data, rows)
+        # A fan code names one fan, so it marks that fan's row only; the
+        # Self-diagnosis row above shows every code.
+        faulty_fans = display_stats.diagnosed_fan_faults(data)
+        fans = data.get('fans')
+        if isinstance(fans, list):
+            for f in fans:
+                if not isinstance(f, dict):
+                    continue
+                healthy = (
+                    f.get('ok') is True and f.get('fan') not in faulty_fans
+                )
+                add(
+                    _('Fan %(fan)s') % {'fan': f.get('fan')},
+                    f.get('status'),
+                    'ok' if healthy else 'fail',
+                )
+        for key, label in (
+            ('power_on_hours', _('Power-on hours')),
+            ('total_operating_hours', _('Operating hours')),
+        ):
+            hours = data.get(key)
+            if isinstance(hours, int | float):
+                add(label, f'{hours:,.1f}')
+        _setting_rows(data, add)
+        add(_('Input signal'), data.get('timing'))
+        add(_('Display IP'), data.get('lan_ip'))
+        mac = data.get('lan_mac')
+        if isinstance(mac, str):
+            # The display reports 74-3A-65-...; show it like the
+            # player's own MAC address.
+            add(_('Display MAC address'), mac.replace('-', ':').lower())
+        add(
+            _('Display clock'),
+            _display_clock(data, report.get('updated_at')),
+        )
+    if backend == 'nec':
+        # Not part of the report: shown before the first one, and when
+        # the display didn't answer it.
+        add(_('Clock sync'), _clock_sync_text())
+    return {
+        'backend': backend,
+        'backend_label': _DISPLAY_BACKEND_LABELS.get(backend, backend),
+        'rows': rows,
+        'has_report': isinstance(data, dict) and bool(data),
+        'items': [
+            _health_item(row, row[0] in temperature_labels) for row in rows
+        ],
+        'temp_warn_c': display_stats.TEMP_WARN_C,
+        'temp_fail_c': display_stats.TEMP_FAIL_C,
+        'updated_at': report.get('updated_at'),
+        'error': report.get('error'),
+    }
+
+
+def _display_clock(data: dict[str, Any], updated_at: Any) -> Any:
+    """The display's clock from the health report, or from the clock
+    check when that read it later: a correction would otherwise show
+    the old time until the next report, minutes away."""
+    shown = data.get('clock')
+    state = display_clock.last()
+    checked = _parse_iso(state.get('checked_at'))
+    reported = _parse_iso(updated_at)
+    reading = state.get('set_to') or state.get('display')
+    if (
+        checked is None
+        or not isinstance(reading, str)
+        or (reported is not None and checked <= reported)
+    ):
+        return shown
+    try:
+        return datetime.fromisoformat(reading).strftime('%Y-%m-%d %H:%M')
+    except ValueError:
+        return shown
+
+
+def _clock_sync_text() -> str:
+    """The last display clock check (``lib/display_clock``) in words."""
+    from django.contrib.humanize.templatetags.humanize import naturaltime
+
+    if not settings['nec_clock_sync']:
+        # xgettext needs the context as a literal, so it repeats.
+        return pgettext('feature state', 'Off')  # NOSONAR
+    state = display_clock.last()
+    checked = _parse_iso(state.get('checked_at'))
+    if checked is None:
+        return _('Waiting for the first check')
+    status = state.get('status')
+    corrected = _parse_iso(state.get('corrected_at'))
+    drift = state.get('drift_s')
+    if status == display_clock.Status.CORRECTED and isinstance(drift, int):
+        # Translators: %(when)s is a relative time ("5 minutes ago");
+        # %(drift)s is how far off the clock was ("3 min ahead").
+        return _('Set %(when)s; it was %(drift)s') % {
+            'when': naturaltime(checked),
+            'drift': display_clock.describe_drift(drift),
+        }
+    if status == display_clock.Status.IN_STEP:
+        if corrected is not None:
+            return _('In step, checked %(checked)s. Last set %(set)s') % {
+                'checked': naturaltime(checked),
+                'set': naturaltime(corrected),
+            }
+        return _('In step, checked %(checked)s') % {
+            'checked': naturaltime(checked)
+        }
+    if status == display_clock.Status.WAITING:
+        return _('Waiting for this player to get network time')
+    if status == display_clock.Status.UNSUPPORTED:
+        return _('Not supported by this display')
+    return _('Last check failed %(when)s: %(error)s') % {
+        'when': naturaltime(checked),
+        'error': state.get('error'),
+    }
+
+
+def _display_power_label(value: str | None) -> str | None:
+    """The stored display power state in words. ``True``/``False`` are
+    the published API values (``str()`` of a bool) and stay as they are
+    there; the page says On / Standby. Diagnostic strings pass through.
+    """
+    return {
+        'True': pgettext('power state', 'On'),
+        'False': pgettext('power state', 'Standby'),
+    }.get(value or '', value)
+
+
+#: Sharp/NEC picture and sound settings, in the order shown.
+_NEC_SETTINGS = (
+    ('input', gettext_lazy('Input')),
+    ('brightness', gettext_lazy('Brightness')),
+    ('volume', gettext_lazy('Volume')),
+    ('mute', gettext_lazy('Audio mute')),
+    ('screen_mute', gettext_lazy('Screen mute')),
+    ('power_save', gettext_lazy('Power save')),
+)
+
+#: Compute Module slot settings, in the order shown.
+_NEC_COMPUTE_MODULE = (
+    ('power_supply', gettext_lazy('Compute Module power')),
+    ('auto_power_on', gettext_lazy('Compute Module auto power on')),
+    ('monitor_control', gettext_lazy('Monitor control')),
+    ('shutdown_signal', gettext_lazy('Shutdown signal')),
+    ('ir_signal', gettext_lazy('IR signal')),
+    ('watchdog_enable', gettext_lazy('Watchdog timer')),
+)
+
+#: NEC's names for the mute settings read as commands ("Unmute"); the
+#: card states the setting instead.
+_MUTE_STATES = {
+    'Mute': pgettext_lazy('feature state', 'On'),
+    'Unmute': pgettext_lazy('feature state', 'Off'),
+}
+
+#: NEC's Enable/Disable values, stated as the setting's state.
+_ENABLE_STATES = {
+    'Enable': gettext_lazy('Enabled'),
+    'Disable': gettext_lazy('Disabled'),
+}
+
+
+def _setting_value(key: str, setting: Any) -> str | None:
+    """A Sharp/NEC setting as the card shows it, or ``None`` to leave
+    the row out (an error, or nothing readable).
+
+    necpd reports ``{value, max, text?}``, or for a setting the display
+    hides or sets itself, ``{text}`` with ``locked``/``automatic``.
+    """
+    if not isinstance(setting, dict) or 'error' in setting:
+        return None
+    text = setting.get('text')
+    if isinstance(text, str) and text:
+        if key == 'mute' and text in _MUTE_STATES:
+            return str(_MUTE_STATES[text])
+        return text
+    value, maximum = setting.get('value'), setting.get('max')
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    if not isinstance(maximum, int) or isinstance(maximum, bool):
+        return str(value)
+    if maximum == 100:
+        return f'{value}%'
+    if maximum <= 0:
+        return str(value)
+    # Translators: a setting's level, e.g. "3 of 10".
+    return _('%(value)d of %(max)d') % {'value': value, 'max': maximum}
+
+
+def _setting_rows(data: dict[str, Any], add: Any) -> None:
+    """Picture, sound and Compute Module rows from a Sharp/NEC report."""
+    settings = data.get('settings')
+    if isinstance(settings, dict):
+        for key, label in _NEC_SETTINGS:
+            add(label, _setting_value(key, settings.get(key)))
+    module = data.get('compute_module')
+    if not isinstance(module, dict):
+        return
+    locked = False
+    for key, label in _NEC_COMPUTE_MODULE:
+        setting = module.get(key)
+        if isinstance(setting, dict) and setting.get('locked'):
+            # One row for the whole Service Menu rather than one
+            # "hidden" per field.
+            locked = True
+            continue
+        value = _setting_value(key, setting)
+        if value in _ENABLE_STATES:
+            value = str(_ENABLE_STATES[value])
+        add(label, value)
+    if locked:
+        add(
+            _('Compute Module service menu'),
+            _('Locked (Setting Lock is on), so its settings are hidden'),
+        )
+
+
+def _temperature_scale() -> str:
+    warn = f'{display_stats.TEMP_WARN_C:g}'
+    fail = f'{display_stats.TEMP_FAIL_C:g}'
+    return _(
+        'OK below %(warn)s °C, warning from %(warn)s °C, '
+        'failure from %(fail)s °C'
+    ) % {'warn': warn, 'fail': fail}
+
+
+def _health_item(row: HealthRow, is_temperature: bool) -> dict[str, Any]:
+    """A row as the template renders it: the state's label and icon,
+    and for a temperature the scale it was graded on (as a tooltip)."""
+    label, value, level = row
+    state = _HEALTH_STATES.get(level) if level else None
+    return {
+        'label': label,
+        'value': value,
+        'level': level if state else None,
+        'state': state,
+        'title': _temperature_scale() if state and is_temperature else '',
+    }
+
+
+def _temperature_rows(data: dict[str, Any], rows: list[HealthRow]) -> set[str]:
+    """One row per sensor, at its threshold level raised to any fault
+    the display reports itself; or one row saying the display does not
+    report temperature (``unsupported``). Returns the labels of the
+    rows it added."""
+    added: list[HealthRow] = []
+    fault = display_stats.diagnosed_level(
+        data, display_stats.DIAGNOSTIC_TEMPERATURE_LEVELS
+    )
+    readings = display_stats.temperature_readings(data)
+    for sensor, celsius in readings:
+        level = display_stats.worse(
+            display_stats.temperature_level(celsius), fault
+        )
+        added.append(
+            (
+                _('Temperature sensor %(sensor)s') % {'sensor': sensor},
+                f'{celsius} °C',
+                level or 'ok',
+            )
+        )
+    if not readings:
+        if fault is not None:
+            added.append(
+                (_('Temperature'), _('Reported by the display'), fault)
+            )
+        elif 'temperatures' in data:
+            added.append(
+                (
+                    _('Temperature'),
+                    _('Not reported by this display'),
+                    'unsupported',
+                )
+            )
+    rows.extend(added)
+    return {label for label, _value, _level in added}
+
+
 def system_info() -> dict[str, Any]:
     from django.utils import timezone
     from django.utils.timesince import timesince
@@ -450,14 +822,15 @@ def system_info() -> dict[str, Any]:
     tz_name = timezone.get_current_timezone_name()
 
     return {
+        'display_health': _display_health(),
         'loadavg': load_15m,
         'load': {
             'cpu_count': cpu_count,
             'trend': load_trend,
             'windows': [
-                (_load_bar(load_1m), '1 min'),
-                (_load_bar(load_5m), '5 min'),
-                (_load_bar(load_15m), '15 min'),
+                (_load_bar(load_1m), _('1 min')),
+                (_load_bar(load_5m), _('5 min')),
+                (_load_bar(load_15m), _('15 min')),
             ],
         },
         'free_space': filesizeformat(disk_free),
@@ -534,10 +907,14 @@ def system_info() -> dict[str, Any]:
             'timezone_label': tz_name.replace('_', ' '),
             'offset': format_utc_offset(now_local),
         },
-        'display_power': _redis.get('display_power'),
+        'display_power': _display_power_label(_redis.get('display_power')),
+        'display_power_problem': diagnostics.get_display_power_problem(),
         'resolution': _resolved_resolution(),
         'device_model': device_model,
         'device_model_detail': device_model_detail,
+        'device_illustration': device_helper.get_device_illustration(
+            device_model
+        ),
         'anthias_version': anthias_version,
         'anthias_version_head': anthias_version_head,
         'anthias_version_meta': anthias_version_meta,
@@ -547,32 +924,32 @@ def system_info() -> dict[str, Any]:
 
 
 _DATE_FORMAT_OPTIONS = (
-    ('mm/dd/yyyy', 'month/day/year'),
-    ('dd/mm/yyyy', 'day/month/year'),
-    ('yyyy/mm/dd', 'year/month/day'),
-    ('mm-dd-yyyy', 'month-day-year'),
-    ('dd-mm-yyyy', 'day-month-year'),
-    ('yyyy-mm-dd', 'year-month-day'),
-    ('mm.dd.yyyy', 'month.day.year'),
-    ('dd.mm.yyyy', 'day.month.year'),
-    ('yyyy.mm.dd', 'year.month.day'),
+    ('mm/dd/yyyy', gettext_lazy('month/day/year')),
+    ('dd/mm/yyyy', gettext_lazy('day/month/year')),
+    ('yyyy/mm/dd', gettext_lazy('year/month/day')),
+    ('mm-dd-yyyy', gettext_lazy('month-day-year')),
+    ('dd-mm-yyyy', gettext_lazy('day-month-year')),
+    ('yyyy-mm-dd', gettext_lazy('year-month-day')),
+    ('mm.dd.yyyy', gettext_lazy('month.day.year')),
+    ('dd.mm.yyyy', gettext_lazy('day.month.year')),
+    ('yyyy.mm.dd', gettext_lazy('year.month.day')),
 )
 
 # Python weekday numbering (Monday=0 ... Sunday=6), matching what
 # lib/display_power.py parses and what datetime.weekday() returns.
 _WEEKDAY_OPTIONS = (
-    (0, 'Mon'),
-    (1, 'Tue'),
-    (2, 'Wed'),
-    (3, 'Thu'),
-    (4, 'Fri'),
-    (5, 'Sat'),
-    (6, 'Sun'),
+    (0, gettext_lazy('Mon')),
+    (1, gettext_lazy('Tue')),
+    (2, gettext_lazy('Wed')),
+    (3, gettext_lazy('Thu')),
+    (4, gettext_lazy('Fri')),
+    (5, gettext_lazy('Sat')),
+    (6, gettext_lazy('Sun')),
 )
 
 
 @functools.lru_cache(maxsize=1)
-def _timezone_options() -> tuple[tuple[str, str], ...]:
+def _timezone_options() -> tuple[tuple[str, str | Promise], ...]:
     """(value, label) pairs for the Settings timezone dropdown.
 
     Leading blank entry ("System default") defers to
@@ -584,7 +961,9 @@ def _timezone_options() -> tuple[tuple[str, str], ...]:
     # Value stays the real IANA id (what Django/Intl need); the label
     # humanises the underscore so options read "America/New York".
     zones = sorted(zoneinfo.available_timezones())
-    return (('', 'System default'),) + tuple(
+    # Lazy: the tuple is cached for the process, the label must still
+    # follow each request's language.
+    return (('', gettext_lazy('System default')),) + tuple(
         (z, z.replace('_', ' ')) for z in zones
     )
 
@@ -654,6 +1033,22 @@ def device_settings() -> dict[str, Any]:
         # to the viewer — so it stays cheap enough to call on every
         # settings render.
         'cec_available': diagnostics.cec_available(),
+        'display_power_problem': diagnostics.get_display_power_problem(),
+        # Input switching and channel keys exist only on the CEC
+        # backend; volume and mute on CEC and Sharp/NEC.
+        'display_remote_keys_available': (
+            diagnostics.display_control_backend() == 'cec'
+        ),
+        'display_volume_available': diagnostics.volume_keys_available(),
+        'remote_volume_buttons': (
+            ('down', 'ti-volume-2', _('Volume down')),
+            ('up', 'ti-volume', _('Volume up')),
+            ('mute', 'ti-volume-3', _('Mute / unmute')),
+        ),
+        'remote_channel_buttons': (
+            ('down', 'ti-chevron-down', _('Channel down')),
+            ('up', 'ti-chevron-up', _('Channel up')),
+        ),
         # The schedule is NOT gated on cec_available(): when no CEC
         # display answers it falls back to the viewer's local blanking,
         # so it is useful on boards with a plain monitor too.

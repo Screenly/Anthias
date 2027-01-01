@@ -1,0 +1,94 @@
+/* ----------------------------------------------------------------------
+ * Badge: a short status word or count in a pill (/_design/#status)
+ *
+ *   <span class="app-badge app-badge--success">Online</span>
+ *
+ * Tones: (none) neutral, --success, --warning, --danger, --accent,
+ * --on-dark (the always-dark canvas and chrome planes). A neutral badge
+ * reads the surface context, so it works on the active card too. As an
+ * <a> or <button> it gets a hover and the focus ring. --lg is the big
+ * tap target (splash IP list); __dot is the leading status dot.
+ * ---------------------------------------------------------------------- */
+.app-badge {
+  --badge-bg: var(--surface-scrim-5, var(--color-scrim-5));
+  --badge-fg: var(--surface-text-muted, var(--color-fg-muted));
+  --badge-edge: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.125rem 0.55rem;
+  border: 1px solid var(--badge-edge);
+  border-radius: var(--radius-pill);
+  background: var(--badge-bg);
+  color: var(--badge-fg);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.app-badge--success {
+  --badge-bg: var(--color-success-wash);
+  --badge-fg: var(--color-success-on-wash);
+  --badge-edge: var(--color-success-edge);
+}
+.app-badge--warning {
+  --badge-bg: var(--color-warning-wash);
+  --badge-fg: var(--color-warning-on-wash);
+  --badge-edge: var(--color-warning-edge);
+}
+.app-badge--danger {
+  --badge-bg: var(--color-danger-wash);
+  --badge-fg: var(--color-danger-on-wash);
+  --badge-edge: var(--color-danger-edge);
+}
+.app-badge--accent {
+  --badge-bg: var(--color-accent);
+  --badge-fg: var(--color-accent-text);
+  font-weight: 700;
+}
+.app-badge--on-dark {
+  --badge-bg: var(--color-paper-6);
+  --badge-fg: var(--color-on-canvas-muted);
+  --badge-edge: var(--color-paper-10);
+}
+.app-badge--lg {
+  padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4);
+  font-size: 1rem;
+}
+
+a.app-badge, button.app-badge {
+  cursor: pointer;
+  font-family: var(--font-sans);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+/* One hover for every tone: a scrim laid over the fill, so it needs no
+ * per-tone colour and no color-mix() (the Qt5 webview lacks it). */
+a.app-badge:hover, button.app-badge:hover {
+  background-image: linear-gradient(var(--color-scrim-8), var(--color-scrim-8));
+  color: var(--badge-fg);
+  text-decoration: none;
+}
+.app-badge--accent:is(a, button):hover {
+  background-image: none;
+  background-color: var(--color-accent-strong);
+}
+.app-badge--on-dark:is(a, button):hover {
+  background-image: none;
+  background-color: var(--color-paper-14);
+  border-color: var(--color-paper-28);
+  color: var(--color-on-canvas);
+}
+a.app-badge:focus-visible, button.app-badge:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.app-badge__dot {
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}

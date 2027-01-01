@@ -12,9 +12,18 @@
   config.txt.j2 instead — ``dtoverlay=cma,cma-512`` rewrites the
   DT linux,cma size in place, which preserves the codec driver's
   ``memory-region`` reference.
+
+  Compute Modules: on a Sharp/NEC display the module's GPIO 14/15 UART
+  (serial0) is the display's control line, so the kernel console stays
+  off it — boot messages there would garble the NEC protocol. A CM3's
+  HDMI hot-plug signal does not reach the kernel inside a P/V xx4
+  display (the connector reads "disconnected" although the panel
+  answers DDC), and the viewer waits for a connected display forever;
+  vc4.force_hotplug=1 treats HDMI as connected, which the firmware's
+  hdmi_force_hotplug no longer does under KMS.
 -#}
-{%- set tokens = [
-  'console=serial0,115200',
+{%- set compute_module = system_compute_module | default(0) | int -%}
+{%- set tokens = ([] if compute_module else ['console=serial0,115200']) + [
   'console=tty3',
   system_cmdline_root_arg,
   'rootfstype=ext4',
@@ -30,5 +39,6 @@
   'cgroup_memory=1',
   'loglevel=0',
   'logo.nologo',
-] + system_cmdline_preserved_args -%}
+] + (['vc4.force_hotplug=1'] if compute_module == 3 else [])
+  + system_cmdline_preserved_args -%}
 {{ tokens | join(' ') }}

@@ -96,6 +96,10 @@
            reported as invalid markup. SoftwareSourceCode describes the
            project honestly and has no such requirement.
 
+           The G2 rating shown under the hero (data/rating.yaml) stays out
+           of the markup: Google's review snippet guidelines say not to
+           mark up ratings aggregated from other sites.
+
            Built as a dict and serialized with jsonify so every value is
            JSON-escaped in one place rather than hand-quoted. */ -}}
     {{ if .IsHome }}

@@ -358,9 +358,9 @@ def record_observation(
     if not readable:
         return state
 
-    # Skip a write that would change nothing. Redis runs with
-    # appendonly yes, so every SET is fsynced to the SD card; a device
-    # that is behaving should not be writing at all, which is only
+    # Skip a write that would change nothing. Redis persists to the
+    # SD card, so every SET adds to the next snapshot; a device that
+    # is behaving should not be writing at all, which is only
     # good manners in a feature whose whole point is avoiding card
     # corruption. Mirrors the same gate get_state() already applies to
     # its write-back.

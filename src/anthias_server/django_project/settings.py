@@ -10,12 +10,15 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 import asyncio
 import configparser
+import errno
 import hashlib
+import importlib.machinery
 import logging
 import math
 import platform
 import secrets
 import socket
+import sqlite3
 import sys
 import threading
 import time
@@ -33,7 +36,11 @@ from sentry_sdk.integrations.logging import ignore_logger
 from sentry_sdk.types import Event, Hint
 
 from anthias_common.version import get_anthias_release
-from anthias_server.settings import CONFIG_DIR, CONFIG_FILE
+from anthias_server.settings import (
+    CONFIG_DIR,
+    CONFIG_FILE,
+    AnthiasSettings,
+)
 from anthias_server.settings import settings as device_settings
 
 # django_stubs_ext.monkeypatch() makes Django generic classes
@@ -112,10 +119,7 @@ _default_sentry_dsn = (
     if IS_TEST
     or ENVIRONMENT == 'development'
     or device_settings['analytics_opt_out']
-    else (
-        'https://da18c7bdab65c9adc4afcd311f5b6f09'
-        '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
-    )
+    else 'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
 )
 
 
@@ -158,6 +162,31 @@ def _raised_outside_anthias_code(exc: BaseException) -> bool:
     return True
 
 
+def _is_adhoc_session(argv: list[str] | None = None) -> bool:
+    """Whether this process is someone typing code at the device.
+
+    ``python -c '...'``, a script piped to ``python``, the REPL and
+    ``manage.py shell`` all load these settings, and with them Sentry,
+    as soon as they touch Django. What goes wrong in them is a mistake
+    in the code being typed, which the person typing it is already
+    looking at: a stale import path (Sentry ANTHIAS-7G), a model
+    imported before ``django.setup()`` (ANTHIAS-7T), an ``assert`` in
+    a piped script (ANTHIAS-79). None of the services is started this
+    way; each runs a file or a module, which Python reports as a path
+    in ``argv[0]``. ``-c`` and ``-`` are what Python puts there for
+    code passed on the command line or on stdin, and ``''`` for the
+    REPL.
+    """
+    argv = sys.argv if argv is None else argv
+    if not argv or argv[0] in ('', '-', '-c'):
+        return True
+    return (
+        Path(argv[0]).name == 'manage.py'
+        and len(argv) > 1
+        and argv[1] == 'shell'
+    )
+
+
 def _is_late_soft_time_limit(exc: BaseException) -> bool:
     """A celery soft limit that landed after the task body returned.
 
@@ -170,6 +199,180 @@ def _is_late_soft_time_limit(exc: BaseException) -> bool:
         and cls.__module__.split('.')[0] in ('billiard', 'celery')
         and _raised_outside_anthias_code(exc)
     )
+
+
+def _is_hard_time_limit(exc: BaseException) -> bool:
+    """billiard's ``TimeLimitExceeded``: a task killed at its hard limit.
+
+    The same kill is already reported once, by celery's own ERROR log
+    line ``Hard time limit (Ns) exceeded for <task>[<id>]``, which names
+    the task. This exception is what billiard then hands the request's
+    failure handler, which logs it again as ``Task handler raised error:
+    TimeLimitExceeded(N)``: a second issue for the same event, with no
+    task name and only billiard frames. In Sentry that is ANTHIAS-9
+    beside ANTHIAS-A in the old sentry.io project, and ANTHIAS-H beside
+    ANTHIAS-K in the self-hosted one the fleet reports to since
+    2026.12.1. (Short IDs restarted with the move, so the same ID can
+    name different issues; IDs cited before 2026.12.1 are from the
+    old project.) Matched by name+module, like the soft limit above.
+    """
+    cls = type(exc)
+    return (
+        cls.__name__ == 'TimeLimitExceeded'
+        and cls.__module__.split('.')[0] == 'billiard'
+    )
+
+
+# Errors that report the device's storage, not a bug in our code.
+#
+# A failing SD card answers reads with EIO wherever the bad sectors
+# happen to be, and a full one answers writes with ENOSPC wherever the
+# next write happens to be. Sentry groups by call site, so one sick
+# card opens a new issue for every file it fails on: a package's
+# METADATA, a zoneinfo file, an asset being streamed, the web
+# certificate state (ANTHIAS-6F / ANTHIAS-77 / ANTHIAS-74 /
+# ANTHIAS-7X), none of which has anything to fix at that site.
+#
+# Bytecode is the same failure seen through the import system. A
+# ``.pyc`` whose header still matches its source but whose body is
+# cut short or garbled is loaded without question and fails in
+# ``marshal``, every start, until the file is replaced (ANTHIAS-7V,
+# from a file the image ships and Python never rewrites). So is a
+# shipped module the import system could not read, which it reports as
+# missing (see ``_vanished_module``).
+#
+# These are still reported, since a card that is dying is worth
+# knowing about, but under one fingerprint per kind of failure, so
+# they collect in a few "storage failure" issues instead of spreading
+# over many that each look like a bug. They are thinned by the
+# repetition throttle under that same key.
+#
+# The errnos match ``anthias_common.storage_health._classify``: EROFS is
+# what every write returns once ext4 has remounted a failing card
+# read-only, and a quota running out (EDQUOT) is a full card as far as
+# anyone triaging it is concerned.
+_STORAGE_FAILURE_ERRNOS = {
+    errno.EIO: 'EIO',
+    errno.EROFS: 'EROFS',
+    errno.ENOSPC: 'ENOSPC',
+    errno.EDQUOT: 'ENOSPC',
+}
+# What ``marshal.loads`` raises for truncated and for garbled data.
+_CORRUPT_BYTECODE_MESSAGES = ('marshal data too short', 'bad marshal data')
+# SQLite reports the same failures in its own words, with no errno:
+# SQLITE_IOERR, SQLITE_FULL and SQLITE_CORRUPT. Django re-raises them
+# as its own OperationalError / DatabaseError *from* the sqlite3 one,
+# so the cause chain still reaches the message. Without this a failing
+# card opened one issue per query site (ANTHIAS-20, ANTHIAS-1T). A
+# malformed database is the card having already lost data; there is
+# nothing to fix at the query that found it.
+_SQLITE_STORAGE_FAILURES = {
+    'disk I/O error': 'EIO',
+    'database or disk is full': 'ENOSPC',
+    'database disk image is malformed': 'corrupt-database',
+}
+# How ``dlopen`` reports EIO on a shared object; the loader raises it as
+# a plain ImportError, so it carries no errno.
+_SHARED_OBJECT_EIO_MESSAGE = 'cannot open shared object file: Input/output'
+# A circular import names a module that exists, but it is a code bug,
+# not a read that failed.
+_CIRCULAR_IMPORT_MESSAGE = 'partially initialized module'
+# The only two ways the import system itself says a lookup failed. Any
+# other ImportError carrying a ``name`` was raised by module code and is
+# that module's own failure, whatever the name happens to point at.
+_MISSING_MODULE_MESSAGES = ('No module named ', 'cannot import name ')
+
+
+def _importable_module(name: str) -> bool:
+    """Whether the import system finds ``name`` on disk now.
+
+    Looked up without importing anything: through the parent package's
+    ``__path__`` when that package is already loaded, and not at all
+    when it isn't, so classifying an error never runs module code.
+    """
+    parent_name = name.rpartition('.')[0]
+    search_path = None
+    if parent_name:
+        parent = sys.modules.get(parent_name)
+        search_path = getattr(parent, '__path__', None)
+        if search_path is None:
+            return False
+    try:
+        spec = importlib.machinery.PathFinder.find_spec(name, search_path)
+    except (ImportError, OSError, ValueError):
+        return False
+    return spec is not None
+
+
+def _vanished_module(exc: ImportError) -> bool:
+    """Whether ``exc`` says a module is missing that is in fact there.
+
+    The path finder checks a candidate file with a ``stat`` that turns
+    any OSError, EIO included, into "not a file". A card that fails one
+    read therefore surfaces as ``No module named`` for a module the
+    image ships, at whichever import happened to touch the bad block
+    (ANTHIAS-Z, ANTHIAS-16, ANTHIAS-1C, ANTHIAS-1G, ANTHIAS-1K, ...).
+    Only a module that can be found again by the time the event is
+    sent counts: one that is really absent is a packaging bug and keeps
+    its own issue.
+    """
+    message = str(exc)
+    if (
+        not exc.name
+        or not message.startswith(_MISSING_MODULE_MESSAGES)
+        or _CIRCULAR_IMPORT_MESSAGE in message
+    ):
+        return False
+    name = exc.name
+    name_from = getattr(exc, 'name_from', None)
+    if not isinstance(exc, ModuleNotFoundError) and name_from:
+        # ``from package import submodule`` where the submodule failed
+        # to load reports the package as ``name``.
+        name = f'{name}.{name_from}'
+    return _importable_module(name)
+
+
+def _explicit_cause_chain(
+    exc: BaseException | None,
+) -> Iterator[BaseException]:
+    """Walk ``exc`` and its ``__cause__`` links only."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        yield exc
+        exc = exc.__cause__
+
+
+def _storage_failure(exc: BaseException | None) -> str | None:
+    """Which storage failure ``exc`` reports, or None for any other error.
+
+    Looks at ``exc`` and what it was explicitly raised from (``raise
+    ... from io_error``): an I/O error is often re-raised by whatever
+    was reading the file. Unlike the drop rules it does not follow the
+    implicit ``__context__``: a different error raised while *handling*
+    an I/O error (a bug in a fallback path, say) is its own problem and
+    must keep its own issue, not be filed under a hardware fault and
+    thinned with every other failing card.
+    """
+    for link in _explicit_cause_chain(exc):
+        if isinstance(link, OSError):
+            label = _STORAGE_FAILURE_ERRNOS.get(link.errno or 0)
+            if label is not None:
+                return label
+        if isinstance(link, (EOFError, ValueError)) and str(link).startswith(
+            _CORRUPT_BYTECODE_MESSAGES
+        ):
+            return 'corrupt-bytecode'
+        if isinstance(link, sqlite3.DatabaseError):
+            label = _SQLITE_STORAGE_FAILURES.get(str(link))
+            if label is not None:
+                return label
+        if isinstance(link, ImportError):
+            if _SHARED_OBJECT_EIO_MESSAGE in str(link):
+                return 'EIO'
+            if _vanished_module(link):
+                return 'unreadable-module'
+    return None
 
 
 # Per-issue event throttle.
@@ -248,6 +451,13 @@ def _throttle_key(event: Event, hint: Hint) -> tuple[str, ...] | None:
     """
     exc_info = hint.get('exc_info')
     if exc_info:
+        # Keyed like its fingerprint, so a failing card is thinned as
+        # the one issue it is reported as. Read back from the event
+        # rather than reclassified: spotting an unreadable module
+        # probes the card, and a second probe may answer differently.
+        fingerprint = event.get('fingerprint')
+        if fingerprint and fingerprint[0] == 'storage-failure':
+            return tuple(fingerprint)
         exc_type, _, tb = exc_info
         innermost = ''
         anthias_frame = ''
@@ -533,6 +743,26 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
         ships no celery. This one rule is applied to the head exception
         only rather than down the chain; see the comment at the check.
 
+      * billiard ``TimeLimitExceeded`` as the head exception — the
+        second report of a task killed at its hard limit. The kill
+        itself still reports once, through celery's "Hard time limit
+        exceeded" log line, which names the task (Sentry ANTHIAS-9 /
+        ANTHIAS-A on sentry.io, ANTHIAS-H / ANTHIAS-K self-hosted). See
+        ``_is_hard_time_limit``.
+
+      * Anything from an ad-hoc session (``python -c``, a script on
+        stdin, the REPL, ``manage.py shell``): see ``_is_adhoc_session``.
+        Checked first, on log-only events too.
+
+    Storage failures (EIO, ENOSPC, corrupt bytecode and a malformed
+    SQLite database, see
+    ``_storage_failure``) are never dropped but fingerprinted into one
+    issue per kind, so a failing card stops opening an issue per file.
+    They are classified before the other rules above run and bypass
+    them (only the ad-hoc session check comes first): a dying card that surfaces wrapped in, or while handling, one
+    of the noise classes (a short static-file response, a cancelled
+    request) is still a dying card.
+
     Anything that survives all of the above is a real report, and is
     then passed through the repetition throttle (``_throttled``),
     which thins one device's retry loop down to the powers of two so
@@ -545,8 +775,23 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
     # time, so the cost is a cached module lookup.
     from anthias_server.lib.auth import AuthSettingsError
 
+    if _is_adhoc_session():
+        return None
     exc_info = hint.get('exc_info')
     if not exc_info:
+        return None if _throttled(event, hint) else event
+    # Classified before the drop rules, and exempt from them. Those
+    # rules match anywhere in the chain, so an EIO that a file read
+    # raised and the ASGI handler then reported as a short response, or
+    # one hit while handling a cancelled request, would otherwise be
+    # discarded as client noise. The fingerprint and the throttle keep
+    # what this lets through to one bounded issue per kind.
+    storage_failure = _storage_failure(exc_info[1])
+    if storage_failure is not None:
+        event['fingerprint'] = ['storage-failure', storage_failure]
+        tags = event.setdefault('tags', {})
+        if isinstance(tags, dict):
+            tags['storage_failure'] = storage_failure
         return None if _throttled(event, hint) else event
     transient_redis = (
         redis.exceptions.ConnectionError,
@@ -560,6 +805,11 @@ def _sentry_before_send(event: Event, hint: Hint) -> Event | None:
     # on the strength of its cause, which is the one failure mode a
     # before_send filter must never have.
     if _is_late_soft_time_limit(exc_info[1]):
+        return None
+    # Head only as well: the hard-limit kill is reported by celery's
+    # own log line (see ``_is_hard_time_limit``), and an Anthias error
+    # raised from one would be a different report.
+    if _is_hard_time_limit(exc_info[1]):
         return None
     for exc in _exception_chain(exc_info[1]):
         if isinstance(exc, asyncio.CancelledError):
@@ -739,15 +989,42 @@ if _board_model:
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = ENVIRONMENT in ['development', 'test']
 
-if not DEBUG:
-    if not device_settings.get('django_secret_key'):
-        # Modify the generated so that string interpolation
-        # errors can be avoided.
-        secret_key = secrets.token_urlsafe(50)
-        device_settings['django_secret_key'] = secret_key
-        device_settings.save()
 
-    SECRET_KEY = device_settings.get('django_secret_key')
+def _ensure_secret_key(conf: AnthiasSettings) -> str:
+    """Return the persisted secret key, generating it on first start.
+
+    The viewer imports these settings too, as an unprivileged user. On
+    a fresh install it can get here before the server has written its
+    key, with an ``anthias.conf`` the root server created after the
+    viewer's start-up chown, so it can't save one (Sentry ANTHIAS-1:
+    the viewer crash-looped on ``PermissionError``). That process gets
+    whatever key the server has written by now, or failing that a
+    key of its own for this run. The server, which runs as root and
+    owns the file, is the one that persists it, and the viewer picks
+    it up the next time it reloads its settings.
+    """
+    if conf.get('django_secret_key'):
+        return str(conf['django_secret_key'])
+    # token_urlsafe: no characters that string interpolation trips on.
+    generated = secrets.token_urlsafe(50)
+    conf['django_secret_key'] = generated
+    try:
+        conf.save()
+    except PermissionError as exc:
+        conf.load()
+        if not conf.get('django_secret_key'):
+            conf['django_secret_key'] = generated
+        logging.getLogger(__name__).warning(
+            'Could not save a new secret key to %s (%s); using one for '
+            'this process until the server writes it.',
+            conf.conf_file,
+            exc.strerror,
+        )
+    return str(conf['django_secret_key'])
+
+
+if not DEBUG:
+    SECRET_KEY = _ensure_secret_key(device_settings)
 else:
     # SECURITY WARNING: keep the secret key used in production secret!
     SECRET_KEY = (
@@ -845,6 +1122,11 @@ MIDDLEWARE = [
     # After WhiteNoise so that page still gets its stylesheets.
     'anthias_server.lib.management.ManagedUILockdownMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # Picks the interface language per request (language cookie set by
+    # the Settings picker, then Accept-Language, then LANGUAGE_CODE).
+    # After sessions and before CommonMiddleware, as Django requires.
+    # Leaves /api/ in LANGUAGE_CODE. See anthias_server/lib/i18n.py.
+    'anthias_server.lib.i18n.AnthiasLocaleMiddleware',
     # Re-resolve + activate the operator-selected timezone per request
     # so a Settings change is live without a restart. After sessions so
     # request teardown order is predictable; before the view runs.
@@ -867,6 +1149,7 @@ TEMPLATES = [
             'context_processors': [
                 'django.template.context_processors.debug',
                 'django.template.context_processors.request',
+                'django.template.context_processors.i18n',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
@@ -1010,9 +1293,31 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/5.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+# English is the source language: every msgid in the catalogs is the
+# English text, so `en` needs no catalog of its own. To add a language,
+# list it here and follow "Translations" in
+# website/content/docs/developer-documentation.md.
+LANGUAGE_CODE = 'en'
+
+# Names are the language's own name for itself (an English speaker
+# finds "English", an Esperanto speaker finds "Esperanto"), so they are
+# deliberately not wrapped in gettext.
+LANGUAGES = [
+    ('en', 'English'),
+    ('de', 'Deutsch'),
+    ('eo', 'Esperanto'),
+    ('es', 'Español'),
+    ('fr', 'Français'),
+    ('pt-br', 'Português Brasileiro'),
+]
 
 USE_I18N = True
+
+# One catalog per domain for the whole server: `django` (templates and
+# Python) and `djangojs` (the TypeScript bundles, served by
+# JavaScriptCatalog at /jsi18n/). Compiled .mo files are build output
+# (gitignored); bin/compile_translations.sh produces them.
+LOCALE_PATHS = [BASE_DIR / 'src' / 'anthias_server' / 'locale']
 
 USE_TZ = True
 

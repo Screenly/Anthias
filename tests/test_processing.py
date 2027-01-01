@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import os
 import shutil
 import struct
@@ -41,7 +42,7 @@ from collections.abc import Iterator
 from datetime import UTC
 from os import path
 from pathlib import Path
-from typing import Any, Self
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -79,6 +80,27 @@ pytest_heif = pytest.mark.skipif(
     not _HEIF_AVAILABLE,
     reason='pillow-heif not installed (libheif1 missing?)',
 )
+
+
+@pytest.fixture(params=['rust', 'pillow'])
+def image_implementation(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    """Run every test here against both image implementations.
+
+    Rust (``anthias_native.image``) is the default and decodes JPEG /
+    PNG / TIFF / BMP / ICO / TGA, handing the rest to Pillow; Pillow
+    alone is the ``ANTHIAS_NATIVE_DISABLE=image`` fallback. Both have to
+    pass the whole suite. ``tests/test_native_image.py`` compares their
+    output pixel by pixel.
+    """
+    monkeypatch.setattr(
+        processing, '_use_native_image', request.param == 'rust'
+    )
+    return str(request.param)
+
+
+pytestmark = pytest.mark.usefixtures('image_implementation')
 
 
 # ---------------------------------------------------------------------------
@@ -486,49 +508,66 @@ def test_image_corrupt_input_raises_clean_error(asset_dir: str) -> None:
     assert path.exists(src)
 
 
+def _write_header_only_tiff(out_path: str, width: int, height: int) -> str:
+    """A ~100 byte TIFF whose header declares ``width``x``height``.
+
+    There is no pixel data behind it, so any decoder that got as far as
+    decoding would fail with a decode error instead of the size
+    rejection. Written by hand because a real fixture of that size
+    would need hundreds of MB to create.
+    """
+    # (tag, type, value): SHORT=3, LONG=4.
+    entries = [
+        (256, 4, width),  # ImageWidth
+        (257, 4, height),  # ImageLength
+        (258, 3, 8),  # BitsPerSample
+        (259, 3, 1),  # Compression: none
+        (262, 3, 1),  # PhotometricInterpretation: BlackIsZero
+        (273, 4, 8),  # StripOffsets
+        (277, 3, 1),  # SamplesPerPixel
+        (278, 4, height),  # RowsPerStrip
+        (279, 4, width * height),  # StripByteCounts
+    ]
+    ifd = struct.pack('<H', len(entries))
+    for tag, kind, value in entries:
+        ifd += struct.pack('<HHI', tag, kind, 1)
+        ifd += struct.pack(
+            '<HH' if kind == 3 else '<I',
+            *((value, 0) if kind == 3 else (value,)),
+        )
+    ifd += struct.pack('<I', 0)
+    with open(out_path, 'wb') as handle:
+        handle.write(b'II*\x00' + struct.pack('<I', 8) + ifd)
+    return out_path
+
+
+# The fixture is over the cap but under Pillow's 2x raise threshold, so
+# Pillow warns on the way past.
+@pytest.mark.filterwarnings('ignore::PIL.Image.DecompressionBombWarning')
 @pytest.mark.django_db
 def test_image_decompression_bomb_is_rejected(asset_dir: str) -> None:
     """A malicious image (or a misclassified scan) advertising
     enormous dimensions must be rejected *before* any pixel decode
-    happens. The check reads ``image.size`` from the format header
-    and raises a ValueError that on_failure surfaces via
+    happens. The check reads the size from the format header and
+    raises ``ImageTooLargeError`` that on_failure surfaces via
     ``metadata.error_message`` — same contract as a corrupt input.
 
-    Mocks ``Image.open`` to return a stub whose ``.size`` exceeds
-    the cap, so the test runs without writing a real billion-pixel
-    fixture (which would itself need GBs of memory at create time)."""
-    src = path.join(asset_dir, 'bomb.tiff')
-    _write_image(src, 'TIFF')  # real fixture that would otherwise decode
+    The fixture is a header with no pixel data behind it: had either
+    implementation tried to decode it, the error would be a decode
+    failure, not the size rejection."""
+    width, height = processing._MAX_IMAGE_PIXELS // 8000 + 1, 8000
+    src = _write_header_only_tiff(
+        path.join(asset_dir, 'bomb.tiff'), width, height
+    )
     asset = _make_processing_asset('img-bomb', src)
-
-    bomb_size = (processing._MAX_IMAGE_PIXELS // 8 + 1, 8)
-
-    class _FakeImage:
-        size = bomb_size
-        format = 'TIFF'
-
-        def __enter__(self) -> Self:
-            return self
-
-        def __exit__(self, *_: object) -> None:
-            return None
-
-        def convert(self, _mode: str) -> mock.MagicMock:
-            # Should never be reached — the size check raises first.
-            raise AssertionError(
-                'convert() called on a bomb input — size check missed'
-            )
-
-        def save(self, *_: object, **__: object) -> None:
-            raise AssertionError('save() called on a bomb input')
 
     with (
         mock.patch.object(processing, '_notify'),
-        mock.patch(
-            'anthias_server.processing.Image.open',
-            return_value=_FakeImage(),
+        pytest.raises(
+            processing.ImageTooLargeError,
+            match=f'image dimensions {width}x{height} exceed the '
+            f'{processing._MAX_IMAGE_PIXELS} pixel decode cap',
         ),
-        pytest.raises(processing.ImageTooLargeError, match='decode cap'),
     ):
         processing._run_image_normalisation(asset)
 
@@ -599,6 +638,39 @@ def test_image_rename_failure_cleans_staging(asset_dir: str) -> None:
     assert not leftover, f'image staging leftover after rename: {leftover}'
     # The real replace was never called.
     del real_replace
+
+
+@pytest.mark.django_db
+def test_image_deleted_mid_conversion_reports_nothing(
+    asset_dir: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The operator deletes the asset while it converts: the delete
+    takes the original with it, so removing it afterwards finds
+    nothing. That is the state the step wants, not a fault, and must
+    not be logged as an error (which is what reaches Sentry)."""
+    src = path.join(asset_dir, 'deleted.tiff')
+    _write_image(src, 'TIFF')
+    asset = _make_processing_asset('img-deleted-mid', src)
+
+    real_replace = os.replace
+
+    def replace_then_delete(staging: str, final_uri: str) -> None:
+        real_replace(staging, final_uri)
+        Asset.objects.filter(asset_id='img-deleted-mid').delete()
+        os.remove(src)
+
+    with (
+        mock.patch.object(processing, '_notify'),
+        mock.patch(
+            'anthias_server.processing.os.replace',
+            side_effect=replace_then_delete,
+        ),
+        caplog.at_level(logging.INFO, logger='anthias_server.processing'),
+    ):
+        processing._run_image_normalisation(asset)
+
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    assert 'was already removed' in caplog.text
 
 
 @pytest.mark.django_db

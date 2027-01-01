@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize i18n %}
 {% comment %}
 Under-voltage banner. Rendered on every page from the shared navbar
 context, because an operator whose screen is glitching opens the
@@ -26,31 +26,59 @@ spacing between this and the memory-card banner.
   aria-labelledby="power-alert-title"
 >
   <div class="device-alert__icon" aria-hidden="true">
-    <i class="ti {% if power_warning.active %}ti-plug-off{% else %}ti-alert-triangle{% endif %}"></i>
+    <i class="ti {% if power_warning.active %}ti-plug-off{% else %}ti-alert-triangle{% endif %}" aria-hidden="true"></i>
   </div>
 
   <div class="device-alert__body">
     {% if power_warning.active %}
     <h2 class="device-alert__title" id="power-alert-title">
-      This player isn't getting enough power
+      {% translate "This player isn't getting enough power" %}
     </h2>
     <p class="device-alert__lede">
+      {% blocktranslate trimmed %}
       The power supply can't keep up with what this player needs. That's
       what makes the picture freeze or glitch and stray text appear at
       the edge of the screen. Left alone, it can also corrupt the memory
       card until the player stops starting up.
+      {% endblocktranslate %}
     </p>
     {% else %}
     <h2 class="device-alert__title" id="power-alert-title">
-      This player briefly lost power
+      {% translate "This player briefly lost power" %}
     </h2>
     <p class="device-alert__lede">
-      The power dropped too low
-      {% if power_warning.count > 1 %}{{ power_warning.count|intcomma }} times{% else %}once{% endif %}
-      since this player last restarted{% if power_warning.last_seen %},
-      most recently {{ power_warning.last_seen|naturaltime }}{% endif %}.
+      {% if power_warning.count > 1 %}
+      {% if power_warning.last_seen %}
+      {# Translators: last_seen is a relative time, e.g. "3 minutes ago" #}
+      {% blocktranslate count counter=power_warning.count with times=power_warning.count|intcomma last_seen=power_warning.last_seen|naturaltime trimmed %}
+      The power dropped too low {{ times }} time since this player last
+      restarted, most recently {{ last_seen }}.
+      {% plural %}
+      The power dropped too low {{ times }} times since this player last
+      restarted, most recently {{ last_seen }}.
+      {% endblocktranslate %}
+      {% else %}
+      {% blocktranslate count counter=power_warning.count with times=power_warning.count|intcomma trimmed %}
+      The power dropped too low {{ times }} time since this player last
+      restarted.
+      {% plural %}
+      The power dropped too low {{ times }} times since this player last
+      restarted.
+      {% endblocktranslate %}
+      {% endif %}
+      {% elif power_warning.last_seen %}
+      {# Translators: last_seen is a relative time, e.g. "3 minutes ago" #}
+      {% blocktranslate with last_seen=power_warning.last_seen|naturaltime trimmed %}
+      The power dropped too low once since this player last restarted,
+      most recently {{ last_seen }}.
+      {% endblocktranslate %}
+      {% else %}
+      {% translate "The power dropped too low once since this player last restarted." %}
+      {% endif %}
+      {% blocktranslate trimmed %}
       It's steady now, but a supply that struggles under load usually
       gets worse.
+      {% endblocktranslate %}
     </p>
     {% endif %}
 
@@ -65,32 +93,40 @@ spacing between this and the memory-card banner.
     renders when the rpi_volt sensor exists, which is Raspberry Pi
     hardware by definition.
     {% endcomment %}
-    <p class="device-alert__advice-label">What to do</p>
+    <p class="device-alert__advice-label">{% translate "What to do" %}</p>
     <ul class="device-alert__advice">
       <li>
+        {% blocktranslate trimmed %}
         <strong>Use the official Raspberry Pi power supply for this
         model.</strong> This is the fix in almost every case. Third-party
         adapters, even well-reviewed and correctly-rated ones, often
         can't hold the voltage steady once the player is under load.
+        {% endblocktranslate %}
       </li>
       <li>
+        {% blocktranslate trimmed %}
         Use the cable that came with it. A thin or long cable drops
         enough voltage to cause this on its own, even with the right
         adapter.
+        {% endblocktranslate %}
       </li>
       <li>
+        {% blocktranslate trimmed %}
         Unplug anything powered by the player itself: USB drives, hubs,
         keyboards.
+        {% endblocktranslate %}
       </li>
       <li>
+        {% blocktranslate trimmed %}
         Don't run the player from a TV's USB socket or a phone charger.
         Neither supplies enough power.
+        {% endblocktranslate %}
       </li>
     </ul>
   </div>
 
   <a class="device-alert__link" href="{% url 'anthias_app:system_info' %}">
-    See details<i class="ti ti-arrow-right ml-1" aria-hidden="true"></i>
+    {% translate "See details" %}<i class="ti ti-arrow-right ml-1" aria-hidden="true"></i>
   </a>
 </section>
 {% endif %}

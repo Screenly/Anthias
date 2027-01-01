@@ -365,7 +365,10 @@ def test_endpoint_returns_200_with_ip_list(
     ):
         response = Client().get('/api/v2/network/ip-addresses')
     assert response.status_code == 200
-    assert response.json() == {'ip_addresses': [f'{_HTTP}{_FIXTURE_IPV4}']}
+    assert response.json() == {
+        'ip_addresses': [f'{_HTTP}{_FIXTURE_IPV4}'],
+        'wifi_setup_unavailable': None,
+    }
 
 
 @pytest.mark.django_db
@@ -383,7 +386,10 @@ def test_endpoint_returns_200_with_empty_list_on_cache_miss(
     ):
         response = Client().get('/api/v2/network/ip-addresses')
     assert response.status_code == 200
-    assert response.json() == {'ip_addresses': []}
+    assert response.json() == {
+        'ip_addresses': [],
+        'wifi_setup_unavailable': None,
+    }
 
 
 @pytest.mark.django_db

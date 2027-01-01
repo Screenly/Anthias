@@ -234,8 +234,7 @@ def test_apply_power_uses_cec_and_blanks_locally() -> None:
         mock.patch('anthias_server.settings.ViewerPublisher') as publisher,
     ):
         summary = display_power.apply_power(False)
-    assert 'CEC' in summary
-    assert 'local blanking' in summary
+    assert summary == 'display control (2/2 acknowledged) + local blanking'
     publisher.get_instance.return_value.send_to_viewer.assert_called_once_with(
         'blank'
     )
@@ -249,7 +248,7 @@ def test_apply_power_falls_back_to_blanking_without_a_cec_peer() -> None:
         mock.patch('anthias_server.settings.ViewerPublisher') as publisher,
     ):
         summary = display_power.apply_power(False)
-    assert 'local blanking' in summary
+    assert summary == 'local blanking (no display acknowledged)'
     publisher.get_instance.return_value.send_to_viewer.assert_called_once_with(
         'blank'
     )

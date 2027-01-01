@@ -1,0 +1,61 @@
+/* ----------------------------------------------------------------------
+ * Menu: a popover list of actions (/_design/#menus)
+ *
+ *   <div class="app-menu">
+ *     <button type="button" class="app-menu__item">Move up</button>
+ *     <hr class="app-menu__sep">
+ *     <button type="button" class="app-menu__item app-menu__item--danger">Remove</button>
+ *   </div>
+ *
+ * The panel's look lives here; where it opens (absolute under a
+ * toggle, or a fixed popover) belongs to the component that owns it.
+ * ---------------------------------------------------------------------- */
+.app-menu {
+  min-width: 12rem;
+  padding: 0.375rem;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+.app-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-menu__item:hover:not(:disabled) {
+  background: var(--color-scrim-5);
+  color: var(--color-fg);
+  text-decoration: none;
+}
+.app-menu__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.app-menu__item:disabled {
+  color: var(--color-fg-faint);
+  cursor: not-allowed;
+}
+.app-menu__item--danger,
+.app-menu__item--danger:hover:not(:disabled) {
+  color: var(--color-danger);
+}
+.app-menu__sep {
+  margin: 0.25rem 0;
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+}

@@ -1,3 +1,5 @@
+import tomllib
+from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader
@@ -75,6 +77,22 @@ def get_docker_tag(git_branch: str, board: str, platform: str) -> str:
         return f'{git_branch}-{board}'
 
 
+def get_anthias_release() -> str:
+    """The CalVer in pyproject.toml, unpadded (``2026.09.0`` -> ``2026.9.0``).
+
+    The same string ``anthias_common.version.get_anthias_release`` gives the
+    containers. The host agent is a plain binary with no pyproject.toml
+    beside it, so its Sentry release is baked in at build time from this.
+    """
+    pyproject = Path(__file__).resolve().parents[2] / 'pyproject.toml'
+    with pyproject.open('rb') as f:
+        version = str(tomllib.load(f)['project']['version'])
+    parts = version.split('.')
+    if all(part.isdigit() for part in parts):
+        return '.'.join(str(int(part)) for part in parts)
+    return version
+
+
 def generate_dockerfile(service: str, context: dict[str, Any]) -> None:
     templating_environment = Environment(loader=FileSystemLoader('docker/'))
     templating_environment.lstrip_blocks = True
@@ -145,6 +163,13 @@ def get_uv_builder_context(
                 # libheif1 itself is already in
                 # base_apt_dependencies (runtime).
                 'libheif-dev',
+                # Pillow builds its AVIF plugin only when it finds
+                # libavif. Without this header the 32-bit image had no
+                # AVIF decoder at all, so every .avif upload (which the
+                # upload form accepts) failed as "cannot identify image
+                # file". The runtime libavif16 is added to the 32-bit
+                # images' base packages in ``image_builder.__main__``.
+                'libavif-dev',
             ]
         )
 
@@ -168,7 +193,21 @@ NATIVE_RUST_TARGETS = {
 }
 
 # The uv groups that depend on anthias-native (see pyproject.toml).
-NATIVE_UV_GROUPS = {'server', 'test'}
+NATIVE_UV_GROUPS = {'server', 'viewer', 'test'}
+
+# The static (musl) target the host agent binary (rust/anthias_host_agent)
+# is built for, per image platform. It runs on the host, not in the
+# image, so it is linked statically: the host's libc doesn't matter.
+HOST_AGENT_RUST_TARGETS = {
+    PLATFORM_AMD64: 'x86_64-unknown-linux-musl',
+    PLATFORM_ARM64: 'aarch64-unknown-linux-musl',
+    'linux/arm64': 'aarch64-unknown-linux-musl',
+    PLATFORM_ARMV7: 'armv7-unknown-linux-musleabihf',
+}
+
+# The server image carries the host agent binary; bin/upgrade_containers.sh
+# copies it onto the host from there after verifying the image signature.
+HOST_AGENT_UV_GROUPS = {'server'}
 
 
 def get_native_context(
@@ -198,6 +237,11 @@ def get_native_context(
         )
     return {
         'native_rust_target': rust_target,
+        'host_agent_rust_target': (
+            HOST_AGENT_RUST_TARGETS[platform]
+            if uv_group in HOST_AGENT_UV_GROUPS
+            else None
+        ),
         # glibc 2.28 is the floor the wheel is linked against; every
         # image is Debian trixie (2.41), so this only keeps the wheel
         # usable on older hosts for local testing.
@@ -211,11 +255,14 @@ def get_test_context() -> dict[str, Any]:
     # builds, so leaving it to playwright avoids stale apt names that
     # Debian eventually retires). The test image otherwise inherits all
     # tooling from the base image (curl, ca-certificates, etc.).
-    # redis-tools brings redis-check-aof and redis-check-rdb, which
-    # tests/test_redis_entrypoint.py drives the Redis image's
-    # AOF-recovery entrypoint against.
+    # redis-tools brings redis-check-rdb, redis-check-aof and
+    # redis-cli, and redis-server writes and reads back the old AOF
+    # layout: tests/test_redis_entrypoint.py drives the Redis image's
+    # entrypoint against both.
+    # gettext: msgfmt, for bin/compile_translations.sh and the
+    # translation catalog tests (tests/test_i18n.py).
     return {
-        'apt_dependencies': ['redis-tools'],
+        'apt_dependencies': ['gettext', 'redis-server', 'redis-tools'],
     }
 
 

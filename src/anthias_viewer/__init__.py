@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from errno import ENOSYS
+from functools import partial
 from glob import glob
 from os import getenv, path
 from signal import (
@@ -19,7 +20,7 @@ from signal import (
     pidfd_send_signal,
     signal,
 )
-from threading import Lock
+from threading import Event, Lock, Thread
 from time import monotonic, sleep, time
 from typing import Any
 from urllib.parse import urlparse, urlunparse
@@ -30,10 +31,18 @@ import redis.exceptions
 import requests
 import sh as sh
 
-from anthias_common import smart, storage_health, touch_stats
+from anthias_common import display_stats, smart, storage_health, touch_stats
 from anthias_common.board import is_low_ram_device
 from anthias_common.http import get_anthias_product_token
-from anthias_server.lib import cec, cec_client
+from anthias_server.lib import (
+    cec,
+    cec_client,
+    display_backend,
+    display_clock,
+    display_config,
+    display_errors,
+    display_telemetry,
+)
 from anthias_server.settings import LISTEN, PORT, ReplySender, settings
 from anthias_viewer import media_player as _media_player_module
 from anthias_viewer.constants import BLACK_SCREEN as BLACK_SCREEN
@@ -72,6 +81,10 @@ from anthias_viewer.constants import (
 )
 from anthias_viewer.constants import (
     WIFI_SETUP_STATUS_URL as WIFI_SETUP_STATUS_URL,
+)
+from anthias_viewer.dbus_errors import (
+    SessionBusClosedError,
+    is_session_bus_closed_error,
 )
 from anthias_viewer.media_player import MediaPlayerProxy
 from anthias_viewer.playback import (
@@ -259,6 +272,10 @@ WAYLAND_MAX_RECOVERY_RESTARTS = 3
 # whenever the wedge does — see _wayland_output_watchdog().
 _recovery_gave_up_logged: bool = False
 
+# Same one-shot latch for "could not persist the recovery counter", which
+# the watchdog would otherwise hit on every tick of a wedge.
+_recovery_persist_failed_logged: bool = False
+
 # One-shot latch so the empty-playlist notice is logged on the edge
 # rather than every poll. See the asset_loop() comment for why the
 # volume matters in production (GH #3268).
@@ -412,6 +429,38 @@ def _display_device_vanished(failure_text: str) -> bool:
     if not any(sig in failure_text for sig in _NO_SCREEN_SIGNATURES):
         return False
     return not os.path.exists(_linuxfb_device())
+
+
+def _eglfs_display_absent(failure_text: str) -> bool:
+    """True when an eglfs launch failed because no display is attached.
+
+    eglfs_kms aborts the webview (SIGABRT from Qt's "Cannot create
+    window: no screens available") when no DRM connector has a mode to
+    drive. ``start_viewer.sh`` waits for a display before the first
+    launch, but the retry loop here runs long after that: a screen that
+    is switched off or unplugged later makes every respawn abort the
+    same way, and the 30-attempt startup budget then ends in a crash
+    report for what is an unplugged cable (Sentry ANTHIAS-6W, Pi 4).
+
+    Same shape as ``_display_device_vanished``: Qt's own no-screen
+    message *and* the kernel agreeing that no connector is bindable. The
+    kernel check is the load-bearing half, so a transient Qt crash on a
+    board with a working display keeps its full retry budget. It uses
+    the same "present and has modes" rule as ``eglfs_has_display`` in
+    ``bin/lib/viewer/platform_eglfs.sh``; if the two disagreed, the
+    container restart that follows would not wait and would loop.
+
+    Qt also logs 'No modes available for output "HDMI2"' for an unused
+    second port on a healthy single-display board, which is why that
+    line is not a signature here.
+    """
+    if _is_wayland_board():
+        return False
+    if not os.environ.get('QT_QPA_PLATFORM', '').startswith('eglfs'):
+        return False
+    if 'no screens available' not in failure_text:
+        return False
+    return not _kernel_has_bindable_display()
 
 
 def _set_qpa_rotation(qpa: str, rotation: int) -> str:
@@ -823,12 +872,148 @@ def send_current_asset_id_to_server(correlation_id: str | None) -> None:
     )
 
 
+#: Set by ``main()`` before the command subscriber starts and cleared
+#: once ``_select_display_backend()`` has finished. In between, the
+#: active backend is still the CEC default, so display commands are
+#: refused (``_DISPLAY_CONTROL_STARTING``) rather than run through what
+#: may be the wrong backend.
+_display_backend_selecting = Event()
+
+_DISPLAY_CONTROL_STARTING = str(display_errors.Cause.STARTING)
+
+#: One backend selection at a time: at startup, after a settings change
+#: and for a connection test.
+_display_selection_lock = Lock()
+#: Selections running or waiting; the backend is settled at zero.
+#: Guarded by ``_display_pending_lock``.
+_display_selections_pending = 0
+_display_pending_lock = Lock()
+#: ``display_config.current()`` as the last selection read it, or
+#: ``None`` before the first.
+_display_config_applied: tuple[str, ...] | None = None
+
+
+def _begin_display_selection() -> None:
+    """Refuse display commands until ``_end_display_selection()``."""
+    global _display_selections_pending
+    with _display_pending_lock:
+        _display_selections_pending += 1
+        _display_backend_selecting.set()
+
+
+def _end_display_selection() -> None:
+    global _display_selections_pending
+    with _display_pending_lock:
+        _display_selections_pending = max(0, _display_selections_pending - 1)
+        if not _display_selections_pending:
+            _display_backend_selecting.clear()
+
+
+def _reselect_display_backend(
+    then: Callable[[], None] | None = None,
+) -> bool:
+    """Pick the display backend again on a thread of its own, as
+    probing a silent display takes seconds the command subscriber
+    can't spare. ``then`` runs after it, before another selection can
+    start. Returns whether the thread started."""
+
+    def run() -> None:
+        try:
+            with _display_selection_lock:
+                try:
+                    _select_display_backend_once()
+                finally:
+                    _end_display_selection()
+                if then is not None:
+                    then()
+        except Exception:
+            logger.exception('Could not apply the display settings')
+
+    _begin_display_selection()
+    try:
+        Thread(target=run, name='display-selection', daemon=True).start()
+    except RuntimeError:
+        _end_display_selection()
+        logger.exception('Could not start the display selection')
+        return False
+    return True
+
+
+def _maybe_reselect_display_backend() -> None:
+    """Apply the display control settings if they changed, so saving
+    them needs no viewer restart. Before the first selection there is
+    nothing to redo: it reads the current settings itself."""
+    if _display_config_applied in (None, display_config.current(settings)):
+        return
+    logger.info('Display control settings changed; selecting again')
+    _reselect_display_backend()
+
+
+def _display_test_result() -> dict[str, Any]:
+    """What the connection test shows: the backend in use, the power
+    state it reads and why anything failed."""
+    backend = display_backend.active()
+    result: dict[str, Any] = {
+        'mode': display_config.mode_of(settings),
+        'backend': backend.name,
+        'unanswered': display_backend.unanswered(),
+    }
+    try:
+        status = backend.power_status()
+    except backend.errors() as exc:
+        logger.warning(
+            '%s connection test failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
+        display_telemetry.report(exc, operation='test', backend=backend.name)
+        result.update(display_errors.failure(backend.name, exc))
+    else:
+        result.update(_power_reading(backend, status))
+    return result
+
+
+def _power_reading(
+    backend: display_backend.DisplayBackend, status: cec.PowerStatus
+) -> dict[str, Any]:
+    reading: dict[str, Any] = {'status': str(status)}
+    if status is cec.PowerStatus.NO_PEER:
+        reading.update(backend.no_answer())
+    return reading
+
+
+def _start_display_test(correlation_id: str | None) -> None:
+    """Answer ``display_test``: pick the backend again with the settings
+    on disk, then ask the display for its power state."""
+    if not correlation_id:
+        logger.warning(
+            'display_test received without a correlation ID; dropping reply.'
+        )
+        return
+    load_settings()
+
+    def reply() -> None:
+        try:
+            payload = _display_test_result()
+        except Exception:
+            logger.exception('Display connection test failed')
+            payload = {'error': str(display_errors.Cause.UNKNOWN)}
+        reply_sender.send(correlation_id, payload)
+
+    if not _reselect_display_backend(then=reply):
+        reply_sender.send(
+            correlation_id, {'error': str(display_errors.Cause.UNKNOWN)}
+        )
+
+
 def _reply_cec_status(correlation_id: str | None) -> None:
     """Answer a ``display_power_status`` request.
 
-    The viewer owns CEC because it is the only container that can reach
-    ``/dev/cec*`` on every board and every deployment — see
-    ``anthias_server.lib.cec_client`` for why the server cannot.
+    The viewer owns display control because it is the only container
+    that can reach ``/dev/cec*`` and the Compute Module's UART on every
+    board and every deployment — see ``anthias_server.lib.cec_client``
+    for why the server cannot. Whichever backend is active answers
+    (``anthias_server.lib.display_backend``).
     """
     if not correlation_id:
         logger.warning(
@@ -836,12 +1021,44 @@ def _reply_cec_status(correlation_id: str | None) -> None:
             'dropping reply.'
         )
         return
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {
+                'status': str(cec.PowerStatus.ERROR),
+                'error': _DISPLAY_CONTROL_STARTING,
+            },
+        )
+        return
+    backend = display_backend.active()
+    # The subscriber starts diagnostics and handles status polls in order.
+    # Defer here, before a poll can cancel the snapshot or block the
+    # subscriber waiting for the wire. Power commands still go straight
+    # through and can interrupt the snapshot.
+    if backend.name == 'nec' and _display_diagnostics_lock.locked():
+        reply_sender.send(
+            correlation_id,
+            {'status': str(cec.PowerStatus.UNKNOWN), 'deferred': True},
+        )
+        return
     try:
-        status = cec.power_status()
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power query failed: %s', exc)
-        status = cec.PowerStatus.ERROR
-    reply_sender.send(correlation_id, {'status': str(status)})
+        status = backend.power_status()
+    except backend.errors() as exc:
+        logger.warning(
+            '%s power query failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
+        display_telemetry.report(
+            exc, operation='power_status', backend=backend.name
+        )
+        payload = {
+            'status': str(cec.PowerStatus.ERROR),
+            **display_errors.failure(backend.name, exc),
+        }
+    else:
+        payload = _power_reading(backend, status)
+    reply_sender.send(correlation_id, payload)
 
 
 def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
@@ -856,16 +1073,202 @@ def _reply_cec_set_power(correlation_id: str | None, on: bool) -> None:
             'dropping reply.'
         )
         return
+    if _display_backend_selecting.is_set():
+        # Nothing was sent: ``busy`` makes the scheduler retry.
+        reply_sender.send(
+            correlation_id, {'busy': True, 'acknowledged': 0, 'attempted': 0}
+        )
+        return
+    backend = display_backend.active()
     payload: dict[str, Any]
     try:
-        acknowledged, attempted = cec.set_power(on)
+        acknowledged, attempted = backend.set_power(on)
         payload = {'acknowledged': acknowledged, 'attempted': attempted}
-    except cec.CecBusyError:
+        if attempted:
+            display_telemetry.record_power(acknowledged > 0)
+    except backend.busy_errors() as exc:
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
         payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
-    except cec.CEC_ERRORS as exc:
-        logger.warning('CEC power command failed: %s', exc)
-        payload = {'acknowledged': 0, 'attempted': 0, 'error': str(exc)}
+    except backend.errors() as exc:
+        logger.warning(
+            '%s power command failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
+        display_telemetry.report(
+            exc, operation='set_power', backend=backend.name
+        )
+        display_telemetry.record_power(False)
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            **display_errors.failure(backend.name, exc),
+        }
     reply_sender.send(correlation_id, payload)
+
+
+def _reply_display_command(
+    correlation_id: str | None,
+    operation: str,
+    run: Callable[[display_backend.DisplayBackend], tuple[int, int]],
+) -> None:
+    """Answer a display command that is not power: a remote key
+    (``display_key_<key>``) or ``display_input``.
+
+    Same reply shape as ``display_on``/``display_off``. ``unsupported``
+    marks a backend that cannot do it, so the server can say so rather
+    than report a fault.
+    """
+    if not correlation_id:
+        logger.warning(
+            'display %s command received without a correlation ID; '
+            'dropping reply.',
+            operation,
+        )
+        return
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id, {'busy': True, 'acknowledged': 0, 'attempted': 0}
+        )
+        return
+    backend = display_backend.active()
+    payload: dict[str, Any]
+    try:
+        acknowledged, attempted = run(backend)
+        payload = {'acknowledged': acknowledged, 'attempted': attempted}
+    except display_backend.UnsupportedOperationError as exc:
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            'error': str(exc),
+            'unsupported': True,
+        }
+    except backend.busy_errors() as exc:
+        display_telemetry.report(
+            exc, operation=operation, backend=backend.name
+        )
+        payload = {'busy': True, 'acknowledged': 0, 'attempted': 0}
+    except backend.errors() as exc:
+        logger.warning(
+            '%s %s failed: %s',
+            backend.name,
+            operation,
+            display_errors.redact(exc),
+        )
+        display_telemetry.report(
+            exc, operation=operation, backend=backend.name
+        )
+        payload = {
+            'acknowledged': 0,
+            'attempted': 0,
+            **display_errors.failure(backend.name, exc),
+        }
+    reply_sender.send(correlation_id, payload)
+
+
+def _reply_display_key(correlation_id: str | None, key: cec.RemoteKey) -> None:
+    """Answer a ``display_key_<key>`` request (volume or channel)."""
+    _reply_display_command(
+        correlation_id, 'press_key', lambda backend: backend.press_key(key)
+    )
+
+
+def _reply_display_input(correlation_id: str | None) -> None:
+    """Answer ``display_input``: switch the display to Anthias."""
+    _reply_display_command(
+        correlation_id,
+        'switch_input',
+        lambda backend: backend.switch_input(),
+    )
+
+
+def _reply_display_diagnostics(correlation_id: str | None) -> None:
+    """Answer a ``display_diagnostics`` request with the active
+    backend's health report (``display_backend.DisplayBackend``)."""
+    if not correlation_id:
+        logger.warning(
+            'display_diagnostics received without a correlation ID; '
+            'dropping reply.'
+        )
+        return
+    backend = display_backend.active()
+    if _display_backend_selecting.is_set():
+        reply_sender.send(
+            correlation_id,
+            {'backend': backend.name, 'error': _DISPLAY_CONTROL_STARTING},
+        )
+        return
+    payload: dict[str, Any] = {'backend': backend.name}
+    try:
+        data = backend.diagnostics()
+    except backend.preempted_errors() as exc:
+        logger.info('%s diagnostics yielded to a power request', backend.name)
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
+        display_telemetry.record_snapshot(display_stats.SNAP_PREEMPTED)
+        payload['preempted'] = True
+    except backend.errors() as exc:
+        logger.warning(
+            '%s diagnostics failed: %s',
+            backend.name,
+            display_errors.redact(exc),
+        )
+        display_telemetry.report(
+            exc, operation='diagnostics', backend=backend.name
+        )
+        display_telemetry.record_snapshot(display_stats.SNAP_FAILED)
+        payload.update(display_errors.failure(backend.name, exc))
+    else:
+        payload['data'] = data
+        display_telemetry.record_snapshot(
+            display_stats.SNAP_DEADLINE
+            if 'incomplete' in data
+            else display_stats.SNAP_OK,
+            data,
+        )
+    reply_sender.send(correlation_id, payload)
+
+
+_display_diagnostics_lock = Lock()
+
+
+def _start_display_diagnostics(correlation_id: str | None) -> None:
+    """Keep display polling off the command subscriber and allow one snapshot."""
+    if not correlation_id:
+        return
+    if not _display_diagnostics_lock.acquire(blocking=False):
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': str(display_errors.Cause.BUSY),
+            },
+        )
+        return
+
+    def collect() -> None:
+        try:
+            _reply_display_diagnostics(correlation_id)
+        except Exception:
+            logger.exception('Could not collect or send display diagnostics')
+        finally:
+            _display_diagnostics_lock.release()
+
+    try:
+        Thread(target=collect, name='display-diagnostics', daemon=True).start()
+    except RuntimeError:
+        _display_diagnostics_lock.release()
+        logger.exception('Could not start display diagnostics worker')
+        reply_sender.send(
+            correlation_id,
+            {
+                'backend': display_backend.active().name,
+                'error': str(display_errors.Cause.UNKNOWN),
+            },
+        )
 
 
 def blank_display() -> None:
@@ -920,10 +1323,46 @@ def play_playback() -> None:
     loop_is_stopped = play_loop()
 
 
-commands = {
+def _skip_previous() -> None:
+    """Handle the ``previous`` command.
+
+    Like ``current_asset_id``, this can arrive in the window where the
+    subscriber is already running but ``main()`` has not built the
+    Scheduler yet (``wait_for_server`` / ``wait_for_db_schema``). There
+    is no rotation to step back through then, so the command is dropped
+    instead of raising on ``None.reverse``.
+    """
+    if scheduler is None:
+        logger.info('previous requested before scheduler was ready; ignored.')
+        return
+    skip_asset(scheduler, back=True)
+
+
+def _navigate_to_requested_asset(asset_id: str | None) -> None:
+    """Handle the ``asset`` command (play this asset next).
+
+    Dropped, with a log line, before the Scheduler exists: see
+    ``_skip_previous``. Raising there killed the subscriber's handler
+    with an AttributeError on ``None.extra_asset`` (ANTHIAS-24). An
+    ``asset`` command with no asset id names nothing to play, so it is
+    dropped too.
+    """
+    if not asset_id:
+        logger.info('asset requested without an asset id; ignored.')
+        return
+    if scheduler is None:
+        logger.info(
+            'asset %s requested before scheduler was ready; ignored.',
+            asset_id,
+        )
+        return
+    navigate_to_asset(scheduler, asset_id)
+
+
+commands: dict[str, Callable[[str | None], Any]] = {
     'next': lambda _: skip_asset(scheduler),
-    'previous': lambda _: skip_asset(scheduler, back=True),
-    'asset': lambda asset_id: navigate_to_asset(scheduler, asset_id),
+    'previous': lambda _: _skip_previous(),
+    'asset': _navigate_to_requested_asset,
     'reload': lambda _: _handle_reload(),
     'stop': lambda _: stop_playback(),
     'play': lambda _: play_playback(),
@@ -931,13 +1370,22 @@ commands = {
     'unblank': lambda _: unblank_display(),
     'unknown': lambda _: command_not_found(),
     'current_asset_id': lambda corr: send_current_asset_id_to_server(corr),
-    # HDMI-CEC. Handled here rather than in anthias-server because the
-    # viewer is the only container with access to /dev/cec* on every
-    # board and every deployment (privileged: true in all three compose
-    # templates, balena included).
+    # Display control (HDMI-CEC or Sharp/NEC, see
+    # anthias_server.lib.display_backend). Handled here rather than in
+    # anthias-server because the viewer is the only container with
+    # access to /dev/cec* and the UART on every board and every
+    # deployment (privileged: true in all three compose templates,
+    # balena included).
     'display_power_status': lambda corr: _reply_cec_status(corr),
     'display_on': lambda corr: _reply_cec_set_power(corr, True),
     'display_off': lambda corr: _reply_cec_set_power(corr, False),
+    'display_input': _reply_display_input,
+    **{
+        f'display_key_{key}': partial(_reply_display_key, key=key)
+        for key in cec.RemoteKey
+    },
+    'display_diagnostics': _start_display_diagnostics,
+    'display_test': _start_display_test,
 }
 
 
@@ -968,6 +1416,15 @@ BROWSER_SPAWN_BACKOFF_CAP_SECONDS = 15
 BROWSER_SPAWN_INLINE_MAX_ATTEMPTS = 3
 BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS = 2
 BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS = 10
+# A cold Qt6 WebEngine start on a ~1 GB board (Pi 3 B+ on the 64-bit
+# image above all) regularly takes longer than 10s, especially while
+# the page cache is being refilled after the previous process died.
+# Sentry ANTHIAS-6R caught webviews printing the handshake *after* the
+# 10s inline deadline — the viewer killed a process that was about to
+# succeed and then failed the same way twice more. Those boards get
+# a longer per-attempt budget; the attempt count stays at three, so a
+# webview that really is wedged still raises in bounded time.
+BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS = 25
 
 # Poll cadence while waiting for a just-spawned process to handshake or
 # die. Sub-second so an init crash (which is what we're retrying past) is
@@ -1009,6 +1466,16 @@ class WebviewLaunchError(RuntimeError):
 
     Subclasses ``RuntimeError`` so existing callers (and tests) that
     catch ``RuntimeError`` keep working after the retry wrapper landed.
+    """
+
+
+class WebviewNoDisplayError(WebviewLaunchError):
+    """AnthiasViewer cannot start because no display is attached.
+
+    Not a fault in the viewer: the screen is unplugged or switched off.
+    ``__main__`` exits on it without reporting an error, and the
+    container restart hands over to ``start_viewer.sh``, which waits
+    quietly for a display (``wait_for_eglfs_display``).
     """
 
 
@@ -1330,17 +1797,19 @@ def _wayland_socket_ready(socket_path: str) -> bool:
     return True
 
 
-def _wait_for_wayland_socket(deadline: float) -> None:
+def _wait_for_wayland_socket(deadline: float) -> str | None:
     """Block until cage's Wayland socket accepts a connection, until
     ``deadline`` (a ``monotonic()`` timestamp).
+
+    Returns ``None`` when the spawn can go ahead, or the socket path
+    when it still refused connections at the deadline.
 
     No-op on non-cage boards (the env names no socket) and when the
     socket is already up — the common case, returns at once.
     ``deadline`` is the *shared* spawn-attempt budget, so this wait
     and the D-Bus handshake wait that follows together can't exceed
-    ``startup_timeout``; a compositor that never returns falls through
-    and the spawn fails the normal way rather than hanging the
-    asset_loop thread.
+    ``startup_timeout``; a compositor that never returns makes the
+    attempt fail rather than hanging the asset_loop thread.
 
     Readiness is a ``connect()``, not an ``os.path.exists`` — see
     ``_wayland_socket_ready`` for why a stale socket left by a dying
@@ -1348,7 +1817,7 @@ def _wait_for_wayland_socket(deadline: float) -> None:
     """
     socket_path = _wayland_socket_path()
     if socket_path is None or _wayland_socket_ready(socket_path):
-        return
+        return None
     logger.warning(
         'Wayland socket %s not accepting connections yet; waiting '
         '(within the spawn budget) before launching the webview',
@@ -1356,13 +1825,12 @@ def _wait_for_wayland_socket(deadline: float) -> None:
     )
     while monotonic() < deadline:
         if _wayland_socket_ready(socket_path):
-            return
+            return None
         sleep(BROWSER_POLL_INTERVAL_SECONDS)
-    logger.warning(
-        'Wayland socket %s still not accepting connections; launching '
-        'anyway (the launch will fail and retry if cage is truly down)',
-        socket_path,
-    )
+    # One last look: the socket may have come up during the final sleep.
+    if _wayland_socket_ready(socket_path):
+        return None
+    return socket_path
 
 
 # Upper bound on the AnthiasViewer output we retain in memory. sh
@@ -1572,7 +2040,20 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
     # it exists dies instantly with "Failed to create wl_display" and
     # wastes a retry attempt (Sentry ANTHIAS-19). No-op elsewhere and
     # when the socket is already up (the common case).
-    _wait_for_wayland_socket(deadline)
+    #
+    # If cage is still not listening when the budget runs out, fail the
+    # attempt here. The wait used up the whole budget, so a webview
+    # spawned now would be killed before its first handshake poll and
+    # reported as a webview that "printed no output" within the budget
+    # (Sentry ANTHIAS-M / ANTHIAS-S), hiding that the compositor is the
+    # part that is down.
+    dead_socket = _wait_for_wayland_socket(deadline)
+    if dead_socket is not None:
+        raise WebviewLaunchError(
+            f'cage is not accepting connections on its Wayland socket '
+            f'{dead_socket} after {startup_timeout:g}s, so AnthiasViewer '
+            'was not launched; the compositor has exited or is restarting'
+        )
     # Same shape of guard for the other precondition a spawn silently
     # needs: an unowned ``anthias.viewer``. Normally free (one bus
     # call), and when it isn't, clearing it here is the difference
@@ -1643,6 +2124,13 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             )
         sleep(BROWSER_POLL_INTERVAL_SECONDS)
 
+    # The loop can exit with the handshake already in the sink: it was
+    # written during the last sleep. Killing a webview that has just
+    # come up throws away the slowest part of the launch, so look once
+    # more before treating this as a timeout.
+    if BROWSER_HANDSHAKE_LINE in output.text():
+        return candidate
+
     # Timed out waiting for the handshake. Tear the half-started process
     # down AND confirm it is gone so a retry can't leave two AnthiasViewers
     # contending for the framebuffer / the ``anthias.viewer`` D-Bus name.
@@ -1653,9 +2141,17 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
     # Sentry, and "two viewers are fighting over the framebuffer" and
     # "the viewer will not start" are otherwise indistinguishable there.
     survived = not _terminate_webview(candidate)
+    drained = _drain_webview_output(output)
     raise WebviewLaunchError(
         f'AnthiasViewer did not emit "{BROWSER_HANDSHAKE_LINE}" within '
         f'{startup_timeout:g}s'
+        + (
+            # It did emit it, just too late: the budget is too tight for
+            # this board, which is a different fix from a hung Qt init.
+            ' (it arrived after the deadline, while being stopped)'
+            if BROWSER_HANDSHAKE_LINE in drained
+            else ''
+        )
         + (
             '; it also outlasted an attempted SIGKILL, so it may still '
             'hold the display'
@@ -1663,8 +2159,20 @@ def _spawn_webview_once(startup_timeout: float) -> Any:
             else ''
         )
         + '; '
-        + _webview_output_tail(_drain_webview_output(output))
+        + _webview_output_tail(drained)
     )
+
+
+def _inline_startup_timeout() -> float:
+    """Per-attempt handshake budget for a mid-playback respawn.
+
+    Low-RAM boards get ``BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS``
+    (see the rationale beside it); everything else keeps the short
+    budget so the asset_loop thread is not held up longer than needed.
+    """
+    if is_low_ram_device():
+        return BROWSER_SPAWN_INLINE_LOW_RAM_TIMEOUT_SECONDS
+    return BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS
 
 
 def _webview_output_tail(text: str) -> str:
@@ -1815,6 +2323,16 @@ def load_browser(
                     'container needs to restart to re-enumerate /dev; '
                     f'retrying in-process cannot help. Last error: {exc}'
                 ) from exc
+            if _eglfs_display_absent(str(exc)):
+                # No display to start on, and none will appear by
+                # retrying. Stop here; __main__ exits without an error
+                # report and start_viewer.sh waits for a display.
+                raise WebviewNoDisplayError(
+                    'AnthiasViewer cannot start: no display is connected '
+                    '(no DRM connector has a mode, and Qt reports no '
+                    'usable screen). Exiting so the container restarts '
+                    'and waits for a display.'
+                ) from exc
             if attempt == 1:
                 logger.warning(
                     'AnthiasViewer failed to start (attempt %d/%d): %s',
@@ -1868,7 +2386,9 @@ def load_browser(
 # Deliberately NOT included: ``Disconnected`` (it means *our* session
 # bus connection dropped, e.g. dbus-daemon died — respawning the
 # webview can't fix that, so let it escape and have the container
-# restart bring up a whole fresh bus).
+# restart bring up a whole fresh bus). ``_raise_if_session_bus_closed``
+# turns it into ``SessionBusClosedError`` (see
+# ``anthias_viewer.dbus_errors``).
 _WEBVIEW_GONE_DBUS_ERRORS = (
     'org.freedesktop.DBus.Error.NoReply',
     'org.freedesktop.DBus.Error.ServiceUnknown',
@@ -1879,6 +2399,28 @@ _WEBVIEW_GONE_DBUS_ERRORS = (
 def _is_webview_gone_error(exc: Exception) -> bool:
     message = str(exc)
     return any(code in message for code in _WEBVIEW_GONE_DBUS_ERRORS)
+
+
+def _raise_if_session_bus_closed(exc: Exception) -> None:
+    """Re-raise ``exc`` as ``SessionBusClosedError`` if it says our own
+    session bus connection is closed; return otherwise.
+
+    For every handler that treats a failed ``browser_bus`` call as
+    transient or as version skew. Our own bus connection being gone is
+    neither: nothing in this process can reopen it, so each later call
+    fails the same way while the screen sits on a stale asset or a
+    deferred navigation (Sentry ANTHIAS-7K/7M). Raising it in a form the
+    media player won't swallow ends the viewer, and the container
+    restart brings up a fresh bus and webview.
+    """
+    if isinstance(exc, SessionBusClosedError):
+        raise exc
+    if is_session_bus_closed_error(exc):
+        raise SessionBusClosedError(
+            'The viewer lost its D-Bus session bus connection; '
+            'exiting so the container restarts with a fresh bus: '
+            f'{exc}'
+        ) from exc
 
 
 def _send_to_webview(send: Callable[[], Any]) -> None:
@@ -1907,6 +2449,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
         send()
         return
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if not _is_webview_gone_error(exc):
             raise
         logger.warning(
@@ -1922,7 +2465,7 @@ def _send_to_webview(send: Callable[[], Any]) -> None:
     load_browser(
         max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
         backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-        startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+        startup_timeout=_inline_startup_timeout(),
     )
     send()
 
@@ -1960,7 +2503,9 @@ def _load_via_webview(
             _send_to_webview(load_with_skip)
             return
         except Exception as exc:
-            if _is_webview_gone_error(exc):
+            if isinstance(
+                exc, SessionBusClosedError
+            ) or _is_webview_gone_error(exc):
                 raise
             try:
                 _send_to_webview(load_without_skip)
@@ -2043,6 +2588,9 @@ def _apply_request_headers(headers: dict[str, str]) -> bool:
         browser_bus.setRequestHeaders(payload)
         return True
     except Exception as exc:
+        # Before the transient branch: a closed bus would otherwise
+        # defer navigation on every tick, forever.
+        _raise_if_session_bus_closed(exc)
         method_missing = _dbus_method_missing(exc)
         if method_missing:
             _webview_supports_set_request_headers = False
@@ -2079,6 +2627,7 @@ def _interactive_call(name: str, *args: Any) -> tuple[bool, Any]:
     try:
         return True, getattr(browser_bus, name)(*args)
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_interactive = False
             logger.warning(
@@ -2178,6 +2727,7 @@ def _blocked_tap_count() -> int | None:
     try:
         result = browser_bus.blockedTapCount()
     except Exception as exc:
+        _raise_if_session_bus_closed(exc)
         if _dbus_method_missing(exc):
             _webview_supports_tap_count = False
             logger.warning(
@@ -2370,7 +2920,7 @@ def view_webpage(
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Hand the per-asset headers to the webview BEFORE loadPage so the
     # C++ interceptor has them when the navigation fires. Always sent
@@ -2457,15 +3007,17 @@ def view_webpage(
     # but the webview process hasn't been restarted yet) would raise
     # here and abort the asset loop, taking the screen down.
     # Latch the capability flag *only* for "the method doesn't exist"
-    # — transient D-Bus failures (bus disconnect, timeout, race during
-    # a webview restart) are logged at debug and retried next rotation
-    # so they don't permanently disable auto-refresh on a webview
-    # that actually supports it.
+    # — transient D-Bus failures (timeout, race during a webview
+    # restart) are logged at debug and retried next rotation so they
+    # don't permanently disable auto-refresh on a webview that actually
+    # supports it. Our own session bus being closed is not transient and
+    # ends the viewer (see ``_raise_if_session_bus_closed``).
     global _webview_supports_set_reload_interval
     if _webview_supports_set_reload_interval:
         try:
             browser_bus.setReloadInterval(int(reload_interval_s))
         except Exception as exc:
+            _raise_if_session_bus_closed(exc)
             # pydbus surfaces missing-slot errors with the D-Bus error
             # code 'org.freedesktop.DBus.Error.UnknownMethod' in the
             # exception message. Match either the code or the human
@@ -2503,7 +3055,7 @@ def view_image(uri: str, skip_ssl_verify: bool = False) -> None:
         load_browser(
             max_attempts=BROWSER_SPAWN_INLINE_MAX_ATTEMPTS,
             backoff_cap=BROWSER_SPAWN_INLINE_BACKOFF_CAP_SECONDS,
-            startup_timeout=BROWSER_SPAWN_INLINE_TIMEOUT_SECONDS,
+            startup_timeout=_inline_startup_timeout(),
         )
     # Images (and the blank behind a video) are never interactive.
     _set_webview_interactive(False)
@@ -2616,6 +3168,7 @@ def _catch_up_settings() -> None:
     load_settings()
     _maybe_reapply_rotation()
     _maybe_reapply_dark_mode()
+    _maybe_reselect_display_backend()
 
 
 def _handle_reload() -> None:
@@ -2629,6 +3182,8 @@ def _handle_reload() -> None:
     load_settings()
     _maybe_reapply_rotation()
     _maybe_reapply_dark_mode()
+    _maybe_reselect_display_backend()
+    _maybe_wake_display_clock()
     _skip_if_current_asset_inactive()
 
 
@@ -2886,7 +3441,19 @@ def _record_recovery_restart() -> bool:
             json.dump(state, state_file)
         return True
     except OSError as exc:
-        logger.error('could not persist wayland recovery counter: %s', exc)
+        # WARNING, once per episode. The viewer keeps running; it only
+        # loses this one self-heal, and the watchdog asks again on every
+        # tick, so an ERROR here filed a Sentry event every ~30s for a
+        # config dir the viewer user could not write (ANTHIAS-70). The
+        # ownership itself is fixed in start_viewer.sh.
+        global _recovery_persist_failed_logged
+        if not _recovery_persist_failed_logged:
+            logger.warning(
+                'could not persist wayland recovery counter, so not '
+                'restarting to recover the display: %s',
+                exc,
+            )
+            _recovery_persist_failed_logged = True
         return False
 
 
@@ -2894,8 +3461,9 @@ def _reset_recovery_restarts() -> None:
     """Clear the recovery budget once the wedge is gone (a display bound,
     or nothing connected). Only writes when there is something to clear,
     to avoid churning the file every healthy tick."""
-    global _recovery_gave_up_logged
+    global _recovery_gave_up_logged, _recovery_persist_failed_logged
     _recovery_gave_up_logged = False
+    _recovery_persist_failed_logged = False
     if _recovery_restarts_this_boot() == 0:
         return
     try:
@@ -3802,6 +4370,78 @@ def _publish_smart_loop() -> None:
     t.start()
 
 
+#: Set to check the display clock now rather than at the next tick:
+#: after a backend selection, or when ``nec_clock_sync`` changes.
+_display_clock_wake = Event()
+#: ``nec_clock_sync`` as the clock loop last saw it.
+_display_clock_enabled: bool | None = None
+
+
+def _display_clock_due() -> bool:
+    """Whether the clock loop has a Sharp/NEC display to keep in step."""
+    return (
+        bool(settings['nec_clock_sync'])
+        and not _display_backend_selecting.is_set()
+        and display_backend.active().name == 'nec'
+    )
+
+
+def _display_clock_tick() -> float:
+    """One clock check, if due. Returns seconds until the next one."""
+    global _display_clock_enabled
+    _display_clock_enabled = bool(settings['nec_clock_sync'])
+    if not _display_clock_due():
+        return display_clock.INTERVAL_S
+    try:
+        outcome = display_clock.sync(
+            # A wake (switch turned off, a new selection) cuts the wait
+            # for the minute boundary short and cancels the correction.
+            sleep=_display_clock_wake.wait,
+            still_due=lambda: (
+                not _display_clock_wake.is_set() and _display_clock_due()
+            ),
+        )
+        return display_clock.next_delay(outcome)
+    except Exception:
+        # The display pipeline matters more than the display's clock.
+        logger.exception('Could not check the display clock')
+        return display_clock.INTERVAL_S
+
+
+def _display_clock_step() -> None:
+    """One check, then the wait for the next.
+
+    The wake is cleared before the check, not after the wait: one that
+    lands while a check runs stays set, so the wait returns at once and
+    the next check sees what changed.
+    """
+    _display_clock_wake.clear()
+    delay = _display_clock_tick()
+    _display_clock_wake.wait(delay)
+
+
+def _display_clock_loop() -> None:
+    """Background thread keeping a Sharp/NEC display's clock in step
+    (``lib/display_clock``): at startup, then about hourly, and right
+    away when a selection or a settings change asks for it."""
+
+    def run() -> None:
+        while True:
+            _display_clock_step()
+
+    Thread(target=run, name='display-clock', daemon=True).start()
+
+
+def _maybe_wake_display_clock() -> None:
+    """Check the clock now when ``nec_clock_sync`` was just turned on or
+    off; other reloads (asset edits...) leave the line alone."""
+    if (
+        _display_clock_enabled is not None
+        and bool(settings['nec_clock_sync']) != _display_clock_enabled
+    ):
+        _display_clock_wake.set()
+
+
 def _show_wifi_setup_screen() -> None:
     """Put the WiFi setup page on the display.
 
@@ -4116,10 +4756,198 @@ def _publish_cec_availability() -> None:
         logger.warning('Could not publish CEC availability', exc_info=True)
 
 
+def _select_display_backend() -> None:
+    """Pick CEC or Sharp/NEC and tell anthias-server which.
+
+    Runs after the CEC enumeration so ``none`` can be published when
+    neither is usable. Never raises: display control is a peripheral
+    feature and the display pipeline matters more. Lets display
+    commands through once it is done, whatever it chose.
+    """
+    try:
+        with _display_selection_lock:
+            _select_display_backend_once()
+    finally:
+        _end_display_selection()
+
+
+def _withdraw_display_backend() -> None:
+    """Drop the previous run's published backend before commands arrive.
+
+    Until ``_select_display_backend()`` publishes this run's choice, the
+    server must not act on the last one (a stale ``nec`` would route
+    power commands through the CEC default). A missing key reads as
+    "not reported yet". Never raises.
+    """
+    try:
+        display_backend.withdraw()
+    except Exception:
+        logger.warning('Could not withdraw the display backend', exc_info=True)
+
+
+def _select_display_backend_once() -> None:
+    global _display_config_applied
+    # Noted first: a change that lands while this runs then still
+    # differs, and is applied by the reload that announced it.
+    _display_config_applied = display_config.current(settings)
+    try:
+        backend = display_backend.select()
+        name = backend.name
+        adapters = len(cec.CecAdapter.enumerate()) if name == 'cec' else 0
+        if name == 'cec' and not adapters:
+            # Publish ``none`` so the UI and REST hide CEC controls, but
+            # keep CecBackend active: with no adapters it answers power
+            # commands with (0, 0), so the scheduler still blanks the
+            # screen locally. UnavailableBackend would make every
+            # scheduled change on a plain monitor fail and retry.
+            name = 'none'
+        display_backend.publish(name)
+    except Exception as exc:
+        logger.warning('Could not select a display backend', exc_info=True)
+        display_telemetry.report(
+            exc, operation='select_backend', expected=False
+        )
+        display_telemetry.record_selection(
+            {'backend': 'none', 'detection': 'failed'}
+        )
+        # Refuse commands rather than run them through whatever backend
+        # was active before (the CEC default), which Redis would no
+        # longer advertise.
+        display_backend.set_unavailable()
+        # Not applied, so the next reload tries again. Not ``None``,
+        # which means the first selection is still to come.
+        _display_config_applied = ()
+        try:
+            display_backend.publish('none')
+        except Exception:
+            logger.warning(
+                'Could not clear display backend availability', exc_info=True
+            )
+        return
+    # A newly chosen Sharp/NEC display gets its clock checked now.
+    _display_clock_wake.set()
+    # Logging only: a failure here must not change the published
+    # backend or the one that answers commands.
+    try:
+        display_backend.log_selection(name, adapters)
+    except Exception:
+        logger.warning('Could not log the display selection', exc_info=True)
+    if name == 'cec':
+        # Claim now rather than at the next watcher tick.
+        _cec_announce_wake.set()
+
+
+#: How often the CEC announce watcher looks for an adapter to claim on.
+#: Short, so a link that comes up is claimed within about this long: a
+#: look is one enumeration (a few ioctls per adapter) and nothing else
+#: when every adapter is already claimed.
+CEC_ANNOUNCE_INTERVAL_S = 2.0
+
+#: How soon the watcher looks again while a backend selection runs.
+CEC_ANNOUNCE_DEFER_S = 0.5
+
+#: Wakes the watcher early: set when CEC is (re)selected.
+_cec_announce_wake = Event()
+
+
+def _cec_announce_step(announced: dict[str, int]) -> bool:
+    """Claim a CEC logical address as Anthias on each adapter that has
+    gained a link since it was last claimed, so the TV can name this
+    input.
+
+    A TV builds its source list by asking each device for its name
+    (``<Give OSD Name>``), and a Samsung does so after every power-on.
+    Only a claimed address can answer. Once claimed, the kernel keeps
+    the address and claims it again after the TV's hot-plug cycle on
+    its own, so each adapter needs this once per physical address.
+
+    ``announced`` maps a node to the physical address it was claimed
+    at. Adapters are claimed one at a time, and only those that need
+    it, so retrying one that fails never clears another's claim while
+    its TV may be asking. An adapter whose link is down at startup is
+    claimed when the link comes up; a busy bus or a failed claim is
+    retried at the next step. A link that drops is not forgotten: the
+    kernel restores that claim itself, and claiming again then would
+    briefly drop the address just as the TV starts asking. An adapter
+    that disappears altogether (a USB dongle unplugged, a driver
+    reload) is forgotten, as its replacement comes up with no address
+    claimed.
+
+    Returns ``True`` when a backend selection is under way and the step
+    should run again shortly, so the wake that selection sends is not
+    spent on a step that could not act. Never raises: a TV without CEC
+    is the normal case for plain monitors.
+    """
+    try:
+        if _display_backend_selecting.is_set():
+            return True
+        if display_backend.active().name != 'cec':
+            announced.clear()
+            return False
+        adapters = cec.CecAdapter.enumerate()
+    except Exception as exc:
+        logger.warning('Could not list CEC adapters; will retry: %s', exc)
+        return False
+    present = {a.node for a in adapters}
+    for node in [n for n in announced if n not in present]:
+        del announced[node]
+    for adapter in adapters:
+        node, address = adapter.node, adapter.physical_address
+        if not adapter.has_link or announced.get(node) == address:
+            continue
+        try:
+            claimed = cec.announce(node)
+        except (cec.CecBusyError, TimeoutError) as exc:
+            # The bus lock is process-wide, and a stalled ioctl keeps
+            # holding it, so the remaining adapters would only wait out
+            # the lock and fail the same way. Try them all next step.
+            logger.info('CEC bus unavailable; will retry: %s', exc)
+            break
+        except Exception as exc:
+            logger.warning(
+                'Could not announce on CEC %s; will retry: %s', node, exc
+            )
+            continue
+        if claimed:
+            announced[node] = address
+            logger.info(
+                'CEC: announced as Anthias on %s (%s)',
+                node,
+                adapter.physical_address_str,
+            )
+        else:
+            logger.info('CEC: could not claim on %s; will retry', node)
+    return False
+
+
+def _cec_announce_loop() -> None:
+    """Background thread running ``_cec_announce_step``: when CEC is
+    selected, then every ``CEC_ANNOUNCE_INTERVAL_S`` (every
+    ``CEC_ANNOUNCE_DEFER_S`` while a selection is still running)."""
+    announced: dict[str, int] = {}
+
+    def run() -> None:
+        while True:
+            # Cleared before the step, so a wake sent while it runs
+            # starts the next one at once rather than being lost.
+            _cec_announce_wake.clear()
+            deferred = _cec_announce_step(announced)
+            _cec_announce_wake.wait(
+                CEC_ANNOUNCE_DEFER_S if deferred else CEC_ANNOUNCE_INTERVAL_S
+            )
+
+    Thread(target=run, name='cec-announce', daemon=True).start()
+
+
 def main() -> None:
     global scheduler
 
     setup()
+
+    # Display commands wait for this run's backend; see
+    # _display_backend_selecting.
+    _begin_display_selection()
+    _withdraw_display_backend()
 
     subscriber = ViewerSubscriber(
         r, commands, on_subscribed=_catch_up_settings
@@ -4129,11 +4957,17 @@ def main() -> None:
 
     _publish_cec_availability()
 
+    _select_display_backend()
+
+    _cec_announce_loop()
+
     _publish_touchscreen_attached()
 
     _publish_display_resolution_loop()
 
     _publish_smart_loop()
+
+    _display_clock_loop()
 
     _wifi_setup_watch_loop()
 

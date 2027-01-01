@@ -52,16 +52,18 @@ COLOUR_GROUPS: list[tuple[str, str, list[str]]] = [
         'Chrome',
         (
             'Navbar and footer. Brand furniture; deepens in dark mode but '
-            'never inverts. One ink at three alphas, because chrome is a '
+            'never inverts. One ink at four alphas, because chrome is a '
             'veil over the canvas rather than an opaque fill: chrome is '
             'the navbar, soft is the lighter footer, and the scrim is the '
             'mobile nav drawer, which has to be near-opaque so page '
-            'content cannot read through it.'
+            'content cannot read through it. Overlay is the same ink '
+            'behind an open modal.'
         ),
         [
             'chrome',
             'chrome-soft',
             'chrome-scrim',
+            'overlay',
             'on-chrome',
             'on-chrome-muted',
             'on-chrome-faint',
@@ -109,6 +111,7 @@ COLOUR_GROUPS: list[tuple[str, str, list[str]]] = [
             'accent-soft',
             'accent-strong',
             'accent-text',
+            'accent-ink',
             'accent-wash',
             'accent-edge',
             'accent-hover',
@@ -166,6 +169,7 @@ COLOUR_GROUPS: list[tuple[str, str, list[str]]] = [
             'success-ring-pulse',
             'success-on-wash',
             'success-on-wash-strong',
+            'success-ink',
         ],
     ),
     (

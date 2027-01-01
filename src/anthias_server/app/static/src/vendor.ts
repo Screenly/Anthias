@@ -13,6 +13,8 @@ import Alpine from 'alpinejs'
 import flatpickr from 'flatpickr'
 import htmx from 'htmx.org'
 
+import { toastTtl } from './toast-ttl'
+
 declare global {
   interface Window {
     htmx: typeof htmx
@@ -58,11 +60,12 @@ interface ToastStore {
 Alpine.store('toasts', {
   items: [] as ToastItem[],
   nextId: 1,
-  push(kind, message, ttlMs = 4000) {
+  push(kind, message, ttlMs) {
     const id = this.nextId++
     this.items.push({ id, kind, message })
-    if (ttlMs > 0) {
-      window.setTimeout(() => this.dismiss(id), ttlMs)
+    const ttl = toastTtl(kind, ttlMs)
+    if (ttl > 0) {
+      window.setTimeout(() => this.dismiss(id), ttl)
     }
     return id
   },

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
@@ -1280,7 +1281,7 @@ def test_screens_page_puts_requests_first_and_badges_the_tab(
     # Requests waiting: no "add your first screen" card on top of them.
     assert 'id="screens-empty"' not in html
     assert 'id="join-information" open' not in html
-    assert 'class="app-tab-badge"' in html
+    assert 'waiting for approval"' in html  # the Screens tab badge
     assert 'Waiting for approval' in html
 
 
@@ -1315,8 +1316,89 @@ def test_activity_marks_join_requests_pending(
     html = operator_client.get(
         reverse('controller:screens_activity')
     ).content.decode()
-    assert 'screens__outcome--pending' in html
-    assert 'screens__outcome--ok' not in html
+    assert 'data-state="pending"' in html
+    assert 'data-state="ok"' not in html
+
+
+_OUTCOME_TONES = {
+    'ok': 'app-badge--success',
+    'failed': 'app-badge--danger',
+    'partial': 'app-badge--warning',
+}
+
+
+@pytest.mark.django_db
+def test_activity_outcomes_render_as_toned_badges_in_their_column(
+    operator_client: Client, controller_on: None
+) -> None:
+    """Each outcome is an app-badge with its tone and the column hook.
+
+    screens-activity__outcome gives the badge its fixed column, so the
+    entries line up; pending (a join request) is the neutral badge.
+    """
+    for outcome in _OUTCOME_TONES:
+        AuditEntry.objects.create(
+            action='publish', node_name='Hall', outcome=outcome
+        )
+    AuditEntry.objects.create(
+        action='join request', node_name='Door', outcome='ok'
+    )
+    html = operator_client.get(
+        reverse('controller:screens_activity')
+    ).content.decode()
+    badges = re.findall(r'<span class="([^"]*)" data-state="(\w+)"', html)
+    assert {state for _, state in badges} == {*_OUTCOME_TONES, 'pending'}
+    for classes, state in badges:
+        names = classes.split()
+        assert names[:2] == ['app-badge', 'screens-activity__outcome']
+        tone = _OUTCOME_TONES.get(state)
+        assert (
+            (tone in names)
+            if tone
+            else not any(n.startswith('app-badge--') for n in names)
+        ), (state, classes)
+
+
+_SCREEN_TONES = {
+    NodeStatus.ONLINE: 'app-badge--success',
+    NodeStatus.OFFLINE: 'app-badge--danger',
+    NodeStatus.WRONG_CERT: 'app-badge--danger',
+    NodeStatus.UNREACHABLE: 'app-badge--warning',
+    NodeStatus.UNAUTHORIZED: 'app-badge--warning',
+    NodeStatus.UNKNOWN: None,
+}
+
+
+@pytest.mark.django_db
+def test_screens_table_statuses_render_as_toned_badges(
+    operator_client: Client, controller_on: None
+) -> None:
+    for i, status in enumerate(_SCREEN_TONES):
+        Node.objects.create(
+            name=f'Screen {i}',
+            host=f'10.0.0.{i + 20}',
+            fingerprint=f'{i + 1:064x}',
+            token_ciphertext=vault.encrypt('anthias_x'),
+            status=status,
+        )
+    html = operator_client.get(
+        reverse('controller:screens_table')
+    ).content.decode()
+    for status, tone in _SCREEN_TONES.items():
+        found = re.findall(
+            rf'<span class="(app-badge[^"]*)" data-state="{status}"', html
+        )
+        assert found, status
+        for classes in found:
+            names = classes.split()
+            assert (
+                (tone in names)
+                if tone
+                else not any(n.startswith('app-badge--') for n in names)
+            ), (status, classes)
+    # The row menu is the design-system menu.
+    assert 'app-menu screens__menu-list' in html
+    assert 'class="app-menu__item' in html
 
 
 # --- reachable or not

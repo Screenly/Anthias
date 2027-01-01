@@ -6,6 +6,9 @@ targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
     "armv7-unknown-linux-gnueabihf",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "armv7-unknown-linux-musleabihf",
 ]
 all-features = true
 
@@ -23,6 +26,10 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "MIT",
     "Unicode-3.0",
+    # jpeg-encoder (the low-RAM JPEG re-encode) is a port of libjpeg's
+    # DCT, so it keeps the Independent JPEG Group licence as well. The
+    # FSF lists it as GPL-compatible.
+    "IJG",
 ]
 confidence-threshold = 0.93
 
@@ -37,3 +44,9 @@ wildcards = "deny"
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = [
+    "https://github.com/Screenly-Labs/cec-rs",
+    "https://github.com/Screenly-Labs/necpd",
+    "https://github.com/Screenly-Labs/samsung-rs",
+    "https://github.com/Screenly-Labs/lg-rs",
+]

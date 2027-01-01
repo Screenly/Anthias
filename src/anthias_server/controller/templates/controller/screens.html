@@ -1,34 +1,39 @@
 {% extends "_layout.html" %}
+{% load i18n %}
 
-{% block title %}{% if player_name %}{{ player_name }} · {% endif %}Screens{% endblock %}
+{% block title %}{% if player_name %}{{ player_name }} · {% endif %}{% translate "Screens" %}{% endblock %}
 
 {% block main %}
 <div class="app-container">
   <div class="page-header-bar">
     <div class="page-header-bar__title">
-      <h1 class="page-header">Screens</h1>
-      <p class="page-header-bar__lede">Manage other Anthias screens from this one. Publishing makes every screen play this screen's schedule.</p>
+      <h1 class="page-header">{% translate "Screens" %}</h1>
+      <p class="page-header-bar__lede">{% translate "Manage other Anthias screens from this one. Publishing makes every screen play this screen's schedule." %}</p>
     </div>
   </div>
 
   {% if not controller_enabled %}
   <section class="surface">
     <div class="empty-state">
-      <div class="empty-state__icon"><i class="ti ti-devices"></i></div>
-      <p class="empty-state__title">Controller mode is off</p>
+      <div class="empty-state__icon"><i class="ti ti-devices" aria-hidden="true"></i></div>
+      <p class="empty-state__title">{% translate "Controller mode is off" %}</p>
       <p class="empty-state__description">
         {% if not auth_enabled %}
+        {% blocktranslate trimmed %}
         Turn on authentication, then choose <strong>Make this a controller</strong>
         under <strong>Settings → Multi-screen management</strong>. A controller holds access to every screen it manages, so it
         must not be open to everyone on the network.
+        {% endblocktranslate %}
         {% else %}
+        {% blocktranslate trimmed %}
         Choose <strong>Make this a controller</strong> under
         <strong>Settings → Multi-screen management</strong> to manage other
         screens from here.
+        {% endblocktranslate %}
         {% endif %}
       </p>
       <a class="app-btn app-btn-primary" href="{% url 'anthias_app:settings' %}#management">
-        <i class="ti ti-settings" aria-hidden="true"></i><span>Open settings</span>
+        <i class="ti ti-settings" aria-hidden="true"></i><span>{% translate "Open settings" %}</span>
       </a>
     </div>
   </section>
@@ -36,8 +41,8 @@
 
   {% if ca_problem %}
   <section class="settings-section" id="ca-problem" aria-labelledby="ca-problem-title">
-    <h2 id="ca-problem-title"><i class="ti ti-alert-triangle mr-2" aria-hidden="true"></i>This controller's certificate authority is unusable</h2>
-    <p class="api-tokens__error" role="alert">{{ ca_problem }}</p>
+    <h2 id="ca-problem-title"><i class="ti ti-alert-triangle mr-2" aria-hidden="true"></i>{% translate "This controller's certificate authority is unusable" %}</h2>
+    <p class="app-alert app-alert--danger api-tokens__notice" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">{{ ca_problem }}</span></p>
   </section>
   {% endif %}
 
@@ -47,29 +52,38 @@
   <section class="settings-section mt-4" id="publish">
     <header>
       <div>
-        <h2>Publish</h2>
+        <h2>{% translate "Publish" context "section heading" %}</h2>
         <p class="settings-section__lede">
-          Makes every screen's playlist match this screen's {{ manifest_count }} asset{{ manifest_count|pluralize }},
+          {% blocktranslate trimmed count counter=manifest_count %}
+          Makes every screen's playlist match this screen's {{ counter }} asset,
           including schedules and order. Assets added directly on a managed screen are removed.
           Unchanged files are not uploaded again.
+          {% plural %}
+          Makes every screen's playlist match this screen's {{ counter }} assets,
+          including schedules and order. Assets added directly on a managed screen are removed.
+          Unchanged files are not uploaded again.
+          {% endblocktranslate %}
         </p>
         {% if manifest_skipped %}
-        <p class="settings-section__lede">Not included right now: {{ manifest_skipped|join:", " }}.</p>
+        {# Translators: %(skipped)s is a comma-separated list of asset names. #}
+        <p class="settings-section__lede">{% blocktranslate with skipped=manifest_skipped|join:", " %}Not included right now: {{ skipped }}.{% endblocktranslate %}</p>
         {% endif %}
       </div>
       <div class="settings-section__actions">
+        {% blocktranslate count counter=node_count asvar publish_all_screens %}Publish to all {{ counter }} screen?{% plural %}Publish to all {{ counter }} screens?{% endblocktranslate %}
+        {% blocktranslate count counter=manifest_count asvar publish_all_assets %}Their playlists are replaced with this screen's {{ counter }} asset, and assets added directly on them are removed.{% plural %}Their playlists are replaced with this screen's {{ counter }} assets, and assets added directly on them are removed.{% endblocktranslate %}
         <form method="post" action="{% url 'controller:screens_publish' %}" class="inline m-0"
-          onsubmit="return confirm('Publish to all {{ node_count }} screen{{ node_count|pluralize }}? Their playlists are replaced with this screen\'s {{ manifest_count }} asset{{ manifest_count|pluralize }}, and assets added directly on them are removed.');">
+          onsubmit="return confirm('{{ publish_all_screens|escapejs }} {{ publish_all_assets|escapejs }}');">
           {% csrf_token %}
           <input type="hidden" name="target" value="all">
           <button type="submit" class="app-btn app-btn-primary" id="btn-publish-all">
-            <i class="ti ti-upload" aria-hidden="true"></i><span>Publish to all screens</span>
+            <i class="ti ti-upload" aria-hidden="true"></i><span>{% translate "Publish to all screens" %}</span>
           </button>
         </form>
       </div>
     </header>
     <div class="screens__control">
-      <h3 class="screens__control-title">Control all screens</h3>
+      <h3 class="screens__control-title">{% translate "Control all screens" %}</h3>
       <div class="screens__actions">
         {% for command, label in commands.items %}{% if command != 'reboot' %}
         <form method="post" action="{% url 'controller:screens_command' %}" class="inline m-0">
@@ -82,16 +96,17 @@
         <form method="post" action="{% url 'controller:screens_refresh' %}" class="inline m-0">
           {% csrf_token %}
           <button type="submit" class="app-btn app-btn-outline-dark" id="btn-refresh">
-            <i class="ti ti-reload" aria-hidden="true"></i><span>Check now</span>
+            <i class="ti ti-reload" aria-hidden="true"></i><span>{% translate "Check now" %}</span>
           </button>
         </form>
-        <form method="post" action="{% url 'controller:screens_command' %}" class="inline m-0 screens__danger"
-          onsubmit="return confirm('Reboot every managed screen? This screen is not rebooted.');">
+        {% translate "Reboot every managed screen? This screen is not rebooted." as reboot_all_confirm %}
+        <form method="post" action="{% url 'controller:screens_command' %}" class="inline screens__danger"
+          onsubmit="return confirm('{{ reboot_all_confirm|escapejs }}');">
           {% csrf_token %}
           <input type="hidden" name="target" value="all">
           <input type="hidden" name="command" value="reboot">
           <button type="submit" class="app-btn app-btn-danger" id="btn-all-reboot">
-            <i class="ti ti-refresh" aria-hidden="true"></i><span>Reboot all</span>
+            <i class="ti ti-refresh" aria-hidden="true"></i><span>{% translate "Reboot all" %}</span>
           </button>
         </form>
       </div>
@@ -104,13 +119,14 @@
     button and so flattens any heading inside it. The sr-only h2 keeps the
     section in heading navigation.
   {% endcomment %}
-  <h2 class="sr-only" id="join-information-title">Join information</h2>
+  <h2 class="sr-only" id="join-information-title">{% translate "Join information" %}</h2>
   <details class="settings-section mt-4 screens__join" id="join-information" {% if not node_count %}open{% endif %} aria-labelledby="join-information-title">
-    <summary class="screens__join-summary"><span class="screens__join-title">Join information</span></summary>
-    <p class="settings-section__lede">To add a screen, paste this into the screen's <strong>Settings → Multi-screen management</strong>. You can reuse it for any number of screens until it expires an hour after it was created (reload this page for new join information); each one still needs your approval here.</p>
+    <summary class="screens__join-summary"><span class="screens__join-title">{% translate "Join information" %}</span></summary>
+    <p class="settings-section__lede">{% blocktranslate trimmed %}To add a screen, paste this into the screen's <strong>Settings → Multi-screen management</strong>. You can reuse it for any number of screens until it expires an hour after it was created (reload this page for new join information); each one still needs your approval here.{% endblocktranslate %}</p>
     {% if join_error %}
-    <p class="api-tokens__error" role="alert">{{ join_error }}</p>
+    <p class="app-alert app-alert--danger api-tokens__notice" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">{{ join_error }}</span></p>
     {% else %}
+    {% translate "Copied" as copied_label %}{% translate "Copy" context "verb, button" as copy_label %}
     <div
       class="api-tokens__new-row"
       x-data="{
@@ -127,20 +143,21 @@
         }
       }"
     >
-      <textarea class="app-input api-tokens__value screens__snippet" id="join-snippet" x-ref="snippet" rows="3" readonly aria-label="Join information" @focus="$event.target.select()">{{ join_snippet }}</textarea>
+      <textarea class="app-input api-tokens__value screens__snippet" id="join-snippet" x-ref="snippet" rows="3" readonly aria-label="{% translate 'Join information' %}" @focus="$event.target.select()">{{ join_snippet }}</textarea>
       <button type="button" class="app-btn app-btn-outline-dark" id="btn-copy-join" @click="copy()">
         <i class="ti" :class="copied ? 'ti-check' : 'ti-copy'" aria-hidden="true"></i>
-        <span x-text="copied ? 'Copied' : 'Copy'">Copy</span>
+        <span x-text="copied ? '{{ copied_label|escapejs }}' : '{{ copy_label|escapejs }}'">{{ copy_label }}</span>
       </button>
     </div>
     {% if join_expires_at %}
-    <p class="settings-section__lede mt-2" id="join-expiry">Valid until {{ join_expires_at|date:"H:i" }} ({{ join_expires_at|timeuntil }} left).</p>
+    <p class="settings-section__lede" id="join-expiry">{% blocktranslate trimmed with time=join_expires_at|date:"H:i" left=join_expires_at|timeuntil %}Valid until {{ time }} ({{ left }} left).{% endblocktranslate %}</p>
     {% endif %}
+    {% translate "Create new join information? The current one stops working for screens that have not joined yet." as regenerate_confirm %}
     <form method="post" action="{% url 'controller:screens_regenerate' %}" class="mt-3"
-      onsubmit="return confirm('Create new join information? The current one stops working for screens that have not joined yet.');">
+      onsubmit="return confirm('{{ regenerate_confirm|escapejs }}');">
       {% csrf_token %}
       <button type="submit" class="app-btn app-btn-outline-dark" id="btn-regenerate-join">
-        <i class="ti ti-refresh" aria-hidden="true"></i><span>Regenerate</span>
+        <i class="ti ti-refresh" aria-hidden="true"></i><span>{% translate "Regenerate" %}</span>
       </button>
     </form>
     {% endif %}

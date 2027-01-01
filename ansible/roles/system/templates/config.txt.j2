@@ -58,9 +58,23 @@ gpu_mem_1024=196
 arm_64bit=1
 
 {% endif %}
+{% if system_compute_module | default(0) | int == 3 %}
+# === Sharp/NEC display control (Compute Module 3) ===
+# P/V xx4 displays wire GPIO 14/15 to their control input. A CM3 has no
+# Bluetooth, so enable_uart=1 alone leaves the PL011 there; the guide
+# moves the mini UART (ttyS0) onto those pins instead, with the core
+# clock pinned so its baud rate holds.
+enable_uart=1
+dtoverlay=uart1
+core_freq=250
+
+{% endif %}
 [cm4]
 # Compute Module 4: enable host mode on the built-in XHCI controller.
 otg_mode=1
+# Sharp/NEC M/MA/ME/P xx1/xx5 displays control the display over the
+# GPIO 14/15 UART.
+enable_uart=1
 
 [cm5]
 # Compute Module 5: USB host mode via DWC2.

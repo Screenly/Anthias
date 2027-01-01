@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from anthias_viewer import media_player as media_player_module
+from anthias_viewer.dbus_errors import SessionBusClosedError
 from anthias_viewer.media_player import (
     GstFbdevMediaPlayer,
     MediaPlayerProxy,
@@ -1436,6 +1437,35 @@ class TestPlayRoutesThroughWebviewWrapper:
             mpv.player.play()
 
         assert mpv.player.is_playing() is False
+
+    def test_play_raises_when_session_bus_is_closed(
+        self, mpv: _MPVFixtures
+    ) -> None:
+        # A closed bus never reopens: swallowing it would leave the
+        # player failing every play/stop with a dark screen (Sentry
+        # ANTHIAS-7M). It has to reach the viewer's main loop.
+        def closed_wrapper(send: Any) -> None:
+            raise SessionBusClosedError('The connection is closed')
+
+        with patch.object(
+            media_player_module, '_send_to_webview', closed_wrapper
+        ):
+            mpv.player.uri = 'https://example.com/v.mp4'
+            with pytest.raises(SessionBusClosedError):
+                mpv.player.play()
+
+        assert mpv.player.is_playing() is False
+
+    def test_stop_raises_when_session_bus_is_closed(
+        self, mpv: _MPVFixtures
+    ) -> None:
+        # Same for stop (Sentry ANTHIAS-7K), and for the raw GError
+        # when no wrapper is injected to convert it.
+        mpv.mock_bus.stopVideo.side_effect = RuntimeError(
+            'g-io-error-quark: The connection is closed (18)'
+        )
+        with pytest.raises(RuntimeError, match='connection is closed'):
+            mpv.player.stop()
 
     def test_direct_call_when_no_wrapper_injected(
         self, mpv: _MPVFixtures

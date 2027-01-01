@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
 Shown on every page while authentication is off. Anyone who can reach
 this screen on the network can then change its content and settings,
@@ -8,15 +9,18 @@ and the banner says how to fix it rather than nagging.
 {% if auth_off %}
 <section class="device-alert device-alert--warning" id="auth-warning" aria-labelledby="auth-alert-title">
   <div class="device-alert__icon" aria-hidden="true">
-    <i class="ti ti-lock-open"></i>
+    <i class="ti ti-lock-open" aria-hidden="true"></i>
   </div>
   <div class="device-alert__body">
-    <h2 class="device-alert__title" id="auth-alert-title">Anyone on your network can change this screen</h2>
+    <h2 class="device-alert__title" id="auth-alert-title">{% translate "Anyone on your network can change this screen" %}</h2>
+    {% url 'anthias_app:settings' as settings_url %}
     <p class="device-alert__lede">
+      {% blocktranslate trimmed %}
       Authentication is off, so this web interface and its API are open
       to every device that can reach this screen. Turn it on under
-      <a href="{% url 'anthias_app:settings' %}#authentication">Settings&nbsp;→&nbsp;Authentication</a>
+      <a href="{{ settings_url }}#authentication">Settings&nbsp;→&nbsp;Authentication</a>
       to require a username and password.
+      {% endblocktranslate %}
     </p>
   </div>
 </section>

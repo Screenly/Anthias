@@ -62,6 +62,11 @@
             </div>
 
             <div class="bg-white border border-black/10 rounded-lg p-6">
+                <h3 class="text-lg font-bold">Sharp/NEC Compute Module</h3>
+                <p class="text-zinc-500 mt-2 text-sm leading-relaxed">Installing directly inside a compatible display? Follow the <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="/docs/sharp-nec-displays/">Sharp/NEC Compute Module setup guide</a> to flash the onboard storage and enable monitor control.</p>
+            </div>
+
+            <div class="bg-white border border-black/10 rounded-lg p-6">
                 <h3 class="text-lg font-bold">balenaHub</h3>
                 <p class="text-zinc-500 mt-2 text-sm leading-relaxed">The Raspberry Pi Imager and pre-built disk images are <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="https://hub.balena.io/fleets-for-good" target="_blank" rel="nofollow noopener">balenaHub Fleets for Good</a> builds, so devices join the fleet and update over the air automatically. You can also browse and download the Pi 2 through Pi 5 images directly from balenaHub.</p>
             </div>
@@ -140,6 +145,12 @@
             <p class="text-zinc-500 text-sm mt-4 leading-relaxed">Generic 64-bit ARM SBCs run the same Anthias stack on <strong>Debian-based Armbian</strong> (Bookworm / Trixie) with software video decode. Ubuntu-based Armbian builds aren&rsquo;t supported: the installer wires up the Debian Docker apt repository, so Ubuntu releases fail at &ldquo;apt update&rdquo;. Hardware video decode varies per SoC and isn&rsquo;t wired up out of the box, so expect software decode (smooth at 720p, stutter-prone at 1080p, CPU-heavy at 4K). Per-SoC hardware decode is a follow-up; see <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="https://github.com/Screenly/Anthias/issues/2849" target="_blank" rel="noopener">issue #2849</a>.</p>
             <p class="text-zinc-500 text-sm mt-4 leading-relaxed">The <strong>NanoPi R3S LTS</strong> is listed because we have run Anthias on one, and it marks the floor of what is usable: images and web pages are fine, 720p video is comfortable, and 1080p plays while using well over half the board, dropping frames on demanding content. Uploads above 1080p are refused. On the Armbian image we tested it also needs its device tree set to the LTS variant before HDMI works at all, which the <a class="text-brand-purple underline underline-offset-2 hover:no-underline" href="/faq/">FAQ</a> walks through.</p>
         </div>
+        {{ partial "sharp-nec-displays.html" . }}
+        <section id="samsung-lg-displays" class="mt-12 border-t border-zinc-200 pt-6 scroll-mt-24" aria-labelledby="samsung-lg-models">
+            <h3 id="samsung-lg-models" class="text-xl font-bold">Samsung and LG displays</h3>
+            <p class="mt-2 text-sm leading-relaxed">Anthias can switch Samsung commercial displays (MDC, over RS-232C or the network) and LG TVs, monitors and signage displays (RS-232C) on and off through their control ports, without HDMI-CEC. Any player works: connect the display&rsquo;s control port with a USB serial adapter, or for Samsung over the network. Support is based on Samsung&rsquo;s and LG&rsquo;s documentation and has not yet been validated on hardware.</p>
+            <a class="inline-block mt-4 text-brand-purple font-semibold text-sm no-underline hover:underline" href="/docs/samsung-lg-displays/">Set up Samsung or LG display control &rarr;</a>
+        </section>
     </div>
 </section>
 

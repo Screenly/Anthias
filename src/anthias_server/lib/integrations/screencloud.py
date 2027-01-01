@@ -30,6 +30,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import requests
+from django.utils.translation import gettext_lazy
 
 from . import graphql, ingest
 from .base import (
@@ -234,11 +235,11 @@ def _default_duration() -> int:
 class ScreenCloudProvider(ImportProvider):
     key = PROVIDER_KEY
     label = 'ScreenCloud'
-    description = (
+    description = gettext_lazy(
         'Copy images, videos and web pages from a ScreenCloud (Studio) '
         'account into this player using a ScreenCloud API token.'
     )
-    token_help = (
+    token_help = gettext_lazy(
         'Create an API token in ScreenCloud Studio under Account Settings '
         '→ Developer → New Token, then paste it here. The region (EU or '
         'US) is detected automatically. It is used only for this import '

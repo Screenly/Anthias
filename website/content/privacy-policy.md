@@ -4,7 +4,7 @@ description: "What Anthias, Anthias for Android and Anthias Web store, what they
 layout: legal
 ---
 
-**Last updated:** December 2, 2026
+**Last updated:** December 18, 2026
 
 All three Anthias players are open source, so you don't have to take this page's word for anything. **The code is the source of truth.** This page explains what it does in plain language and links to the files that do the sending, so you can check for yourself. If the page and the code ever disagree, the code is right and this page has a bug. Please [open an issue](#contact).
 
@@ -20,7 +20,7 @@ This page covers three players, all maintained by Screenly:
 
 - **No account.** None of the players needs an account with Screenly or any other cloud service.
 - **Your content stays on your devices.** Your assets, playlists, schedules and settings are stored on your own devices, not uploaded to a Screenly service. Crash reports can contain request and app details, as described below.
-- **Anthias and Anthias for Android send usage statistics and crash reports by default.** Usage statistics go to Google Analytics once a day, and crash reports go to Sentry. Usage statistics use a persistent installation or device ID: Anthias generates a random value, while Android uses `ANDROID_ID` when available and a random fallback otherwise. Android crash reports use a separate random installation ID; Anthias crash reports can include request and user details as described below. These reports aren't anonymous: the services that receive them also receive the device's IP address. You can turn both off, as described below.
+- **Anthias and Anthias for Android send usage statistics and crash reports by default.** Usage statistics go to Google Analytics once a day. Anthias sends crash reports to our own Sentry server, and Anthias for Android sends them to Sentry. Usage statistics use a persistent installation or device ID: Anthias generates a random value, while Android uses `ANDROID_ID` when available and a random fallback otherwise. Android crash reports use a separate random installation ID; Anthias crash reports can include request and user details as described below. These reports aren't anonymous: the services that receive them also receive the device's IP address. You can turn both off, as described below.
 - **Anthias Web also sends usage statistics to Google Analytics and crash reports to Sentry.** The details and how to turn them off are documented in [its source](https://github.com/Screenly-Labs/Anthias-Web).
 
 | | Anthias | Anthias for Android | Anthias Web |
@@ -35,7 +35,7 @@ This page covers three players, all maintained by Screenly:
 
 Source: [`lib/telemetry.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/lib/telemetry.py) and [`controller/health.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/controller/health.py)
 
-Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. A request contains a `device_active` event and can include separate controller-health and touch-activity events. The `device_active` event contains:
+Anthias sends a request to Google Analytics over HTTPS, then waits at least 24 hours after a successful send before sending another. A request contains a `device_active` event and can include separate controller-health, touch-activity and display-control events. The `device_active` event contains:
 
 - **An installation ID:** a random 15-character value generated on the device and kept with Anthias's data. It isn't derived from a serial number or network address, but it does link one installation's events over time.
 - **Software:** the Anthias version, and the branch and commit it runs.
@@ -49,11 +49,20 @@ A controller also sends counts describing the screens it manages: how many there
 
 When touch activity has been recorded, a separate `touch_activity` event reports session counts, total session duration in seconds, session-length buckets (under 10 seconds, 10–60 seconds, 1–5 minutes and over 5 minutes), touches that start the touch home page, and ignored taps. These are counts and durations, not touch coordinates, content URLs or what a visitor typed. Source: [`anthias_common/touch_stats.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_common/touch_stats.py).
 
+Once Anthias has chosen how to control the display, a separate `display_control` event describes that choice and how it has been working. The event includes:
+
+- **The choice:** the method (`display_backend`: HDMI-CEC, Sharp/NEC, Samsung, LG or none), whether it was chosen automatically or set in the settings (`display_mode`), the Raspberry Pi Compute Module generation (`cm_generation`), whether a Sharp/NEC display is reached over its internal serial port or the network (`display_transport`), what automatic detection found (`display_detection`), and the version of the Sharp/NEC control library (`necpd_version`).
+- **The display:** for a Sharp/NEC display, the model name (`nec_model`) and first firmware version (`nec_firmware`), with anything other than letters, digits, dots, dashes and underscores removed.
+- **Counts since the last report:** health checks that completed, failed, were interrupted by a power command, or stopped early because the display stopped answering (`snap_ok`, `snap_failed`, `snap_preempted` and `snap_deadline`); power commands that worked or failed (`power_ok` and `power_failed`); and errors by type (`err_transport`, `err_protocol`, `err_unsupported` and `err_busy`).
+- **Health:** the worst temperature and fan state seen since the last report, sent only as `ok`, `warn` or `fail` (`temp_status` and `fan_status`), never as readings.
+
+It never includes the display's serial number, IP or MAC address, network host name, serial device path or monitor ID. The counts restart after each successful report. Source: [`anthias_common/display_stats.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_common/display_stats.py).
+
 ### Crash reports
 
 Source: the `sentry_sdk.init` call in [`django_project/settings.py`](https://github.com/Screenly/Anthias/blob/master/src/anthias_server/django_project/settings.py)
 
-When Anthias hits an unexpected error, it sends a report to Sentry over HTTPS. A report has the error and stack trace, the Anthias version and build, the board type, kernel and similar technical details, and recent log lines. Anthias drops some known, harmless errors before sending, but it doesn't scrub personal data from what it does send.
+When Anthias hits an unexpected error, it sends a report over HTTPS to our own Sentry server at `sentry.srly.io`, which is hosted in the EU. A report has the error and stack trace, the Anthias version and build, the board type, kernel and similar technical details, and recent log lines. Anthias drops some known, harmless errors before sending, but it doesn't scrub personal data from what it does send.
 
 A crash that happens while the web interface or API is handling a request can include details of that request, such as its URL, headers and body. While usage statistics are on, Sentry also adds the IP address of the computer making the request, its cookies and the signed-in username.
 
@@ -166,7 +175,9 @@ Apart from usage statistics and crash reports, the players make these requests t
 | Service | What it receives | Retention and location |
 |---|---|---|
 | [Google Analytics](https://policies.google.com/privacy) | Usage statistics from Anthias, Anthias for Android and Anthias Web, and the device's IP address | Anthias uses Google Analytics' default data retention; see Google's [data retention](https://support.google.com/analytics/answer/7667196) documentation. For how Google handles the data, see its [data safeguarding](https://support.google.com/analytics/answer/6004245) documentation. |
-| [Sentry](https://sentry.io/privacy/) | Crash reports from Anthias, Anthias for Android and Anthias Web, and the device's IP address | Anthias and Anthias for Android send reports to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
+| Our own Sentry server (`sentry.srly.io`) | Crash reports from Anthias, and the device's IP address | Hosted by Hetzner in the EU and run by us. Sentry, the company, doesn't receive these reports. Crash reports are kept for 90 days. |
+| [Hetzner Online GmbH](https://www.hetzner.com/legal/privacy-policy/) | Hosting for our Sentry server, including the Anthias crash reports and IP addresses stored on it | Hosts our Sentry server in the EU. See Hetzner's [privacy policy](https://www.hetzner.com/legal/privacy-policy/) and [data processing agreement](https://www.hetzner.com/AV/DPA_en.pdf). |
+| [Sentry](https://sentry.io/privacy/) | Crash reports from Anthias for Android and Anthias Web, and the device's IP address | Anthias for Android and Anthias Web send reports to Sentry's US ingestion endpoint. See Sentry's [data storage location](https://docs.sentry.io/organization/data-storage-location/) and [privacy policy](https://sentry.io/privacy/). |
 
 Receiving an IP address isn't the same as storing it. How each provider handles it is described in its own documentation.
 

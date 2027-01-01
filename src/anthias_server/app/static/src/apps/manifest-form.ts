@@ -18,6 +18,7 @@
 // structural types (non-location objects) are skipped rather than
 // mis-rendered.
 
+import { gettext, pgettext } from '../i18n'
 import { applyItemFormat, fieldNames, parseItemToken } from './item-format'
 import { initLocationMap } from './location-map'
 import { selectOptionLabel } from './select-label'
@@ -150,7 +151,8 @@ function renderArrayField(
 
   const empty = document.createElement('p')
   empty.className = 'app-cfg-empty'
-  empty.textContent = 'None yet — use Add to create one.'
+  // Translators: "Add" names the button below this list.
+  empty.textContent = gettext('None yet — use Add to create one.')
 
   const addBtn = document.createElement('button')
   addBtn.type = 'button'
@@ -158,7 +160,10 @@ function renderArrayField(
   const addIcon = document.createElement('i')
   addIcon.className = 'ti ti-plus'
   addIcon.setAttribute('aria-hidden', 'true')
-  addBtn.append(addIcon, document.createTextNode('Add'))
+  addBtn.append(
+    addIcon,
+    document.createTextNode(pgettext('add a row', 'Add')),
+  )
 
   const tokenFor = (row: Record<string, string>): string =>
     fmt
@@ -197,7 +202,7 @@ function renderArrayField(
       const sub = itemProps[pk] || {}
       const input = document.createElement('input')
       input.type = 'text'
-      input.className = 'app-cfg-input app-cfg-row__field'
+      input.className = 'app-input app-cfg-row__field'
       input.value = row[pk] as string
       // The primary field of a timezone item gets the shared IANA
       // datalist, exactly as the standalone timezone widget does.
@@ -207,10 +212,11 @@ function renderArrayField(
           input.setAttribute('list', list.id)
           input.autocomplete = 'off'
         }
-        input.placeholder = 'e.g. Europe/London'
-        input.setAttribute('aria-label', sub.title || 'Time zone')
+        // Translators: Europe/London is an IANA time zone id; keep it as is.
+        input.placeholder = gettext('e.g. Europe/London')
+        input.setAttribute('aria-label', sub.title || gettext('Time zone'))
       } else {
-        input.placeholder = sub.title || (i === 0 ? pk : 'Optional')
+        input.placeholder = sub.title || (i === 0 ? pk : gettext('Optional'))
         input.setAttribute('aria-label', sub.title || pk)
       }
       input.addEventListener('input', () => {
@@ -223,7 +229,7 @@ function renderArrayField(
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.className = 'app-btn app-btn-icon app-cfg-row__remove'
-    remove.setAttribute('aria-label', 'Remove')
+    remove.setAttribute('aria-label', gettext('Remove'))
     const glyph = document.createElement('i')
     glyph.className = 'ti ti-x'
     glyph.setAttribute('aria-hidden', 'true')
@@ -288,7 +294,7 @@ function renderField(
 
   if (widget === 'select') {
     const select = document.createElement('select')
-    select.className = 'app-cfg-input'
+    select.className = 'app-select'
     select.id = id
     const options = schema.enum || []
     // <select> values read back as strings; map the chosen option back
@@ -311,9 +317,10 @@ function renderField(
 
   if (widget === 'toggle') {
     const wrap = document.createElement('label')
-    wrap.className = 'app-cfg-toggle'
+    wrap.className = 'app-check app-cfg-toggle'
     const box = document.createElement('input')
     box.type = 'checkbox'
+    box.className = 'app-check-input'
     box.id = id
     box.checked = schema.default === true
     const text = document.createElement('span')
@@ -357,7 +364,7 @@ function renderField(
 
   // Scalar text-like inputs: text, url, number, timezone.
   const input = document.createElement('input')
-  input.className = 'app-cfg-input'
+  input.className = 'app-input'
   input.id = id
   input.value = schema.default != null ? String(schema.default) : ''
   if (widget === 'number') {
@@ -384,7 +391,8 @@ function renderField(
       input.setAttribute('list', list.id)
       input.autocomplete = 'off'
     }
-    input.placeholder = 'e.g. Europe/London'
+    // Translators: Europe/London is an IANA time zone id; keep it as is.
+    input.placeholder = gettext('e.g. Europe/London')
   }
   // Number inputs read back as strings; store a Number so a numeric
   // default compares equal and unchanged numeric defaults don't leak

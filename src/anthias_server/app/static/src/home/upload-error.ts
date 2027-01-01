@@ -13,6 +13,8 @@
 // the same text as JSON, passed through as a `server` failure. The
 // 507 branch below is the fallback for when that body cannot be read.
 
+import { gettext } from '../i18n'
+
 // A transport failure carries no HTTP status: XMLHttpRequest reports
 // `status === 0` and fires `error` or `abort`. Modelling that as its
 // own kind saves the caller inventing a status for "no response".
@@ -45,24 +47,22 @@ export function uploadErrorMessage(failure: UploadFailure): string {
   // having anyway: if the navigation is slow the operator gets an
   // explanation rather than a blank moment.
   if (failure.kind === 'auth') {
-    return 'Your session expired — sign in again to upload'
+    return gettext('Your session expired — sign in again to upload')
   }
 
   if (failure.kind === 'server') return failure.message
 
   if (failure.kind === 'chunk-too-large') {
-    return (
-      'Even split up, each part is too large for a proxy in front of ' +
-      'the device — lower the upload chunk size'
+    return gettext(
+      'Even split up, each part is too large for a proxy in front of the device — lower the upload chunk size',
     )
   }
 
   // Never "try again": re-uploading something that may have completed
   // is what produces the duplicate.
   if (failure.kind === 'unconfirmed') {
-    return (
-      'Upload may have finished — check the asset list before ' +
-      'uploading it again'
+    return gettext(
+      'Upload may have finished — check the asset list before uploading it again',
     )
   }
 
@@ -72,9 +72,8 @@ export function uploadErrorMessage(failure: UploadFailure): string {
   // rejection can arrive here indistinguishable from a dropped
   // connection.
   if (failure.kind === 'network') {
-    return (
-      'Upload failed mid-transfer — check your connection, or try a ' +
-      'smaller file'
+    return gettext(
+      'Upload failed mid-transfer — check your connection, or try a smaller file',
     )
   }
 
@@ -83,32 +82,31 @@ export function uploadErrorMessage(failure: UploadFailure): string {
   // Name the proxy: the fix lives in the operator's CDN or reverse
   // proxy, not in any Anthias setting they could go looking for.
   if (status === 413) {
-    return (
-      'File too large — it exceeds the upload size limit of the ' +
-      'server or a proxy in front of it'
+    return gettext(
+      'File too large — it exceeds the upload size limit of the server or a proxy in front of it',
     )
   }
 
   // CSRF rejection. An expired session does not land here — authorized
   // answers 302 to /login/, which XHR follows transparently.
   if (status === 403) {
-    return 'Upload rejected — reload the page and try again'
+    return gettext('Upload rejected — reload the page and try again')
   }
 
   // Before the 5xx branch: a chunk reports a full disk as 507, and
   // "check the device logs" is the wrong place for something the
   // operator can act on directly.
   if (status === 507) {
-    return 'Not enough space on the device — free some up and try again'
+    return gettext('Not enough space on the device — free some up and try again')
   }
 
   if (status >= 500) {
-    return (
-      'The server failed while handling the upload — check the device logs'
+    return gettext(
+      'The server failed while handling the upload — check the device logs',
     )
   }
 
   // Everything else reached Anthias and was refused; keep the original
   // wording so unsupported-type reads the way it always has.
-  return 'Upload failed — check the file and try again'
+  return gettext('Upload failed — check the file and try again')
 }

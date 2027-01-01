@@ -1,0 +1,8 @@
+# The G2 rating under the home page hero (layouts/index.html), copied by
+# hand from the listing; update it there when the G2 score or review count
+# changes. Deliberately kept out of the structured data, see baseof.html.
+source: G2
+url: https://www.g2.com/products/anthias/reviews
+value: 5
+best: 5
+count: 4

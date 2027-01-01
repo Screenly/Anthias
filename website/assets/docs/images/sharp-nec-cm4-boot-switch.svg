@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 334">
+  <title>CM4 boot switch positions</title>
+  <rect x="1" y="1" width="638" height="332" rx="24" fill="#f7f3fa" stroke="#ddd2e6" stroke-width="2"/>
+  <g font-family="system-ui, sans-serif" fill="#29063c">
+    <text x="32" y="52" font-size="28" font-weight="700">CM4 Boot Mode switch</text>
+    <rect x="32" y="78" width="576" height="223" rx="14" fill="#29063c"/>
+    <g fill="#fff" font-size="22" font-weight="650">
+      <text x="56" y="122">Normal boot</text>
+      <text x="56" y="218">Programming</text>
+      <text x="349" y="273">USB Micro-B</text>
+    </g>
+    <rect x="296" y="98" width="36" height="130" rx="18" fill="#623e74"/>
+    <circle cx="314" cy="116" r="13" fill="#fff"/>
+    <circle cx="314" cy="210" r="13" fill="#ffe322"/>
+    <path d="M361 119v79m-9-9 9 9 9-9" fill="none" stroke="#ffe322" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M295 255h38l8 8v12h-54v-12z" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

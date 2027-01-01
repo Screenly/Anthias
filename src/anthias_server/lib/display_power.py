@@ -131,9 +131,9 @@ def should_be_on(
 def apply_power(on: bool) -> str:
     """Drive every display to ``on``, returning a human-readable summary.
 
-    Sends the CEC command *and* the viewer's local blank/unblank, rather
-    than treating blanking as a fallback used only when CEC finds
-    nothing.
+    Sends both the viewer's local blank/unblank and a power command
+    through its active backend. The reply counts acknowledgements
+    without identifying the protocol.
 
     Doing both is what makes the multi-display case correct. A device
     can have a CEC-capable TV on one output and a plain monitor on
@@ -166,8 +166,8 @@ def apply_power(on: bool) -> str:
 
     if acknowledged:
         return (
-            f'CEC ({acknowledged}/{attempted} display(s) acknowledged) '
+            f'display control ({acknowledged}/{attempted} acknowledged) '
             f'+ local blanking'
         )
-    detail = 'no CEC display acknowledged' if attempted else 'no CEC link'
+    detail = 'no display acknowledged' if attempted else 'no display link'
     return f'local blanking ({detail})'

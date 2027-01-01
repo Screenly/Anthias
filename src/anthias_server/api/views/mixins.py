@@ -4,12 +4,12 @@ import re
 import tarfile
 import uuid
 from base64 import b64encode
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import suppress
 from inspect import cleandoc
 from mimetypes import guess_extension, guess_type
 from os import path, remove, statvfs
-from typing import BinaryIO
+from typing import BinaryIO, ClassVar
 
 from asgiref.sync import sync_to_async
 from django.http import HttpResponseBase, StreamingHttpResponse
@@ -40,7 +40,7 @@ from anthias_server.api.serializers.mixins import (
 from anthias_server.app.helpers import delete_asset_with_file
 from anthias_server.app.models import Asset
 from anthias_server.celery_tasks import reboot_anthias, shutdown_anthias
-from anthias_server.lib import backup_helper, diagnostics
+from anthias_server.lib import backup_helper, cec, diagnostics
 from anthias_server.lib.auth import authorized
 from anthias_server.lib.github import is_up_to_date
 from anthias_server.settings import ViewerPublisher, settings
@@ -387,7 +387,7 @@ class DisplayPowerViewMixin(APIView):
     serializer_class = DisplayPowerViewSerializerMixin
 
     @extend_schema(
-        summary='Set display power state (experimental, HDMI-CEC)',
+        summary='Set display power state (experimental)',
         parameters=[
             OpenApiParameter(
                 name='state',
@@ -395,8 +395,8 @@ class DisplayPowerViewMixin(APIView):
                 type=OpenApiTypes.STR,
                 enum=['on', 'off'],
                 description=(
-                    'Desired display power state. Only valid on '
-                    'CEC-capable hardware.'
+                    'Desired power state for a display controlled over '
+                    'HDMI-CEC, Sharp/NEC, Samsung MDC or LG RS-232C.'
                 ),
             ),
         ],
@@ -417,18 +417,142 @@ class DisplayPowerViewMixin(APIView):
                 {'message': 'Invalid display state.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # No CEC adapter on this device — fail fast with 503 rather
-        # than attempting a transmit that cannot succeed.
+        # Fail fast when there is no active display-control backend.
         if not diagnostics.cec_available():
             return Response(
-                {'message': 'No HDMI-CEC adapter detected on this device.'},
+                {'message': diagnostics.no_display_control_message()},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         ok, msg = diagnostics.set_display_power(on=(state == 'on'))
         if ok:
             return Response({'message': msg}, status=status.HTTP_200_OK)
-        # 502: upstream CEC adapter / TV refused or didn't respond.
+        # 502: the display operation failed.
         return Response({'message': msg}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+class _RemoteKeyViewMixin(APIView):
+    """Shared POST for the volume and channel endpoints."""
+
+    serializer_class = DisplayPowerViewSerializerMixin
+    actions: ClassVar[Mapping[str, cec.RemoteKey]] = {}
+
+    def _press(self, action: str) -> Response:
+        key = self.actions.get(action)
+        if key is None:
+            return Response(
+                {'message': 'Invalid action.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return _run_display_command(
+            lambda: diagnostics.press_display_key(key), key
+        )
+
+
+def _run_display_command(
+    command: Callable[[], tuple[bool, str]],
+    key: cec.RemoteKey | None = None,
+) -> Response:
+    """Gate and run a remote key (``key``) or input switch (no key)
+    on the active backend."""
+    if not diagnostics.cec_available():
+        return Response(
+            {'message': diagnostics.no_display_control_message()},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    refusal = diagnostics.remote_key_refusal(key)
+    if refusal:
+        return Response({'message': refusal}, status=status.HTTP_409_CONFLICT)
+    ok, msg = command()
+    if ok:
+        return Response({'message': msg}, status=status.HTTP_200_OK)
+    return Response({'message': msg}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+_REMOTE_KEY_RESPONSES = {
+    code: DisplayPowerViewSerializerMixin for code in (200, 400, 409, 502, 503)
+}
+
+
+class DisplayInputViewMixin(APIView):
+    serializer_class = DisplayPowerViewSerializerMixin
+
+    @extend_schema(
+        summary='Switch the display to Anthias (experimental)',
+        description=(
+            'HDMI-CEC One Touch Play: turns the TV on and broadcasts '
+            '`<Active Source>` so it switches to the HDMI input Anthias '
+            'is connected to. A 200 means the TV acknowledged and no '
+            'device rejected the broadcast; CEC does not confirm the '
+            'switch itself. Not available for Sharp/NEC, Samsung or LG '
+            'control (409).'
+        ),
+        request=None,
+        responses=_REMOTE_KEY_RESPONSES,
+    )
+    @authorized
+    def post(self, request: Request) -> Response:
+        return _run_display_command(diagnostics.switch_display_input)
+
+
+class DisplayVolumeViewMixin(_RemoteKeyViewMixin):
+    actions = cec.VOLUME_ACTIONS
+
+    @extend_schema(
+        summary='Change display volume (experimental)',
+        description=(
+            'Turns the volume up or down one step, or toggles mute, '
+            'through the active display control. Over HDMI-CEC it '
+            'presses the volume key: sent to a soundbar or AV receiver '
+            'when one answers, otherwise to the TV. CEC reports no '
+            'volume level, so a 200 means the key was acknowledged, not '
+            'that the volume changed. Under Sharp/NEC control it sets '
+            "the display's volume one step higher or lower, or toggles "
+            'its audio mute, and a 200 means the display took the '
+            'change. Not available for Samsung or LG control (409).'
+        ),
+        parameters=[
+            OpenApiParameter(
+                name='action',
+                location=OpenApiParameter.PATH,
+                type=OpenApiTypes.STR,
+                enum=list(cec.VOLUME_ACTIONS),
+                description='Volume key to press.',
+            ),
+        ],
+        responses=_REMOTE_KEY_RESPONSES,
+    )
+    @authorized
+    def post(self, request: Request, action: str) -> Response:
+        return self._press(action)
+
+
+class DisplayChannelViewMixin(_RemoteKeyViewMixin):
+    actions = cec.CHANNEL_ACTIONS
+
+    @extend_schema(
+        summary='Change TV channel (experimental)',
+        description=(
+            'Presses channel up or down on the TV over HDMI-CEC. This '
+            "steps the TV's own tuner, so it only has an effect while "
+            'the TV is showing a broadcast input, and some TVs ignore '
+            'channel keys from other devices. A 200 means the key was '
+            'acknowledged. Not available for Sharp/NEC, Samsung or LG '
+            'control (409).'
+        ),
+        parameters=[
+            OpenApiParameter(
+                name='action',
+                location=OpenApiParameter.PATH,
+                type=OpenApiTypes.STR,
+                enum=list(cec.CHANNEL_ACTIONS),
+                description='Channel key to press.',
+            ),
+        ],
+        responses=_REMOTE_KEY_RESPONSES,
+    )
+    @authorized
+    def post(self, request: Request, action: str) -> Response:
+        return self._press(action)
 
 
 class FileAssetViewMixin(APIView):

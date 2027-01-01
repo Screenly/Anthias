@@ -1,49 +1,55 @@
-{% load static %}
+{% load i18n static %}
 {% comment %}
   Standalone login shell — does NOT extend base.html on purpose.
   base.html pulls vendor.js, which unconditionally opens /ws with
   auto-reconnect; that bundle has no role on a pre-auth surface and
   would put public login renders on the WebSocket fan-out. Mirrors
-  the same shape as _error.html. That stays true: no JS here.
+  the same shape as _error.html. The only script is the theme boot
+  (_theme_head.html), which opens no connection.
 
   The stylesheet list now matches every other root, so this page gets
   the design tokens and the CSS reset it previously went without.
 {% endcomment %}
+{% get_current_language as LANGUAGE_CODE %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>Login to Anthias</title>
+  {% include '_theme_head.html' %}
+  <title>{% translate "Login to Anthias" %}</title>
   <link href="{% static 'dist/css/tailwind.css' %}" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" rel="stylesheet"/>
-  <link href="{% static 'dist/css/anthias.css' %}" rel="stylesheet"/>
   <link rel="icon" href="/static/favicons/favicon.ico"/>
 </head>
 <body class="auth-body">
 <div class="auth-page">
+  {% include '_theme_toggle.html' with theme_toggle_class='auth-page__theme' %}
   <main class="auth-shell">
     <div class="auth-card">
       <div class="auth-card__brand">
-        <img src="{% static 'img/dark.svg' %}" alt="Anthias" class="auth-logo"/>
+        {% include '_wordmark.html' %}
       </div>
 
       {% if managed_by %}
-      <h1 class="auth-headline">Managed by {{ managed_by }}</h1>
+      <h1 class="auth-headline">{% blocktranslate %}Managed by {{ managed_by }}{% endblocktranslate %}</h1>
       <p class="auth-subhead">
-        This screen's content and settings come from its controller.
-        {% if controller_web_url %}<a href="{{ controller_web_url }}" class="auth-link">Open {{ managed_by }} <span aria-hidden="true">→</span></a>{% endif %}
+        {% translate "This screen's content and settings come from its controller." %}
+        {% if controller_web_url %}<a href="{{ controller_web_url }}" class="auth-link">{% blocktranslate %}Open {{ managed_by }}{% endblocktranslate %} <span aria-hidden="true">→</span></a>{% endif %}
       </p>
-      <p class="auth-subhead auth-subhead--small">Sign in here only to take this screen back from its controller.</p>
+      <p class="auth-subhead auth-subhead--small">{% translate "Sign in here only to take this screen back from its controller." %}</p>
       {% else %}
-      <h1 class="auth-headline">Welcome back</h1>
-      <p class="auth-subhead">Sign in to manage what plays on your screen.</p>
+      <h1 class="auth-headline">{% translate "Welcome back" %}</h1>
+      <p class="auth-subhead">{% translate "Sign in to manage what plays on your screen." %}</p>
       {% endif %}
 
       {% if messages %}
-      <ul class="auth-alert" role="alert">
-        {% for message in messages %}<li>{{ message }}</li>{% endfor %}
-      </ul>
+      <div class="app-alert app-alert--danger" role="alert">
+        <i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i>
+        <div class="app-alert__body">
+          {% for message in messages %}<p class="app-alert__text">{{ message }}</p>{% endfor %}
+        </div>
+      </div>
       {% endif %}
 
       <form method="post" action="{% url 'anthias_app:login' %}" class="auth-form">
@@ -51,14 +57,14 @@
         <input type="hidden" name="next" value="{{ next }}">
         <div class="app-floating">
           <input type="text" class="app-input" id="username" name="username" placeholder=" " autocomplete="username" required>
-          <label for="username">Username</label>
+          <label for="username">{% translate "Username" %}</label>
         </div>
         <div class="app-floating">
           <input type="password" class="app-input" id="password" name="password" placeholder=" " autocomplete="current-password" required>
-          <label for="password">Password</label>
+          <label for="password">{% translate "Password" %}</label>
         </div>
         <button type="submit" class="app-btn app-btn-primary auth-submit">
-          <i class="ti ti-login"></i><span>Sign in</span>
+          <i class="ti ti-login" aria-hidden="true"></i><span>{% translate "Sign in" context "button" %}</span>
         </button>
       </form>
     </div>

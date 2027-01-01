@@ -10,9 +10,10 @@ accumulate coverage. These tests do.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
-from datetime import time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
@@ -24,11 +25,13 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from anthias_common import storage_health
+from anthias_common import storage_health, utils
 from anthias_common.utils import STAGED_UPLOAD_DIR
 from anthias_server.app import page_context
 from anthias_server.app.models import DURATION_S_MAX, Asset
 from anthias_server.app.templatetags.asset_filters import to_json
+from anthias_server.app.templatetags.badges import BADGE_TONES
+from anthias_server.lib import display_clock
 from anthias_server.settings import settings
 
 
@@ -62,7 +65,7 @@ def test_home_renders(client: Client, asset: Asset) -> None:
     response = client.get(reverse('anthias_app:home'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'Schedule Overview' in body
+    assert 'Schedule overview' in body
     assert (asset.name or '') in body
 
 
@@ -105,7 +108,7 @@ def test_system_info_renders(client: Client) -> None:
     response = client.get(reverse('anthias_app:system_info'))
     assert response.status_code == 200
     body = response.content.decode()
-    assert 'System Info' in body
+    assert 'System info' in body
     # The shared system_info() helper supplies these context keys; they
     # must show up in the rendered table even if the values themselves
     # are environment-dependent.
@@ -1387,6 +1390,48 @@ def test_assets_update_invalid_play_time_toasts_instead_of_500(
     asset.refresh_from_db()
     assert asset.play_time_from is None
     assert asset.play_time_to is None
+    assert asset.name != 'Should not stick'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('tz_name', 'end_date'),
+    [
+        # West of UTC: local 9999-12-31 23:59 is year 10000 in UTC.
+        ('America/New_York', '9999-12-31T23:59'),
+        # East of UTC: local 0001-01-01 00:00 is year 0 in UTC.
+        ('Asia/Tokyo', '0001-01-01T00:00'),
+    ],
+)
+def test_assets_update_out_of_range_date_toasts_instead_of_500(
+    client: Client, asset: Asset, tz_name: str, end_date: str
+) -> None:
+    """A date at the edge of the calendar parses but overflows when
+    the sqlite backend converts it to UTC on save — that used to 500
+    the edit form. It must come back as an error toast instead."""
+    with (
+        mock.patch(
+            'anthias_server.lib.timezone.resolve_time_zone',
+            return_value=tz_name,
+        ),
+        mock.patch(
+            'anthias_server.settings.ViewerPublisher.send_to_viewer',
+            return_value=None,
+        ),
+    ):
+        response = client.post(
+            reverse('anthias_app:assets_update', args=[asset.asset_id]),
+            data={
+                'name': 'Should not stick',
+                'duration': '20',
+                'start_date': '2026-01-01T00:00',
+                'end_date': end_date,
+            },
+            headers={'HX-Request': 'true'},
+        )
+    assert response.status_code == 200
+    assert 'error' in response.headers['HX-Trigger']
+    asset.refresh_from_db()
     assert asset.name != 'Should not stick'
 
 
@@ -3665,6 +3710,38 @@ def test_device_model_parts_x86_with_dmi(
     )
 
 
+def test_device_model_parts_x86_skips_undecodable_dmi(
+    monkeypatch: pytest.MonkeyPatch,
+    no_device_tree: None,
+) -> None:
+    """An unprogrammed DMI field reads back as 0xff bytes, which decode
+    to U+FFFD. It is a blank field, so it is skipped like the factory
+    placeholders rather than shown on the card (ANTHIAS-27)."""
+    from anthias_common import device_helper
+
+    monkeypatch.setattr(
+        device_helper, 'parse_cpu_info', lambda: {'cpu_count': 2}
+    )
+
+    def fake_sysfs(path: str) -> str:
+        if path.endswith('sys_vendor'):
+            return '\ufffd\ufffd\ufffd\ufffd'
+        if path.endswith('product_name'):
+            return 'Whiskey Platform'
+        return ''
+
+    monkeypatch.setattr(device_helper, '_read_sysfs', fake_sysfs)
+    monkeypatch.setattr(
+        device_helper,
+        '_read_cpu_brand',
+        lambda: 'Intel Celeron 4205U @ 1.80GHz',
+    )
+    assert device_helper.get_device_model_parts() == (
+        'Whiskey Platform',
+        'Intel Celeron 4205U @ 1.80GHz',
+    )
+
+
 def test_device_model_parts_x86_drops_redundant_vendor(
     monkeypatch: pytest.MonkeyPatch,
     no_device_tree: None,
@@ -3911,10 +3988,72 @@ def test_safe_local_asset_path_rejects_symlink_escape(
 
 # ---------------------------------------------------------------------------
 # Bootstrap-removal guard — fail loudly if anyone reintroduces a
-# Bootstrap dependency. The component classes in _styles.scss are now
+# Bootstrap dependency. The wider check, covering TypeScript, the
+# component CSS and data-bs-* attributes too, is bin/check-no-bootstrap.ts
+# (`bun run lint:check`). The component classes in css/components/ are now
 # fully namespaced under `.app-*` (.app-btn, .app-form-control, etc.),
 # so a stray Bootstrap class in a template no longer styles to anything
 # — these tests catch the silently-broken markup before it ships.
+
+
+def test_no_bootstrap_data_attributes_in_templates() -> None:
+    """No template wires up a Bootstrap JS behaviour.
+
+    data-bs-toggle and friends (and Bootstrap 4's unprefixed
+    data-toggle / data-dismiss / data-target) do nothing without
+    Bootstrap's JS, so the control they sit on silently stops working.
+    bin/check-no-bootstrap.ts covers the TypeScript side too; this runs
+    with the unit suite so a template-only change is caught as well.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    # Keep in step with DATA_ATTR in bin/check-no-bootstrap.ts.
+    attr = re.compile(
+        r'\bdata-(bs-[\w-]+|toggle|dismiss|target|ride|spy|slide-to|slide'
+        r'|parent)\s*='
+    )
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
+    seen = [
+        f'{path.name}: data-{match[1]}'
+        for path in paths
+        for match in attr.finditer(path.read_text())
+    ]
+    assert not seen, (
+        'Bootstrap data attributes in templates; nothing implements '
+        'them:\n  ' + '\n  '.join(seen)
+    )
+
+
+def test_templates_draw_no_fixed_colour_logo() -> None:
+    """No template shows a logo file whose colour can't follow the theme.
+
+    img/dark.svg and img/square-dark.svg are all-black artwork. As an
+    <img> on the auth card they rendered black on near-black in dark
+    mode. The card's wordmark is _wordmark.html, an inline SVG filled
+    with currentColor, so the theme's --color-fg decides its colour.
+    """
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / 'src/anthias_server'
+    banned = ('img/dark.svg', 'img/square-dark.svg', 'img/color.svg')
+    paths = sorted(root.glob('*/templates/**/*.html'))
+    assert paths, 'The template glob matched nothing; the check is vacuous.'
+    seen = [
+        f'{path.name}: {name}'
+        for path in paths
+        for name in banned
+        if name in path.read_text()
+    ]
+    assert not seen, 'Fixed-colour logo in a themed page:\n  ' + (
+        '\n  '.join(seen)
+    )
+    wordmark = (root / 'app/templates/_wordmark.html').read_text()
+    assert 'fill="currentColor"' in wordmark
+    assert 'fill="#' not in wordmark
+    assert 'fill="black"' not in wordmark
 
 
 def test_bootstrap_is_not_in_package_dependencies() -> None:
@@ -4065,7 +4204,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     # class attribute fragmented by an `{% if %}` surfaces both branches
     # as discrete tokens.
     django_tag_re = re.compile(r'\{%[^%]*%\}|\{\{[^}]*\}\}')
-    class_attr_re = re.compile(r'class="([^"]+)"')
+    class_attr_re = re.compile(r'class=(?:"([^"]+)"|\'([^\']+)\')')
 
     templates = Path(__file__).resolve().parent.parent / (
         'src/anthias_server/app/templates'
@@ -4073,7 +4212,7 @@ def test_no_bootstrap_class_names_in_templates() -> None:
     seen: list[str] = []
     for path in templates.rglob('*.html'):
         for match in class_attr_re.finditer(path.read_text()):
-            cleaned = django_tag_re.sub(' ', match.group(1))
+            cleaned = django_tag_re.sub(' ', match[1] or match[2])
             for tok in cleaned.split():
                 if tok in forbidden_exact:
                     seen.append(f'{path.name}: {tok}')
@@ -4111,14 +4250,14 @@ def test_every_app_class_in_templates_is_styled() -> None:
     import re
     from pathlib import Path
 
-    root = Path(__file__).resolve().parent.parent
-    scss = (
-        root / 'src/anthias_server/app/static/sass/_styles.scss'
-    ).read_text()
+    from tests.test_design_tokens import component_css
 
-    # Resolve `&` against the enclosing selector, because most component
-    # children are written nested: `.app-card { &__name { … } }` defines
-    # .app-card__name, which a literal search would never see.
+    root = Path(__file__).resolve().parent.parent
+    scss = component_css()
+
+    # Resolve `&` against the enclosing selector, so a component child
+    # written nested (`.app-card { &__name { … } }`) still counts as
+    # defining .app-card__name.
     defined: set[str] = set()
     stack: list[list[str]] = []
     class_re = re.compile(r'\.(app-[a-z0-9_-]+)')
@@ -4200,7 +4339,7 @@ def test_every_app_class_in_templates_is_styled() -> None:
                 if not styled:
                     missing.append(f'{path.name}: {tok}')
     assert not missing, (
-        'Templates use .app-* classes that _styles.scss never defines, '
+        'Templates use .app-* classes that css/components/ never defines, '
         'so these elements render unstyled:\n  ' + '\n  '.join(missing)
     )
 
@@ -5528,3 +5667,414 @@ def test_assets_bulk_update_duration_skips_converted_pdf(
     document.refresh_from_db()
     assert webpage_one.duration == 42
     assert document.duration == 10
+
+
+def _system_info_with_display(data: dict[str, Any], client: Client) -> str:
+    report = {
+        'backend': 'nec',
+        'updated_at': '2026-12-18T00:00:00+00:00',
+        'data': {'power': 'on', 'model': 'MA552', **data},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        response = client.get(reverse('anthias_app:system_info'))
+    assert response.status_code == 200
+    body = response.content.decode()
+    start = body.index('Display health')
+    return body[start : body.index('</section>', start)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('celsius', 'level', 'label'),
+    [
+        (41.5, 'ok', 'OK'),
+        (63.0, 'warn', 'Warning'),
+        (74.0, 'fail', 'Failure'),
+    ],
+)
+def test_display_health_card_marks_temperature_levels(
+    client: Client, celsius: float, level: str, label: str
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': celsius}]}, client
+    )
+    assert f'readout__key readout__key--{level}">Temperature sensor 1' in (
+        card
+    )
+    row = card[card.index(f'data-health="{level}">{celsius} °C') :]
+    row = row[: row.index('</dd>')]
+    # Color, and the state in words and an icon too.
+    assert f'data-health-state="{level}"' in row
+    assert BADGE_TONES['health'][level] in row
+    assert label in row
+    assert 'aria-hidden="true"' in row
+    # The tooltip states the scale the reading was graded on.
+    assert 'warning from 60 °C, failure from 70 °C' in row
+
+
+@pytest.mark.django_db
+def test_display_health_card_states_unsupported_temperature(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {'temperatures': {'error': 'command not supported by this display'}},
+        client,
+    )
+    assert 'readout__key--unsupported">Temperature' in card
+    assert 'data-health="unsupported">Not reported by this display' in card
+    assert 'data-health-state="unsupported"' in card
+    assert 'Not supported' in card
+
+
+@pytest.mark.django_db
+def test_display_health_card_grades_fans_and_self_diagnosis(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {
+            'self_diagnosis': [{'code': 0, 'text': 'Normal', 'ok': True}],
+            'fans': [
+                {'fan': 1, 'status': 'On', 'ok': True},
+                {'fan': 2, 'status': 'Error', 'ok': False},
+            ],
+        },
+        client,
+    )
+    assert 'readout__key--ok">Self-diagnosis' in card
+    assert 'readout__key--ok">Fan 1' in card
+    assert 'readout__key--fail">Fan 2' in card
+    # Plain facts carry no state.
+    model = card[card.index('>Model<') :]
+    model = model[: model.index('</dd>')]
+    assert 'data-health-state' not in model
+    assert 'data-health' not in model
+
+
+def _row(card: str, label: str) -> str:
+    """The value cell's text for the row labelled ``label``."""
+    row = card[card.index(f'>{label}<') :]
+    return row[: row.index('</dd>')].rsplit('>', 1)[-1].strip()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('power', 'expected'),
+    [
+        ('on', 'On'),
+        ('off', 'Off'),
+        ('standby', 'Standby'),
+        ('No Sharp/NEC display detected', 'No Sharp/NEC display detected'),
+        ('CEC error', 'CEC error'),
+    ],
+)
+def test_display_health_card_power_label(
+    client: Client, power: str, expected: str
+) -> None:
+    card = _system_info_with_display({'power': power}, client)
+    assert _row(card, 'Power') == expected
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_nec_settings(client: Client) -> None:
+    # As a V404 reports them, with necpd's automatic brightness.
+    card = _system_info_with_display(
+        {
+            'settings': {
+                'input': {'value': 136, 'max': 136, 'text': 'Compute Module'},
+                'brightness': {
+                    'automatic': True,
+                    'controlled_by': 'room_light_sensing',
+                    'text': 'Set by Room Light Sensing (Mode 1)',
+                },
+                'volume': {'value': 40, 'max': 100},
+                'mute': {'value': 2, 'max': 2, 'text': 'Unmute'},
+                'screen_mute': {'value': 2, 'max': 2, 'text': 'Off'},
+                'power_save': {
+                    'error': 'command not supported by this display'
+                },
+            },
+            'lan_mac': '74-3A-65-A0-65-27',
+            'clock': '2026-12-22 01:48',
+        },
+        client,
+    )
+    assert 'Compute Module' in _row(card, 'Input')
+    assert 'Set by Room Light Sensing (Mode 1)' in _row(card, 'Brightness')
+    assert '40%' in _row(card, 'Volume')
+    # NEC calls the unmuted state "Unmute"; the card states the setting.
+    assert _row(card, 'Audio mute') == 'Off'
+    assert 'Off' in _row(card, 'Screen mute')
+    # An unsupported setting is left out, like other fields.
+    assert '>Power save<' not in card
+    assert '74:3a:65:a0:65:27' in _row(card, 'Display MAC address')
+    assert '2026-12-22 01:48' in _row(card, 'Display clock')
+    assert _row(card, 'Power') == 'On'
+
+
+def _clock_check(minutes_ago: int, **state: object) -> None:
+    at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    utils.connect_to_redis().set(
+        display_clock.STATE_KEY,
+        json.dumps({'checked_at': at.isoformat(), **state}),
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('state', 'expected'),
+    [
+        (
+            {'status': 'corrected', 'drift_s': -41760},
+            'Set 5\xa0minutes ago; it was 11 h 36 min behind',
+        ),
+        (
+            {'status': 'in_step', 'drift_s': 0},
+            'In step, checked 5\xa0minutes ago',
+        ),
+        (
+            {'status': 'waiting'},
+            'Waiting for this player to get network time',
+        ),
+        ({'status': 'unsupported'}, 'Not supported by this display'),
+        (
+            {'status': 'failed', 'error': 'timed out'},
+            'Last check failed 5\xa0minutes ago: timed out',
+        ),
+    ],
+)
+def test_display_health_card_shows_the_clock_sync(
+    client: Client, state: dict[str, object], expected: str
+) -> None:
+    _clock_check(5, **state)
+    card = _system_info_with_display({'clock': '2026-12-23 06:29'}, client)
+    assert _row(card, 'Clock sync') == expected
+
+
+@pytest.mark.django_db
+def test_display_health_card_keeps_the_last_correction(client: Client) -> None:
+    an_hour_ago = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    _clock_check(2, status='in_step', drift_s=0, corrected_at=an_hour_ago)
+    card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == (
+        'In step, checked 2\xa0minutes ago. Last set an hour ago'
+    )
+
+
+@pytest.mark.django_db
+def test_display_clock_row_follows_a_newer_correction(client: Client) -> None:
+    # The health report is from 2026-12-18; the check is minutes old.
+    _clock_check(
+        3,
+        status='corrected',
+        display='2026-12-22T18:26:00',
+        set_to='2026-12-23T06:47:00',
+        drift_s=-44460,
+    )
+    card = _system_info_with_display({'clock': '2026-12-22 18:26'}, client)
+    assert _row(card, 'Display clock') == '2026-12-23 06:47'
+
+
+@pytest.mark.django_db
+def test_display_clock_row_keeps_a_newer_report(client: Client) -> None:
+    _clock_check(3, status='in_step', display='2026-12-23T06:47:00')
+    report = {
+        'backend': 'nec',
+        'updated_at': datetime.now(UTC).isoformat(),
+        'data': {'power': 'on', 'clock': '2026-12-23 06:50'},
+    }
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Display clock') == '2026-12-23 06:50'
+
+
+@pytest.mark.django_db
+def test_display_health_card_clock_sync_before_the_first_check(
+    client: Client,
+) -> None:
+    card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == 'Waiting for the first check'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ('report', 'note'),
+    [
+        ({'backend': 'nec', 'data': None}, 'Waiting for the first report'),
+        (
+            {'backend': 'nec', 'data': None, 'error': 'No answer.'},
+            'No report from the display. No answer.',
+        ),
+    ],
+)
+def test_clock_sync_shows_without_a_health_report(
+    client: Client, report: dict[str, Any], note: str
+) -> None:
+    _clock_check(5, status='unsupported')
+    with mock.patch(
+        'anthias_server.lib.diagnostics.get_display_diagnostics',
+        return_value=report,
+    ):
+        body = client.get(reverse('anthias_app:system_info')).content.decode()
+    assert _row(body, 'Clock sync') == 'Not supported by this display'
+    assert note in body
+    assert 'health-legend' not in body
+
+
+@pytest.mark.django_db
+def test_display_health_card_clock_sync_off(client: Client) -> None:
+    _clock_check(5, status='in_step', drift_s=0)
+    with mock.patch.dict(settings, {'nec_clock_sync': False}):
+        card = _system_info_with_display({}, client)
+    assert _row(card, 'Clock sync') == 'Off'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('text', [[], {}])
+def test_display_health_card_handles_malformed_settings(
+    client: Client, text: object
+) -> None:
+    card = _system_info_with_display(
+        {
+            'settings': {
+                'mute': {'text': text},
+                'brightness': {'value': True, 'max': 100},
+                'screen_mute': {'value': False, 'max': 2},
+                'volume': {'value': 40, 'max': True},
+            },
+        },
+        client,
+    )
+    assert '>Audio mute<' not in card
+    assert '>Brightness<' not in card
+    assert '>Screen mute<' not in card
+    assert _row(card, 'Volume') == '40'
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_compute_module_settings(
+    client: Client,
+) -> None:
+    locked = {
+        'locked': True,
+        'text': "Hidden while the Compute Module Service Menu's "
+        'Setting Lock is on',
+    }
+    card = _system_info_with_display(
+        {
+            'compute_module': {
+                'power_supply': {'value': 2, 'max': 2, 'text': 'On'},
+                'auto_power_on': {'value': 2, 'max': 2, 'text': 'Enable'},
+                'monitor_control': locked,
+                'shutdown_signal': locked,
+                'ir_signal': locked,
+                'watchdog_enable': locked,
+            },
+        },
+        client,
+    )
+    assert 'On' in _row(card, 'Compute Module power')
+    assert _row(card, 'Compute Module auto power on') == 'Enabled'
+    # One row for the locked Service Menu, not one per hidden field.
+    assert 'Setting Lock is on' in _row(card, 'Compute Module service menu')
+    assert '>Monitor control<' not in card
+    assert card.count('Setting Lock') == 1
+
+
+@pytest.mark.django_db
+def test_display_health_card_shows_unlocked_compute_module_settings(
+    client: Client,
+) -> None:
+    card = _system_info_with_display(
+        {
+            'compute_module': {
+                'monitor_control': {'value': 2, 'max': 2, 'text': 'Enable'},
+                'watchdog_enable': {'value': 1, 'max': 2, 'text': 'Disable'},
+            },
+        },
+        client,
+    )
+    assert _row(card, 'Monitor control') == 'Enabled'
+    assert _row(card, 'Watchdog timer') == 'Disabled'
+    assert 'service menu' not in card
+
+
+@pytest.mark.parametrize(
+    ('stored', 'shown'),
+    [
+        ('True', 'On'),
+        ('False', 'Standby'),
+        ('Not available', 'Not available'),
+        (None, None),
+    ],
+)
+def test_display_power_label(stored: str | None, shown: str | None) -> None:
+    from anthias_server.app.page_context import _display_power_label
+
+    assert _display_power_label(stored) == shown
+
+
+@pytest.mark.django_db
+def test_display_health_card_has_a_threshold_legend(client: Client) -> None:
+    card = _system_info_with_display(
+        {'temperatures': [{'sensor': 1, 'celsius': 41.5}]}, client
+    )
+    legend = card[card.index('health-legend') :]
+    legend = legend[: legend.index('</p>')]
+    for text in ('below 60 °C', 'from 60 °C', 'from 70 °C'):
+        assert text in legend
+    for level in ('ok', 'warn', 'fail'):
+        assert f'data-health-state="{level}"' in legend
+
+
+@pytest.mark.django_db
+@mock.patch(
+    'anthias_server.app.page_context.diagnostics.cec_available',
+    return_value=True,
+)
+@mock.patch(
+    'anthias_server.app.page_context.diagnostics.display_control_backend',
+    return_value='cec',
+)
+@mock.patch('anthias_server.app.views._web_tls_context')
+def test_settings_badges_are_design_system_badges(
+    web_tls_mock: Any,
+    _backend_mock: Any,
+    _cec_available_mock: Any,
+    client: Client,
+) -> None:
+    """Self-signed (certificate) and Experimental (both display
+    sections).
+
+    They need hardware or a certificate on a real device, so the probes
+    are mocked; the view and template are real.
+    """
+    web_tls_mock.return_value = {
+        'mode': 'default',
+        'domain': '',
+        'node_fingerprint': 'AB:CD',
+        'certificate': {
+            'subject': 'anthias.local',
+            'sans': ['anthias.local'],
+            'issuer': 'anthias.local',
+            'self_signed': True,
+            'not_after': timezone.now(),
+        },
+    }
+    body = client.get(reverse('anthias_app:settings')).content.decode()
+    assert (
+        '<span class="app-badge settings-section__badge">Self-signed</span>'
+        in body
+    )
+    for heading in ('Display power', 'Input, volume and channel'):
+        assert (
+            f'<h2>{heading} '
+            '<span class="app-badge app-badge--accent '
+            'settings-section__badge" '
+            'aria-label="Experimental feature">Experimental</span></h2>'
+        ) in body, heading

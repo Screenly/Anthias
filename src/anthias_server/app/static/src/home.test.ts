@@ -146,6 +146,9 @@ let refreshes: string[]
 // window.location.href is not assignable in happy-dom, and the auth
 // path's whole job is to navigate — so record the assignment instead.
 let navigations: string[]
+// happy-dom's own location, put back after each test so htmx in a later
+// file still resolves request URLs against a real page address.
+const realLocation = Object.getOwnPropertyDescriptor(window, 'location')
 
 beforeEach(() => {
   toasts = []
@@ -180,6 +183,9 @@ afterEach(() => {
     .querySelectorAll('meta[name="anthias-upload-chunk-mb"]')
     .forEach((m) => m.remove())
   globalThis.XMLHttpRequest = realXhr
+  if (realLocation) {
+    Object.defineProperty(window, 'location', realLocation)
+  }
   delete (window as unknown as { Alpine?: unknown }).Alpine
   delete (window as unknown as { htmx?: unknown }).htmx
 })
@@ -248,13 +254,15 @@ describe('uploadFiles error reporting', () => {
     )
   })
 
-  // These are the longest strings the store carries, so they outlast
-  // the 4s default a shorter toast gets.
-  test('an upload error stays on screen longer than the default', async () => {
+  // These are the longest strings the store carries; like every
+  // error toast they stay until dismissed (no time limit is passed, so
+  // toast-ttl.ts keeps them up).
+  test('an upload error toast has no time limit of its own', async () => {
     stubXhr([{ status: 413 }])
     await window.homeApp().uploadFiles(fileInput('big-video.mp4'))
 
-    expect(toasts[0]?.ttlMs).toBe(8000)
+    expect(toasts[0]?.kind).toBe('error')
+    expect(toasts[0]?.ttlMs).toBeUndefined()
   })
 })
 

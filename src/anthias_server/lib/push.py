@@ -306,12 +306,31 @@ def next_delay(delay: float, fast_until: float, now: float) -> float:
     return min(delay * 2, cap)
 
 
+def _interpreter_exiting(exc: RuntimeError) -> bool:
+    """Whether ``exc`` is the executor refusing work at interpreter exit.
+
+    ``concurrent.futures`` raises this once its atexit hook has run, which
+    a daemon thread such as the push client can still hit while the
+    server process is shutting down.
+    """
+    return 'cannot schedule new futures after' in str(exc)
+
+
 async def run_forever() -> None:
     delay: float = RETRY_MIN_S
     fast_until = 0.0
     while True:
         try:
             target = await asyncio.to_thread(current_target)
+        except RuntimeError as exc:
+            if _interpreter_exiting(exc):
+                # The process is exiting and has shut down the thread
+                # pools ``to_thread`` needs. The daemon thread is about
+                # to stop anyway, so return instead of reporting it.
+                logger.debug('Push client stopping: %s', exc)
+                return
+            logger.exception('Cannot work out the push target')
+            target = None
         except Exception:
             logger.exception('Cannot work out the push target')
             target = None

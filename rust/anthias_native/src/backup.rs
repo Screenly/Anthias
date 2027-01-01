@@ -5,8 +5,8 @@
 //! test suite, so behaviour has to stay identical, including the quirks.
 //!
 //! Only the checks that need nothing but the member name live here. The
-//! member type and the `realpath` confinement check stay in Python because
-//! they need the `TarInfo` and the filesystem.
+//! member type and the confinement to the destination are checked when a
+//! member is written (`crate::restore`).
 
 /// The config directory, current and legacy name.
 pub const CONFIG_DIRS: [&str; 2] = [".anthias", ".screenly"];
@@ -22,6 +22,12 @@ pub const CONFIG_FILES: [&str; 5] = [
     "screenly.conf",
     "screenly.db",
 ];
+
+/// The database files under the config directory, current and legacy.
+pub const DB_FILES: [&str; 2] = ["anthias.db", "screenly.db"];
+
+/// SQLite's per-database sidecars, never shipped and never restored.
+pub const DB_SIDECAR_SUFFIXES: [&str; 3] = ["-wal", "-shm", "-journal"];
 
 /// Sub-directories of the config directory that are runtime state.
 pub const CONFIG_SUBTREES: [&str; 1] = ["backups"];
@@ -66,12 +72,12 @@ pub fn is_runtime_member(name: &str) -> bool {
 
 /// The name-only half of the restore-time safety check.
 ///
-/// Rejects empty and absolute names, any empty or `..` path component
-/// (which also rejects a leading `\` and doubled separators), and anything
-/// [`is_runtime_member`] does not recognise.
+/// Rejects empty and absolute names, names with a NUL byte, any empty or
+/// `..` path component (which also rejects a leading `\` and doubled
+/// separators), and anything [`is_runtime_member`] does not recognise.
 #[must_use]
 pub fn is_safe_member_name(name: &str) -> bool {
-    if name.is_empty() || name.starts_with('/') {
+    if name.is_empty() || name.starts_with('/') || name.contains('\0') {
         return false;
     }
     if normalise(name)
@@ -83,9 +89,55 @@ pub fn is_safe_member_name(name: &str) -> bool {
     is_runtime_member(name)
 }
 
+/// The path components of a name, separators normalised and the
+/// leading and trailing ones dropped, as the Python version splits them.
+fn parts(name: &str) -> Vec<String> {
+    normalise(name)
+        .trim_matches('/')
+        .split('/')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// True for a member that is a database directly under a config directory.
+#[must_use]
+pub fn is_db_file(name: &str) -> bool {
+    match parts(name).as_slice() {
+        [dir, file] => CONFIG_DIRS.contains(&dir.as_str()) && DB_FILES.contains(&file.as_str()),
+        _ => false,
+    }
+}
+
+/// True for a `-wal` / `-shm` / `-journal` member directly under a config
+/// directory. A media-store file that merely shares the name is user
+/// content and is restored like any other.
+#[must_use]
+pub fn is_db_sidecar(name: &str) -> bool {
+    match parts(name).as_slice() {
+        [dir, file] => {
+            CONFIG_DIRS.contains(&dir.as_str())
+                && DB_FILES.iter().any(|db| {
+                    DB_SIDECAR_SUFFIXES
+                        .iter()
+                        .any(|suffix| file.strip_prefix(db) == Some(suffix))
+                })
+        }
+        _ => false,
+    }
+}
+
+/// True for a member inside the media store.
+#[must_use]
+pub fn is_asset_member(name: &str) -> bool {
+    let parts = parts(name);
+    parts.len() > 1 && ASSET_DIRS.contains(&parts[0].as_str())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{is_runtime_member, is_safe_member_name};
+    use super::{
+        is_asset_member, is_db_file, is_db_sidecar, is_runtime_member, is_safe_member_name,
+    };
 
     #[test]
     fn runtime_members() {
@@ -149,6 +201,35 @@ mod tests {
         ] {
             assert!(!is_safe_member_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn nul_bytes_are_unsafe() {
+        assert!(!is_safe_member_name("anthias_assets/a\0b"));
+    }
+
+    #[test]
+    fn databases_and_sidecars() {
+        assert!(is_db_file(".anthias/anthias.db"));
+        assert!(is_db_file(".screenly/screenly.db"));
+        assert!(is_db_file("/.anthias/anthias.db/"));
+        assert!(!is_db_file("anthias_assets/anthias.db"));
+        assert!(!is_db_file(".anthias/backups/anthias.db"));
+        assert!(is_db_sidecar(".anthias/anthias.db-wal"));
+        assert!(is_db_sidecar(".screenly/screenly.db-shm"));
+        assert!(is_db_sidecar(".anthias/anthias.db-journal"));
+        assert!(!is_db_sidecar(".anthias/anthias.db"));
+        assert!(!is_db_sidecar("anthias_assets/anthias.db-wal"));
+        assert!(!is_db_sidecar(".anthias/backups/anthias.db-journal"));
+    }
+
+    #[test]
+    fn asset_members() {
+        assert!(is_asset_member("anthias_assets/x.png"));
+        assert!(is_asset_member("screenly_assets\\a\\b"));
+        assert!(!is_asset_member("anthias_assets"));
+        assert!(!is_asset_member("anthias_assets/"));
+        assert!(!is_asset_member(".anthias/anthias.db"));
     }
 
     #[test]

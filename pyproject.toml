@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anthias"
-version = "2026.12.0"
+version = "2026.12.2"
 description = "The world's most popular open source digital signage project."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -20,26 +20,26 @@ namespaces = false
 
 [dependency-groups]
 dev-host = [
-    "ansible-lint==26.11.0",
+    "ansible-lint==26.11.1",
     "celery-types==0.26.0",
-    "django-stubs==6.1.2",
+    "django-stubs==6.1.4",
     "djangorestframework-stubs==3.18.2",
-    "mypy==2.4.1",
-    "ruff==0.17.6",
+    "mypy==2.5.0",
+    "ruff==0.17.8",
     "tenacity==9.2.1",
-    "types-gunicorn==27.0.1.20261122",
+    "types-gunicorn==27.0.1.20261226",
     # Direct dev dep: types-psutil used to arrive transitively via
     # djangorestframework-stubs, which dropped it in 3.17.1 — pin it
     # directly so the psutil import in the server keeps its stubs.
-    "types-psutil==7.2.2.20261122",
-    "types-python-dateutil==2.9.0.20261122",
-    "types-pytz==2026.6.0.20261122",
+    "types-psutil==7.2.2.20261223",
+    "types-python-dateutil==2.9.0.20261223",
+    "types-pytz==2026.6.0.20261223",
     "types-PyYAML==6.0.12.20260518",
 ]
 docker-image-builder = [
     "click==8.5.1",
     "jinja2==3.1.6",
-    "pygit2==1.21.0",
+    "pygit2==1.21.1",
     "requests==2.34.2",
     "python-on-whales==0.81.0",
 ]
@@ -50,18 +50,18 @@ server = [
     "channels-redis==4.3.0",
     "Django==5.2.17",
     "djangorestframework==3.18.3",
-    "django-dbbackup==5.4.1",
-    "django-stubs-ext==6.1.2",
+    "django-dbbackup==5.4.7",
+    "django-stubs-ext==6.1.4",
     "drf-spectacular==0.30.0",
     "Jinja2==3.1.6",
-    "packaging==26.3",
+    "packaging==26.4",
     # Pillow + pillow-heif power the upload-time image normalisation
-    # pipeline (HEIC / HEIF / TIFF → lossless WebP). pillow-heif
-    # registers a libheif-backed Pillow plugin at import time; the
-    # libheif1 system package is supplied by the base image (see
-    # docker/Dockerfile.server.j2). Pillow itself is otherwise unused
-    # — adding it here instead of relying on a transitive import keeps
-    # the dependency explicit.
+    # pipeline for the formats anthias_native has no Rust decoder for:
+    # HEIC / HEIF, AVIF and JPEG 2000. Pillow is also the whole
+    # pipeline when ANTHIAS_NATIVE_DISABLE=image switches Rust off, so
+    # it can't leave this group. pillow-heif registers a libheif-backed
+    # Pillow plugin at import time; the libheif1 system package is
+    # supplied by the base image (see docker/Dockerfile.server.j2).
     #
     # Pinned to 1.4.0: 1.5.0 requires libheif >= 1.23.1 to build from
     # source, but Debian trixie ships libheif 1.19.8. arm64/x86 install
@@ -78,17 +78,17 @@ server = [
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
     "PyYAML==6.0.3",
-    "redis==8.1.0",
+    "redis==8.2.1",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.78.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
-    "urllib3==2.8.0",
-    "uvicorn[standard]==0.54.0",
+    "urllib3==2.8.1",
+    "uvicorn[standard]==0.58.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
     "yt-dlp>=2026.7.4",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     # Our Rust extension (rust/anthias_native). Built from source by
     # `uv sync` on a developer machine (needs a Rust toolchain); the
     # Docker images skip it here and install the wheel cross-compiled
@@ -102,28 +102,29 @@ viewer = [
     "pydbus==0.6.0",
     "python-dateutil==2.9.0.post0",
     "pytz==2026.6",
-    "redis==8.1.0",
+    "redis==8.2.1",
     "requests==2.34.2",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.78.0",
     "tenacity==9.2.1",
     "sh==2.4.0",
-    "urllib3==2.8.0",
+    "urllib3==2.8.1",
+    # Native HDMI-CEC and Sharp/NEC display control.
+    "anthias-native",
 ]
 dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
     "pytest-django==4.14.0",
     "pytest-mock==3.17.0",
-    "pytest-xdist==3.8.0",
-    "playwright==1.65.2",
+    "pytest-xdist==3.9.0",
+    "playwright==1.66.1",
     "pytest-playwright==0.10.0",
     "time-machine==3.6.0",
 ]
+# The installer's throwaway venv (bin/install.sh). Only Ansible: the host
+# agent is a static binary now (rust/anthias_host_agent), not Python.
 host = [
-    "ansible-core==2.22.0",
-    "redis==8.1.0",
-    "requests==2.34.2",
-    "tenacity==9.2.1",
+    "ansible-core==2.22.1",
 ]
 local = [
     "click==8.5.1",
@@ -149,10 +150,10 @@ mypy = [
     { include-group = "docker-image-builder" },
     "channels==4.3.2",
     "channels-redis==4.3.0",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "Django==5.2.17",
-    "django-dbbackup==5.4.1",
-    "django-stubs-ext==6.1.2",
+    "django-dbbackup==5.4.7",
+    "django-stubs-ext==6.1.4",
     "djangorestframework==3.18.3",
     "drf-spectacular==0.30.0",
     # Pillow ships PEP 561 stubs (py.typed). The processing module
@@ -163,7 +164,7 @@ mypy = [
     # ignored, mirroring the pydbus / sh pattern.
     "Pillow==13.0.0",
     "pytz==2026.6",
-    "sentry-sdk==2.75.0",
+    "sentry-sdk==2.78.0",
     "websockets==17.4",
     "whitenoise==6.12.0",
 ]

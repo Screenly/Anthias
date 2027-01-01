@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
 "Managed by" banner, shown on every page while this screen has joined
 a controller (multi-screen mode). The controller pushes the playlist,
@@ -9,14 +10,17 @@ in Settings, not here, so it can't be clicked by accident.
 {% if managed_by %}
 <section class="device-alert device-alert--info" aria-labelledby="managed-alert-title">
   <div class="device-alert__icon" aria-hidden="true">
-    <i class="ti ti-topology-star-3"></i>
+    <i class="ti ti-topology-star-3" aria-hidden="true"></i>
   </div>
   <div class="device-alert__body">
-    <h2 class="device-alert__title" id="managed-alert-title">Managed by {{ managed_by }}</h2>
+    <h2 class="device-alert__title" id="managed-alert-title">{% blocktranslate %}Managed by {{ managed_by }}{% endblocktranslate %}</h2>
+    {% url 'anthias_app:settings' as settings_url %}
     <p class="device-alert__lede">
+      {% blocktranslate trimmed %}
       This screen's content is published from {{ managed_by }}. Changes
       you make here are replaced the next time it publishes. To manage
-      this screen on its own again, use <a href="{% url 'anthias_app:settings' %}#management">Leave management</a> in Settings.
+      this screen on its own again, use <a href="{{ settings_url }}#management">Leave management</a> in Settings.
+      {% endblocktranslate %}
     </p>
   </div>
 </section>

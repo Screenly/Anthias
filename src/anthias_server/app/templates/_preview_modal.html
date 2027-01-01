@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}Asset preview modal. Driven by the parent homeApp() Alpine state — previewAsset carries the JSON blob from to_json. Image/video render inline via /assets/<id>/preview; webpage/streaming load the source URI in a sandboxed iframe.{% endcomment %}
 <div
   x-show="previewAsset"
@@ -9,9 +10,10 @@
 >
   <div class="modal-card modal-card--preview" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="preview-modal-title">
     <div class="modal-card__header">
-      <h2 id="preview-modal-title" x-text="previewAsset && previewAsset.name ? previewAsset.name : 'Preview'">Preview</h2>
-      <button type="button" class="modal-card__close" @click="closePreview()" aria-label="Close">
-        <i class="ti ti-x"></i>
+      {% translate "Preview" context "noun: dialog title" as preview_title %}
+      <h2 id="preview-modal-title" x-text="previewAsset && previewAsset.name ? previewAsset.name : '{{ preview_title|escapejs }}'">{{ preview_title }}</h2>
+      <button type="button" class="app-btn-close app-btn-close--boxed" @click="closePreview()" aria-label="{% translate 'Close' %}">
+        <i class="ti ti-x" aria-hidden="true"></i>
       </button>
     </div>
     <div class="modal-card__body modal-card__body--preview">
@@ -32,14 +34,16 @@
           playsinline
         ></video>
       </template>
+      {# Translators: title of the frame previewing a web page; %(name)s is its name or URL. #}
+      {% blocktranslate with name='%(name)s' asvar preview_of %}Preview of {{ name }}{% endblocktranslate %}
       <template x-if="previewAsset && (previewAsset.mimetype === 'webpage' || previewAsset.mimetype === 'streaming')">
         <iframe
           class="preview-media preview-media--frame"
           {% comment %}Shielded from a file drag in flight — see
-             .preview-media--frame in _styles.scss.{% endcomment %}
+             .preview-media--frame in css/components/modal.css.{% endcomment %}
           :class="pageDragActive && 'is-drag-shielded'"
           :src="previewAsset.uri"
-          :title="`Preview of ${previewAsset.name || previewAsset.uri}`"
+          :title="'{{ preview_of|escapejs }}'.replace('%(name)s', () => previewAsset.name || previewAsset.uri)"
           referrerpolicy="no-referrer"
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
           allow="autoplay; fullscreen"
@@ -48,7 +52,7 @@
     </div>
     <div class="modal-card__footer">
       <p class="muted-label m-0 mr-auto" x-show="previewAsset && (previewAsset.mimetype === 'webpage' || previewAsset.mimetype === 'streaming')">
-        Some sites refuse to load inside an iframe. Use Open in new tab if the preview is blank.
+        {% translate "Some sites refuse to load inside an iframe. Use Open in new tab if the preview is blank." %}
       </p>
       <a
         x-show="previewAsset"
@@ -57,10 +61,10 @@
         rel="noopener noreferrer"
         class="app-btn app-btn-link"
       >
-        <i class="ti ti-external-link"></i><span>Open in new tab</span>
+        <i class="ti ti-external-link" aria-hidden="true"></i><span>{% translate "Open in new tab" %}</span>
       </a>
       <button type="button" class="app-btn app-btn-primary" @click="closePreview()">
-        <i class="ti ti-check"></i><span>Done</span>
+        <i class="ti ti-check" aria-hidden="true"></i><span>{% translate "Done" %}</span>
       </button>
     </div>
   </div>

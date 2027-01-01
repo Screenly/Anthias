@@ -205,9 +205,35 @@ def _active_controllers() -> QuerySet[ManagementController]:
     )
 
 
+def _first_controller(
+    query: QuerySet[ManagementController],
+) -> ManagementController | None:
+    """``query.first()``, or None when the controllers table is missing.
+
+    A database whose schema is older than this code (a migration that
+    did not run, an older database put back by hand) has no
+    controllers table, and so no controller to be managed by or to be
+    waiting for. These lookups run on every web request (the lockdown
+    middleware) and on the pages used to recover from exactly that
+    state (Settings, backup recovery, ``/managed/``), so raising here
+    would take the whole interface down with it (Sentry ANTHIAS-7E).
+    Any other database error still raises: a database that cannot
+    answer must not open a managed screen's interface.
+    """
+    from django.db import DatabaseError
+
+    try:
+        return query.first()
+    except DatabaseError:
+        if _controllers_table_exists():
+            raise
+        _warn_missing_controllers_table()
+        return None
+
+
 def current_controller() -> ManagementController | None:
     """The controller this screen is joined to (approved, token active)."""
-    return _active_controllers().filter(approved=True).first()
+    return _first_controller(_active_controllers().filter(approved=True))
 
 
 def pending_controller() -> ManagementController | None:
@@ -219,10 +245,8 @@ def pending_controller() -> ManagementController | None:
     from django.utils import timezone
 
     cutoff = timezone.now() - PENDING_TTL
-    return (
-        _active_controllers()
-        .filter(approved=False, paired_at__gte=cutoff)
-        .first()
+    return _first_controller(
+        _active_controllers().filter(approved=False, paired_at__gte=cutoff)
     )
 
 
@@ -251,13 +275,24 @@ def _set_management_enabled(enabled: bool) -> None:
 def apply_caddy() -> bool:
     """Push the Caddy config. Never raises.
 
-    A Caddy that is down picks the site up when the server re-applies
-    its config on the next start.
+    A Caddy that is down or restarting is not an error: the config is
+    applied in the background as soon as it answers. A config Caddy
+    rejects is, and is reported.
     """
     from anthias_server.lib import caddy
 
     try:
         caddy.apply()
+    except caddy.CaddyConfigError:
+        logger.exception('Could not apply the Caddy config')
+        return False
+    except caddy.CaddyError as exc:
+        logger.warning(
+            'Caddy is not reachable (%s); applying the config once it answers',
+            exc,
+        )
+        caddy.retry_in_background()
+        return False
     except Exception:
         logger.exception('Could not apply the Caddy config')
         return False
@@ -1116,12 +1151,44 @@ def ui_locked() -> bool:
     return current_controller() is not None
 
 
+_missing_table_warned = False
+
+
+def _controllers_table_exists() -> bool:
+    from django.db import connection
+
+    from anthias_server.app.models import ManagementController
+
+    table = ManagementController._meta.db_table
+    return table in connection.introspection.table_names()
+
+
+def _warn_missing_controllers_table() -> None:
+    global _missing_table_warned
+    if _missing_table_warned:
+        return
+    _missing_table_warned = True
+    logger.warning(
+        'The database has no management controllers table; its schema '
+        'is older than this code. Run migrate to bring it up to date.'
+    )
+
+
 def _lockdown_open_paths() -> frozenset[str]:
     from django.urls import reverse
 
+    # The language picker and the JS string catalog only touch the
+    # browser's own language cookie, so the managed page and sign-in
+    # can be read in the operator's language too.
     return frozenset(
-        reverse(f'anthias_app:{name}')
-        for name in ('login', 'managed', 'managed_leave')
+        [
+            *(
+                reverse(f'anthias_app:{name}')
+                for name in ('login', 'managed', 'managed_leave')
+            ),
+            reverse('set_language'),
+            reverse('javascript-catalog'),
+        ]
     )
 
 

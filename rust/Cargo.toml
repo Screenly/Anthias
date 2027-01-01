@@ -1,12 +1,21 @@
 [workspace]
 resolver = "3"
-members = ["anthias_native"]
+members = ["anthias_display", "anthias_host_agent", "anthias_native"]
+exclude = ["fuzz"]
+
+[workspace.dependencies]
+cec-rs = { version = "2026.12.0", git = "https://github.com/Screenly-Labs/cec-rs", tag = "v2026.12.0", default-features = false }
+necpd = { version = "2026.12.4", git = "https://github.com/Screenly-Labs/necpd", tag = "v2026.12.4", default-features = false }
+samsung-rs = { version = "2026.12.0", git = "https://github.com/Screenly-Labs/samsung-rs", tag = "v2026.12.0", default-features = false }
+# lg-rs has no release tag yet; pinned to the master commit that merged
+# its last feature PR.
+lg-rs = { version = "2026.12.1", git = "https://github.com/Screenly-Labs/lg-rs", rev = "916f1e9918bccb9e28c3a83b7f1a4d322fd9ffff", default-features = false }
 
 [workspace.package]
 edition = "2024"
 license = "GPL-2.0-only"
 repository = "https://github.com/Screenly/Anthias"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

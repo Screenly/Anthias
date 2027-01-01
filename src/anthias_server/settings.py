@@ -23,6 +23,16 @@ REPLY_KEY_PREFIX = 'anthias.reply.'
 REPLY_SOCKET_MARGIN_SECONDS = 5
 
 CONFIG_DIR = '.anthias/'
+# Path settings stored relative to the home dir.
+_HOME_RELATIVE_PATHS = ('database', 'assetdir')
+
+
+def _is_within(child: str, parent: str) -> bool:
+    child = path.normpath(child)
+    parent = path.normpath(parent)
+    return child == parent or child.startswith(parent.rstrip('/') + '/')
+
+
 CONFIG_FILE = 'anthias.conf'
 DEFAULTS = {
     'main': {
@@ -72,6 +82,33 @@ DEFAULTS = {
         'display_power_on_time': '08:00',
         'display_power_off_time': '18:00',
         'display_power_days': '0,1,2,3,4,5,6',
+        # Display control backend, set under Display control in Settings
+        # (see lib/display_backend.py and lib/display_config.py): 'auto'
+        # picks Sharp/NEC when such a display answers (on a Compute
+        # Module, over the UART it shares with the display) and CEC
+        # otherwise; 'cec' and 'nec' force one. nec_display_target is
+        # empty to detect the UART, or a serial device or
+        # tcp://host[:port] (lib/necpd.py); nec_monitor_id is the
+        # display's Monitor ID (1-100, 'all' or a group A-J).
+        # 'samsung' and 'lg' force those backends; 'auto' also picks
+        # one when a display answers at its target, which is only
+        # probed when set (lib/samsung.py, lib/lg.py).
+        # samsung_display_target is a serial device or tcp://host[:port]
+        # (MDC, port 1515); samsung_display_id is the display's ID
+        # (0-253). lg_display_target is a serial device; lg_set_id is
+        # the display's Set ID (1-99).
+        'display_control': 'auto',
+        'nec_display_target': '',
+        'nec_monitor_id': '1',
+        'samsung_display_target': '',
+        'samsung_display_id': '0',
+        'lg_display_target': '',
+        'lg_set_id': '1',
+        # Keep a Sharp/NEC display's own clock (which drives its
+        # schedules and timers) in step with this player's, in the
+        # configured timezone (lib/display_clock.py). Only used while
+        # the Sharp/NEC backend is active.
+        'nec_clock_sync': True,
         # Multi-screen (see lib/management.py). management_enabled is
         # set while this screen is joined to a controller and
         # controller_mode while this node is one. Either
@@ -179,8 +216,46 @@ class AnthiasSettings(UserDict[str, Any]):
                 default,
             )
             self[field] = default
-        if field in ['database', 'assetdir']:
-            self[field] = str(path.join(self.home, self[field]))
+        if field in _HOME_RELATIVE_PATHS:
+            self[field] = self._resolve_home_path(field, self[field], default)
+
+    def _resolve_home_path(self, field: str, value: str, default: str) -> str:
+        """Resolve a home-relative path setting to an absolute path.
+
+        These are stored relative to the home dir. Older releases wrote
+        them back absolute, though, so a config written on another
+        install (a pre-container Screenly install under ``/home/pi``,
+        or a backup restored from one) can name a directory that does
+        not exist here. Uploads then failed with FileNotFoundError on
+        ``/home/pi/screenly_assets/...`` (Sentry ANTHIAS-2H). Such a
+        path falls back to the default under this home: for the asset
+        dir when the directory itself is missing, for the database when
+        its directory is. An absolute path that exists here (a mounted
+        drive, say) is kept.
+        """
+        resolved = str(path.join(self.home, value))
+        # The asset dir must be a directory itself (uploads are written
+        # into it); the database file may not exist yet, but its
+        # directory must. A regular file at either path won't do.
+        must_exist = (
+            resolved if field == 'assetdir' else path.dirname(resolved)
+        )
+        if (
+            path.isabs(value)
+            and not _is_within(resolved, self.home)
+            and not path.isdir(must_exist)
+        ):
+            fallback = str(path.join(self.home, default))
+            logger.warning(
+                "Setting '%s' points at %s, which is outside %s and does "
+                'not exist here; using %s.',
+                field,
+                resolved,
+                self.home,
+                fallback,
+            )
+            return fallback
+        return resolved
 
     def _set(
         self,
@@ -193,6 +268,13 @@ class AnthiasSettings(UserDict[str, Any]):
             config.set(
                 section, field, self.get(field, default) and 'on' or 'off'
             )
+        elif field in _HOME_RELATIVE_PATHS:
+            # Written back relative to the home dir, as anthias.conf
+            # documents, so the file stays valid on another install.
+            value = str(self.get(field, default))
+            if _is_within(value, self.home):
+                value = path.relpath(value, self.home)
+            config.set(section, field, value)
         else:
             config.set(section, field, str(self.get(field, default)))
 
@@ -253,12 +335,19 @@ class ViewerPublisher:
         self._redis.publish(VIEWER_CHANNEL, f'viewer {msg}')
 
 
+#: How long a viewer reply waits in Redis to be read. Longer than the
+#: longest a caller waits (``cec_client.DIAGNOSTICS_TIMEOUT_MS``, 60s),
+#: so a reply is never expired while its caller is still listening.
+REPLY_TTL_S = 90
+
+
 class ReplySender:
     """Push a JSON reply onto a per-correlation-ID list. Used by the viewer
     to answer request-reply commands like ``current_asset_id``.
 
-    The list expires after 30s so unread replies (e.g. server timed out
-    before the viewer answered) don't accumulate in Redis.
+    The list expires after ``REPLY_TTL_S`` so unread replies (e.g.
+    server timed out before the viewer answered) don't accumulate in
+    Redis.
 
     Takes the caller's redis connection so we don't open a fresh
     connection (and connection pool) per reply — the viewer reuses its
@@ -271,7 +360,7 @@ class ReplySender:
     def send(self, correlation_id: str, msg: Any) -> None:
         key = f'{REPLY_KEY_PREFIX}{correlation_id}'
         self._redis.rpush(key, json.dumps(msg))
-        self._redis.expire(key, 30)
+        self._redis.expire(key, REPLY_TTL_S)
 
 
 class ReplyCollector:
@@ -308,8 +397,8 @@ class ReplyCollector:
         (``REPLY_TIMEOUT_MS`` = 15s), and a 15s pop against a viewer
         that is alive but slow to answer was measured at **58.0s** —
         long enough to blow ``get_display_power``'s 30s soft limit and
-        reach its 60s hard limit, at which point billiard SIGKILLs the
-        pool child and celery forks a replacement (Sentry
+        reach what was then its 60s hard limit, at which point billiard
+        SIGKILLed the pool child and celery forked a replacement (Sentry
         ANTHIAS-A / 9 / B / 1Q). The caller's own timeout bounded
         nothing; the retry ladder was the real bound, at roughly four
         times the intended budget.

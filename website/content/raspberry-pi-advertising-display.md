@@ -62,7 +62,7 @@ Retail ad creative is often portrait. Set this under **Settings** in the dashboa
 
 A shop window screen does not need to run at 3am. Under **Settings** there is a **Display schedule** that turns the screen off outside opening hours and back on in the morning, with per-weekday selection. It is off by default.
 
-On a TV that supports HDMI-CEC the panel genuinely powers down, which saves electricity and adds years to its life. Most desktop monitors do not answer CEC, so on those the screen goes black instead. Either way it is one setting, not a timer plug. See the [display schedule documentation](/docs/display-schedule/).
+On a TV that supports HDMI-CEC the panel genuinely powers down, which saves electricity and adds years to its life. Sharp/NEC, Samsung and LG commercial displays can also be switched through their control ports. Most desktop monitors do not answer CEC, so on those the screen goes black instead. Either way it is one setting, not a timer plug. See the [display schedule documentation](/docs/display-schedule/).
 
 ## Making ads that actually read on a wall
 

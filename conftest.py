@@ -146,12 +146,16 @@ def _make_fake_redis() -> MagicMock:
     """
     A dict-backed Redis mock matching the surface our code uses.
 
-    String ops (get/set/delete/expire/exists/flushdb/publish) and list
+    String ops (get/set/delete/expire/ttl/exists/flushdb/publish) and list
     ops (rpush/lpop/blpop) are modelled on the real Redis semantics so
     test paths that exercise both — notably ``ReplyCollector.recv_json``
     via BLPOP — see realistic behaviour rather than no-ops.
     """
     store: dict[str, Any] = {}
+    # Seconds-to-live per key, as last set. Nothing ever expires on its
+    # own; this only records what the code asked for so lease/cooldown
+    # tests can read it back through ``ttl``.
+    ttls: dict[str, int] = {}
 
     fake = MagicMock(name='FakeRedis')
     fake.get.side_effect = store.get
@@ -173,27 +177,59 @@ def _make_fake_redis() -> MagicMock:
         if nx and key in store:
             return None
         store[key] = value
+        if ex is None:
+            ttls.pop(key, None)
+        else:
+            ttls[key] = int(ex)
         return True
 
+    def _delete(*keys: str) -> int:
+        for k in keys:
+            ttls.pop(k, None)
+        return sum(1 for k in keys if store.pop(k, None) is not None)
+
+    def _expire(key: str, ttl: int) -> bool:
+        if key not in store:
+            return False
+        ttls[key] = int(ttl)
+        return True
+
+    def _ttl(key: str) -> int:
+        # Real Redis: -2 for a missing key, -1 for one with no expiry.
+        if key not in store:
+            return -2
+        return ttls.get(key, -1)
+
     fake.set.side_effect = _set
-    fake.delete.side_effect = lambda *keys: sum(
-        1 for k in keys if store.pop(k, None) is not None
-    )
-    fake.expire.side_effect = lambda key, _ttl: bool(key in store)
+    fake.delete.side_effect = _delete
+    fake.expire.side_effect = _expire
+    fake.ttl.side_effect = _ttl
     fake.exists.side_effect = lambda *keys: sum(1 for k in keys if k in store)
-    fake.flushdb.side_effect = lambda: store.clear()
+
+    def _flushdb() -> None:
+        store.clear()
+        ttls.clear()
+
+    fake.flushdb.side_effect = _flushdb
     fake.publish.side_effect = lambda channel, msg: 0
 
     def _eval(script: str, numkeys: int, *args: Any) -> Any:
-        # Compare-and-delete is the only ``EVAL`` script in the
-        # codebase (sweep lock release in anthias_server.celery_tasks.py). Implement
-        # that pattern directly; any other script becomes a no-op.
+        # The token-checked lock scripts in anthias_server.celery_tasks:
+        # compare-and-delete (lock release) and compare-and-expire
+        # (lease shortened to a cooldown). Implement those patterns
+        # directly; any other unknown script becomes a no-op.
         if "redis.call('get', KEYS[1])" in script and "'del'" in script:
             keys = list(args[:numkeys])
             argv = list(args[numkeys:])
             if keys and argv and store.get(keys[0]) == argv[0]:
-                store.pop(keys[0], None)
+                _delete(keys[0])
                 return 1
+            return 0
+        if "redis.call('get', KEYS[1])" in script and "'expire'" in script:
+            keys = list(args[:numkeys])
+            argv = list(args[numkeys:])
+            if keys and len(argv) >= 2 and store.get(keys[0]) == argv[0]:
+                return int(_expire(keys[0], int(argv[1])))
             return 0
         if "'ZREMRANGEBYSCORE'" in script and "'ZADD'" in script:
             # The publish slot semaphore (controller.tasks): drop

@@ -180,6 +180,102 @@ $ docker compose -f docker-compose.dev.yml exec anthias-server \
 
 Just press `Ctrl-C` to close the bundler watch.
 
+## Translations
+
+The web interface is translated with Django's standard gettext tooling. English is the source language: every string is written in English in the code, and each other language is a gettext catalog that maps the English text to its translation. The interface ships in German (`de`), Esperanto (`eo`), French (`fr`), Spanish (`es`) and Brazilian Portuguese (`pt-br`).
+
+### How it fits together
+
+| Layer | Marked with | Catalog |
+|---|---|---|
+| Django templates | `{% load i18n %}`, then `{% translate %}` / `{% blocktranslate %}` | `src/anthias_server/locale/<lang>/LC_MESSAGES/django.po` |
+| Python (views, toasts, page context) | `gettext()` / `gettext_lazy()` / `ngettext()` from `django.utils.translation` | the same `django.po` |
+| TypeScript bundles | `gettext()` / `ngettext()` / `pgettext()` / `interpolate()` from `static/src/i18n.ts` | `src/anthias_server/locale/<lang>/LC_MESSAGES/djangojs.po` |
+
+* `LANGUAGES` in `src/anthias_server/django_project/settings.py` lists the languages the interface offers. `LOCALE_PATHS` points at the single `src/anthias_server/locale/` directory.
+* `anthias_server.lib.i18n.AnthiasLocaleMiddleware` (Django's `LocaleMiddleware`) picks the language for each request: the language cookie set by the picker under **Settings → Language** (Django's `set_language` view at `/i18n/setlang/`), then the browser's `Accept-Language`, then English. The viewer's webview sends the device's system locale as `Accept-Language`, so the splash page follows it too.
+* The REST API (`/api/...`) is always English, whatever the client asks for: its messages are part of the versioned API contract. Don't mark strings under `src/anthias_server/api/` for translation.
+* The TypeScript bundles read their strings from Django's `JavaScriptCatalog`, served at `/jsi18n/` and loaded by `base.html` before the bundles. `static/src/i18n.ts` wraps it and falls back to the English text when no catalog is loaded (as under `bun test`).
+* `.po` files are committed; the compiled `.mo` files are build output and gitignored. The production image compiles them in its `locale-builder` stage (`docker/Dockerfile.server.j2`), the development and test containers on start, all through `bin/compile_translations.sh`.
+
+### Marking strings
+
+Templates:
+
+```django
+{% load i18n %}
+<h2>{% translate "Display schedule" %}</h2>
+<button aria-label="{% translate 'Close' %}">…</button>
+{% blocktranslate trimmed with name=asset.name %}
+  Delete {{ name }}?
+{% endblocktranslate %}
+{% blocktranslate count counter=assets|length trimmed %}
+  {{ counter }} asset{% plural %}{{ counter }} assets
+{% endblocktranslate %}
+```
+
+Strings inside Alpine.js expressions or inline scripts are bound to a variable first and escaped for JavaScript:
+
+```django
+{% translate "Saving…" as saving_label %}
+<span x-text="busy ? '{{ saving_label|escapejs }}' : ''"></span>
+```
+
+Python:
+
+```python
+from django.utils.translation import gettext as _
+
+toast = ('success', _('Uploaded %(name)s') % {'name': upload_name})
+```
+
+Use `gettext_lazy` for anything evaluated at import time (module constants, class attributes) and coerce it with `str()` before it goes into JSON or an HTTP header.
+
+TypeScript:
+
+```ts
+import { gettext, interpolate } from './i18n'
+
+store.push('success', interpolate(gettext('Uploaded %(name)s'), { name }))
+```
+
+Rules that keep the catalogs usable:
+
+* Mark whole sentences, never fragments glued together, so translators can reorder words.
+* Use named placeholders (`%(name)s`), never f-strings, `.format()` or template literals inside a marked string: the extractor only sees string literals.
+* Give short, ambiguous words a context (`{% translate "Open" context "verb" %}`, `pgettext('verb', 'Open')`), and leave a `Translators:` comment when the meaning isn't obvious.
+* Don't translate brand names, log messages, developer-facing exceptions, or the REST API.
+
+After changing user-facing text, refresh the catalogs and translate what's new:
+
+```bash
+$ bin/update_translations.sh
+```
+
+The script runs `manage.py makemessages` for both domains and every existing language. It needs GNU gettext (`sudo apt-get install gettext`, or `brew install gettext` on macOS) and the project's Python environment (`uv sync`). New and changed strings appear in the `.po` files with an empty or `fuzzy` translation. `tests/test_i18n.py` fails while any shipped catalog has an untranslated or fuzzy entry, or a translation that drops a placeholder.
+
+### Adding a language
+
+1. Add the language to `LANGUAGES` in `src/anthias_server/django_project/settings.py`, with its name written in the language itself (for example `('de', 'Deutsch')`). Use the [language code Django uses](https://github.com/django/django/blob/main/django/conf/global_settings.py) for it.
+2. Create its catalogs:
+
+   ```bash
+   $ bin/update_translations.sh de
+   ```
+
+   This writes `src/anthias_server/locale/de/LC_MESSAGES/django.po` and `djangojs.po`. Fill in the header (`Language-Team`, `Last-Translator`) and check that `Plural-Forms` matches the language. For a regional variant, pass the locale name rather than the language code: `pt-br` in `LANGUAGES` is `bin/update_translations.sh pt_BR` and lives in `locale/pt_BR/`. A browser asking only for the base language (`pt`) or another region (`pt-PT`) is then served that variant.
+3. Translate every entry, in any gettext editor ([Poedit](https://poedit.net/), Weblate, Lokalize) or by hand. Keep placeholders such as `%(name)s` and HTML tags exactly as they appear in the English text. Remove the `fuzzy` flag from entries you've checked.
+4. If the date picker has a locale for the language, add it to the Flatpickr locale map in `src/anthias_server/app/static/src/home/flatpickr-locale.ts` and its test.
+5. Compile and check:
+
+   ```bash
+   $ bin/compile_translations.sh
+   $ uv run pytest tests/test_i18n.py
+   ```
+
+   Then start the development server, choose the language under **Settings → Language**, and click through the pages. Look for text that is still in English (a string that isn't marked yet) and for translations that are too long for their buttons.
+6. Commit the `.po` files and the settings change. Don't commit `.mo` files.
+
 ## Linting Python code locally
 
 The project uses `ruff` for linting the Python codebase. While the linter is being run on the CI/CD pipeline,
@@ -224,9 +320,53 @@ $ uv run ruff check /path/to/file.py
 Some modules have a Rust implementation in `rust/anthias_native`, a Python
 extension module built with [PyO3](https://pyo3.rs/) and
 [maturin](https://www.maturin.rs/). Django stays the application: the Python
-module is still the public interface and calls into Rust, and the Python
-implementation stays next to it as a fallback. Today that covers the backup
-member checks (`src/anthias_server/lib/backup_paths.py`).
+module is still the public interface and calls into Rust, with Python fallbacks for backup and image processing. The extension covers:
+
+- `backup`: the backup member checks (`src/anthias_server/lib/backup_paths.py`)
+  and the backup restore extraction (`recover()` in
+  `src/anthias_server/lib/backup_helper.py`).
+- `image`: the upload image pipeline in `src/anthias_server/processing.py`
+  (decode, pixel cap, low-RAM resize, EXIF orientation, WebP/JPEG/PNG encode)
+  for JPEG, PNG, TIFF, BMP, ICO and TGA. HEIC/HEIF, AVIF and JPEG 2000 have no
+  Rust decoder and always go through Pillow and pillow-heif, so Pillow stays a
+  dependency.
+- `cec`: Linux HDMI-CEC adapter discovery and power control through
+  `rust/anthias_display`, which adds Anthias' multi-display fan-out and
+  bus lock on top of the [cec-rs](https://github.com/Screenly-Labs/cec-rs)
+  kernel-CEC crate. The viewer uses the native extension for CEC
+  regardless of `ANTHIAS_NATIVE_DISABLE`.
+- `necpd`: Sharp/NEC display control and diagnostics
+  (`src/anthias_server/lib/necpd.py`, used by the viewer through
+  `lib/display_backend.py`). The [necpd](https://github.com/Screenly-Labs/necpd) crate provides the
+  protocol, serial and TCP transports, Compute Module UART detection,
+  diagnostics and a CLI. The viewer image carries the native wheel and
+  uses it regardless of `ANTHIAS_NATIVE_DISABLE`.
+- `samsung` and `lg`: Samsung MDC and LG RS-232C display power control
+  (`src/anthias_server/lib/samsung.py` and `lib/lg.py`, sharing
+  `lib/vendor_display.py`, used by the viewer through
+  `lib/display_backend.py`). The protocols come from the
+  [samsung-rs](https://github.com/Screenly-Labs/samsung-rs) and
+  [lg-rs](https://github.com/Screenly-Labs/lg-rs) crates;
+  `rust/anthias_display` maps both into the shared power interface and
+  gives lg-rs samsung-rs's serial port, so the wheel links one serial
+  implementation. samsung-rs is built without its `tls` feature, so
+  PIN-authenticated MDC is not available. Like `necpd`, these require
+  the native extension.
+
+Operators choose between these under **Settings → Display control**, or
+through `PATCH /api/v2/device_settings`. Both validate with
+`lib/display_config.py`, and the viewer picks the backend again when the
+settings change. Serial ports are listed from `/sys/class/tty`
+(`lib/serial_ports.py`); `viewer_sync_serial_ports` in
+`bin/lib/viewer/common.sh` creates the matching device nodes in the viewer
+container and gives the viewer access to them.
+
+The restore is where a device reads a file a user uploaded, so it is the part
+that has to hold up against hostile input. `rust/anthias_native/src/archive.rs`
+reads the tar stream with a fixed memory ceiling, and `restore.rs` writes each
+member through a directory handle it has checked, to a hidden file that is then
+renamed into place. Python still does the steps around it: the version check,
+the database copy through SQLite, the credential reset and the device keys.
 
 ### Building it locally
 
@@ -257,7 +397,37 @@ $ cargo deny check    # needs cargo-deny
 `cargo test` runs without the `python` feature: that tests the plain Rust code
 without linking against libpython. The Python bindings are covered by the
 Python tests, which run against both implementations (see
-`tests/test_backup_helper.py` and `tests/test_native_backup_paths.py`).
+`tests/test_backup_helper.py`, `tests/test_native_backup_paths.py`,
+`tests/test_native_backup_restore.py`, `tests/test_processing.py` and
+`tests/test_native_image.py`, which compares the Rust and Pillow output pixel
+by pixel).
+
+### Fuzzing
+
+The fuzz targets use
+[cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) and need a
+nightly toolchain (`cargo install cargo-fuzz`).
+
+`rust/fuzz` holds the targets for the restore: `member_validator` checks that
+no member name it accepts lands outside the runtime directories, and
+`archive_reader` feeds the tar reader arbitrary bytes. From `rust/`:
+
+```bash
+$ cargo +nightly fuzz run member_validator -- -max_total_time=300
+$ cargo +nightly fuzz run archive_reader -- -max_total_time=300 -malloc_limit_mb=16
+```
+
+The `Rust` workflow runs each for a minute on every change.
+
+The image decoders have their own target, which runs from
+`rust/anthias_native`:
+
+```bash
+$ cargo +nightly fuzz run decode
+```
+
+Seeding `fuzz/corpus/decode/` with a few small images of each format first
+gets it to the interesting code much sooner.
 
 ### How it ships
 
@@ -277,13 +447,32 @@ $ /tmp/venv/bin/pip install anthias_native-*-manylinux_2_28_armv7l.whl
 $ /tmp/venv/bin/python rust/scripts/check_wheel.py
 ```
 
-It compares every Rust function with its Python version and times both.
+It compares every Rust function with its Python version and times both. It
+also restores a small archive with hostile members into a scratch directory and
+round-trips a generated image through the image module.
+
+To measure a restore on a device, run the benchmark where the server runs. It
+builds an archive and restores it with both implementations, each run in a
+fresh process, and prints the time and peak memory of each:
+
+```bash
+$ python3 rust/scripts/bench_restore.py --assets 8 --asset-kb 65536 --tmp ~/bench
+```
+
+`--tmp` should point at the SD card rather than `/tmp`, which is RAM on some
+boards. The scratch space needs room for the archive and two copies of the
+media.
+
+To measure the image pipeline's peak memory and time on a device, run
+`rust/scripts/bench_image.py` in the `anthias-celery` container. It runs the
+Rust and Pillow versions on a 50 MP JPEG and a 35 MP PNG, each in a fresh
+process.
 
 ### Switching back to Python
 
 Set `ANTHIAS_NATIVE_DISABLE` on the `anthias-server` and `anthias-celery`
-containers to a comma-separated list of modules (`backup`), or to `all`, and
-restart them. Those modules then run their Python implementation.
+containers to a comma-separated list of modules (`backup`, `image`), or to
+`all`, and restart them. Those modules then run their Python implementation.
 
 ### Moving a module to Rust
 
@@ -294,6 +483,40 @@ restart them. Those modules then run their Python implementation.
 3. Run the module's existing tests against both implementations, and add the
    functions to `rust/scripts/check_wheel.py`.
 4. Add type stubs under `stubs/anthias_native/`.
+
+## The host agent (`anthias_host_agent`)
+
+On Raspberry Pi OS and Debian installs, `anthias-host-agent.service` runs a
+small static Rust binary from `rust/anthias_host_agent` on the host. It
+publishes host facts the containers can't read themselves (board model, memory,
+network addresses) into Redis, and runs a few commands (reboot, shutdown, a
+journal snapshot) that the containers publish on Redis. Balena installs have no
+host agent.
+
+The binary replaces the Python agent in `src/anthias_host_agent/`. That stays in
+the repository as the reference for what the binary must write to Redis, until
+the binary has shipped in a release. The contract is described in
+`rust/anthias_host_agent/README.md`, and a check runs both agents against a
+Redis and compares every key they write:
+
+```bash
+$ python3 rust/scripts/check_host_agent.py path/to/anthias-host-agent
+```
+
+It needs a Redis on `127.0.0.1:6379` that it can flush, so run it in a
+throwaway container. The `Rust` workflow runs it for x86_64, aarch64 and armv7,
+and keeps the binaries as build artifacts.
+
+The server image carries the binary for its board. `bin/upgrade_containers.sh`
+copies it onto the host (`bin/install_host_agent.sh`) after verifying the
+image's signature, so the host agent always comes from the same release as the
+containers.
+
+To compare its memory and CPU use on a device, before and after an upgrade:
+
+```bash
+$ sudo python3 rust/scripts/measure_host_agent.py --seconds 300
+```
 
 ## Managing releases
 ### Creating a new release
@@ -351,7 +574,7 @@ present in a Raspberry Pi with Anthias installed.
 
 ### `/etc/systemd/system/`
 
-* `anthias-host-agent.service`: runs the host agent (`python -m anthias_host_agent`, from `src/anthias_host_agent/`), which publishes host facts (such as memory and board model) into Redis for the containers, and listens on Redis for commands such as rebooting or shutting down the device.
+* `anthias-host-agent.service`: runs the host agent (`/usr/local/bin/anthias-host-agent`, built from `rust/anthias_host_agent/`), which publishes host facts (such as memory and board model) into Redis for the containers, and listens on Redis for commands such as rebooting or shutting down the device.
 
 ### `/etc/sudoers.d/anthias_overrides`
 

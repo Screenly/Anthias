@@ -26,8 +26,20 @@ STATIC = REPO / 'src/anthias_server/app/static/src'
 ENTRY = STATIC / 'tailwind.css'
 PALETTE = STATIC / 'css/palette.css'
 DARK = STATIC / 'css/theme-dark.css'
-SASS = REPO / 'src/anthias_server/app/static/sass'
+COMPONENTS = STATIC / 'css/components'
+ELEMENTS = STATIC / 'css/elements.css'
 TEMPLATES = REPO / 'src/anthias_server/app/templates'
+
+
+def component_sheets() -> list[Path]:
+    """The files imported into @layer components and @layer base."""
+    return [ELEMENTS, *sorted(COMPONENTS.glob('*.css'))]
+
+
+def component_css() -> str:
+    """Every component rule, as one string, for name lookups."""
+    return '\n'.join(sheet.read_text() for sheet in component_sheets())
+
 
 # WCAG AA for normal text. Lighthouse reports a failure below this.
 #
@@ -196,6 +208,13 @@ PAIRS: list[tuple[str, str]] = [
     ('--color-link-hover', '--color-surface'),
     # Status text on a plain surface.
     ('--color-danger', '--color-surface'),
+    # Glyphs drawn in a status or brand colour on a card (toast icons,
+    # the load-average trend, the review nudge). The bright fill colours
+    # (--color-success, --color-accent) fail here in light mode, which
+    # is why these ink roles exist.
+    ('--color-success-ink', '--color-surface'),
+    ('--color-success-ink', '--color-surface-tint'),
+    ('--color-accent-ink', '--color-surface'),
     # Status text on its own wash (chips, inline alerts).
     ('--color-danger-on-wash', '--color-danger-wash'),
     ('--color-warning-on-wash', '--color-warning-wash'),
@@ -289,6 +308,131 @@ def test_control_edges_meet_wcag_non_text_contrast(theme: str) -> None:
     )
 
 
+# Component-local colour pairs: a component sets these per tone, and
+# its parts paint the first on the second. (ink, fill); ``None`` as the
+# fill means the plane the component sits on.
+_LOCAL_PAIRS = (
+    ('--badge-fg', '--badge-bg'),
+    ('--alert-fg', '--alert-bg'),
+    ('--alert-ink', '--alert-wash'),
+    ('--alert-ink', None),
+)
+_RULE = re.compile(r'([^{}]+)\{([^{}]*)\}')
+_LAST_VAR = re.compile(r'var\((--color-[a-z0-9-]+)\)\)*\s*$')
+
+
+def _local_pair_rules() -> list[tuple[str, dict[str, str]]]:
+    """(selector, {local property: colour token}) per component rule."""
+    css = re.sub(r'/\*.*?\*/', '', component_css(), flags=re.DOTALL)
+    rules = []
+    for selector, body in _RULE.findall(css):
+        found = {}
+        for prop, value in _declarations(body).items():
+            token = _LAST_VAR.search(value)
+            if token and any(prop in pair for pair in _LOCAL_PAIRS):
+                found[prop] = token[1]
+        if found:
+            rules.append((' '.join(selector.split()), found))
+    return rules
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_component_tone_pairs_meet_wcag_aa(theme: str) -> None:
+    """Every tone of a badge, alert or banner, measured as painted.
+
+    A tone that sets only one side inherits the other from the base
+    rule of its block. Inks on the component's own plane are measured
+    against the surface, or the canvas for the on-dark variants.
+    """
+    tokens = _light_tokens() if theme == 'light' else _dark_tokens()
+    rules = _local_pair_rules()
+    failures = []
+    for selector, found in rules:
+        block = re.match(r'\.[\w-]+?(?=--|__|\b)', selector.split()[-1])
+        base = next(
+            (
+                f
+                for s, f in rules
+                if block and s == block.group(0) and f is not found
+            ),
+            {},
+        )
+        merged = {**base, **found}
+        plane = (
+            '--color-canvas'
+            if 'on-dark' in selector or 'splash' in selector
+            else '--color-surface'
+        )
+        for ink_prop, fill_prop in _LOCAL_PAIRS:
+            if ink_prop not in found and (fill_prop or '') not in found:
+                continue
+            ink = merged.get(ink_prop)
+            fill = merged.get(fill_prop) if fill_prop else plane
+            if not ink or not fill:
+                continue
+            ratio = contrast(ink, fill, tokens, backdrop=plane)
+            if ratio < 4.5:
+                failures.append(
+                    f'  {selector}: {ink} on {fill}: {ratio:.2f}:1'
+                )
+    assert not failures, (
+        f'{theme} theme: component tones fail WCAG AA (4.5:1):\n'
+        + '\n'.join(failures)
+    )
+
+
+BASE = STATIC / 'css/base.css'
+
+# Form-control indicator images (base.css, overridden in theme-dark.css)
+# and the fill each one is drawn on.
+CONTROL_INDICATORS = (
+    ('--control-chevron', '--color-surface'),
+    ('--control-knob', '--color-surface'),
+    ('--control-tick', '--color-link'),
+    ('--control-dash', '--color-link'),
+    ('--control-knob-on', '--color-link'),
+)
+_SVG_INK = re.compile(r"(?:stroke|fill)='%23([0-9a-fA-F]{3,6})'")
+
+
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_control_indicators_meet_wcag_non_text_contrast(theme: str) -> None:
+    """The chevron, tick, dash and knob are data: URI SVGs.
+
+    They can't read a custom property, so each theme supplies its own
+    images. Measure the ink baked into each against the fill it sits
+    on, so a theme can't ship a white tick on a light fill again.
+    """
+    tokens = _light_tokens() if theme == 'light' else _dark_tokens()
+    images = _declarations(BASE.read_text())
+    if theme == 'dark':
+        images.update(_declarations(DARK.read_text()))
+    failures = []
+    for image, fill in CONTROL_INDICATORS:
+        inks = _SVG_INK.findall(images[image])
+        assert inks, f'{image} draws no inked stroke or fill'
+        background = _parse_colour(_resolve(fill, tokens))
+        for ink in inks:
+            ratio = _ratio(_parse_colour(f'#{ink}'), background)
+            if ratio < NON_TEXT_AA:
+                failures.append(
+                    f'  {image} #{ink} on {fill}: {ratio:.2f}:1 '
+                    f'(needs {NON_TEXT_AA}:1)'
+                )
+    assert not failures, (
+        f'{theme} theme: form control indicators fail WCAG 1.4.11:\n'
+        + '\n'.join(failures)
+    )
+
+
+def _ratio(
+    fg: tuple[float, float, float, float],
+    bg: tuple[float, float, float, float],
+) -> float:
+    high, low = sorted((_luminance(fg), _luminance(bg)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
 @pytest.mark.parametrize('theme', ['light', 'dark'])
 def test_focus_ring_is_visible_on_every_plane(theme: str) -> None:
     tokens = _light_tokens() if theme == 'light' else _dark_tokens()
@@ -336,10 +480,7 @@ BOOTSTRAP_BREAKPOINTS = ('576px', '992px', '1200px', '1400px')
 
 
 def _stylesheets() -> list[Path]:
-    sheets = sorted(STATIC.rglob('*.css'))
-    if SASS.is_dir():
-        sheets += sorted(SASS.rglob('*.scss'))
-    return sheets
+    return sorted(STATIC.rglob('*.css'))
 
 
 def test_no_bootstrap_palette_values_in_stylesheets() -> None:
@@ -392,7 +533,7 @@ def test_no_bootstrap_grid_breakpoints_in_stylesheets() -> None:
 
 
 # Namespaces that belong to the token layer. A declaration of one of
-# these inside the SCSS is a second source of truth for a name @theme
+# these inside a component file is a second source of truth for a name @theme
 # already owns.
 TOKEN_PREFIXES = (
     '--color-',
@@ -419,31 +560,31 @@ COMPONENT_LOCAL = (
 # on one line is the same reintroduction as a multi-line block. A var()
 # READ never matches, because the name is followed by `)` or `,`, never
 # by a colon.
-_SCSS_DECL = re.compile(r'(--[a-z0-9-]+)\s*:')
+_TOKEN_DECL = re.compile(r'(--[a-z0-9-]+)\s*:')
 
 
-def test_scss_declares_no_design_tokens() -> None:
-    """The SCSS may READ tokens; it may not DECLARE them.
+def test_components_declare_no_design_tokens() -> None:
+    """Component CSS may READ tokens; it may not DECLARE them.
 
     This guards the failure that the "single authority" refactor did not
-    actually close on its first pass. _styles.scss kept its own :root
-    block declaring 39 names that @theme also declared, and because
-    anthias.css loads after tailwind.css and both were unlayered, the
-    SCSS won all 39 - @theme won none. Every consequence was silent:
-    --radius-sm rendered 4px while @theme said 0.25rem, and the contrast
-    test above scored @theme values the browser never painted.
+    actually close on its first pass. The old sass component sheet kept
+    its own :root block declaring 39 names that @theme also declared,
+    and because it loaded after tailwind.css, it won all 39 - @theme won
+    none. Every consequence was silent: --radius-sm rendered 4px while
+    @theme said 0.25rem, and the contrast test above scored @theme
+    values the browser never painted.
 
-    Nothing about that is visible in a diff of either file alone, which
-    is why it needs a test rather than a convention.
+    The components now live in @layer components, which still sits
+    above @layer theme, so a declaration there would still win. Nothing
+    about that is visible in a diff of either file alone, which is why
+    it needs a test rather than a convention.
     """
     offenders = []
-    for sheet in _stylesheets():
-        if sheet.suffix != '.scss':
-            continue
+    for sheet in component_sheets():
         for lineno, line in enumerate(sheet.read_text().splitlines(), 1):
-            if line.lstrip().startswith(('//', '*', '/*')):
+            if line.lstrip().startswith(('*', '/*')):
                 continue
-            for match in _SCSS_DECL.finditer(line):
+            for match in _TOKEN_DECL.finditer(line):
                 name = match[1]
                 if name in COMPONENT_LOCAL:
                     continue
@@ -452,13 +593,122 @@ def test_scss_declares_no_design_tokens() -> None:
                         f'  {sheet.relative_to(REPO)}:{lineno} {name}'
                     )
     assert not offenders, (
-        'Design tokens declared in SCSS. anthias.css loads after '
-        'tailwind.css, so these silently override @theme and nothing '
-        'renders the value the token layer says it does. Declare the '
-        'token in tailwind.css (@theme), palette.css (primitive) or '
-        'base.css (no @theme namespace), and read it here with var():\n'
-        + '\n'.join(offenders)
+        'Design tokens declared in component CSS. @layer components '
+        'beats @layer theme, so these silently override @theme and '
+        'nothing renders the value the token layer says it does. '
+        'Declare the token in tailwind.css (@theme), palette.css '
+        '(primitive) or base.css (no @theme namespace), and read it '
+        'here with var():\n' + '\n'.join(offenders)
     )
+
+
+_COLOUR_LITERAL = re.compile(
+    r'#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\('
+)
+
+
+def test_component_css_has_no_colour_literals() -> None:
+    """Component CSS names colours through tokens, never as literals.
+
+    A literal does not follow the theme, and it is a second copy of a
+    value the palette already owns. Primitives (var(--color-plum-500))
+    are allowed here, for the brand furniture that stays the same in
+    both themes; a raw #7c30cd is not. data: URIs are exempt, because an
+    SVG inside one cannot read a custom property.
+    """
+    offenders = []
+    for sheet in component_sheets():
+        text = re.sub(
+            r'/\*.*?\*/',
+            lambda m: re.sub(r'[^\n]', ' ', m[0]),
+            sheet.read_text(),
+            flags=re.DOTALL,
+        )
+        text = re.sub(r'url\("data:[^"]*"\)', 'url()', text)
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for match in _COLOUR_LITERAL.finditer(line):
+                offenders.append(
+                    f'  {sheet.relative_to(REPO)}:{lineno} {match[0]}'
+                )
+    assert not offenders, (
+        'Colour literals in component CSS. Use a role from @theme in '
+        'tailwind.css, or a primitive from palette.css for colour that '
+        'must not change with the theme:\n' + '\n'.join(offenders)
+    )
+
+
+_TEMPLATE_COMMENT = re.compile(
+    r'{%\s*comment\s*%}.*?{%\s*endcomment\s*%}|{#.*?#}|<!--.*?-->',
+    re.DOTALL,
+)
+_STYLE_BLOCK = re.compile(r'<style[^>]*>(.*?)</style>', re.DOTALL)
+# Quote-aware, so `x-show="n > 2"` does not end the tag early.
+_TAG = re.compile(r"""<[a-zA-Z](?:"[^"]*"|'[^']*'|[^<>"'])*>""")
+# Double-quoted, single-quoted or unquoted (`fill=#fff`).
+_ATTR_VALUE = re.compile(
+    r"""[\w:.@-]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"""
+)
+
+
+def _template_colour_contexts(text: str) -> list[tuple[int, str]]:
+    """(offset, value) for every <style> block and every attribute value.
+
+    Attributes cover style="", inline-SVG fill/stroke, and <meta> content
+    such as theme-color or msapplication-TileColor, which once carried a
+    #FFFFFF that a style-only scan could not see. Template comments are
+    blanked first, keeping offsets, so prose may quote a hex value.
+    """
+    text = _TEMPLATE_COMMENT.sub(lambda m: ' ' * len(m[0]), text)
+    found = [(m.start(1), m[1]) for m in _STYLE_BLOCK.finditer(text)]
+    for tag in _TAG.finditer(text):
+        for attr in _ATTR_VALUE.finditer(tag[0]):
+            value = next(v for v in attr.groups() if v is not None)
+            found.append((tag.start(), value))
+    return found
+
+
+def test_templates_style_nothing_with_colour_literals() -> None:
+    """No hard-coded colour anywhere in a template's markup.
+
+    Style blocks and every attribute value are scanned: style="",
+    SVG fill/stroke, <meta> colours. A literal there does not follow the
+    theme and duplicates a palette value.
+    """
+    offenders = []
+    for path in sorted(TEMPLATES.rglob('*.html')):
+        text = path.read_text()
+        for offset, value in _template_colour_contexts(text):
+            for match in _COLOUR_LITERAL.finditer(value):
+                lineno = text.count('\n', 0, offset) + 1
+                offenders.append(f'  {path.name}:{lineno} {match[0]}')
+    assert not offenders, (
+        'Colour literals in template markup. Use a utility such as '
+        'bg-surface, var(--color-*), or currentColor:\n' + '\n'.join(offenders)
+    )
+
+
+def test_template_colour_scan_sees_attributes() -> None:
+    """The scan reaches the places a style-only check misses."""
+    sample = (
+        '<meta content="#FFFFFF" name="msapplication-TileColor"/>'
+        "<path fill='#555555'/>"
+        '<div style="color: rgb(0 0 0)"></div>'
+        '<style>.x { color: #123456 }</style>'
+        '{# a #abcdef in a comment is fine #}'
+        # A `>` inside a quoted value must not end the tag early.
+        '<div x-show="n > 2" style="color: #0a0b0c"></div>'
+        '<rect fill=#fff />'
+    )
+    values = ' '.join(v for _, v in _template_colour_contexts(sample))
+    hits = _COLOUR_LITERAL.findall(values)
+    assert sorted(hits) == [
+        '#0a0b0c',
+        '#123456',
+        '#555555',
+        '#FFFFFF',
+        '#fff',
+        'rgb(',
+    ]
 
 
 _SOURCE = re.compile(r'@source\s+"([^"]+)"')
@@ -541,7 +791,10 @@ _BG = re.compile(r'\bbackground(?:-color)?\s*:\s*var\((--[a-z0-9-]+)\)')
 _FG = re.compile(r'(?<![-\w])color\s*:\s*var\((--[a-z0-9-]+)\)')
 
 
-def _blocks(scss: str) -> list[tuple[str, str, int]]:
+_STATE = re.compile(r'(?::[\w-]+(?:\([^)]*\))?)+$')
+
+
+def _blocks(css: str) -> list[tuple[str, str, int]]:
     """Every rule block as (effective color, background, line).
 
     Resolved when the block CLOSES, not as declarations stream past:
@@ -549,28 +802,50 @@ def _blocks(scss: str) -> list[tuple[str, str, int]]:
     and a single pass would judge the fill before knowing what text
     sits on it. That ordering is exactly how .app-btn-danger looked.
 
-    `color` is inherited into nested blocks, so a `&:hover` that sets
-    only a background is still checked against its parent's colour.
+    A state rule inherits the colour of the rule it is a state of, so
+    `.app-btn-danger:hover` setting only a background is still checked
+    against the colour `.app-btn-danger` sets. The same goes for a rule
+    nested in an at-rule, such as a media query that restyles `.x`.
     """
-    scss = re.sub(r'/\*.*?\*/', ' ', scss, flags=re.DOTALL)
-    scss = re.sub(r'//[^\n]*', ' ', scss)
+    css = re.sub(r'/\*.*?\*/', ' ', css, flags=re.DOTALL)
     out: list[tuple[str, str, int]] = []
-    # One frame per open block, kept as two parallel stacks: the colour
-    # in effect, and the backgrounds seen so far in that block.
+    # Colour declared by each selector so far, for the state lookup.
+    known: dict[str, str] = {}
+    # One frame per open block: its selectors, the colour in effect, and
+    # the backgrounds seen so far in that block.
+    selectors: list[list[str]] = [[]]
     colours: list[str] = ['']
     backgrounds: list[list[tuple[str, int]]] = [[]]
     buf = ''
     line = 1
-    for char in scss:
+    for char in css:
         if char == '\n':
             line += 1
         if char == '{':
-            colours.append(colours[-1])
+            prelude = buf.strip()
+            sels = (
+                []
+                if prelude.startswith('@')
+                else [s.strip() for s in prelude.split(',') if s.strip()]
+            )
+            inherited = colours[-1] or next(
+                (
+                    known[_STATE.sub('', s)]
+                    for s in sels
+                    if _STATE.sub('', s) in known
+                ),
+                '',
+            )
+            selectors.append(sels)
+            colours.append(inherited)
             backgrounds.append([])
             buf = ''
         elif char == '}':
             if len(colours) > 1:
                 colour = colours.pop()
+                for sel in selectors.pop():
+                    if colour:
+                        known.setdefault(sel, colour)
                 out += [(colour, bg, at) for bg, at in backgrounds.pop()]
             buf = ''
         elif char == ';':
@@ -593,17 +868,18 @@ def test_ink_tokens_are_not_used_as_fills() -> None:
     with no text on it — the load-average bar, a legend swatch, the map
     pin — correctly uses the ink role and correctly lightens in dark.
     """
-    scss = (SASS / '_styles.scss').read_text()
     offenders = []
-    for fg, bg, line in _blocks(scss):
-        expected = INK_ON_FILL.get(fg)
-        # The whole family is allowed: -fill, -fill-hover, -fill-active
-        # are one ramp, and the next test holds every rung to AA.
-        if expected and not bg.startswith(expected):
-            offenders.append(
-                f'  _styles.scss:{line} color {fg} on background {bg}, '
-                f'expected {expected}*'
-            )
+    for sheet in component_sheets():
+        for fg, bg, line in _blocks(sheet.read_text()):
+            expected = INK_ON_FILL.get(fg)
+            # The whole family is allowed: -fill, -fill-hover,
+            # -fill-active are one ramp, and the next test holds every
+            # rung to AA.
+            if expected and not bg.startswith(expected):
+                offenders.append(
+                    f'  {sheet.name}:{line} color {fg} on background '
+                    f'{bg}, expected {expected}*'
+                )
     assert not offenders, (
         'A foreground role is painted on a background that is not its '
         'guaranteed partner, so contrast is whatever the two happen to '
@@ -632,3 +908,91 @@ def test_every_fill_in_a_ramp_carries_its_ink(theme: str) -> None:
         f'Fill rungs below {AA}:1 in the {theme} theme:\n'
         + '\n'.join(failures)
     )
+
+
+_ROOT_TEMPLATES = (
+    'base.html',
+    'login.html',
+    'managed.html',
+    '_error.html',
+    'splash-page.html',
+    'hotspot.html',
+    'design_system.html',
+)
+
+
+def test_every_root_template_boots_the_theme_before_styles() -> None:
+    """data-theme is set before the first stylesheet is even requested.
+
+    A root template (one that writes <html> itself) without the boot
+    renders light for everyone and flashes for dark users when they
+    navigate to it. The boot must come before the first <link
+    rel="stylesheet"> so it is never behind a render-blocking fetch.
+    The browser tests in test_theme_switch.py prove the attribute is on
+    <html> before <body> exists; this keeps a new root from skipping it.
+    """
+    bodies = {
+        path.name: _TEMPLATE_COMMENT.sub('', path.read_text())
+        for path in TEMPLATES.glob('*.html')
+    }
+    roots = sorted(
+        name
+        for name, text in bodies.items()
+        if '<html' in text and '{% extends' not in text
+    )
+    assert roots == sorted(_ROOT_TEMPLATES), (
+        'Root templates changed; add the new one to _ROOT_TEMPLATES '
+        'and give it the theme boot.'
+    )
+    for name in _ROOT_TEMPLATES:
+        text = _TEMPLATE_COMMENT.sub('', (TEMPLATES / name).read_text())
+        boot = text.find("{% include '_theme_head.html' %}")
+        style = text.find('rel="stylesheet"')
+        assert boot != -1, f'{name} does not include _theme_head.html'
+        assert style == -1 or boot < text.rfind('<link', 0, style), (
+            f'{name}: the theme boot must come before the stylesheets'
+        )
+
+
+def test_webview_pages_use_the_layer_free_stylesheet() -> None:
+    """The pages the device's own webview renders link the legacy sheet.
+
+    On Pi 1-3 that webview is QtWebEngine 5.15 (Chromium 87), which drops
+    every @layer block, so tailwind.css would leave these pages unstyled.
+    bin/build-legacy-css.ts flattens it; bin/legacy-css.test.ts covers
+    the transform.
+    """
+    for name in ('splash-page.html', 'hotspot.html'):
+        text = _TEMPLATE_COMMENT.sub('', (TEMPLATES / name).read_text())
+        assert "'dist/css/tailwind.legacy.css'" in text, name
+        assert "'dist/css/tailwind.css'" not in text, name
+    package = (REPO / 'package.json').read_text()
+    assert 'bin/build-legacy-css.ts' in package
+    assert 'bun run build:css:legacy' in package
+    # The production image runs `bun run build` in a stage that only has
+    # what it copies, so both build scripts must be copied in.
+    dockerfile = (REPO / 'docker/Dockerfile.server.j2').read_text()
+    for script in ('bin/build-legacy-css.ts', 'bin/legacy-css.ts'):
+        assert f'./{script}' in dockerfile, script
+
+
+def test_theme_toggle_is_on_every_interactive_root() -> None:
+    """Navbar (every app page), login, managed and error pages."""
+    for name in ('_navbar.html', 'login.html', 'managed.html', '_error.html'):
+        text = (TEMPLATES / name).read_text()
+        assert "{% include '_theme_toggle.html'" in text, name
+
+
+def test_dark_theme_has_no_media_query_arm() -> None:
+    """The attribute is the single switch; CSS never reads the OS itself.
+
+    theme.ts resolves System through prefers-color-scheme. A CSS
+    @media arm would apply dark under an explicit Light choice.
+    """
+    media = [
+        path.name
+        for path in sorted(ENTRY.parent.rglob('*.css'))
+        if 'prefers-color-scheme'
+        in re.sub(r'/\*.*?\*/', '', path.read_text(), flags=re.DOTALL)
+    ]
+    assert not media

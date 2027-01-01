@@ -2,7 +2,7 @@ import logging
 import os
 import secrets
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from os import getenv, path
 from typing import Any
 
@@ -18,7 +18,7 @@ from tenacity import (
     RetryError,
     Retrying,
     retry_if_exception_type,
-    stop_after_delay,
+    stop_before_delay,
     wait_exponential,
 )
 
@@ -60,6 +60,7 @@ from anthias_server.lib import (
     db_readiness,
     diagnostics,
     display_power,
+    kombu_redis,
     soft_timeout_guard,
     storage_watcher,
     undervoltage_watcher,
@@ -93,6 +94,9 @@ celery = Celery(
     backend=CELERY_RESULT_BACKEND,
     broker=CELERY_BROKER_URL,
     result_expires=CELERY_TASK_RESULT_EXPIRES,
+    # kombu's redis transport, minus the crash-loop on a corrupt
+    # unacknowledged message. See lib/kombu_redis.py.
+    broker_transport=kombu_redis.TRANSPORT,
     # Controller-mode fan-out tasks live with the controller app.
     include=['anthias_server.controller.tasks'],
 )
@@ -109,11 +113,24 @@ LOW_RAM_WORKER_CONCURRENCY = 2
 # A child above this (kibibytes) is replaced after its current task,
 # so one large image or video probe cannot keep the memory it grew to.
 LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB = 200_000
+# How long the parent waits (seconds) for a freshly forked child to
+# report in before it SIGKILLs it. Celery's default is 4s, and the
+# parent's timer fires before it reads the child's pipe, so what is
+# measured is the parent's own stall as much as the child's start. A
+# 1 GB board under memory pressure stalls the whole worker for tens of
+# seconds at a time (the parent's 2s heartbeat has gone quiet for over
+# a minute in field reports), so a child that came up fine was killed
+# anyway ("Timed out waiting for UP message", Sentry ANTHIAS-1Q), the
+# kill was reported again as a SIGKILLed child (ANTHIAS-B), and the
+# replacement it forked paid the same startup cost on the same starved
+# board. A child that genuinely never starts is still caught, a minute
+# later.
+LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S = 60.0
 
 
 def low_ram_worker_settings(
     total_kb: int | None,
-) -> dict[str, int]:
+) -> dict[str, int | float]:
     """Celery worker settings for a host with ``total_kb`` of RAM.
 
     Empty when the host is not low on RAM, or when its size is
@@ -126,6 +143,7 @@ def low_ram_worker_settings(
         'worker_max_memory_per_child': (
             LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB
         ),
+        'worker_proc_alive_timeout': LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S,
     }
 
 
@@ -182,7 +200,33 @@ RECONCILE_STUCK_LOCK_KEY = 'celery:reconcile_stuck_processing:lock'
 # this gates the on-demand recheck path so a viewer that keeps
 # encountering the same unreachable asset can't flood the worker with
 # back-to-back ffprobe runs (each up to 15s wall-clock under url_fails).
+# Counted from the end of a probe: while one is running, the lock is
+# held for the task's whole hard limit instead (see
+# ``_revalidate_asset_url``).
 RECHECK_COOLDOWN_S = 60
+
+# Gap between the soft and the hard time limit of the short tasks: the
+# periodic pokes below and the on-demand asset probe.
+#
+# The soft limit only helps if the child gets to run its handler and
+# hand the result back before the hard one fires, and the hard timer
+# is armed when the soft one fires. On a 1 GB board under memory
+# pressure neither side gets the CPU for that: the parent's 2s
+# heartbeat goes quiet for a minute or more at a time, the child is
+# paging just as hard, and the parent's event loop fires due timers
+# before it reads the pipes, so a result already waiting there is not
+# seen. With 30s between the two, the 2026.12 reports of ANTHIAS-A /
+# ANTHIAS-9 / ANTHIAS-B were all this: a display-power or telemetry
+# tick (and, on older releases, the asset probe) SIGKILLed 30s after
+# its soft limit had already fired.
+#
+# Every one of these tasks bounds its own I/O well inside its soft
+# limit, so the hard limit only has to catch a call wedged in C code.
+# Waiting a little longer for that costs nothing on a healthy
+# board, while killing a child on a starved one costs the most: three
+# Sentry reports and a fresh fork on a board that is already out of
+# memory.
+SHORT_TASK_HARD_LIMIT_HEADROOM_S = 150
 
 # Time budget for a single on-demand probe. A legitimate worst case
 # under url_fails comfortably exceeds the previous 30s hard limit: a
@@ -198,7 +242,9 @@ RECHECK_COOLDOWN_S = 60
 # backstop for a probe stuck in C code where the soft signal can't be
 # delivered.
 ASSET_RECHECK_SOFT_TIME_LIMIT_S = 60
-ASSET_RECHECK_TIME_LIMIT_S = 90
+ASSET_RECHECK_TIME_LIMIT_S = (
+    ASSET_RECHECK_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
 
 # Hard ceiling on how long a single sweep is allowed to run. Set above
 # the periodic interval so a sweep that's running long doesn't get
@@ -227,7 +273,19 @@ ASSET_REVALIDATION_SOFT_TIME_LIMIT_S = ASSET_REVALIDATION_TIME_LIMIT_S - 60
 # tick cleanly; the hard limit stays as the backstop for a call stuck
 # in C code where the soft signal can't be delivered.
 PERIODIC_POKE_SOFT_TIME_LIMIT_S = 30
-PERIODIC_POKE_TIME_LIMIT_S = 60
+PERIODIC_POKE_TIME_LIMIT_S = (
+    PERIODIC_POKE_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
+
+# Budget for reading a Sharp/NEC display's health report. The viewer
+# bounds the read itself (lib.cec_client.DIAGNOSTICS_TIMEOUT_MS, 60s);
+# the soft limit sits past that so the task gives up on its own terms
+# before celery has to.
+DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S = 90
+DISPLAY_DIAGNOSTICS_TIME_LIMIT_S = (
+    DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S + SHORT_TASK_HARD_LIMIT_HEADROOM_S
+)
+DISPLAY_DIAGNOSTICS_INTERVAL_S = 60 * 5
 
 # Headroom between a media task's soft and hard time limit.
 #
@@ -338,6 +396,25 @@ _LOCK_RELEASE_LUA = (
     'else return 0 end'
 )
 
+# Compare-and-expire: the same token check, but instead of freeing the
+# lock it re-arms the TTL to ARGV[2] seconds. Used where a lock is a
+# lease while the task runs and a cooldown once it has finished.
+_LOCK_SHORTEN_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then "
+    "return redis.call('expire', KEYS[1], ARGV[2]) "
+    'else return 0 end'
+)
+
+# Single-flight lease for ``apply_display_power_schedule``. Beat queues
+# that task every DISPLAY_POWER_SCHEDULE_INTERVAL_S (60s), but its hard
+# limit is PERIODIC_POKE_TIME_LIMIT_S (180s), so a run stuck in
+# ``display_power.apply_power`` would otherwise be joined by a fresh
+# one every minute until the first is killed. On a low-RAM board that
+# is both pool children, each of them stuck on the same CEC bus. The
+# TTL matches the hard limit so a SIGKILLed run can't strand the
+# schedule; a run that ends releases it straight away.
+DISPLAY_POWER_SCHEDULE_LOCK_KEY = 'celery:apply_display_power_schedule:lock'
+
 
 # Two separate per-asset SETNX gates. The previous design used a
 # single timestamp-based cooldown check at both the endpoint and the
@@ -363,7 +440,11 @@ def asset_recheck_queue_key(asset_id: str) -> str:
 
 
 def asset_recheck_lock_key(asset_id: str) -> str:
-    """Task-side cooldown lock key (TTL = RECHECK_COOLDOWN_S)."""
+    """Task-side lock key: an in-flight lease, then a cooldown.
+
+    TTL = ASSET_RECHECK_TIME_LIMIT_S while the probe runs, re-armed to
+    RECHECK_COOLDOWN_S when it ends.
+    """
     return f'recheck:{asset_id}:lock'
 
 
@@ -391,6 +472,13 @@ def setup_periodic_tasks(sender: Any, **kwargs: Any) -> None:
     sender.add_periodic_task(3600, cleanup.s(), name='cleanup')
     sender.add_periodic_task(
         60 * 5, get_display_power.s(), name='display_power'
+    )
+    # Sharp/NEC display health (temperatures, fans, self-diagnosis...).
+    # Returns at once on any other display-control backend.
+    sender.add_periodic_task(
+        DISPLAY_DIAGNOSTICS_INTERVAL_S,
+        refresh_display_diagnostics.s(),
+        name='display_diagnostics',
     )
     # Hourly tick; send_telemetry_task itself enforces a 24h cooldown
     # via Redis, so each device emits at most one GA event per day.
@@ -472,11 +560,26 @@ def start_storage_watcher(**kwargs: Any) -> None:
 
 
 @celery.task(
+    soft_time_limit=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+    time_limit=DISPLAY_DIAGNOSTICS_TIME_LIMIT_S,
+)
+def refresh_display_diagnostics() -> None:
+    """Cache the display's health report (``lib.diagnostics``)."""
+    try:
+        diagnostics.refresh_display_diagnostics()
+    except SoftTimeLimitExceeded:
+        logger.warning(
+            'refresh_display_diagnostics exceeded %ss; skipping this tick',
+            DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S,
+        )
+
+
+@celery.task(
     soft_time_limit=PERIODIC_POKE_SOFT_TIME_LIMIT_S,
     time_limit=PERIODIC_POKE_TIME_LIMIT_S,
 )
-def get_display_power() -> None:
-    # diagnostics.get_display_power() returns ``str | bool`` — bool for a
+def get_display_power(*, retry_deferred: bool = True) -> None:
+    # Except for deferred reads (None), the result is str or bool for a
     # clean on/off reading, str for every diagnostic case. redis-py
     # refuses a bool outright (``DataError: Invalid input of type:
     # 'bool'``), so every *successful* power query used to crash this task
@@ -509,17 +612,30 @@ def get_display_power() -> None:
             # socket_timeout=5. But the default Retry(retries=10) means a
             # blackhole redis costs 11 x 5s plus backoff — measured at
             # 58.83s on the x86 testbed. That blows the 30s soft limit
-            # and clears the 60s hard limit by only ~1.2s, and because
-            # the call was outside the try the soft limit escaped
-            # uncaught, failing the task and filing a Sentry event: the
-            # very noise this change set is removing.
+            # and cleared the hard limit (then 60s) by only ~1.2s, and
+            # because the call was outside the try the soft limit
+            # escaped uncaught, failing the task and filing a Sentry
+            # event: the very noise this change set is removing.
             r.set('display_power', 'Not available', ex=3600)
             return
         # Single SET with ex= so the value and its TTL are written
         # atomically — a soft-limit signal landing between a separate
         # SET and EXPIRE would otherwise leave the key without a TTL
         # (a stale display_power that never expires).
-        r.set('display_power', str(diagnostics.get_display_power()), ex=3600)
+        reading = diagnostics.get_display_power()
+        if reading is None:
+            # Both polls can coincide every five minutes. Retry once after
+            # the snapshot budget so repeated collisions cannot starve power.
+            if retry_deferred:
+                get_display_power.apply_async(
+                    kwargs={'retry_deferred': False},
+                    # Celery can interpret a countdown in local time on
+                    # players whose system zone differs from the worker's.
+                    eta=datetime.now(UTC)
+                    + timedelta(seconds=DISPLAY_DIAGNOSTICS_SOFT_TIME_LIMIT_S),
+                )
+            return
+        r.set('display_power', str(reading), ex=3600)
     except SoftTimeLimitExceeded:
         # The CEC query bounds itself (each operation runs under
         # lib.cec's own wall-clock guard, and the kernel bounds every
@@ -545,50 +661,32 @@ def apply_display_power_schedule() -> None:
     they differ. Re-asserting every minute would spam the CEC bus and,
     worse, fight an operator who deliberately switched the screen on
     outside its hours.
+
+    Single-flighted by DISPLAY_POWER_SCHEDULE_LOCK_KEY: a tick that
+    finds an earlier run still holding the lease skips, so a stalled
+    CEC command can't pile a new run onto the pool every minute.
     """
-    # Imported inside the task, matching the other Django-touching
-    # tasks in this module — see the app-registry note at the top.
-    from django.utils import timezone
-
+    token = secrets.token_hex(16)
     try:
-        settings.load()
-        if not settings['display_power_schedule_enabled']:
-            # Turning the schedule off must not strand a screen the
-            # schedule had already switched off. Nothing else would ever
-            # bring it back: the manual controls are CEC-only and hidden
-            # entirely on a device with no CEC adapter, so a plain
-            # monitor would stay black with no way out of the UI.
-            if _decoded(r.get(DISPLAY_POWER_STATE_KEY)) == 'off':
-                display_power.apply_power(True)
-                logger.info(
-                    'Display power schedule disabled while off; '
-                    'restoring the display'
-                )
-            r.delete(DISPLAY_POWER_STATE_KEY)
+        if not r.set(
+            DISPLAY_POWER_SCHEDULE_LOCK_KEY,
+            token,
+            nx=True,
+            ex=PERIODIC_POKE_TIME_LIMIT_S,
+        ):
+            logger.warning(
+                'apply_display_power_schedule: previous run still in '
+                'progress; skipping this tick'
+            )
             return
-
-        desired = display_power.should_be_on(
-            timezone.localtime(),
-            display_power.parse_hhmm(settings['display_power_on_time']),
-            display_power.parse_hhmm(settings['display_power_off_time']),
-            display_power.parse_days(settings['display_power_days']),
-        )
-        if desired is None:
-            # Unusable schedule (missing or identical times). Leave the
-            # display alone rather than guessing at the operator's
-            # intent.
-            return
-
-        wanted = 'on' if desired else 'off'
-        if _decoded(r.get(DISPLAY_POWER_STATE_KEY)) == wanted:
-            return
-
-        how = display_power.apply_power(desired)
-        # Recorded only after the command was actually issued, so a
-        # failure mid-way (including a contended CEC bus, which raises)
-        # retries on the next tick instead of being latched as done.
-        r.set(DISPLAY_POWER_STATE_KEY, wanted, ex=DISPLAY_POWER_STATE_TTL_S)
-        logger.info('Display power schedule: turned %s via %s', wanted, how)
+        try:
+            _apply_display_power_schedule()
+        finally:
+            # Compare-and-delete, so a run that outlived its lease
+            # can't free the lock a newer run now holds.
+            r.eval(
+                _LOCK_RELEASE_LUA, 1, DISPLAY_POWER_SCHEDULE_LOCK_KEY, token
+            )
     except SoftTimeLimitExceeded:
         logger.warning(
             'apply_display_power_schedule exceeded %ss; skipping this tick',
@@ -606,6 +704,52 @@ def apply_display_power_schedule() -> None:
             'apply_display_power_schedule failed; will retry next tick',
             exc_info=True,
         )
+
+
+def _apply_display_power_schedule() -> None:
+    """Body of :func:`apply_display_power_schedule`, minus its guards."""
+    # Imported inside the task, matching the other Django-touching
+    # tasks in this module — see the app-registry note at the top.
+    from django.utils import timezone
+
+    settings.load()
+    if not settings['display_power_schedule_enabled']:
+        # Turning the schedule off must not strand a screen the
+        # schedule had already switched off. Nothing else would ever
+        # bring it back: the manual controls are CEC-only and hidden
+        # entirely on a device with no CEC adapter, so a plain
+        # monitor would stay black with no way out of the UI.
+        if _decoded(r.get(DISPLAY_POWER_STATE_KEY)) == 'off':
+            display_power.apply_power(True)
+            logger.info(
+                'Display power schedule disabled while off; '
+                'restoring the display'
+            )
+        r.delete(DISPLAY_POWER_STATE_KEY)
+        return
+
+    desired = display_power.should_be_on(
+        timezone.localtime(),
+        display_power.parse_hhmm(settings['display_power_on_time']),
+        display_power.parse_hhmm(settings['display_power_off_time']),
+        display_power.parse_days(settings['display_power_days']),
+    )
+    if desired is None:
+        # Unusable schedule (missing or identical times). Leave the
+        # display alone rather than guessing at the operator's
+        # intent.
+        return
+
+    wanted = 'on' if desired else 'off'
+    if _decoded(r.get(DISPLAY_POWER_STATE_KEY)) == wanted:
+        return
+
+    how = display_power.apply_power(desired)
+    # Recorded only after the command was actually issued, so a
+    # failure mid-way (including a contended CEC bus, which raises)
+    # retries on the next tick instead of being latched as done.
+    r.set(DISPLAY_POWER_STATE_KEY, wanted, ex=DISPLAY_POWER_STATE_TTL_S)
+    logger.info('Display power schedule: turned %s via %s', wanted, how)
 
 
 def _decoded(value: Any) -> str | None:
@@ -1075,11 +1219,26 @@ def download_youtube_asset(asset_id: str, uri: str) -> None:
     # ``throws`` can name it without importing yt-dlp at module scope —
     # the message (and therefore the operator's Failed pill) is
     # unchanged.
+    #
+    # Running out of time is the same kind of outcome. A long video on
+    # a slow link (or a live/HLS URL that never ends) is a property of
+    # what the operator pasted, so the soft limit is re-raised the same
+    # way: ``on_failure`` still marks the row Failed with a readable
+    # message, and the task is not reported as a crash (Sentry
+    # ANTHIAS-7F). It is not retried either: another attempt would just
+    # spend another fifteen minutes on the same download. yt-dlp kills
+    # its ffmpeg child on the way out, and ``cleanup()`` sweeps the
+    # partial file.
     try:
         with YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(uri, download=True)
     except DownloadError as exc:
         raise YoutubeDownloadError(str(exc)) from exc
+    except SoftTimeLimitExceeded as exc:
+        raise YoutubeDownloadError(
+            'Timed out: the download did not finish within '
+            f'{YOUTUBE_DOWNLOAD_SOFT_TIME_LIMIT_S}s.'
+        ) from exc
 
     if info is None:
         # Should not happen with a successful extract_info, but
@@ -1485,13 +1644,25 @@ def download_remote_video_asset(asset_id: str, uri: str) -> None:
 # died in an unhandled RetryError with the command silently dropped
 # (Sentry ANTHIAS-3F). Each HTTP attempt is individually bounded so a
 # hung supervisor socket can't pin the worker, and the task-level
-# limits below stay comfortably above window + one full attempt as
-# the SIGKILL backstop.
+# limits below stay above window + one full attempt as the SIGKILL
+# backstop.
+#
+# No attempt starts once the window is over (``stop_before_delay``).
+# With ``stop_after_delay`` the stop was only checked after an attempt
+# failed, so an attempt failing just inside the window still slept up
+# to SUPERVISOR_CMD_WAIT_MAX_S and started one more, which could then
+# run past the soft limit: a supervisor that timed out every request
+# ended in SoftTimeLimitExceeded instead of the warning below (Sentry
+# ANTHIAS-1M). An attempt is bounded by the connect timeout plus the
+# read timeout, hence 2x the request timeout, and the last wait is
+# kept as slack on top.
 SUPERVISOR_CMD_RETRY_WINDOW_S = 120
 SUPERVISOR_CMD_REQUEST_TIMEOUT_S = 10
 SUPERVISOR_CMD_WAIT_MAX_S = 15
 SUPERVISOR_CMD_SOFT_TIME_LIMIT_S = (
-    SUPERVISOR_CMD_RETRY_WINDOW_S + 2 * SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+    SUPERVISOR_CMD_RETRY_WINDOW_S
+    + 2 * SUPERVISOR_CMD_REQUEST_TIMEOUT_S
+    + SUPERVISOR_CMD_WAIT_MAX_S
 )
 SUPERVISOR_CMD_TIME_LIMIT_S = SUPERVISOR_CMD_SOFT_TIME_LIMIT_S + 30
 
@@ -1504,7 +1675,7 @@ def _run_supervisor_command(command: Any, action: str) -> None:
     """
     try:
         for attempt in Retrying(
-            stop=stop_after_delay(SUPERVISOR_CMD_RETRY_WINDOW_S),
+            stop=stop_before_delay(SUPERVISOR_CMD_RETRY_WINDOW_S),
             wait=wait_exponential(multiplier=1, max=SUPERVISOR_CMD_WAIT_MAX_S),
             # Only transport/HTTP failures are retryable. Anything
             # else (a TypeError, celery's SoftTimeLimitExceeded)
@@ -1886,7 +2057,8 @@ def revalidate_asset_url(asset_id: str) -> None:
     Triggered when the viewer hits an asset it can't display, so the
     sweep doesn't have to be the only path that flips
     ``is_reachable``. Concurrency- and cooldown-gated by an atomic
-    Redis SETNX on a per-asset key (TTL = RECHECK_COOLDOWN_S):
+    Redis SETNX on a per-asset key, held for the task's hard limit
+    while the probe runs and for RECHECK_COOLDOWN_S after it ends:
     multiple near-simultaneous tasks for the same asset_id no-op
     after the first one acquires the lock, and a viewer that loops
     through an unreachable asset every few seconds doesn't pin the
@@ -1941,43 +2113,52 @@ def _revalidate_asset_url(asset_id: str) -> None:
     # ``last_reachability_check`` and each decide they should probe.
     # Acquire it after eligibility checks so missing or temporarily
     # ineligible assets do not suppress a later legitimate recheck.
-    if not r.set(
-        asset_recheck_lock_key(asset_id),
-        '1',
-        nx=True,
-        ex=RECHECK_COOLDOWN_S,
-    ):
+    #
+    # While the probe runs, the lock is a lease that lasts as long as
+    # the task's hard limit. A probe wedged in C code can live that
+    # long, and a lock that expired first would let the viewer's next
+    # retry start a second probe for the same asset next to it (and
+    # another every RECHECK_COOLDOWN_S after that). Once the task ends,
+    # however it ends, the ``finally`` re-arms the lock to the ordinary
+    # cooldown. A SIGKILL skips that, and the lease runs out just after
+    # the kill.
+    lock_key = asset_recheck_lock_key(asset_id)
+    token = secrets.token_hex(16)
+    if not r.set(lock_key, token, nx=True, ex=ASSET_RECHECK_TIME_LIMIT_S):
         return
 
     try:
-        reachable = _check_asset_reachability(asset)
-    except SoftTimeLimitExceeded:
-        # A probe that can't finish inside the soft budget gets
-        # the same verdict url_fails gives an HTTP timeout:
-        # unreachable. Recording the verdict (rather than
-        # bailing) keeps the viewer's _asset_is_displayable in
-        # sync with reality and the cooldown lock prevents an
-        # immediate re-probe storm.
-        logger.warning(
-            'revalidate_asset_url: probe for %s exceeded %ss; '
-            'marking unreachable',
-            asset_id,
-            ASSET_RECHECK_SOFT_TIME_LIMIT_S,
-        )
-        reachable = False
-    except Exception:
-        logger.exception(
-            'revalidate_asset_url: probe crashed for %s', asset_id
-        )
-        return
+        try:
+            reachable = _check_asset_reachability(asset)
+        except SoftTimeLimitExceeded:
+            # A probe that can't finish inside the soft budget gets
+            # the same verdict url_fails gives an HTTP timeout:
+            # unreachable. Recording the verdict (rather than
+            # bailing) keeps the viewer's _asset_is_displayable in
+            # sync with reality and the cooldown lock prevents an
+            # immediate re-probe storm.
+            logger.warning(
+                'revalidate_asset_url: probe for %s exceeded %ss; '
+                'marking unreachable',
+                asset_id,
+                ASSET_RECHECK_SOFT_TIME_LIMIT_S,
+            )
+            reachable = False
+        except Exception:
+            logger.exception(
+                'revalidate_asset_url: probe crashed for %s', asset_id
+            )
+            return
 
-    # A soft signal landing between the probe returning and the UPDATE
-    # committing is caught by the caller's guard, which drops the tick
-    # rather than failing the task.
-    Asset.objects.filter(asset_id=asset_id).update(
-        is_reachable=reachable,
-        last_reachability_check=timezone.now(),
-    )
+        # A soft signal landing between the probe returning and the UPDATE
+        # committing is caught by the caller's guard, which drops the tick
+        # rather than failing the task.
+        Asset.objects.filter(asset_id=asset_id).update(
+            is_reachable=reachable,
+            last_reachability_check=timezone.now(),
+        )
+    finally:
+        r.eval(_LOCK_SHORTEN_LUA, 1, lock_key, token, RECHECK_COOLDOWN_S)
 
 
 # ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -84,3 +85,15 @@ def test_get_device_type_falls_back_to_x86() -> None:
         'builtins.open', side_effect=FileNotFoundError('no such file')
     ):
         assert device_helper.get_device_type() == 'x86'
+
+
+def test_read_sysfs_tolerates_bytes_that_are_not_utf8(tmp_path: Path) -> None:
+    # An unprogrammed DMI field read back as 0xff (Sentry ANTHIAS-27).
+    vendor = tmp_path / 'sys_vendor'
+    vendor.write_bytes(b'\xffAcme\n')
+
+    assert device_helper._read_sysfs(str(vendor)) == '\ufffdAcme'
+
+
+def test_read_sysfs_missing_file_is_empty(tmp_path: Path) -> None:
+    assert device_helper._read_sysfs(str(tmp_path / 'nope')) == ''

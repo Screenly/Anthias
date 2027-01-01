@@ -928,6 +928,13 @@ def test_apply_reports_rejection(fake_admin: _FakeAdmin) -> None:
         caddy.apply()
 
 
+def test_apply_leaves_a_missing_run_directory_absent() -> None:
+    with pytest.raises(caddy.CaddyError):
+        caddy.apply()
+
+    assert not caddy.RUN_DIR.exists()
+
+
 def test_apply_change_rolls_back_a_rejected_certificate(
     fake_admin: _FakeAdmin,
 ) -> None:
@@ -1006,6 +1013,7 @@ def test_apply_change_holds_the_lock_for_the_whole_sequence(
 def test_unreachable_caddy_raises_and_rolls_back() -> None:
     cert_pem, key_pem = _self_signed()
     validated = web_certificate.validate(cert_pem, key_pem)
+    caddy.RUN_DIR.mkdir()
 
     assert not caddy.is_reachable()
     with pytest.raises(caddy.CaddyError, match='Cannot reach Caddy'):
@@ -1074,6 +1082,125 @@ def test_background_apply_starts_a_daemon_thread() -> None:
         thread.join(5)
     assert thread.daemon
     startup.assert_called_once_with()
+
+
+def test_retry_in_background_needs_the_run_directory() -> None:
+    assert not caddy.RUN_DIR.exists()
+    assert caddy.retry_in_background() is None
+
+
+def test_retry_in_background_applies_once_caddy_answers() -> None:
+    caddy.RUN_DIR.mkdir(parents=True)
+    calls: list[str] = []
+
+    def fake_apply() -> caddy.ApplyResult:
+        calls.append('apply')
+        if len(calls) < 3:
+            raise caddy.CaddyError('not yet')
+        return caddy.ApplyResult(mode='default', servers=())
+
+    with mock.patch.object(caddy, 'apply', side_effect=fake_apply):
+        thread = caddy.retry_in_background(attempts=5, delay=0)
+        assert thread is not None
+        thread.join(5)
+    assert thread.daemon
+    assert len(calls) == 3
+
+
+def test_retry_in_background_runs_one_retry_at_a_time() -> None:
+    caddy.RUN_DIR.mkdir(parents=True)
+    release = threading.Event()
+
+    def blocked_apply() -> caddy.ApplyResult:
+        release.wait(5)
+        return caddy.ApplyResult(mode='default', servers=())
+
+    with mock.patch.object(caddy, 'apply', side_effect=blocked_apply):
+        first = caddy.retry_in_background(attempts=1, delay=0)
+        second = caddy.retry_in_background(attempts=1, delay=0)
+        release.set()
+        assert first is not None
+        first.join(5)
+    assert second is first
+
+
+def test_retry_in_background_reruns_for_a_request_during_the_last_attempt() -> (
+    None
+):
+    # A change that fails while the worker's final attempt is failing
+    # must not be handed a thread that is about to give up.
+    caddy.RUN_DIR.mkdir(parents=True)
+    in_last_attempt = threading.Event()
+    release = threading.Event()
+    calls: list[str] = []
+
+    def fake_apply() -> caddy.ApplyResult:
+        calls.append('apply')
+        if len(calls) == 1:
+            in_last_attempt.set()
+            release.wait(5)
+            raise caddy.CaddyError('still down')
+        return caddy.ApplyResult(mode='default', servers=())
+
+    with mock.patch.object(caddy, 'apply', side_effect=fake_apply):
+        first = caddy.retry_in_background(attempts=1, delay=0)
+        assert first is not None
+        assert in_last_attempt.wait(5)
+        second = caddy.retry_in_background(attempts=1, delay=0)
+        release.set()
+        first.join(5)
+        if second is not None:
+            second.join(5)
+    assert not first.is_alive()
+    assert calls == ['apply', 'apply']
+    assert caddy._retry_thread is None
+
+
+def test_retry_in_background_starts_a_new_worker_after_the_last_one_exits() -> (
+    None
+):
+    caddy.RUN_DIR.mkdir(parents=True)
+    with mock.patch.object(
+        caddy, 'apply', side_effect=caddy.CaddyError('down')
+    ) as apply:
+        first = caddy.retry_in_background(attempts=1, delay=0)
+        assert first is not None
+        first.join(5)
+        second = caddy.retry_in_background(attempts=1, delay=0)
+        assert second is not None
+        second.join(5)
+    assert second is not first
+    assert apply.call_count == 2
+
+
+def test_apply_caddy_retries_in_the_background_when_caddy_is_down() -> None:
+    from anthias_server.lib import management
+
+    with (
+        mock.patch.object(
+            caddy, 'apply', side_effect=caddy.CaddyError('no socket')
+        ),
+        mock.patch.object(caddy, 'retry_in_background') as retry,
+        mock.patch.object(management.logger, 'exception') as exception,
+    ):
+        assert management.apply_caddy() is False
+    retry.assert_called_once_with()
+    exception.assert_not_called()
+
+
+def test_apply_caddy_reports_a_rejected_config() -> None:
+    from anthias_server.lib import management
+
+    with (
+        mock.patch.object(
+            caddy, 'apply', side_effect=caddy.CaddyConfigError('bad')
+        ),
+        mock.patch.object(caddy, 'retry_in_background') as retry,
+        mock.patch.object(management.logger, 'exception') as exception,
+    ):
+        assert management.apply_caddy() is False
+    retry.assert_not_called()
+    exception.assert_called_once()
 
 
 def test_unix_connection_closes_socket_on_failure(tmp_path: Path) -> None:

@@ -1,13 +1,19 @@
-{% load static %}
-
+{% load i18n static %}
+{% get_current_language as LANGUAGE_CODE %}
+{% get_current_language_bidi as LANGUAGE_BIDI %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE }}" dir="{{ LANGUAGE_BIDI|yesno:'rtl,ltr' }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  {% include '_theme_head.html' %}
   <link href="{% static 'dist/css/tailwind.css' %}" type="text/css" rel="stylesheet"/>
   <link href="{% static 'dist/css/tabler-icons.css' %}" type="text/css" rel="stylesheet"/>
-  <link href="{% static 'dist/css/anthias.css' %}" type="text/css" rel="stylesheet"/>
+  {% comment %} The `djangojs` string catalog for the active language
+     (window.django.gettext and friends, read through static/src/i18n.ts).
+     Deferred like the bundles and listed first, so it has run by the
+     time they do. {% endcomment %}
+  <script src="{% url 'javascript-catalog' %}" defer></script>
   <script src="{% static 'dist/js/vendor.js' %}" defer></script>
   {% comment %} Expose the device's date / time format choices to inline JS
      so Flatpickr renders in the operator's configured locale instead
@@ -33,12 +39,6 @@
   <link href="/static/favicons/favicon-128.png" rel="icon" sizes="128x128" type="image/png"/>
   <link rel="icon" href="/static/favicons/favicon.ico">
   <meta content="anthias;" name="application-name"/>
-  <meta content="#FFFFFF" name="msapplication-TileColor"/>
-  <meta content="/static/favicons/mstile-144x144.png" name="msapplication-TileImage"/>
-  <meta content="/static/favicons/mstile-70x70.png" name="msapplication-square70x70logo"/>
-  <meta content="/static/favicons/mstile-150x150.png" name="msapplication-square150x150logo"/>
-  <meta content="/static/favicons/mstile-310x150.png" name="msapplication-wide310x150logo"/>
-  <meta content="/static/favicons/mstile-310x310.png" name="msapplication-square310x310logo"/>
   <title>{% block title %}{% endblock %}</title>
   {% block extra_head %}{% endblock %}
 </head>

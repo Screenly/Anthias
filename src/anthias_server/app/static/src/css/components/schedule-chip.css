@@ -1,0 +1,162 @@
+/* ----------------------------------------------------------------------
+ * Schedule chip
+ * ---------------------------------------------------------------------- */
+.schedule-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 1);
+  vertical-align: middle;
+}
+
+/* Chip palette is exposed through context tokens so each surface picks
+ * its own three-colour set (bg / text / border) without per-child
+ * .surface--active rules. Defaults below are for light surface; the
+ * .surface--active block below flips them to the dark-
+ * surface chip palette (yellow accent, deeper-green --all variant). */
+.surface {
+  --chip-neutral-bg: var(--color-scrim-5);
+  --chip-neutral-text: var(--color-fg-muted);
+  --chip-neutral-edge: var(--color-scrim-6);
+  --chip-day-bg: var(--color-link-wash);
+  --chip-day-text: var(--color-link);
+  --chip-day-edge: var(--color-link-edge);
+  --chip-all-bg: var(--color-success-wash);
+  --chip-all-text: var(--color-success-on-wash);
+  --chip-all-edge: var(--color-success-edge);
+  /* Schedule-window dot tokens (see .schedule-window__dot below): the
+   * live-dot fill and outer ring shift on the dark active surface,
+   * where success-bright reads better than --color-success. */
+  --window-dot-default-ring: var(--color-scrim-4);
+  --window-live-fill: var(--color-success);
+  --window-live-ring: var(--color-success-ring);
+}
+
+.surface--active {
+  /* On the dark purple gradient: time-window neutral chips lift to
+   * accent-yellow; the green --all chip pumps wash + text strength so
+   * contrast still clears WCAG AA against the darker background. */
+  --chip-neutral-bg: var(--color-accent-wash);
+  --chip-neutral-text: var(--color-accent);
+  --chip-neutral-edge: var(--color-accent-edge);
+  --chip-all-bg: var(--color-success-wash-strong);
+  --chip-all-text: var(--color-success-on-wash-strong);
+  --chip-all-edge: var(--color-success-edge-strong);
+  /* --chip-day-* inherits the light-surface defaults; that palette
+   * already reads cleanly on the gradient. */
+  --window-dot-default-ring: var(--color-paper-5);
+  --window-live-fill: var(--color-success-bright);
+  --window-live-ring: var(--color-success-wash);
+}
+
+.schedule-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--chip-neutral-bg);
+  color: var(--chip-neutral-text);
+  border: 1px solid var(--chip-neutral-edge);
+}
+.schedule-chip i {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+.schedule-chip--day {
+  background: var(--chip-day-bg);
+  color: var(--chip-day-text);
+  border-color: var(--chip-day-edge);
+}
+
+.schedule-chip--all {
+  background: var(--chip-all-bg);
+  color: var(--chip-all-text);
+  border-color: var(--chip-all-edge);
+}
+
+/* Schedule-window cell — replaces the prior pair of raw start/end
+ * datetime columns with a single human-readable block: status dot,
+ * relative phrase ('Live · ends in 21 days'), compact absolute range
+ * ('Mar 12 → May 23'). */
+.schedule-window {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  min-width: 0;
+}
+
+.schedule-window__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--surface-text-muted);
+  box-shadow: 0 0 0 var(--ring-width) var(--window-dot-default-ring);
+}
+
+.schedule-window__primary {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  color: var(--surface-text);
+}
+
+.schedule-window__secondary {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--surface-text-muted);
+  letter-spacing: 0.01em;
+}
+
+.schedule-window--live .schedule-window__dot {
+  background: var(--window-live-fill);
+  box-shadow: 0 0 0 var(--ring-width) var(--window-live-ring);
+  animation: schedule-window-pulse 2.4s ease-in-out infinite;
+}
+/* The pulse is decoration: the green dot, its ring and the "Live" label
+ * already carry the state, so reduced motion keeps those and stops it. */
+@media (prefers-reduced-motion: reduce) {
+  .schedule-window--live .schedule-window__dot {
+    animation: none;
+  }
+}
+
+.schedule-window--upcoming .schedule-window__dot {
+  background: var(--color-link);
+  box-shadow: 0 0 0 var(--ring-width) var(--color-link-ring);
+}
+
+.schedule-window--expired .schedule-window__dot,
+.schedule-window--disabled .schedule-window__dot {
+  background: var(--surface-text-muted);
+  box-shadow: 0 0 0 var(--ring-width) var(--window-dot-default-ring);
+}
+
+.schedule-window--expired .schedule-window__primary {
+  color: var(--surface-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--surface-text-faint);
+}
+
+.schedule-window--disabled .schedule-window__primary {
+  color: var(--surface-text-muted);
+}
+
+.schedule-window--scheduled .schedule-window__dot {
+  background: var(--color-warning);
+  box-shadow: 0 0 0 var(--ring-width) var(--color-warning-ring);
+}
+
+@keyframes schedule-window-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 var(--ring-width) var(--color-success-ring);
+  }
+  50% {
+    box-shadow: 0 0 0 calc(var(--ring-width) * 2) var(--color-success-ring-pulse);
+  }
+}

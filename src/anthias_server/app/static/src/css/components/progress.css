@@ -1,0 +1,39 @@
+/* ----------------------------------------------------------------------
+ * Progress bar
+ * ----------------------------------------------------------------------
+ * A real <progress>, not a div with role="progressbar", so assistive
+ * tech announces completion consistently.
+ *
+ * Lives here rather than in a page's <style> block because both wizards
+ * (content import, Screenly migration) need it. They each carried their
+ * own copy under a different class name, with a #e5e7eb track and a
+ * #2563eb fill — a blue that appears nowhere else in the product.
+ *
+ * The vendor pseudo-elements cannot be set from an inline style, and
+ * they do not merge: -webkit- and -moz- each need their own rule, and a
+ * selector list containing an unknown pseudo-element is dropped whole. */
+.app-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  display: block;
+  width: 100%;
+  height: calc(var(--spacing) * 2);
+  border: none;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface-sunken);
+}
+.app-progress::-webkit-progress-bar {
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-sm);
+}
+.app-progress::-webkit-progress-value {
+  background: var(--color-link);
+  border-radius: var(--radius-sm);
+  transition: width var(--t-fast);
+}
+.app-progress::-moz-progress-bar {
+  background: var(--color-link);
+  border-radius: var(--radius-sm);
+}

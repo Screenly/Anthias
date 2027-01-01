@@ -5,6 +5,7 @@
   the URL/App forms, and home.ts replays it for the raw-XHR upload path.
   Acting on either CTA dismisses it permanently; "Maybe later" snoozes.
 {% endcomment %}
+{% load i18n %}
 <div
   id="review-cta"
   class="review-cta"
@@ -37,22 +38,24 @@
 
   <button
     type="button"
-    class="review-cta__close"
+    class="app-btn-close review-cta__close"
     @click="later()"
-    aria-label="Maybe later"
+    aria-label="{% translate 'Maybe later' %}"
   >
-    <i class="ti ti-x"></i>
+    <i class="ti ti-x" aria-hidden="true"></i>
   </button>
 
   <div class="review-cta__body">
     <i class="ti ti-heart-handshake review-cta__icon" aria-hidden="true"></i>
     <div>
       <p id="review-cta-title" class="review-cta__title">
-        Enjoying Anthias?
+        {% translate "Enjoying Anthias?" %}
       </p>
       <p class="review-cta__text">
+        {% blocktranslate trimmed %}
         Anthias is free and open source. A quick star or review helps
         others find it and keeps the project going.
+        {% endblocktranslate %}
       </p>
     </div>
   </div>
@@ -65,7 +68,7 @@
       class="app-btn app-btn-primary"
       @click="dismiss()"
     >
-      <i class="ti ti-brand-github"></i> Star on GitHub
+      <i class="ti ti-brand-github" aria-hidden="true"></i> {% translate "Star on GitHub" %}
     </a>
     <a
       href="https://www.g2.com/products/anthias/reviews?utm_source=Anthias&utm_medium=review_cta&utm_campaign=UI"
@@ -74,11 +77,11 @@
       class="app-btn app-btn-light"
       @click="dismiss()"
     >
-      <i class="ti ti-star"></i> Review on G2
+      <i class="ti ti-star" aria-hidden="true"></i> {% translate "Review on G2" %}
     </a>
   </div>
 
-  <button type="button" class="review-cta__later" @click="later()">
-    Maybe later
+  <button type="button" class="app-btn app-btn-link review-cta__later" @click="later()">
+    {% translate "Maybe later" %}
   </button>
 </div>

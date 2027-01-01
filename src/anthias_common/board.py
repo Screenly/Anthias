@@ -181,13 +181,20 @@ def read_mem_total_kb(path: str = '/proc/meminfo') -> int | None:
 def is_low_ram_device() -> bool:
     """``True`` when the host has less than ``LOW_RAM_THRESHOLD_KB``.
 
-    Returns ``False`` when total RAM is unknown — uploading is the
-    operator action we'd rather over-accept than block on a missing
-    measurement. The codec gate keeps its existing per-codec
+    The host agent's published value wins; without one the container
+    reads ``/proc/meminfo`` itself. balena fleets run no host agent, so
+    without that fallback every balena Pi 3 counted as "not low-RAM":
+    the viewer gave its webview the 10s respawn budget meant for
+    bigger boards and killed Qt6 WebEngine mid-start, and Chromium's
+    low-memory flags never applied.
+
+    Returns ``False`` when total RAM is still unknown — uploading is
+    the operator action we'd rather over-accept than block on a
+    missing measurement. The codec gate keeps its existing per-codec
     rejection regardless of this flag, so an "unknown RAM" device
     still gets the codec safety net.
     """
-    total = get_total_mem_kb()
+    total = get_total_mem_kb() or read_mem_total_kb()
     if total is None:
         return False
     return total < LOW_RAM_THRESHOLD_KB

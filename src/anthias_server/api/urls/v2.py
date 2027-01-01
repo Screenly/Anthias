@@ -12,7 +12,11 @@ from anthias_server.api.views.v2 import (
     AssetViewV2,
     BackupViewV2,
     DeviceSettingsViewV2,
+    DisplayChannelViewV2,
+    DisplayDiagnosticsViewV2,
+    DisplayInputViewV2,
     DisplayPowerViewV2,
+    DisplayVolumeViewV2,
     FileAssetViewV2,
     ImportItemViewV2,
     ImportValidateViewV2,
@@ -60,6 +64,28 @@ def get_url_patterns() -> list[URLPattern | URLResolver]:
         path('v2/recover', RecoverViewV2.as_view(), name='recover_v2'),
         path('v2/reboot', RebootViewV2.as_view(), name='reboot_v2'),
         path('v2/shutdown', ShutdownViewV2.as_view(), name='shutdown_v2'),
+        path(
+            'v2/display-diagnostics',
+            DisplayDiagnosticsViewV2.as_view(),
+            name='display_diagnostics_v2',
+        ),
+        # Before ``display/<state>``, which would otherwise take
+        # ``input`` as a power state and answer 400.
+        path(
+            'v2/display/input',
+            DisplayInputViewV2.as_view(),
+            name='display_input_v2',
+        ),
+        path(
+            'v2/display/channel/<str:action>',
+            DisplayChannelViewV2.as_view(),
+            name='display_channel_v2',
+        ),
+        path(
+            'v2/display/volume/<str:action>',
+            DisplayVolumeViewV2.as_view(),
+            name='display_volume_v2',
+        ),
         path(
             'v2/display/<str:state>',
             DisplayPowerViewV2.as_view(),

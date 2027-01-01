@@ -25,6 +25,7 @@ from anthias_common.board import LOW_RAM_THRESHOLD_KB, read_mem_total_kb
 from anthias_server.celery_tasks import (
     LOW_RAM_WORKER_CONCURRENCY,
     LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB,
+    LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S,
     low_ram_worker_settings,
 )
 
@@ -64,8 +65,16 @@ def test_low_ram_board_gets_a_small_pool() -> None:
         'worker_max_memory_per_child': (
             LOW_RAM_WORKER_MAX_MEMORY_PER_CHILD_KB
         ),
+        'worker_proc_alive_timeout': LOW_RAM_WORKER_PROC_ALIVE_TIMEOUT_S,
     }
     assert low_ram_worker_settings(LOW_RAM_THRESHOLD_KB - 1) != {}
+
+
+def test_low_ram_board_waits_for_a_slow_child_to_start() -> None:
+    # Celery's 4s default killed children that had started fine on a
+    # stalled 1 GB board (ANTHIAS-1Q); stay well clear of it.
+    settings = low_ram_worker_settings(878032)
+    assert settings['worker_proc_alive_timeout'] >= 30
 
 
 @pytest.mark.parametrize('total_kb', [LOW_RAM_THRESHOLD_KB, 3_884_000, None])

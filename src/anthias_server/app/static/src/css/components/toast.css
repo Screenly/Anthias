@@ -1,0 +1,122 @@
+/* ----------------------------------------------------------------------
+ * Toast stack (global)
+ * ---------------------------------------------------------------------- */
+.app-toast-stack {
+  position: fixed;
+  top: calc(var(--nav-height) + var(--spacing) * 4);
+  right: calc(var(--spacing) * 6);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  pointer-events: none;
+  max-width: min(420px, 100vw - var(--spacing) * 6 * 2);
+}
+
+/* Named `.app-toast` rather than `.toast` so we don't collide with any
+ * other framework's toast component if one ever lands underneath.
+ *
+ * A toast must not share the page's colour. The prior
+ * `background: var(--color-fg)` resolved to #1f002a, one hex digit off
+ * the canvas, so a toast was indistinguishable from the page behind it.
+ * Use the surface instead, so a toast reads as a card floating over the
+ * canvas. Accent stays on the left border and the leading icon. */
+.app-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 3);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.95rem;
+  border-left: 4px solid var(--color-link);
+}
+.app-toast > i {
+  flex: none;
+  font-size: 1.1rem;
+}
+.app-toast .app-toast__msg {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.app-toast--success {
+  border-left-color: var(--color-success);
+}
+.app-toast--success > i {
+  color: var(--color-success-ink);
+}
+
+.app-toast--error {
+  border-left-color: var(--color-danger);
+}
+.app-toast--error > i {
+  color: var(--color-danger);
+}
+
+.app-toast--info {
+  border-left-color: var(--color-link);
+}
+.app-toast--info > i {
+  color: var(--color-link);
+}
+
+/* Star-on-GitHub / Review-on-G2 nudge — a dismissible card pinned to
+ * the bottom-right, clear of the top-right toast stack so a success
+ * toast from the same asset-add can sit alongside it. Surfaced by the
+ * `review-cta` HX-Trigger event (see _review_cta.html). */
+.review-cta {
+  position: fixed;
+  bottom: calc(var(--spacing) * 6);
+  right: calc(var(--spacing) * 6);
+  z-index: var(--z-nudge);
+  width: min(360px, 100vw - var(--spacing) * 6 * 2);
+  padding: calc(var(--spacing) * 4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-fg);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
+}
+.review-cta .review-cta__close {
+  position: absolute;
+  top: calc(var(--spacing) * 2);
+  right: calc(var(--spacing) * 2);
+}
+.review-cta .review-cta__body {
+  display: flex;
+  gap: calc(var(--spacing) * 3);
+  padding-right: calc(var(--spacing) * 4); /* clear of the close button */
+}
+.review-cta .review-cta__icon {
+  flex: none;
+  font-size: 1.5rem;
+  color: var(--color-accent-ink);
+  line-height: 1.4;
+}
+.review-cta .review-cta__title {
+  font-weight: 700;
+  margin: 0 0 calc(var(--spacing) * 1);
+}
+.review-cta .review-cta__text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-fg-muted);
+}
+.review-cta .review-cta__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacing) * 2);
+  margin-top: calc(var(--spacing) * 4);
+}
+.review-cta .review-cta__actions .app-btn {
+  flex: 1 1 auto;
+}
+.review-cta .review-cta__later {
+  display: block;
+  width: 100%;
+  margin-top: calc(var(--spacing) * 2);
+  font-size: 0.85rem;
+}

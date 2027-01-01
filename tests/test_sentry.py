@@ -9,6 +9,7 @@ behaviour: under pytest the client has no DSN, builds no transport,
 and capture calls are dropped.
 """
 
+import errno
 import json
 import logging
 import time
@@ -24,6 +25,25 @@ from celery.exceptions import SoftTimeLimitExceeded
 from sentry_sdk.types import Event
 
 from anthias_server.lib import cec_client
+
+
+@pytest.fixture(autouse=True)
+def _service_argv() -> Iterator[None]:
+    """Run every test as a service process would, not an ad-hoc one.
+
+    ``_sentry_before_send`` drops everything from an ad-hoc session,
+    which it recognises by ``sys.argv[0]``. That depends on how pytest
+    itself was launched: a pytest-xdist worker (``pytest -n auto``, as
+    CI runs it) is started through ``python -c``, so its argv looks
+    exactly like a typed one-liner. Pin argv to a service command
+    line so the filter rules are tested the same way under any
+    runner. Tests of the ad-hoc check patch argv themselves.
+    """
+    with mock.patch(
+        'sys.argv',
+        ['/usr/src/app/src/anthias_server/manage.py', 'runserver'],
+    ):
+        yield
 
 
 def _soft_limit_from_third_party_teardown() -> SoftTimeLimitExceeded:
@@ -621,6 +641,56 @@ class TestThrottleKey:
         assert _throttle_key({'event_id': 'x'}, {}) is None
 
 
+class TestAdhocSessions:
+    """Code someone types at the device is not a report (Sentry
+    ANTHIAS-7G, ANTHIAS-7T, ANTHIAS-79); the services still are."""
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            ['-c'],
+            ['-'],
+            [''],
+            [],
+            ['manage.py', 'shell', '-c', 'import os'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'shell'],
+        ],
+    )
+    def test_adhoc(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert _is_adhoc_session(argv)
+
+    @pytest.mark.parametrize(
+        'argv',
+        [
+            # bin/start_server.sh
+            ['/usr/src/app/src/anthias_server/manage.py', 'migrate'],
+            ['/usr/src/app/src/anthias_server/manage.py', 'dbbackup'],
+            ['/venv/bin/uvicorn', 'anthias_server.django_project.asgi'],
+            ['/venv/bin/celery', '-A', 'anthias_server.celery_tasks'],
+            ['/usr/src/app/src/anthias_viewer/__main__.py'],
+        ],
+    )
+    def test_services(self, argv: list[str]) -> None:
+        from anthias_server.django_project.settings import _is_adhoc_session
+
+        assert not _is_adhoc_session(argv)
+
+    def test_before_send_drops_adhoc_events(self) -> None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = {'exc_info': (ImportError, ImportError('stale path'), None)}
+        with mock.patch('sys.argv', ['-c']):
+            assert _sentry_before_send({'event_id': 'x'}, hint) is None
+        with mock.patch(
+            'sys.argv', ['/usr/src/app/src/anthias_server/manage.py', 'shell']
+        ):
+            assert _sentry_before_send({'event_id': 'y'}, {}) is None
+
+
 class TestBeforeSendTransientNoise:
     """The before_send hook must drop expected transient states
     (redis restarting, an HTTP client hanging up) and nothing else.
@@ -927,6 +997,68 @@ class TestBeforeSendTransientNoise:
         hint = self._hint_for(SoftTimeLimitExceeded())
         assert _sentry_before_send(event, hint) == event
 
+    def test_drops_the_duplicate_hard_time_limit_report(self) -> None:
+        # celery already logs "Hard time limit (Ns) exceeded for
+        # <task>"; billiard's TimeLimitExceeded is the same kill, logged
+        # a second time without the task name (ANTHIAS-9 / -A on
+        # sentry.io, ANTHIAS-H / -K self-hosted).
+        from billiard.exceptions import TimeLimitExceeded
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        hint = self._hint_for(TimeLimitExceeded(210))
+        assert _sentry_before_send({'event_id': 'x'}, hint) is None
+
+    def test_keeps_the_hard_time_limit_log_line(self) -> None:
+        # Dropping billiard's TimeLimitExceeded is only safe while
+        # celery's own "Hard time limit exceeded" ERROR line, which
+        # carries no exception, still reaches Sentry (ANTHIAS-A on
+        # sentry.io, ANTHIAS-K self-hosted).
+        from sentry_sdk.integrations.logging import _IGNORED_LOGGERS
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        assert 'celery.worker.request' not in _IGNORED_LOGGERS
+        assert 'celery.worker' not in _IGNORED_LOGGERS
+        record = logging.LogRecord(
+            name='celery.worker.request',
+            level=logging.ERROR,
+            pathname='request.py',
+            lineno=1,
+            msg='Hard time limit (%ss) exceeded for %s[%s]',
+            args=(
+                210,
+                'anthias_server.celery_tasks.revalidate_asset_url',
+                'x',
+            ),
+            exc_info=None,
+        )
+        event: Event = {'event_id': 'x', 'logger': 'celery.worker.request'}
+        assert _sentry_before_send(event, {'log_record': record}) == event
+
+    def test_keeps_an_anthias_error_raised_from_a_hard_time_limit(
+        self,
+    ) -> None:
+        from billiard.exceptions import TimeLimitExceeded
+
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        try:
+            try:
+                raise TimeLimitExceeded(210)
+            except TimeLimitExceeded as cause:
+                raise RuntimeError('cleanup failed') from cause
+        except RuntimeError as exc:
+            wrapped = exc
+        event: Event = {'event_id': 'x'}
+        assert _sentry_before_send(event, self._hint_for(wrapped)) == event
+
     def test_celery_reconnect_logger_is_ignored(self) -> None:
         # celery's consumer retries broker connections on its own but
         # logs each attempt at ERROR; the logger is silenced at init.
@@ -960,6 +1092,394 @@ class TestBeforeSendTransientNoise:
         import anthias_server.django_project.settings  # noqa: F401
 
         assert 'django.security.DisallowedHost' in _IGNORED_LOGGERS
+
+
+def _cannot_import_name(
+    message: str, name: str, name_from: str
+) -> ImportError:
+    """``from name import name_from`` failing, as the import system
+    raises it (typeshed does not know the ``name_from`` keyword)."""
+    exc = ImportError(message, name=name)
+    exc.name_from = name_from
+    return exc
+
+
+class TestStorageFailureGrouping:
+    """A failing or full card is one issue, not one per file it fails on.
+
+    EIO and ENOSPC land wherever the bad sectors or the next write
+    happen to be, so Sentry's per-call-site grouping opened a new issue
+    for each (ANTHIAS-6F / ANTHIAS-74 / ANTHIAS-77 / ANTHIAS-7X), and a
+    corrupt ``.pyc`` broke every start of one board (ANTHIAS-7V). They
+    are still reported, under one fingerprint per kind of failure.
+    """
+
+    @staticmethod
+    def _hint_for(exc: BaseException) -> dict[str, object]:
+        return {'exc_info': (type(exc), exc, None)}
+
+    @staticmethod
+    def _before_send(exc: BaseException) -> Event | None:
+        from anthias_server.django_project.settings import (
+            _sentry_before_send,
+        )
+
+        return _sentry_before_send(
+            {'event_id': 'x'},
+            TestStorageFailureGrouping._hint_for(exc),
+        )
+
+    @pytest.mark.parametrize(
+        ('exc', 'label'),
+        [
+            (
+                OSError(
+                    errno.EIO,
+                    'Input/output error',
+                    '/usr/share/zoneinfo/UTC',
+                ),
+                'EIO',
+            ),
+            (OSError(errno.EIO, 'Input/output error'), 'EIO'),
+            (
+                OSError(errno.ENOSPC, 'No space left on device'),
+                'ENOSPC',
+            ),
+            (OSError(errno.EDQUOT, 'Disk quota exceeded'), 'ENOSPC'),
+            (OSError(errno.EROFS, 'Read-only file system'), 'EROFS'),
+            (EOFError('marshal data too short'), 'corrupt-bytecode'),
+            (
+                ValueError('bad marshal data (unknown type code)'),
+                'corrupt-bytecode',
+            ),
+        ],
+    )
+    def test_reports_under_one_fingerprint_per_kind(
+        self, exc: BaseException, label: str
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', label]
+        assert event['tags']['storage_failure'] == label
+
+    @pytest.mark.parametrize(
+        ('message', 'label'),
+        [
+            ('disk I/O error', 'EIO'),
+            ('database or disk is full', 'ENOSPC'),
+            ('database disk image is malformed', 'corrupt-database'),
+        ],
+    )
+    def test_groups_sqlite_storage_failures_django_wrapped(
+        self, message: str, label: str
+    ) -> None:
+        # Django re-raises the sqlite3 error as its own type ``from``
+        # it, which is what reaches before_send (ANTHIAS-20 / ANTHIAS-1T).
+        import sqlite3
+
+        from django.db import DatabaseError
+        from django.db.utils import DatabaseErrorWrapper
+
+        class _Connection:
+            # What DatabaseErrorWrapper reads off a connection: the
+            # driver module whose errors it maps, and this flag.
+            Database = sqlite3
+            errors_occurred = False
+
+        try:
+            with DatabaseErrorWrapper(_Connection()):
+                raise sqlite3.OperationalError(message)
+        except DatabaseError as wrapped:
+            assert isinstance(wrapped.__cause__, sqlite3.DatabaseError)
+            event = self._before_send(wrapped)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', label]
+        assert event['tags']['storage_failure'] == label
+
+    @pytest.mark.parametrize(
+        'message',
+        ['database is locked', 'no such table: assets'],
+    )
+    def test_other_sqlite_errors_keep_their_own_issue(
+        self, message: str
+    ) -> None:
+        import sqlite3
+
+        event = self._before_send(sqlite3.OperationalError(message))
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    @pytest.mark.parametrize(
+        ('exc', 'label'),
+        [
+            # The path finder's stat turns EIO into "not a file", so a
+            # bad read of a shipped module says it does not exist.
+            (
+                ModuleNotFoundError(
+                    "No module named 'json.decoder'", name='json.decoder'
+                ),
+                'unreadable-module',
+            ),
+            (
+                ModuleNotFoundError("No module named 'json'", name='json'),
+                'unreadable-module',
+            ),
+            # ``from package import submodule`` names the package.
+            (
+                _cannot_import_name(
+                    "cannot import name 'decoder' from 'json'",
+                    'json',
+                    'decoder',
+                ),
+                'unreadable-module',
+            ),
+            # dlopen reports EIO in its message, with no errno.
+            (
+                ImportError(
+                    'libdl.so.2: cannot open shared object file: '
+                    'Input/output error'
+                ),
+                'EIO',
+            ),
+        ],
+    )
+    def test_groups_an_import_the_card_failed(
+        self, exc: BaseException, label: str
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', label]
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            # Really absent: a packaging bug, not a failed read.
+            ModuleNotFoundError(
+                "No module named 'json.no_such_module'",
+                name='json.no_such_module',
+            ),
+            ModuleNotFoundError(
+                "No module named 'no_such_package_xyz'",
+                name='no_such_package_xyz',
+            ),
+            # Parent not loaded: looking it up would mean importing it.
+            ModuleNotFoundError(
+                "No module named 'no_such_package_xyz.mod'",
+                name='no_such_package_xyz.mod',
+            ),
+            # An attribute that isn't there, not a submodule.
+            _cannot_import_name(
+                "cannot import name 'no_such_name' from 'json'",
+                'json',
+                'no_such_name',
+            ),
+            # A circular import names a module that exists; it is a bug.
+            _cannot_import_name(
+                "cannot import name 'decoder' from partially initialized "
+                "module 'json' (most likely due to a circular import)",
+                'json',
+                'decoder',
+            ),
+            ImportError('something went wrong'),
+            # Raised by module code, not the import system: the name
+            # resolving on disk says nothing about a failed read.
+            ImportError('inner failure', name='json'),
+            ModuleNotFoundError('inner failure', name='json.decoder'),
+            _cannot_import_name('inner failure', 'json', 'decoder'),
+        ],
+    )
+    def test_keeps_a_real_import_error_as_its_own_issue(
+        self, exc: BaseException
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+
+    def test_finds_an_unreadable_module_behind_a_wrapper(self) -> None:
+        # Django re-raises a template library's import failure ``from``
+        # it (ANTHIAS-1X).
+        try:
+            raise ModuleNotFoundError(
+                "No module named 'json.decoder'", name='json.decoder'
+            )
+        except ModuleNotFoundError as cause:
+            try:
+                raise RuntimeError('Invalid template library') from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', 'unreadable-module']
+
+    def test_finds_the_io_error_behind_a_wrapper(self) -> None:
+        # Whatever was reading the file may re-raise the I/O error as
+        # its own type; the card is still what failed.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError('reading the asset failed') from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_noise_wrapper_does_not_drop_a_storage_failure(self) -> None:
+        # The short-response rule matches the RuntimeError the ASGI
+        # handler raises; when a failed read of the file is what cut
+        # the response short, the card is what failed, not the client.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                event = self._before_send(wrapper)
+
+        assert event is not None, 'a dying card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'EIO']
+
+    def test_storage_failure_while_handling_noise_is_reported(
+        self,
+    ) -> None:
+        # A write that fails while handling a cancelled request still
+        # has the cancellation in its chain, as implicit context.
+        import asyncio
+
+        try:
+            raise asyncio.CancelledError()
+        except asyncio.CancelledError:
+            try:
+                raise OSError(errno.ENOSPC, 'No space left on device')
+            except OSError as exc:
+                event = self._before_send(exc)
+
+        assert event is not None, 'a full card must still be reported'
+        assert event['fingerprint'] == ['storage-failure', 'ENOSPC']
+
+    def test_a_bug_while_handling_an_io_error_keeps_its_own_issue(
+        self,
+    ) -> None:
+        # A different error raised in the except block (implicit
+        # context, not ``from``) is a bug of its own, not the card.
+        try:
+            raise OSError(errno.EIO, 'Input/output error')
+        except OSError:
+            try:
+                raise KeyError('fallback')
+            except KeyError as bug:
+                event = self._before_send(bug)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_noise_without_a_storage_failure_is_still_dropped(
+        self,
+    ) -> None:
+        try:
+            raise OSError(errno.EPIPE, 'Broken pipe')
+        except OSError as cause:
+            try:
+                raise RuntimeError(
+                    'Response content shorter than Content-Length'
+                ) from cause
+            except RuntimeError as wrapper:
+                assert self._before_send(wrapper) is None
+
+    @pytest.mark.parametrize(
+        'exc',
+        [
+            OSError(errno.EACCES, 'Permission denied'),
+            FileNotFoundError(errno.ENOENT, 'No such file or directory'),
+            OSError('no errno at all'),
+            EOFError('Ran out of input'),
+            ValueError('a real bug'),
+        ],
+    )
+    def test_leaves_other_errors_to_normal_grouping(
+        self, exc: BaseException
+    ) -> None:
+        event = self._before_send(exc)
+
+        assert event is not None
+        assert 'fingerprint' not in event
+        assert 'storage_failure' not in event.get('tags', {})
+
+    def test_failures_at_different_sites_share_one_throttle_key(
+        self,
+    ) -> None:
+        # Two files on the same card are one issue, so they spend one
+        # budget, while a full card stays separate from a failing one.
+        from anthias_server.django_project.settings import (
+            _storage_failure,
+            _throttle_key,
+        )
+
+        def key(exc: BaseException) -> tuple[str, ...] | None:
+            label = _storage_failure(exc)
+            assert label is not None
+            event: Event = {
+                'event_id': 'x',
+                'fingerprint': ['storage-failure', label],
+            }
+            return _throttle_key(event, self._hint_for(exc))
+
+        metadata = OSError(errno.EIO, 'Input/output error', 'METADATA')
+        zoneinfo = OSError(errno.EIO, 'Input/output error', 'UTC')
+        full = OSError(errno.ENOSPC, 'No space left on device')
+
+        assert key(metadata) == key(zoneinfo) == ('storage-failure', 'EIO')
+        assert key(full) == ('storage-failure', 'ENOSPC')
+
+    @pytest.mark.parametrize('first', ['unreadable-module', None])
+    def test_throttles_under_the_fingerprint_it_reports(
+        self, first: str | None
+    ) -> None:
+        # Spotting an unreadable module probes the card, which on a
+        # flaky one can answer differently the second time. The event
+        # is classified once: its throttle key follows the fingerprint
+        # it is sent with, never a second probe.
+        from anthias_server.django_project import settings as s
+
+        exc = ModuleNotFoundError(
+            "No module named 'json.decoder'", name='json.decoder'
+        )
+        second = None if first else 'unreadable-module'
+        keys: list[tuple[str, ...] | None] = []
+        real_key = s._throttle_key
+
+        def spy(event: Event, hint: Any) -> tuple[str, ...] | None:
+            key = real_key(event, hint)
+            keys.append(key)
+            return key
+
+        with (
+            mock.patch.object(
+                s, '_storage_failure', side_effect=[first, second]
+            ),
+            mock.patch.object(s, '_throttle_key', side_effect=spy),
+        ):
+            event = self._before_send(exc)
+
+        assert event is not None
+        assert len(keys) == 1
+        if first:
+            assert event['fingerprint'] == ['storage-failure', first]
+            assert keys[0] == ('storage-failure', first)
+        else:
+            assert 'fingerprint' not in event
+            assert keys[0] is not None
+            assert keys[0][0] == 'exc'
 
 
 class TestGetBoardModel:
@@ -1067,9 +1587,15 @@ class TestDefaultDsnByEnvironment:
     have already been counted.
     """
 
-    @staticmethod
+    # The self-hosted project production devices report to. Spelled
+    # out here so a change of destination has to be made on purpose.
+    PRODUCTION_DSN = (
+        'https://bd967e3b72cadc28b293e9a8804714a4@sentry.srly.io/2'
+    )
+
+    @classmethod
     def _default_dsn_for(
-        environment: str, under_pytest: bool, opted_out: bool = False
+        cls, environment: str, under_pytest: bool, opted_out: bool = False
     ) -> str:
         """Re-resolve settings.py's DSN default for one environment.
 
@@ -1081,10 +1607,7 @@ class TestDefaultDsnByEnvironment:
         return (
             ''
             if is_test or environment == 'development' or opted_out
-            else (
-                'https://da18c7bdab65c9adc4afcd311f5b6f09'
-                '@o4511522371534848.ingest.us.sentry.io/4511522375794688'
-            )
+            else cls.PRODUCTION_DSN
         )
 
     @pytest.mark.parametrize('environment', ['test', 'development'])
@@ -1094,7 +1617,10 @@ class TestDefaultDsnByEnvironment:
         assert self._default_dsn_for(environment, under_pytest=False) == ''
 
     def test_production_still_reports(self) -> None:
-        assert self._default_dsn_for('production', under_pytest=False)
+        assert (
+            self._default_dsn_for('production', under_pytest=False)
+            == self.PRODUCTION_DSN
+        )
 
     def test_pytest_overrides_any_environment(self) -> None:
         assert self._default_dsn_for('production', under_pytest=True) == ''
@@ -1128,4 +1654,5 @@ class TestDefaultDsnByEnvironment:
             '    if IS_TEST\n'
             "    or ENVIRONMENT == 'development'\n"
             "    or device_settings['analytics_opt_out']\n"
+            f"    else '{self.PRODUCTION_DSN}'\n"
         ) in source

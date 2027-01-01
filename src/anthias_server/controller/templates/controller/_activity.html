@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load i18n humanize %}{% load badges %}
 {% comment %}
   The controller's activity log (latest entries first). Polls on its
   own, slower than the screens list.
@@ -11,18 +11,18 @@
   hx-swap="outerHTML"
 >
   <header class="surface__header">
-    <h2><i class="ti ti-list-details mr-2" aria-hidden="true"></i>Activity</h2>
-    {% if audit_entries %}<span class="surface__count">Latest {{ audit_entries|length }}</span>{% endif %}
+    <h2><i class="ti ti-list-details mr-2" aria-hidden="true"></i>{% translate "Activity" %}</h2>
+    {% if audit_entries %}<span class="surface__count">{% blocktranslate with count=audit_entries|length %}Latest {{ count }}{% endblocktranslate %}</span>{% endif %}
   </header>
   {% if audit_entries %}
   <ol class="screens-activity">
     {% for entry in audit_entries %}
     <li class="screens-activity__item">
-      <span class="screens__outcome screens__outcome--{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
+      <span class="app-badge screens-activity__outcome {{ entry.display_outcome|badge_tone:'outcome' }}" data-state="{{ entry.display_outcome }}">{{ entry.display_outcome }}</span>
       <div class="screens-activity__body">
         <p class="screens-activity__what">
           <strong>{{ entry.action }}</strong>{% if entry.node_name %} · {{ entry.node_name }}{% endif %}
-          <span class="muted-label">· <time datetime="{{ entry.created_at|date:'c' }}" title="{{ entry.created_at|date:'c' }}">{{ entry.created_at|naturaltime }}</time>{% if entry.actor %} · by {{ entry.actor }}{% endif %}</span>
+          <span class="muted-label">· <time datetime="{{ entry.created_at|date:'c' }}" title="{{ entry.created_at|date:'c' }}">{{ entry.created_at|naturaltime }}</time>{% if entry.actor %} · {% blocktranslate with actor=entry.actor %}by {{ actor }}{% endblocktranslate %}{% endif %}</span>
         </p>
         {% if entry.detail %}<p class="muted-label screens-activity__detail">{{ entry.detail|truncatechars:200 }}</p>{% endif %}
       </div>
@@ -30,6 +30,6 @@
     {% endfor %}
   </ol>
   {% else %}
-  <p class="muted-label screens-activity__empty">Nothing yet. Joins, approvals, publishes and commands show up here.</p>
+  <p class="muted-label screens-activity__empty">{% translate "Nothing yet. Joins, approvals, publishes and commands show up here." %}</p>
   {% endif %}
 </section>

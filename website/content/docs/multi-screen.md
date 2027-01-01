@@ -215,7 +215,8 @@ From there:
   screens keep the copy they already have. The result shows per screen.
 * **Previous asset**, **Next asset**, **Display on** and **Display off**
   on every screen, or on one from its **⋯** menu. Display on/off needs a display that
-  supports HDMI-CEC.
+  supports HDMI-CEC, or one under [Sharp/NEC](/docs/sharp-nec-displays/) or
+  [Samsung or LG](/docs/samsung-lg-displays/) control.
 * **Reboot all** screens, or one with **Reboot** from its **⋯** menu. A bulk reboot never reboots the
   controller itself.
 * **Check now** refreshes the status of every screen immediately.

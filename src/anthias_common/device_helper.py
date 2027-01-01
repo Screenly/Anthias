@@ -1,3 +1,5 @@
+import re
+
 # Upper bound on a single firmware-supplied string. Real values are
 # far shorter — 'Raspberry Pi 5 Model B Rev 1.0' is 30 characters —
 # so this only ever truncates something malformed or hostile.
@@ -95,11 +97,11 @@ def parse_cpu_info() -> dict[str, int | str]:
 
 
 def _read_sysfs(path: str) -> str:
-    try:
-        with open(path) as f:
-            return sanitize_firmware_string(f.read(_MAX_FIRMWARE_READ_BYTES))
-    except OSError:
-        return ''
+    # Through the bytes reader: a DMI field is whatever the firmware
+    # wrote, and some OEMs leave unprogrammed fields as 0xff, which a
+    # text-mode read raised as UnicodeDecodeError and turned the System
+    # Info page into a 500 (Sentry ANTHIAS-27).
+    return read_firmware_file(path)
 
 
 def _read_cpu_brand() -> str:
@@ -266,9 +268,17 @@ def get_device_model_parts(dt_model: str | None = None) -> tuple[str, str]:
     def _looks_virtual(value: str) -> bool:
         return any(needle in value for needle in placeholder_substrings)
 
-    if vendor in placeholders or _looks_virtual(vendor):
+    def _is_placeholder(value: str) -> bool:
+        # A field holding bytes that aren't UTF-8 (an unprogrammed one
+        # reads back as 0xff) comes out of the decode as U+FFFD; it is
+        # a blank field, not a name to show.
+        return (
+            value in placeholders or _looks_virtual(value) or '\ufffd' in value
+        )
+
+    if _is_placeholder(vendor):
         vendor = ''
-    if product in placeholders or _looks_virtual(product):
+    if _is_placeholder(product):
         product = ''
 
     # Trim the corporate suffix DMI vendors carry ('Intel Corporation',
@@ -298,6 +308,31 @@ def get_device_model_parts(dt_model: str | None = None) -> tuple[str, str]:
     from platform import machine
 
     return f'Generic {machine() or "x86_64"} Device', ''
+
+
+def get_device_illustration(model: str) -> str:
+    """Static path of the drawing that matches a device model label.
+
+    Matches the model name, not ``DEVICE_TYPE``: that one is ``pi5``
+    for both a Pi 5 and a Compute Module 5. The keyboard models (400,
+    500) use the drawing of the board generation they are built on.
+    """
+    match = re.search(
+        r'Raspberry Pi (?:(Compute Module) ([345])|([2345])(?:00)?)\b', model
+    )
+    if match:
+        name = f'cm{match[2]}' if match[1] else f'pi{match[3]}'
+    else:
+        from platform import machine
+
+        arch = machine().lower()
+        if arch in ('x86_64', 'amd64'):
+            name = 'x86'
+        elif arch.startswith(('aarch64', 'arm')):
+            name = 'arm'
+        else:
+            name = 'unknown'
+    return f'img/devices/{name}.svg'
 
 
 def get_device_type() -> str:
@@ -385,8 +420,12 @@ def detect_board_subtype() -> str | None:
 
     Two callers share this single source of truth:
 
-    * ``anthias_host_agent`` (docker-compose installs) detects on the
-      host and publishes the token to Redis at ``host:board_subtype``.
+    * the host agent (docker-compose installs) detects on the host and
+      publishes the token to Redis at ``host:board_subtype``. It is a
+      Rust binary now (``rust/anthias_host_agent/src/facts.rs``) that
+      mirrors this function, ``read_device_tree_model`` and
+      ``sanitize_firmware_string``; ``rust/scripts/check_host_agent.py``
+      checks they agree.
     * ``anthias_common.board.get_board_subtype`` falls back to calling
       this directly when Redis has no value. That fallback only works
       where the device tree is actually readable — the host and

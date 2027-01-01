@@ -172,7 +172,49 @@ def test_try_connectivity_mixed() -> None:
 def test_get_display_power_maps_status_to_legacy_value(
     status: 'cec.PowerStatus', expected: Any
 ) -> None:
-    with mock.patch.object(cec_client, 'power_status', return_value=status):
+    with mock.patch.object(
+        cec_client, 'power_reading', return_value=(status, {})
+    ):
+        assert diagnostics.get_display_power() == expected
+
+
+@pytest.mark.parametrize(
+    ('status', 'expected'),
+    [
+        (cec.PowerStatus.ON, True),
+        (cec.PowerStatus.STANDBY, False),
+        (cec.PowerStatus.NO_PEER, 'No Sharp/NEC display detected'),
+        (cec.PowerStatus.UNKNOWN, 'Mixed'),
+        (cec.PowerStatus.ERROR, 'Sharp/NEC error'),
+    ],
+)
+def test_a_nec_backend_reports_nec_readings(
+    status: 'cec.PowerStatus', expected: Any
+) -> None:
+    with (
+        mock.patch.object(cec_client, 'backend', return_value='nec'),
+        mock.patch.object(
+            cec_client, 'power_reading', return_value=(status, {})
+        ),
+    ):
+        assert diagnostics.get_display_power() == expected
+
+
+@pytest.mark.parametrize(
+    ('published', 'expected'),
+    [('nec', 'Sharp/NEC error'), ('cec', 'CEC error'), (None, 'CEC error')],
+)
+def test_an_unanswered_query_names_the_active_backend(
+    published: str | None, expected: str
+) -> None:
+    with (
+        mock.patch.object(cec_client, 'backend', return_value=published),
+        mock.patch.object(
+            cec_client,
+            'power_reading',
+            side_effect=cec_client.ViewerUnavailableError('no reply'),
+        ),
+    ):
         assert diagnostics.get_display_power() == expected
 
 
@@ -181,7 +223,9 @@ def test_get_display_power_no_peer_is_not_reported_as_an_error() -> None:
     fault. Reporting it as 'CEC error' is what made GH #3267
     unactionable for operators."""
     with mock.patch.object(
-        cec_client, 'power_status', return_value=cec.PowerStatus.NO_PEER
+        cec_client,
+        'power_reading',
+        return_value=(cec.PowerStatus.NO_PEER, {}),
     ):
         assert diagnostics.get_display_power() == 'No CEC display detected'
 
@@ -192,7 +236,7 @@ def test_get_display_power_survives_an_unreachable_viewer() -> None:
     a display that answered "no peer"."""
     with mock.patch.object(
         cec_client,
-        'power_status',
+        'power_reading',
         side_effect=cec_client.ViewerUnavailableError('no answer'),
     ):
         assert diagnostics.get_display_power() == 'CEC error'
@@ -246,7 +290,21 @@ def test_set_display_power_surfaces_adapter_errors() -> None:
     ):
         ok, msg = diagnostics.set_display_power(on=True)
     assert ok is False
-    assert 'viewer did not answer' in msg
+    assert "isn't responding" in msg
+    assert 'viewer did not answer' not in msg
+
+
+def test_set_display_power_surfaces_backend_errors() -> None:
+    with mock.patch.object(
+        cec_client,
+        'set_power',
+        side_effect=cec_client.DisplayCommandError(
+            {'backend': 'lg', 'error': 'no-reply', 'target': '/dev/ttyUSB0'}
+        ),
+    ):
+        ok, msg = diagnostics.set_display_power(on=False)
+    assert ok is False
+    assert "The LG display didn't reply." in msg
 
 
 def test_cec_available_reads_the_fact_the_viewer_published() -> None:

@@ -75,7 +75,9 @@ def test_reply_sender_pushes_json_and_sets_ttl() -> None:
     fake_redis.rpush.assert_called_once_with(
         expected_key, json.dumps({'asset_id': 'abc'})
     )
-    fake_redis.expire.assert_called_once_with(expected_key, 30)
+    fake_redis.expire.assert_called_once_with(
+        expected_key, settings_module.REPLY_TTL_S
+    )
 
 
 def _collector(fake_redis: MagicMock) -> ReplyCollector:

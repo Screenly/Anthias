@@ -13,6 +13,7 @@ from tools.image_builder.constants import (
 )
 from tools.image_builder.utils import (
     generate_dockerfile,
+    get_anthias_release,
     get_build_parameters,
     get_docker_tag,
     get_test_context,
@@ -75,8 +76,8 @@ def build_image(
     #
     # `cec-utils` and `libcec7` used to live here for the libcec-based
     # display-power feature. Both are gone: CEC now talks to the kernel
-    # uABI (`/dev/cec*`) from pure stdlib, so there is no native library
-    # to dlopen and no `cec-client` to shell out to.
+    # uABI (`/dev/cec*`) through the anthias_native extension, so it
+    # needs neither libcec nor the `cec-client` executable.
     base_apt_dependencies = [
         'curl',
         'ffmpeg',
@@ -143,7 +144,16 @@ def build_image(
     # Qt 6 viewer uses KMS/DRM directly.
     is_legacy_pi_armhf = board in ['pi2', 'pi3']
     if is_legacy_pi_armhf:
-        base_apt_dependencies.extend(['libraspberrypi0'])
+        base_apt_dependencies.extend(
+            [
+                'libraspberrypi0',
+                # Runtime half of the AVIF support Pillow is compiled
+                # with on these boards (``libavif-dev`` in the builder,
+                # see ``get_uv_builder_context``). The 64-bit Pillow
+                # wheel bundles its own libavif, so only armhf needs it.
+                'libavif16',
+            ]
+        )
 
     if service == 'viewer':
         context.update(get_viewer_context(board, target_platform))
@@ -163,6 +173,7 @@ def build_image(
             'board': board,
             'device_type': board,
             'debian_version': 'trixie',
+            'anthias_release': get_anthias_release(),
             'disable_cache_mounts': disable_cache_mounts,
             'environment': environment,
             'git_branch': git_branch,

@@ -1,7 +1,9 @@
 """A full card must not stop Redis from taking writes.
 
-Redis defaults ``stop-writes-on-bgsave-error`` to ``yes``: after one
-failed background save it rejects every write command with ``MISCONF``
+Redis refuses writes after a failed disk write in two ways, and both
+are covered here: a failed append-only file write, and a failed
+background save. Redis defaults ``stop-writes-on-bgsave-error`` to
+``yes``: after one failed background save it rejects every write command with ``MISCONF``
 until a save succeeds. On a player whose card has filled up, that turns
 a local disk problem into a whole-device outage -- the celery worker
 exits on its first broker PING ("Unrecoverable error"), and the viewer
@@ -68,17 +70,34 @@ def test_a_failed_snapshot_does_not_disable_writes() -> None:
     )
 
 
-def test_durability_still_rides_on_the_aof() -> None:
-    """The flag above is only safe while the AOF is what persists.
+def test_the_append_only_file_is_off() -> None:
+    """A full card must not stop writes through the AOF either.
 
-    ``stop-writes-on-bgsave-error no`` trades the RDB snapshot for
-    availability. That is the right trade only because the device_id
-    this image exists to preserve is written through the append-only
-    file, which this flag does not affect, onto the mounted volume.
-    Drop either and the trade stops holding.
+    Once an AOF write fails, redis refuses every write command with
+    "MISCONF Errors writing to the AOF file" until one succeeds again,
+    and unlike the snapshot case above there is no setting that turns
+    that off. Every broker, channel-layer and viewer-bus write goes
+    through the AOF, so on a full card it fails first: the celery
+    worker exits on MISCONF from the broker (Sentry ANTHIAS-4T).
+    """
+    argv = _server_argv()
+
+    assert _flag_value(argv, '--appendonly') == 'no', (
+        'With the append-only file on, a full card makes every write '
+        'return MISCONF, whatever stop-writes-on-bgsave-error says.'
+    )
+
+
+def test_durability_rides_on_the_snapshot() -> None:
+    """The device_id this image exists to preserve is in dump.rdb.
+
+    With the AOF off, the save points and the snapshot redis-server
+    writes on a clean stop are what keep it across a container
+    recreation, onto the mounted volume. Drop either and the device_id
+    is lost on the next deploy.
     """
     argv = _server_argv()
 
     assert argv[0] == 'redis-server'
-    assert _flag_value(argv, '--appendonly') == 'yes'
+    assert _flag_value(argv, '--save')
     assert _flag_value(argv, '--dir') == '/var/lib/redis'

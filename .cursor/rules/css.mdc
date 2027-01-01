@@ -3,7 +3,7 @@ description:
 globs:
 alwaysApply: false
 ---
-- Anthias uses SCSS (which transpiles to CSS) for styling.
-- Do not add code comments when generating SCSS/CSS code.
+- Anthias styles with Tailwind v4 and plain CSS. Tokens live in `static/src/tailwind.css` (`@theme`) and `static/src/css/`; components in `static/src/css/components/`, imported into `@layer components`.
+- Do not add code comments when generating CSS code.
 - Prefer using `rem` instead of `px` when specifying units.
 - Use Stylelint's linting rules as a guide: https://stylelint.io/user-guide/rules

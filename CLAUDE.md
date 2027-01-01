@@ -27,8 +27,8 @@ All application code lives under `src/` (moved there from the old top-level `ant
 - `src/anthias_common/` — shared Python utilities (Redis, board/low-RAM helpers, device helpers)
 - `src/anthias_viewer/` — Viewer service (scheduling, media player, Redis pub/sub messaging)
 - `src/anthias_webview/` — C++ Qt WebView (Qt5 for the 32-bit armhf boards Pi 1/2/3; Qt6 for the arm64/x86 boards Pi 3-64/4/5, x86, Rock Pi 4)
-- `src/anthias_host_agent/` — host-side agent that publishes host facts (memory, board subtype) into Redis for the containers
-- `rust/` — Cargo workspace for `anthias_native`, a PyO3/maturin extension with Rust versions of selected modules (today: backup member checks, `lib/backup_paths.py`). The Python module stays the interface and keeps its Python implementation as a fallback (`ANTHIAS_NATIVE_DISABLE=<module>|all`, `anthias_common/native.py`); tests run against both. Images install a wheel cross-compiled on the build platform by `docker/native-builder.j2` (never under QEMU); `uv sync` builds it from source, so host-side tests need a Rust toolchain. Docs: the "Rust extension" section of `website/content/docs/developer-documentation.md`
+- `src/anthias_host_agent/` — the Python host agent, kept as the contract reference for its replacement, `rust/anthias_host_agent`: a static binary run on the host by `anthias-host-agent.service` that publishes host facts (memory, board subtype, IPs) into Redis and runs `hostcmd` commands. The server image carries it; `bin/upgrade_containers.sh` installs it via `bin/install_host_agent.sh` after the signature check. `rust/scripts/check_host_agent.py` checks both agents write identical Redis bytes
+- `rust/` — Cargo workspace for the host agent (above) and `anthias_native`, a PyO3/maturin extension with Rust versions of selected modules (today: backup member checks, `lib/backup_paths.py`; the backup restore extraction behind `backup_helper.recover()`; the upload image pipeline in `processing.py` for JPEG/PNG/TIFF/BMP/ICO/TGA, with Pillow kept for HEIC/AVIF/JPEG 2000; cargo-fuzz targets in `rust/fuzz` and `rust/anthias_native/fuzz`; `anthias_native.cec`, HDMI-CEC control from the [cec-rs](https://github.com/Screenly-Labs/cec-rs) kernel-CEC crate with Anthias' fan-out and bus lock in `rust/anthias_display`; `anthias_native.necpd`, Sharp/NEC display control from the [necpd](https://github.com/Screenly-Labs/necpd) crate; and `anthias_native.samsung` / `anthias_native.lg`, Samsung MDC and LG RS-232C power control from the [samsung-rs](https://github.com/Screenly-Labs/samsung-rs) and [lg-rs](https://github.com/Screenly-Labs/lg-rs) crates (`lib/samsung.py`, `lib/lg.py`, `lib/vendor_display.py`); all used by the viewer as alternative display-control backends to CEC via `lib/display_backend.py`, picked by `display_control`, set under Settings → Display control or through v2 `device_settings` (`lib/display_config.py` validates, `lib/serial_ports.py` lists ports, `viewer_sync_serial_ports` in `bin/lib/viewer/common.sh` keeps the viewer container's `/dev` in step with plugged adapters; the viewer applies a change on `reload` without a restart)). The backup and image modules retain Python fallbacks (`ANTHIAS_NATIVE_DISABLE=<module>|all`, `anthias_common/native.py`). HDMI-CEC (`anthias_native.cec`), Sharp/NEC (`anthias_native.necpd`), Samsung and LG (`anthias_native.samsung`, `anthias_native.lg`) require the Rust extension, including when `ANTHIAS_NATIVE_DISABLE` is set. Images install a wheel cross-compiled on the build platform by `docker/native-builder.j2` (never under QEMU); `uv sync` builds it from source, so host-side tests need a Rust toolchain. Docs: the "Rust extension" section of `website/content/docs/developer-documentation.md`
 - `docker/` — Dockerfile Jinja2 templates for each service
 - `tests/` — Python unit/integration tests
 - `bin/` — Shell scripts for install, dev setup, testing, upgrades
@@ -58,9 +58,9 @@ docker compose -f docker-compose.dev.yml down        # Stop dev server
 
 ```bash
 bun install
-bun run dev              # bun build + sass, both in watch mode
+bun run dev              # bun build + Tailwind, both in watch mode
 bun run build            # Production build
-bun run lint:check       # ESLint check
+bun run lint:check       # Bootstrap-residue check (bin/check-no-bootstrap.ts)
 bun run lint:fix         # ESLint fix
 bun run format:check     # Prettier check
 bun run format:fix       # Prettier fix
@@ -149,7 +149,12 @@ docker compose exec anthias-server python manage.py createsuperuser
 - The UI is server-rendered Django templates driven by Alpine.js + htmx; TypeScript is thin page bundles (`home.ts`, `apps.ts`, `splash.ts`, `vendor.ts`) under `src/anthias_server/app/static/src/`, built by bun. There is no React/Redux SPA.
 - No `any` or `unknown` types
 - Import order: built-in → third-party → local (alphabetically sorted, blank line between groups)
-- Use `rem` instead of `px` in SCSS
+- Use `rem` instead of `px` in CSS
+
+### Translations (i18n)
+- All user-facing web UI text is translatable with Django's gettext tooling: `{% translate %}` / `{% blocktranslate trimmed %}` in templates (`{% load i18n %}` in every template that uses them), `gettext` / `gettext_lazy` in Python, and `gettext` / `interpolate` from `static/src/i18n.ts` in TypeScript. Strings in Alpine expressions or inline scripts: `{% translate "…" as x %}` then `'{{ x|escapejs }}'`.
+- Named placeholders only (`%(name)s`), never f-strings / template literals in a marked string. Never translate the REST API (`src/anthias_server/api/`), logs or developer-facing exceptions.
+- After changing UI text run `bin/update_translations.sh` and translate the new entries in every `src/anthias_server/locale/*/LC_MESSAGES/*.po`; `tests/test_i18n.py` fails on untranslated or fuzzy entries. `.mo` files are build output (`bin/compile_translations.sh`), never committed. Full guide: "Translations" in `website/content/docs/developer-documentation.md`.
 
 ### Qt/C++ (WebView)
 - Use macros for Qt5/Qt6 cross-version compatibility

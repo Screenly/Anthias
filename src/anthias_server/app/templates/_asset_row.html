@@ -1,15 +1,18 @@
-{% load asset_filters %}
+{% load i18n asset_filters %}
 {% with pills=asset|schedule_pills %}
+{# Translators: stands in for the name of an asset that has none, e.g. "Select asset". #}
+{% translate "asset" context "fallback for an unnamed asset" as unnamed_asset %}
+{% with asset_label=asset.name|default:unnamed_asset %}
 <tr data-asset-id="{{ asset.asset_id }}" data-processing="{{ asset.is_processing|yesno:'true,false' }}" data-name="{{ asset.name|default:''|escape }}" data-duration="{{ asset.duration|default:0 }}" :class="isSelected('{{ asset.asset_id }}') && 'is-selected'">
-  <td class="asset-select-col" data-label="Select" data-no-label>
+  <td class="asset-select-col" data-label="{% translate 'Select' %}" data-no-label>
     <label class="asset-select">
       <input type="checkbox" class="app-check-input js-row-select"
         :checked="isSelected('{{ asset.asset_id }}')"
         @change="toggleSelect('{{ asset.asset_id }}')"
-        aria-label="Select {{ asset.name|default:'asset'|escape }}">
+        aria-label="{% blocktranslate with name=asset_label %}Select {{ name }}{% endblocktranslate %}">
     </label>
   </td>
-  <td data-label="Name" data-no-label>
+  <td data-label="{% translate 'Name' %}" data-no-label>
     <div class="asset-cell-name">
       {% if is_active %}
       {% comment %} Three ways to reorder, so none of them is required:
@@ -17,19 +20,19 @@
          for the move menu below (WCAG 2.5.7, a single-pointer path that
          needs no dragging). The menu is a native popover, so light
          dismiss, Escape and the top layer come from the browser. {% endcomment %}
-      <button type="button" class="drag-handle" aria-label="Reorder {{ asset.name|default:'asset' }}" aria-describedby="reorder-help" title="Drag, click or use the arrow keys to reorder" popovertarget="reorder-menu-{{ asset.asset_id }}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
-      <div id="reorder-menu-{{ asset.asset_id }}" class="reorder-menu" popover role="group" aria-label="Move {{ asset.name|default:'asset' }}">
-        <button type="button" class="reorder-menu__item" data-move="top"><i class="ti ti-arrow-bar-to-up" aria-hidden="true"></i>Move to top</button>
-        <button type="button" class="reorder-menu__item" data-move="up"><i class="ti ti-arrow-up" aria-hidden="true"></i>Move up</button>
-        <button type="button" class="reorder-menu__item" data-move="down"><i class="ti ti-arrow-down" aria-hidden="true"></i>Move down</button>
-        <button type="button" class="reorder-menu__item" data-move="bottom"><i class="ti ti-arrow-bar-to-down" aria-hidden="true"></i>Move to bottom</button>
+      <button type="button" class="drag-handle" aria-label="{% blocktranslate with name=asset_label %}Reorder {{ name }}{% endblocktranslate %}" aria-describedby="reorder-help" title="{% translate 'Drag, click or use the arrow keys to reorder' %}" popovertarget="reorder-menu-{{ asset.asset_id }}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
+      <div id="reorder-menu-{{ asset.asset_id }}" class="app-menu reorder-menu" popover role="group" aria-label="{% blocktranslate with name=asset_label %}Move {{ name }}{% endblocktranslate %}">
+        <button type="button" class="app-menu__item" data-move="top"><i class="ti ti-arrow-bar-to-up" aria-hidden="true"></i>{% translate "Move to top" %}</button>
+        <button type="button" class="app-menu__item" data-move="up"><i class="ti ti-arrow-up" aria-hidden="true"></i>{% translate "Move up" %}</button>
+        <button type="button" class="app-menu__item" data-move="down"><i class="ti ti-arrow-down" aria-hidden="true"></i>{% translate "Move down" %}</button>
+        <button type="button" class="app-menu__item" data-move="bottom"><i class="ti ti-arrow-bar-to-down" aria-hidden="true"></i>{% translate "Move to bottom" %}</button>
       </div>
       {% endif %}
       <span class="asset-cell-name__icon">
-        {% if asset.metadata.document %}<i class="ti ti-file-type-pdf"></i>
-        {% elif asset.mimetype == 'image' %}<i class="ti ti-photo"></i>
-        {% elif asset.mimetype == 'video' %}<i class="ti ti-video"></i>
-        {% else %}<i class="ti ti-world"></i>
+        {% if asset.metadata.document %}<i class="ti ti-file-type-pdf" aria-hidden="true"></i>
+        {% elif asset.mimetype == 'image' %}<i class="ti ti-photo" aria-hidden="true"></i>
+        {% elif asset.mimetype == 'video' %}<i class="ti ti-video" aria-hidden="true"></i>
+        {% else %}<i class="ti ti-world" aria-hidden="true"></i>
         {% endif %}
       </span>
       <span class="asset-cell-name__title">
@@ -38,19 +41,19 @@
         <span class="schedule-chips">
           {% for pill in pills %}
           <span class="schedule-chip schedule-chip--{{ pill.kind }}">
-            {% if pill.kind == 'all' %}<i class="ti ti-calendar-check"></i>
-            {% elif pill.kind == 'time' %}<i class="ti ti-clock"></i>
-            {% else %}<i class="ti ti-calendar-event"></i>{% endif %}
+            {% if pill.kind == 'all' %}<i class="ti ti-calendar-check" aria-hidden="true"></i>
+            {% elif pill.kind == 'time' %}<i class="ti ti-clock" aria-hidden="true"></i>
+            {% else %}<i class="ti ti-calendar-event" aria-hidden="true"></i>{% endif %}
             <span>{{ pill.label }}</span>
           </span>
           {% endfor %}
           {% if asset|is_interactive_asset %}
-          <span class="schedule-chip" title="Interactive: people can use this page on a touchscreen">
-            <i class="ti ti-hand-finger"></i><span>Touch</span>
+          <span class="schedule-chip" title="{% translate 'Interactive: people can use this page on a touchscreen' %}">
+            <i class="ti ti-hand-finger" aria-hidden="true"></i><span>{% translate "Touch" context "chip: touch-interactive asset" %}</span>
           </span>
           {% if asset.touch_home %}
-          <span class="schedule-chip" title="Start here on touch: a touch on any other asset jumps here">
-            <i class="ti ti-home"></i><span>Touch home</span>
+          <span class="schedule-chip" title="{% translate 'Start here on touch: a touch on any other asset jumps here' %}">
+            <i class="ti ti-home" aria-hidden="true"></i><span>{% translate "Touch home" context "chip: asset a touch jumps to" %}</span>
           </span>
           {% endif %}
           {% endif %}
@@ -60,7 +63,7 @@
     </div>
   </td>
   {% with window=asset|schedule_window %}
-  <td data-label="Schedule window">
+  <td data-label="{% translate 'Schedule window' %}">
     <div class="schedule-window schedule-window--{{ window.kind }}">
       <div class="schedule-window__dot" aria-hidden="true"></div>
       <div>
@@ -70,10 +73,10 @@
     </div>
   </td>
   {% endwith %}
-  <td data-label="Duration">{{ asset.duration|humanize_duration }}</td>
-  <td data-label="Enabled">
+  <td data-label="{% translate 'Duration' %}">{{ asset.duration|humanize_duration }}</td>
+  <td data-label="{% translate 'Enabled' %}">
     {% if asset.is_processing %}
-    <span class="processing-pill"><i class="ti ti-refresh"></i>Processing</span>
+    <span class="app-badge processing-pill"><i class="ti ti-refresh" aria-hidden="true"></i>{% translate "Processing" context "asset status" %}</span>
     {% elif asset.metadata.error_message %}
     {% comment %} Processing failed and the celery task wrote
        metadata.error_message via _NormalizeAssetTask.on_failure.
@@ -83,11 +86,11 @@
        as a hover preview for desktop operators; the click path is
        the canonical action (works on touch, supports copy). {% endcomment %}
     <button type="button"
-          class="error-pill"
+          class="app-badge app-badge--warning error-pill"
           title="{{ asset.metadata.error_message }}"
-          aria-label="Processing failed: {{ asset.metadata.error_message }} — click to view details"
+          aria-label="{% blocktranslate with message=asset.metadata.error_message %}Processing failed: {{ message }} — click to view details{% endblocktranslate %}"
           @click='openEdit({{ asset|to_json }})'>
-      <i class="ti ti-alert-triangle"></i>Failed
+      <i class="ti ti-alert-triangle" aria-hidden="true"></i>{% translate "Failed" context "asset status" %}
     </button>
     {% else %}
     <form method="post" action="{% url 'anthias_app:assets_toggle' asset_id=asset.asset_id %}" class="m-0">
@@ -97,43 +100,44 @@
           type="checkbox"
           class="app-check-input"
           {% if asset.is_enabled %}checked{% endif %}
-          aria-label="Enable {{ asset.name|default:'asset' }}"
+          aria-label="{% blocktranslate with name=asset_label %}Enable {{ name }}{% endblocktranslate %}"
           onchange="this.form.requestSubmit()"
         >
       </div>
     </form>
     {% endif %}
   </td>
-  <td class="text-right" data-label="Actions">
+  <td class="sm:text-right" data-label="{% translate 'Actions' %}">
     <div class="action-group">
       <button
         type="button"
         class="app-btn app-btn-icon"
-        title="Preview"
-        aria-label="Preview {{ asset.name|default:'asset' }}"
+        title="{% translate 'Preview' context 'verb, button' %}"
+        aria-label="{% blocktranslate with name=asset_label %}Preview {{ name }}{% endblocktranslate %}"
         @click='openPreview({{ asset|to_json }})'
-      ><i class="ti ti-eye"></i></button>
+      ><i class="ti ti-eye" aria-hidden="true"></i></button>
       <a
         href="{% url 'anthias_app:assets_download' asset_id=asset.asset_id %}"
         class="app-btn app-btn-icon"
-        title="Download"
-        aria-label="Download {{ asset.name|default:'asset' }}"
-      ><i class="ti ti-download"></i></a>
+        title="{% translate 'Download' context 'verb, button' %}"
+        aria-label="{% blocktranslate with name=asset_label %}Download {{ name }}{% endblocktranslate %}"
+      ><i class="ti ti-download" aria-hidden="true"></i></a>
       <button
         type="button"
         class="app-btn app-btn-icon"
-        title="Edit"
-        aria-label="Edit {{ asset.name|default:'asset' }}"
+        title="{% translate 'Edit' context 'verb, button' %}"
+        aria-label="{% blocktranslate with name=asset_label %}Edit {{ name }}{% endblocktranslate %}"
         @click='openEdit({{ asset|to_json }})'
-      ><i class="ti ti-pencil"></i></button>
+      ><i class="ti ti-pencil" aria-hidden="true"></i></button>
       <button
         type="button"
         class="app-btn app-btn-icon"
-        title="Delete"
-        aria-label="Delete {{ asset.name|default:'asset' }}"
+        title="{% translate 'Delete' %}"
+        aria-label="{% blocktranslate with name=asset_label %}Delete {{ name }}{% endblocktranslate %}"
         @click="openDelete('{{ asset.asset_id }}', '{{ asset.name|default:''|escapejs }}')"
-      ><i class="ti ti-trash"></i></button>
+      ><i class="ti ti-trash" aria-hidden="true"></i></button>
     </div>
   </td>
 </tr>
+{% endwith %}
 {% endwith %}

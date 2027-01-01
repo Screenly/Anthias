@@ -9,11 +9,15 @@ from celery.exceptions import SoftTimeLimitExceeded
 from requests import exceptions
 from requests import post as requests_post
 
-from anthias_common import touch_stats
+from anthias_common import display_stats, touch_stats
 from anthias_common.device_helper import parse_cpu_info
 from anthias_common.utils import connect_to_redis, is_balena_app, is_ci
 from anthias_common.version import get_anthias_release
-from anthias_server.app.models import Asset, is_interactive
+from anthias_server.app.models import (
+    Asset,
+    DeviceIdentity,
+    is_interactive,
+)
 from anthias_server.lib.diagnostics import get_git_branch, get_git_short_hash
 from anthias_server.settings import settings
 
@@ -31,22 +35,60 @@ ANALYTICS_TIMEOUT = 5
 # emit at most one telemetry event per 24h.
 TELEMETRY_COOLDOWN_TTL = 60 * 60 * 24
 TELEMETRY_COOLDOWN_KEY = 'telemetry-cooldown'
-DEVICE_ID_KEY = 'device_id'
+# Where devices set up before ``DeviceIdentity`` kept their id. Read to
+# carry it over, and kept in step with the database so a rollback to an
+# image that reads it from here still reports the same id.
+LEGACY_DEVICE_ID_KEY = 'device_id'
 DEVICE_ID_LENGTH = 15
 
 r = connect_to_redis()
 
 
-def _get_device_id() -> str:
-    cached = r.get(DEVICE_ID_KEY)
-    if cached:
-        return cached
-    device_id = ''.join(
+def _new_device_id() -> str:
+    return ''.join(
         secrets.choice(string.ascii_lowercase + string.digits)
         for _ in range(DEVICE_ID_LENGTH)
     )
-    r.set(DEVICE_ID_KEY, device_id)
-    return device_id
+
+
+def get_device_id() -> str:
+    """This device's telemetry id, created on first use.
+
+    Stored in the database (``DeviceIdentity``). A device that already
+    has an id in Redis keeps it, so the upgrade doesn't make GA4 count
+    it as a new device.
+    """
+    row = DeviceIdentity.objects.filter(pk=DeviceIdentity.SINGLETON_PK).first()
+    legacy = _legacy_device_id()
+    if row is None:
+        row, _ = DeviceIdentity.objects.get_or_create(
+            pk=DeviceIdentity.SINGLETON_PK,
+            defaults={'device_id': legacy or _new_device_id()},
+        )
+    if legacy != row.device_id:
+        _mirror_legacy_device_id(row.device_id)
+    return row.device_id
+
+
+def _legacy_device_id() -> str | None:
+    try:
+        return r.get(LEGACY_DEVICE_ID_KEY)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('legacy device id lookup failed: %s', exc)
+        return None
+
+
+def _mirror_legacy_device_id(device_id: str) -> None:
+    """Best effort: a Redis fault only costs the rollback case, so it
+    must not stop the id being sent."""
+    try:
+        r.set(LEGACY_DEVICE_ID_KEY, device_id)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:
+        logger.debug('legacy device id mirror failed: %s', exc)
 
 
 # Asset mimetypes counted individually in the payload. Anything outside
@@ -64,7 +106,7 @@ def _get_asset_counts() -> dict[str, int]:
         # Same trap as ``cec_client.available``: the blanket arm below
         # would swallow celery's one soft-limit delivery, leaving
         # ``send_telemetry_task``'s handler unreachable and the task to
-        # run on into the 60s hard limit and a SIGKILLed pool child
+        # run on into the hard limit and a SIGKILLed pool child
         # (ANTHIAS-A / 9 / B). Degrading to zeros is the right answer for
         # a DB fault, not for "stop what you are doing".
         raise
@@ -133,6 +175,43 @@ def _touch_activity_event(stats: dict[str, int]) -> dict[str, object] | None:
     }
 
 
+def _display_snapshot() -> tuple[dict[str, str], dict[str, int]]:
+    """``(selection and identity, counters)`` the viewer recorded
+    (``anthias_common.display_stats``); empty on a Redis fault."""
+    try:
+        return display_stats.info(r), display_stats.snapshot(r)
+    except Exception as exc:
+        logger.debug('display stats read failed: %s', exc)
+        return {}, {}
+
+
+def _display_control_event(
+    info: dict[str, str], stats: dict[str, int]
+) -> dict[str, object] | None:
+    """Which display-control backend runs and how it has been doing
+    since the last report. Low-cardinality values only: no serial
+    number, address, host name, device path or monitor ID. ``None``
+    when the viewer has recorded nothing (it never selected a backend
+    and no counter moved)."""
+    counters = {name: stats.get(name, 0) for name in display_stats.COUNTERS}
+    if not info and not any(counters.values()):
+        return None
+    params: dict[str, object] = {
+        name: info.get(name, 'unknown')
+        for name in display_stats.SELECTION_FIELDS
+    }
+    for name in display_stats.IDENTITY_FIELDS:
+        params[name] = info.get(name, 'none')
+    params.update(counters)
+    params['temp_status'] = display_stats.level_name(
+        stats.get(display_stats.TEMP_WORST)
+    )
+    params['fan_status'] = display_stats.level_name(
+        stats.get(display_stats.FAN_WORST)
+    )
+    return {'name': 'display_control', 'params': params}
+
+
 def _multi_screen_role() -> tuple[bool, bool]:
     """``(is_controller, is_managed)`` for this device.
 
@@ -175,6 +254,7 @@ def _controller_health_event() -> dict[str, object] | None:
 
 def _build_payload(
     touch: dict[str, int] | None = None,
+    display: tuple[dict[str, str], dict[str, int]] | None = None,
 ) -> dict[str, object]:
     # GA4 conventions: lowercase snake_case event + param names, boolean
     # values for `is_*` flags. Names are device-neutral now that x86 is
@@ -229,8 +309,13 @@ def _build_payload(
     touch_event = _touch_activity_event(touch or {})
     if touch_event is not None:
         events.append(touch_event)
+    # Display control has its own event, like touch, so device_active
+    # stays under GA4's 25-parameter limit.
+    display_event = _display_control_event(*(display or ({}, {})))
+    if display_event is not None:
+        events.append(display_event)
     return {
-        'client_id': _get_device_id(),
+        'client_id': get_device_id(),
         'events': events,
     }
 
@@ -238,7 +323,9 @@ def _build_payload(
 def send_telemetry() -> bool:
     """
     Emit the GA4 ``device_active`` event for this device, plus a
-    ``controller_health`` event when it is a multi-screen controller.
+    ``controller_health`` event when it is a multi-screen controller,
+    and ``touch_activity`` / ``display_control`` events when the viewer
+    recorded any.
     Rate-limited to once per TELEMETRY_COOLDOWN_TTL via Redis so
     frequent celery restarts don't multiply traffic. Returns True if an
     event was sent.
@@ -258,10 +345,11 @@ def send_telemetry() -> bool:
         f'&api_secret={ANALYTICS_API_SECRET}'
     )
     touch = _touch_snapshot()
+    display = _display_snapshot()
     try:
         response = requests_post(
             url,
-            data=json.dumps(_build_payload(touch)),
+            data=json.dumps(_build_payload(touch, display)),
             headers={'content-type': 'application/json'},
             timeout=ANALYTICS_TIMEOUT,
         )
@@ -284,4 +372,10 @@ def send_telemetry() -> bool:
             touch_stats.consume(r, touch)
         except Exception as exc:
             logger.debug('touch stats reset failed: %s', exc)
+    _, display_counts = display
+    if display_counts:
+        try:
+            display_stats.consume(r, display_counts)
+        except Exception as exc:
+            logger.debug('display stats reset failed: %s', exc)
     return True

@@ -16,8 +16,11 @@
 # sees the connected connector once a display appears; a genuinely
 # headless device idles quietly and self-heals on hotplug.
 eglfs_has_display() {
-    local status_file connector
-    for status_file in /sys/class/drm/card*-*/status; do
+    # ANTHIAS_DRM_SYSFS only exists so the tests can point this at a fake
+    # sysfs tree; nothing sets it in production.
+    local drm_root="${ANTHIAS_DRM_SYSFS:-/sys/class/drm}"
+    local status_file connector status modes_file
+    for status_file in "$drm_root"/card*-*/status; do
         [ -r "$status_file" ] || continue
         connector=$(basename "$(dirname "$status_file")")  # e.g. card0-HDMI-A-1
         # Skip virtual / non-display connectors. The KMS "Writeback"
@@ -32,10 +35,26 @@ eglfs_has_display() {
         esac
         # Treat "connected" — and the occasional bridge that reports
         # "unknown" — as present; only an all-"disconnected" board waits.
-        case "$(cat "$status_file" 2>/dev/null)" in
-            disconnected | '') ;;
-            *) return 0 ;;
+        status=$(cat "$status_file" 2>/dev/null)
+        case "$status" in
+            disconnected | '') continue ;;
         esac
+        # A present connector also needs a mode. eglfs_kms has nothing to
+        # drive on a modeless one: it logs 'No modes available for output
+        # "HDMI1"', finds no screen, and the viewer aborts with "Cannot
+        # create window: no screens available" (Sentry ANTHIAS-6W). The
+        # viewer exits for a restart when that happens with no display,
+        # so passing a modeless connector here would turn the wait into a
+        # restart loop. A display that is connected but whose EDID has not
+        # been read yet gets one forced re-probe per check (writing
+        # "detect" to the status node, as the cage path does); a healthy
+        # connector already lists its modes and is never re-probed.
+        modes_file="${status_file%/status}/modes"
+        if [ -z "$(cat "$modes_file" 2>/dev/null)" ] \
+            && [ "$status" = 'connected' ]; then
+            echo detect > "$status_file" 2>/dev/null || true
+        fi
+        [ -n "$(cat "$modes_file" 2>/dev/null)" ] && return 0
     done
     return 1
 }

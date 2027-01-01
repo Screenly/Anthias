@@ -76,8 +76,15 @@ viewer_prepare_data_dirs() {
 # read or write them and crash-loops on
 # `PermissionError: '/data/.anthias/anthias.conf'`. Recursively give the
 # viewer ownership of the config dir (root server/celery are unaffected —
-# root ignores ownership). -f stays quiet on a fresh install where the dir
-# doesn't exist yet (the viewer creates its own on first run).
+# root ignores ownership).
+#
+# Create it first. The viewer cannot create it itself (/data is root's),
+# and on balena the server container is started alongside this one, not
+# before it. When this chown ran first and found nothing, the server's
+# `mkdir -p` then made the dir root-owned 0755, and the viewer could not
+# create any file of its own in it — the Wayland recovery counter
+# (Sentry ANTHIAS-70), the playback-stats log — until a later restart.
+mkdir -p /data/.anthias
 chown -Rf viewer /data/.anthias
 
 # QtWebEngine state dirs. On upgraded devices the old AnthiasWebview
@@ -88,6 +95,8 @@ mkdir -p /data/.local/share/AnthiasViewer/QtWebEngine \
     /data/.cache/AnthiasViewer \
     /data/.cache/fontconfig \
     /data/.cache/gstreamer-1.0 \
+    /data/.cache/mesa_shader_cache \
+    /data/.cache/mesa_shader_cache_db \
     /data/.pki
 
 chown -Rf viewer /data/.local/share/AnthiasViewer
@@ -97,6 +106,14 @@ chown -Rf viewer /data/.cache/fontconfig
 # the viewer rescans every plugin on each launch (slow startup — enough to
 # blow the 30s D-Bus handshake budget on the memory-tight 1GB board).
 chown -Rf viewer /data/.cache/gstreamer-1.0
+# Mesa's on-disk shader cache ($XDG_CACHE_HOME, i.e. ~/.cache, then
+# mesa_shader_cache[_db]). /data/.cache itself is root's, so without
+# these the viewer logs "Failed to create /data/.cache/mesa_shader_cache
+# ... (Permission denied)---disabling" and recompiles every GL shader on
+# each launch, which is startup time the Qt 6 boards can't spare. Not
+# fatal on its own: Mesa just runs without the cache.
+chown -Rf viewer /data/.cache/mesa_shader_cache
+chown -Rf viewer /data/.cache/mesa_shader_cache_db
 chown -Rf viewer /data/.pki
 
 # Qt + dbus + various Linux apps look up XDG_RUNTIME_DIR; without it they
@@ -297,6 +314,66 @@ if [ -e /dev/dri/renderD128 ]; then
 fi
 }
 
+# Give the unprivileged viewer the serial ports a Sharp/NEC, Samsung or
+# LG display can be controlled over (anthias_server/lib/serial_ports.py
+# lists the same ports from the same directory).
+#
+# Two things stand in the way otherwise. The nodes are root:dialout 0660
+# and the viewer is not in that group. And this container's /dev is a
+# snapshot taken when it started, so an adapter plugged in later has no
+# node here; on balena there is no shell to restart the container from.
+# sysfs is live, and the container is privileged, so the missing node
+# can be made from the device number sysfs gives. Repeated by
+# viewer_setup_serial_ports, as an adapter can come and go at any time.
+viewer_sync_serial_ports() {
+    local sys="${VIEWER_SYS_TTY:-/sys/class/tty}" dev="${VIEWER_DEV:-/dev}"
+    local entry name type numbers node
+    for entry in "$sys"/ttyUSB* "$sys"/ttyACM* "$sys"/ttyAMA* "$sys"/ttyS*; do
+        [ -e "$entry/device" ] || continue
+        name="${entry##*/}"
+        # Spare ttyS entries with no UART behind them have type 0.
+        type=''
+        [ -r "$entry/type" ] && read -r type < "$entry/type"
+        [ "$type" = 0 ] && continue
+        numbers=''
+        [ -r "$entry/dev" ] && read -r numbers < "$entry/dev"
+        [[ "$numbers" =~ ^[0-9]+:[0-9]+$ ]] || continue
+        node="$dev/$name"
+        # A replugged adapter can come back under the same name with
+        # another number.
+        if [ "$(viewer_node_numbers "$node")" != "$numbers" ]; then
+            rm -f "$node"
+            mknod -m 660 "$node" c "${numbers%:*}" "${numbers#*:}" || continue
+            echo "start_viewer: serial port $node is available"
+        fi
+        if [ "$(stat -c '%G %a' "$node" 2>/dev/null)" != 'dialout 660' ]; then
+            chgrp dialout "$node" && chmod 660 "$node"
+        fi
+    done
+    # Unplugged adapters, so that opening one says it is gone.
+    for node in "$dev"/ttyUSB* "$dev"/ttyACM*; do
+        [ -e "$node" ] || continue
+        [ -e "$sys/${node##*/}" ] || rm -f "$node"
+    done
+}
+
+# "major:minor" of a character device, in decimal; empty if it is not one.
+viewer_node_numbers() {
+    [ -c "$1" ] || return 0
+    local hex
+    hex=$(stat -c '%t:%T' "$1") || return 0
+    echo "$((16#${hex%:*})):$((16#${hex#*:}))"
+}
+
+viewer_setup_serial_ports() {
+    # Before launch: a running process keeps the groups it started with.
+    usermod -aG dialout viewer
+    viewer_sync_serial_ports
+    while sleep "${VIEWER_SERIAL_INTERVAL_S:-5}"; do
+        viewer_sync_serial_ports
+    done &
+}
+
 # Release the Plymouth boot splash before launching the display.
 #
 # On a normal systemd host — including our Debian/apt install —
@@ -371,15 +448,30 @@ launch_direct_sudo() {
         dbus-run-session /venv/bin/python -m anthias_viewer &
 }
 
+# Print the viewer's PID(s) once the viewer is running. Returns 1
+# without printing if cage ($1, empty on boards without it) exits first:
+# cage only starts the viewer once it is up, so a cage that dies during
+# startup would otherwise leave this waiting forever, with no viewer to
+# exit and so no container restart.
+viewer_wait_for_pid() {
+  local cage_pid="${1:-}" pids
+  while true; do
+    if pids=$(pidof python); then
+      echo "$pids"
+      return 0
+    fi
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited before the viewer" \
+        "started; stopping so the container restarts" >&2
+      return 1
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-0.5}"
+  done
+}
+
 viewer_wait_and_supervise() {
 # Wait for the viewer
-while true; do
-  PID=$(pidof python)
-  if [ "$?" == '0' ]; then
-    break
-  fi
-  sleep 0.5
-done
+PID=$(viewer_wait_for_pid "${CAGE_PID:-}") || return 0
 # pidof may return several space-separated PIDs (the linuxfb video path
 # spawns a gst_fbdev_player.py helper alongside the viewer). Keep a
 # single numeric PID so `kill -0 "$PID"` and monitor_hdmi_resolution
@@ -440,10 +532,31 @@ for proc in /proc/[0-9]*; do
   echo 1000 2>/dev/null > "$proc/oom_score_adj" || true
 done
 
-# Exit when the viewer stops
-while kill -0 "$PID"; do
-  sleep 1
-done
+viewer_supervise_until_exit "$PID" "${CAGE_PID:-}"
+}
+
+# Return when the viewer ($1) stops, or when the compositor ($2, cage on
+# x86/arm64/pi5; empty elsewhere) does. Either way start_viewer.sh then
+# returns and `restart: always` brings the container back clean.
+#
+# Watching cage matters because it is the viewer's parent, not its
+# child: when cage dies, the viewer is reparented and keeps running with
+# no compositor. Its webview dies with cage, and every respawn then waits
+# out the Wayland socket and fails, so the viewer only exits after its
+# whole retry budget, as a WebviewLaunchError crash report (Sentry
+# ANTHIAS-S, ANTHIAS-M on Pi 5). Restarting the container as soon as
+# cage is gone recovers in about a second and reports nothing, which is
+# what the eglfs/linuxfb boards already get when Qt's display goes away.
+viewer_supervise_until_exit() {
+  local viewer_pid="$1" cage_pid="${2:-}"
+  while kill -0 "$viewer_pid" 2>/dev/null; do
+    if [ -n "$cage_pid" ] && ! kill -0 "$cage_pid" 2>/dev/null; then
+      echo "start_viewer: cage (pid $cage_pid) exited while the viewer" \
+        "was running; stopping so the container restarts"
+      return 0
+    fi
+    sleep "${VIEWER_SUPERVISE_INTERVAL_S:-1}"
+  done
 }
 
 viewer_setup_touch_input() {

@@ -19,6 +19,7 @@ from typing import Any
 from django.contrib import admin
 from django.http import HttpRequest, HttpResponse
 from django.urls import include, path, re_path
+from django.views.i18n import JavaScriptCatalog
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView
 
 from anthias_server.app import views_files
@@ -52,6 +53,15 @@ urlpatterns = [
         name='static_with_mime',
     ),
     path('screens/', include('anthias_server.controller.urls')),
+    # `set_language` (POST /i18n/setlang/), which the Settings page's
+    # language picker submits to, and the `djangojs` catalog the
+    # TypeScript bundles read their strings from.
+    path('i18n/', include('django.conf.urls.i18n')),
+    path(
+        'jsi18n/',
+        JavaScriptCatalog.as_view(),
+        name='javascript-catalog',
+    ),
     path('', include('anthias_server.app.urls')),
 ]
 

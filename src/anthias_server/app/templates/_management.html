@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize i18n %}
 {% comment %}
 Multi-screen section of the settings page: the one place for this
 device's role. Rendered in full on GET and swapped in place
@@ -15,41 +15,42 @@ device's role. Rendered in full on GET and swapped in place
 <section class="settings-section mt-4" id="management">
   <header>
     <div>
-      <h2>Multi-screen management</h2>
-      <p class="settings-section__lede">Run several screens from one: a <strong>controller</strong> publishes its schedule to the screens that join it and controls them from its <strong>Screens</strong> page.</p>
+      <h2>{% translate "Multi-screen management" %}</h2>
+      <p class="settings-section__lede">{% blocktranslate trimmed %}Run several screens from one: a <strong>controller</strong> publishes its schedule to the screens that join it and controls them from its <strong>Screens</strong> page.{% endblocktranslate %}</p>
     </div>
   </header>
 
   {% if management_error %}
-  <p class="api-tokens__error" role="alert">{{ management_error }}</p>
+  <p class="app-alert app-alert--danger api-tokens__notice" role="alert"><i class="ti ti-alert-circle app-alert__icon" aria-hidden="true"></i><span class="app-alert__body">{{ management_error }}</span></p>
   {% endif %}
 
   {% if management_controller_mode %}
   <div class="settings-section__row">
     <div>
-      <strong>This screen is a controller</strong>
+      <strong>{% translate "This screen is a controller" %}</strong>
       <p class="settings-section__lede">
-        {% if management_screen_count %}It manages {{ management_screen_count }} screen{{ management_screen_count|pluralize }}.{% else %}No screens have joined yet.{% endif %}
-        {% if management_request_count %}<strong>{{ management_request_count }} waiting for approval.</strong>{% endif %}
+        {% if management_screen_count %}{% blocktranslate count counter=management_screen_count %}It manages {{ counter }} screen.{% plural %}It manages {{ counter }} screens.{% endblocktranslate %}{% else %}{% translate "No screens have joined yet." %}{% endif %}
+        {% if management_request_count %}<strong>{% blocktranslate count counter=management_request_count %}{{ counter }} waiting for approval.{% plural %}{{ counter }} waiting for approval.{% endblocktranslate %}</strong>{% endif %}
       </p>
     </div>
     <div class="settings-section__actions">
       <a class="app-btn app-btn-primary" href="{% url 'controller:screens' %}" id="btn-open-screens">
-        <i class="ti ti-devices" aria-hidden="true"></i><span>Open Screens</span>
+        <i class="ti ti-devices" aria-hidden="true"></i><span>{% translate "Open Screens" %}</span>
       </a>
+      {% translate "Turn off controller mode? You can't publish to or control your screens until it is back on. They keep playing what they have." as controller_off_confirm %}
       <form
         method="post"
         action="{% url 'anthias_app:settings_management_controller' %}"
         hx-post="{% url 'anthias_app:settings_management_controller' %}"
         hx-target="#management"
         hx-swap="outerHTML"
-        hx-confirm="Turn off controller mode? You can't publish to or control your screens until it is back on. They keep playing what they have."
+        hx-confirm="{{ controller_off_confirm }}"
         class="inline m-0"
       >
         {% csrf_token %}
         <input type="hidden" name="enable" value="0">
         <button type="submit" id="btn-controller-off" class="app-btn app-btn-outline-dark">
-          <span>Turn off controller mode</span>
+          <span>{% translate "Turn off controller mode" %}</span>
         </button>
       </form>
     </div>
@@ -62,29 +63,32 @@ device's role. Rendered in full on GET and swapped in place
     hx-target="#management"
     hx-swap="outerHTML">
     <div>
-      <strong>Waiting for approval on {{ management_pending.name }}</strong>
+      <strong>{% blocktranslate with name=management_pending.name %}Waiting for approval on {{ name }}{% endblocktranslate %}</strong>
       <p class="settings-section__lede">
-        On the controller, open <strong>Screens</strong> and approve this screen. Check that it shows the same code:
+        {% blocktranslate trimmed %}On the controller, open <strong>Screens</strong> and approve this screen. Check that it shows the same code:{% endblocktranslate %}
       </p>
       <p class="management__check-code" id="management-check-code">{{ management_check_code }}</p>
       <p class="settings-section__lede">
-        Asked {{ management_pending.paired_at|naturaltime }}. The request expires after 24 hours.
-        Once approved, this screen's own web interface turns off; you manage it from the controller.
+        {# Translators: asked is a relative time, e.g. "5 minutes ago" #}
+        {% blocktranslate with asked=management_pending.paired_at|naturaltime %}Asked {{ asked }}. The request expires after 24 hours.{% endblocktranslate %}
+        {% translate "Once approved, this screen's own web interface turns off; you manage it from the controller." %}
       </p>
     </div>
     <div class="settings-section__actions">
+      {# Translators: &quot; is an HTML-escaped double quote; keep it as is #}
+      {% blocktranslate with name=management_pending.name asvar withdraw_confirm %}Withdraw the request to join &quot;{{ name }}&quot;?{% endblocktranslate %}
       <form
         method="post"
         action="{% url 'anthias_app:settings_management_leave' %}"
         hx-post="{% url 'anthias_app:settings_management_leave' %}"
         hx-target="#management"
         hx-swap="outerHTML"
-        hx-confirm="Withdraw the request to join &quot;{{ management_pending.name }}&quot;?"
+        hx-confirm="{{ withdraw_confirm }}"
         class="inline m-0"
       >
         {% csrf_token %}
         <button type="submit" id="btn-cancel-join" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-x" aria-hidden="true"></i><span>Cancel request</span>
+          <i class="ti ti-x" aria-hidden="true"></i><span>{% translate "Cancel request" %}</span>
         </button>
       </form>
     </div>
@@ -93,25 +97,28 @@ device's role. Rendered in full on GET and swapped in place
   {% elif management_controller %}
   <div class="settings-section__row">
     <div>
-      <strong>Managed by {{ management_controller.name }}</strong>
+      <strong>{% blocktranslate with name=management_controller.name %}Managed by {{ name }}{% endblocktranslate %}</strong>
       <p class="settings-section__lede">
-        Joined {{ management_controller.paired_at|naturaltime }}
-        {% if management_controller.token.last_used_at %}· last contact {{ management_controller.token.last_used_at|naturaltime }}{% endif %}
+        {# Translators: joined is a relative time, e.g. "2 days ago" #}
+        {% blocktranslate with joined=management_controller.paired_at|naturaltime %}Joined {{ joined }}{% endblocktranslate %}
+        {% if management_controller.token.last_used_at %}· {% blocktranslate with last_contact=management_controller.token.last_used_at|naturaltime %}last contact {{ last_contact }}{% endblocktranslate %}{% endif %}
       </p>
     </div>
     <div class="settings-section__actions">
+      {# Translators: &quot; is an HTML-escaped double quote; keep it as is #}
+      {% blocktranslate with name=management_controller.name asvar leave_confirm %}Leave management by &quot;{{ name }}&quot;? The controller loses access to this screen immediately. Content already on the screen stays.{% endblocktranslate %}
       <form
         method="post"
         action="{% url 'anthias_app:settings_management_leave' %}"
         hx-post="{% url 'anthias_app:settings_management_leave' %}"
         hx-target="#management"
         hx-swap="outerHTML"
-        hx-confirm="Leave management by &quot;{{ management_controller.name }}&quot;? The controller loses access to this screen immediately. Content already on the screen stays."
+        hx-confirm="{{ leave_confirm }}"
         class="inline m-0"
       >
         {% csrf_token %}
         <button type="submit" id="btn-leave-management" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-plug-connected-x" aria-hidden="true"></i><span>Leave management</span>
+          <i class="ti ti-plug-connected-x" aria-hidden="true"></i><span>{% translate "Leave management" %}</span>
         </button>
       </form>
     </div>
@@ -120,21 +127,21 @@ device's role. Rendered in full on GET and swapped in place
   {% elif not management_auth_enabled %}
   <p class="api-tokens__notice" role="status">
     <i class="ti ti-lock-open" aria-hidden="true"></i>
-    <span>Multi-screen management needs authentication. Turn it on under <a href="#authentication">Authentication</a> first, then come back here.</span>
+    <span>{% blocktranslate trimmed %}Multi-screen management needs authentication. Turn it on under <a href="#authentication">Authentication</a> first, then come back here.{% endblocktranslate %}</span>
   </p>
 
   {% else %}
   <div class="management__choices">
     <div class="management__choice">
-      <h3 class="management__choice-title"><i class="ti ti-link" aria-hidden="true"></i> Join a controller</h3>
+      <h3 class="management__choice-title"><i class="ti ti-link" aria-hidden="true"></i> {% translate "Join a controller" %}</h3>
       <ol class="management__steps">
-        <li>On the controller, open <strong>Screens</strong> and click <strong>Copy</strong> under <strong>Join information</strong>.</li>
-        <li>Paste it below and click <strong>Join controller</strong>.</li>
-        <li>Approve this screen on the controller, after checking that both show the same code.</li>
+        <li>{% blocktranslate trimmed %}On the controller, open <strong>Screens</strong> and click <strong>Copy</strong> under <strong>Join information</strong>.{% endblocktranslate %}</li>
+        <li>{% blocktranslate trimmed %}Paste it below and click <strong>Join controller</strong>.{% endblocktranslate %}</li>
+        <li>{% translate "Approve this screen on the controller, after checking that both show the same code." %}</li>
       </ol>
       <p class="management__note">
         <i class="ti ti-info-circle" aria-hidden="true"></i>
-        Once approved, this screen's own web interface turns off: you manage it from the controller.
+        {% translate "Once approved, this screen's own web interface turns off: you manage it from the controller." %}
       </p>
       <form
         method="post"
@@ -148,27 +155,28 @@ device's role. Rendered in full on GET and swapped in place
         {% csrf_token %}
         <div class="app-floating">
           <textarea class="app-input management__snippet" id="join-info" name="join_info" placeholder=" " rows="3" required autocomplete="off" spellcheck="false">{{ management_form.join_info|default:'' }}</textarea>
-          <label for="join-info">Join information (starts with anthias-join:)</label>
+          {# Translators: "anthias-join:" is a literal prefix; keep it untranslated #}
+          <label for="join-info">{% translate "Join information (starts with anthias-join:)" %}</label>
         </div>
         <details class="management__advanced" {% if management_form.screen_host %}open{% endif %}>
-          <summary>Advanced</summary>
+          <summary>{% translate "Advanced" context "disclosure of advanced options" %}</summary>
           <div class="app-floating mt-2">
             <input type="text" class="app-input" id="screen-host" name="screen_host" placeholder=" " maxlength="253" autocomplete="off" value="{{ management_form.screen_host|default:'' }}">
-            <label for="screen-host">This screen's address, as the controller should reach it</label>
+            <label for="screen-host">{% translate "This screen's address, as the controller should reach it" %}</label>
           </div>
-          <p class="management__hint">Only needed if the controller can't reach this screen at the address it connects from, for example behind NAT. An IP address or DNS name.</p>
+          <p class="management__hint">{% translate "Only needed if the controller can't reach this screen at the address it connects from, for example behind NAT. An IP address or DNS name." %}</p>
         </details>
         <div>
           <button type="submit" id="btn-join-controller" class="app-btn app-btn-primary">
-            <i class="ti ti-link" aria-hidden="true"></i><span>Join controller</span>
+            <i class="ti ti-link" aria-hidden="true"></i><span>{% translate "Join controller" %}</span>
           </button>
         </div>
       </form>
     </div>
     <div class="management__choice">
-      <h3 class="management__choice-title"><i class="ti ti-devices" aria-hidden="true"></i> Make this screen a controller</h3>
+      <h3 class="management__choice-title"><i class="ti ti-devices" aria-hidden="true"></i> {% translate "Make this screen a controller" %}</h3>
       <p class="management__hint">
-        It keeps playing its own schedule, and gets a <strong>Screens</strong> page from which it publishes that schedule to other screens and controls them. Best on a Raspberry Pi 4 or later, or an x86 PC.
+        {% blocktranslate trimmed %}It keeps playing its own schedule, and gets a <strong>Screens</strong> page from which it publishes that schedule to other screens and controls them. Best on a Raspberry Pi 4 or later, or an x86 PC.{% endblocktranslate %}
       </p>
       <form
         method="post"
@@ -181,7 +189,7 @@ device's role. Rendered in full on GET and swapped in place
         {% csrf_token %}
         <input type="hidden" name="enable" value="1">
         <button type="submit" id="btn-controller-on" class="app-btn app-btn-outline-dark">
-          <i class="ti ti-devices" aria-hidden="true"></i><span>Make this a controller</span>
+          <i class="ti ti-devices" aria-hidden="true"></i><span>{% translate "Make this a controller" %}</span>
         </button>
       </form>
     </div>

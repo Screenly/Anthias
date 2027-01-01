@@ -75,6 +75,10 @@ def test_whitelists_match() -> None:
     assert native_backup.ASSET_DIRS == backup_paths.ASSET_DIRS
     assert set(native_backup.CONFIG_FILES) == backup_paths.CONFIG_FILES
     assert native_backup.CONFIG_SUBTREES == backup_paths.CONFIG_SUBTREES
+    assert native_backup.DB_FILES == backup_paths.DB_FILES
+    assert (
+        native_backup.DB_SIDECAR_SUFFIXES == backup_paths.DB_SIDECAR_SUFFIXES
+    )
 
 
 def test_the_corpus_covers_both_answers() -> None:
@@ -83,7 +87,16 @@ def test_the_corpus_covers_both_answers() -> None:
     assert len(_NAMES) > 5000
 
 
-@pytest.mark.parametrize('check', ['is_runtime_member', 'is_safe_member_name'])
+@pytest.mark.parametrize(
+    'check',
+    [
+        'is_runtime_member',
+        'is_safe_member_name',
+        'is_db_file',
+        'is_db_sidecar',
+        'is_asset_member',
+    ],
+)
 def test_rust_matches_python(check: str) -> None:
     python_check = getattr(backup_paths, check)
     rust_check = getattr(native_backup, check)
@@ -104,6 +117,7 @@ def test_rust_matches_python(check: str) -> None:
         ('\\anthias_assets\\x.png', False),
         ('.anthias/ssl/node/key.pem', False),
         ('.anthias/anthias.db', True),
+        ('anthias_assets/a\x00b.png', False),
     ],
 )
 def test_both_implementations_on_hostile_names(
@@ -153,3 +167,17 @@ def test_backup_helper_falls_back_to_python(
 ) -> None:
     monkeypatch.setenv(native.DISABLE_ENV, 'backup')
     assert backup_helper._load_member_checks() is backup_paths
+
+
+def test_backup_helper_restores_with_rust_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(native.DISABLE_ENV, raising=False)
+    assert backup_helper._load_native_restore() is native_backup
+
+
+def test_backup_helper_restores_with_tarfile_when_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(native.DISABLE_ENV, 'backup')
+    assert backup_helper._load_native_restore() is None

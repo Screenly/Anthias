@@ -1,0 +1,9 @@
+{% load static %}{% comment %}
+  Theme boot. Include this in the document head of every root template,
+  before any stylesheet. It is a blocking script on purpose: it sets
+  data-theme on the root element before the first paint, so a dark page
+  never flashes light.
+  It is a few hundred bytes, opens no connection, and is an external
+  file so a `script-src 'self'` CSP would cover it. See theme.ts.
+{% endcomment %}
+<script src="{% static 'dist/js/theme.js' %}"></script>
