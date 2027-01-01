@@ -5651,6 +5651,12 @@ def test_assets_bulk_update_duration_skips_converted_pdf(
     document.mimetype = 'image'
     document.metadata = {'document': {'pages': 4}}
     document.save()
+    # Still converting: no document metadata yet, only the .pdf source.
+    pending = bulk_assets[2]
+    pending.mimetype = 'image'
+    pending.uri = '/data/anthias_assets/pending.pdf'
+    pending.is_processing = True
+    pending.save()
     with mock.patch(
         'anthias_server.settings.ViewerPublisher.send_to_viewer',
         return_value=None,
@@ -5665,8 +5671,10 @@ def test_assets_bulk_update_duration_skips_converted_pdf(
         )
     webpage_one.refresh_from_db()
     document.refresh_from_db()
+    pending.refresh_from_db()
     assert webpage_one.duration == 42
     assert document.duration == 10
+    assert pending.duration == 10
 
 
 def _system_info_with_display(data: dict[str, Any], client: Client) -> str:

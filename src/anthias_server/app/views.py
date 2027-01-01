@@ -1658,11 +1658,14 @@ def assets_bulk_update(request: HttpRequest) -> HttpResponse:
         base_qs.update(**shared)
     nonvideo_count = 0
     if apply_duration:
-        # A converted PDF's duration is spread over its pages, so one
-        # shared value would squeeze a long document; it is edited one
-        # row at a time instead.
-        nonvideo_qs = base_qs.exclude(mimetype='video').exclude(
-            metadata__has_key='document'
+        # A PDF's duration is spread over its pages, so one shared
+        # value would squeeze a long document; it is edited one row at
+        # a time instead. Until converted it has no document metadata,
+        # only its .pdf source.
+        nonvideo_qs = (
+            base_qs.exclude(mimetype='video')
+            .exclude(metadata__has_key='document')
+            .exclude(mimetype='image', uri__iendswith='.pdf')
         )
         nonvideo_count = nonvideo_qs.count()
         if nonvideo_count:
