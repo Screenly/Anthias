@@ -681,8 +681,13 @@ msgid "Click to choose files, or drop them anywhere"
 msgstr "Clique para escolher arquivos ou solte-os em qualquer lugar"
 
 #: app/templates/_asset_modal.html
-msgid "Images or videos. Select one or many — upload starts immediately."
-msgstr "Imagens ou vídeos. Selecione um ou vários — o envio começa imediatamente."
+msgid "Images, videos or PDFs. Select one or many — upload starts immediately."
+msgstr "Imagens, vídeos ou PDFs. Selecione um ou vários — o envio começa imediatamente."
+
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "%(pages)s pages · about %(seconds)s s per page. Changing the duration spreads it over the pages."
+msgstr "%(pages)s páginas · cerca de %(seconds)s s por página. Ao mudar a duração, ela é dividida entre as páginas."
 
 #: app/templates/_asset_modal.html app/templates/migrate_to_screenly.html
 msgid "Uploading…"
@@ -3930,8 +3935,8 @@ msgid "No file uploaded."
 msgstr "Nenhum arquivo enviado."
 
 #: app/views.py
-msgid "Invalid file type. Expected image or video."
-msgstr "Tipo de arquivo inválido. Era esperada uma imagem ou um vídeo."
+msgid "Invalid file type. Expected image, video or PDF."
+msgstr "Tipo de arquivo inválido. Era esperada uma imagem, um vídeo ou um PDF."
 
 #: app/views.py
 #, python-format
@@ -3942,6 +3947,11 @@ msgstr "%(name)s enviado — lendo os metadados…"
 #, python-format
 msgid "Uploaded %(name)s — converting image…"
 msgstr "%(name)s enviado — convertendo a imagem…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — converting PDF…"
+msgstr "%(name)s enviado — convertendo o PDF…"
 
 #: app/views.py
 #, python-format

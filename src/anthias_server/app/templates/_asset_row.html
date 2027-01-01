@@ -29,7 +29,8 @@
       </div>
       {% endif %}
       <span class="asset-cell-name__icon">
-        {% if asset.mimetype == 'image' %}<i class="ti ti-photo" aria-hidden="true"></i>
+        {% if asset.metadata.document %}<i class="ti ti-file-type-pdf" aria-hidden="true"></i>
+        {% elif asset.mimetype == 'image' %}<i class="ti ti-photo" aria-hidden="true"></i>
         {% elif asset.mimetype == 'video' %}<i class="ti ti-video" aria-hidden="true"></i>
         {% else %}<i class="ti ti-world" aria-hidden="true"></i>
         {% endif %}

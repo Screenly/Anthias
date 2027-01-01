@@ -17,7 +17,12 @@ from anthias_common.utils import (
 from anthias_common.youtube import is_youtube_url, youtube_destination_path
 from anthias_server.api.errors import AssetCreationError
 from anthias_server.app.models import DURATION_S_MAX, clamp_duration
-from anthias_server.processing import needs_image_processing
+from anthias_server.processing import (
+    DOCUMENT_EXT,
+    is_document,
+    is_pdf_file,
+    needs_image_processing,
+)
 from anthias_server.settings import settings
 
 from . import (
@@ -101,6 +106,14 @@ class CreateAssetSerializerMixin:
             rename(uri, new_uri)
             uri = new_uri
             is_local_upload = True
+            # A PDF becomes an image row once the pipeline has turned
+            # it into a slideshow. The extension is what routes it there,
+            # so a client that left ``ext`` out still gets one.
+            if not is_document(uri) and is_pdf_file(uri):
+                rename(uri, f'{uri}{DOCUMENT_EXT}')
+                uri = f'{uri}{DOCUMENT_EXT}'
+            if is_document(uri):
+                asset['mimetype'] = 'image'
 
         # Exact match — substring `'youtube_asset' in mimetype`
         # would also fire on `not_youtube_asset` and crash on a

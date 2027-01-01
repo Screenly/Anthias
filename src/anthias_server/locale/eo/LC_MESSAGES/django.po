@@ -707,8 +707,13 @@ msgid "Click to choose files, or drop them anywhere"
 msgstr "Klaku por elekti dosierojn, aŭ demetu ilin ie ajn"
 
 #: app/templates/_asset_modal.html
-msgid "Images or videos. Select one or many — upload starts immediately."
-msgstr "Bildoj aŭ videoj. Elektu unu aŭ multajn — alŝuto tuj komenciĝas."
+msgid "Images, videos or PDFs. Select one or many — upload starts immediately."
+msgstr "Bildoj, videoj aŭ PDF-dosieroj. Elektu unu aŭ multajn — alŝuto tuj komenciĝas."
+
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "%(pages)s pages · about %(seconds)s s per page. Changing the duration spreads it over the pages."
+msgstr "%(pages)s paĝoj · ĉirkaŭ %(seconds)s s por paĝo. Ŝanĝo de la daŭro disdividas ĝin inter la paĝoj."
 
 #: app/templates/_asset_modal.html app/templates/migrate_to_screenly.html
 msgid "Uploading…"
@@ -4258,8 +4263,8 @@ msgid "No file uploaded."
 msgstr "Neniu dosiero alŝutita."
 
 #: app/views.py
-msgid "Invalid file type. Expected image or video."
-msgstr "Nevalida dosiertipo. Atendis bildon aŭ videon."
+msgid "Invalid file type. Expected image, video or PDF."
+msgstr "Nevalida dosiertipo. Atendis bildon, videon aŭ PDF-dosieron."
 
 #: app/views.py
 #, python-format
@@ -4270,6 +4275,11 @@ msgstr "Alŝutis %(name)s — legado de metadatumoj…"
 #, python-format
 msgid "Uploaded %(name)s — converting image…"
 msgstr "%(name)s alŝutita — konvertado de bildo…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — converting PDF…"
+msgstr "%(name)s alŝutita — konvertado de PDF…"
 
 #: app/views.py
 #, python-format

@@ -112,8 +112,8 @@ assets are untouched, and re-running the import skips whatever already came
 across. Your credentials are used to talk to the API during the import and are
 not stored on the device.
 
-Audio and documents such as PDF and PowerPoint are skipped, because Anthias
-does not play them, as is any widget whose content is generated inside
+Audio and documents such as PDF and PowerPoint are skipped (upload a PDF
+yourself and it plays as a slideshow), as is any widget whose content is generated inside
 piSignage. The wizard tells you what it skipped and why. Full detail is in the
 [import documentation](/docs/import-content/).
 

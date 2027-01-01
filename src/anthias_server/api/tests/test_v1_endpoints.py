@@ -1053,3 +1053,21 @@ def test_asset_content_honours_the_indent_media_type_parameter(
     assert streamed.startswith(b'{\n    ')
     assert url_response.content.startswith(b'{\n    ')
     assert int(file_response['Content-Length']) == len(streamed)
+
+
+@pytest.mark.django_db
+def test_file_asset_accepts_pdf(
+    api_client: APIClient, isolated_asset_dir: None
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    response = api_client.post(
+        reverse('api:file_asset_v2'),
+        data={
+            'file_upload': SimpleUploadedFile(
+                'deck.pdf', b'%PDF-1.7\n', content_type='application/pdf'
+            )
+        },
+    )
+    assert response.status_code == status.HTTP_200_OK, response.data
+    assert response.data['ext'] == '.pdf'

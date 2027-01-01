@@ -718,10 +718,13 @@ msgstr ""
 "Stelle ab"
 
 #: app/templates/_asset_modal.html
-msgid "Images or videos. Select one or many — upload starts immediately."
-msgstr ""
-"Bilder oder Videos. Wählen Sie eine oder mehrere Dateien – das Hochladen "
-"beginnt sofort."
+msgid "Images, videos or PDFs. Select one or many — upload starts immediately."
+msgstr "Bilder, Videos oder PDFs. Wählen Sie eine oder mehrere Dateien – das Hochladen beginnt sofort."
+
+#: app/templates/_asset_modal.html
+#, python-format
+msgid "%(pages)s pages · about %(seconds)s s per page. Changing the duration spreads it over the pages."
+msgstr "%(pages)s Seiten · etwa %(seconds)s s pro Seite. Eine geänderte Dauer wird auf die Seiten verteilt."
 
 #: app/templates/_asset_modal.html app/templates/migrate_to_screenly.html
 msgid "Uploading…"
@@ -4191,8 +4194,8 @@ msgid "No file uploaded."
 msgstr "Keine Datei hochgeladen."
 
 #: app/views.py
-msgid "Invalid file type. Expected image or video."
-msgstr "Ungültiger Dateityp. Erwartet wird ein Bild oder Video."
+msgid "Invalid file type. Expected image, video or PDF."
+msgstr "Ungültiger Dateityp. Erwartet wird ein Bild, Video oder PDF."
 
 #: app/views.py
 #, python-format
@@ -4203,6 +4206,11 @@ msgstr "%(name)s hochgeladen – Metadaten werden gelesen…"
 #, python-format
 msgid "Uploaded %(name)s — converting image…"
 msgstr "%(name)s hochgeladen – Bild wird konvertiert…"
+
+#: app/views.py
+#, python-format
+msgid "Uploaded %(name)s — converting PDF…"
+msgstr "%(name)s hochgeladen – PDF wird konvertiert…"
 
 #: app/views.py
 #, python-format
